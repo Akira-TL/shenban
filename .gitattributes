@@ -4,3 +4,4 @@
 *.pcm -text
 *.png -text
 *.xlsx -text
+*.skiloom binary
