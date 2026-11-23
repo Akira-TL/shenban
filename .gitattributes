@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.zip -text
+*.wav -text
+*.pcm -text
+*.png -text
+*.xlsx -text
