@@ -18,3 +18,5 @@ uv run python -m unittest discover -s tests -v
 ```
 
 格式化范围只选择当前修改；不借格式化整理其他人的文件。Shell 文件使用两空格缩进，提交前按 Bash 语法校核；新增或修改代码的长度由 Guard 检查。正式提交仍使用项目 `AGENTS.md` 指定的 Guard 入口。
+
+模型推理与训练准备额外执行 `bash scripts/asr/setup.sh` 安装已锁定的 `training` 依赖。模型下载和真实音频运行方法见 [模型与算力选型](research/model-selection.md)。基础审计工具不要求加载模型或访问显卡。
