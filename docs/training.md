@@ -42,7 +42,7 @@ PEFT 使用通用 LoRA 包装而不设置文本序列模型任务包装，保留
 bash scripts/asr/train.sh --execute
 ```
 
-入口要求完整基线存在，且模型、数据、计分和预检配置相符。配置改变需重新预检。实际训练会把适配权重与检查点写入 `models/whisper-small-lora-v1/`，终端日志写入 `logs/training.log`，训练器日志目录为 `logs/trainer/`；不会自动向外部跟踪服务上报或上传模型。
+入口要求完整基线存在，且模型、数据、计分、推理与计分依赖版本及预检配置相符。配置改变需重新预检。实际训练会把适配权重与检查点写入 `models/whisper-small-lora-v1/`，终端日志写入 `logs/training.log`，训练器日志目录为 `logs/trainer/`；不会自动向外部跟踪服务上报或上传模型。
 
 训练器保留检查点、优化器和随机状态。恢复时在启动命令后追加 `--resume-from-checkpoint` 与实际检查点目录；最终适配权重来自验证 CER 最佳检查点。当前没有运行此启动或恢复流程，也没有产生训练后权重。
 

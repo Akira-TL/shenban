@@ -1,3 +1,4 @@
+import importlib.metadata
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,9 +33,17 @@ class TrainingContext:
 
 def verify_baselines(model: ModelConfig, data: DataSelection, settings: TrainingSettings) -> None:
     root = Path("outputs/whisper-small-baseline-v1")
+    actual_versions = (
+        str(torch.__version__),
+        importlib.metadata.version("transformers"),
+        importlib.metadata.version("opencc-python-reimplemented"),
+    )
     for split in ("dev", "test"):
         summary = BaselineSummary.model_validate_json((root / split / "summary.json").read_text())
         expected = data.validation_samples if split == "dev" else data.test_samples
+        recorded_versions = (summary.run.torch_version, summary.run.transformers_version, summary.run.converter_version)
+        if recorded_versions != actual_versions:
+            raise ValueError("当前推理和计分依赖版本与固定基线不符")
         if (
             summary.run.model != model
             or summary.run.data != data
