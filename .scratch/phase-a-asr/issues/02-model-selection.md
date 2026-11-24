@@ -8,7 +8,7 @@
 
 Blocked by: 01
 
-Status: ready-for-agent
+Status: claimed
 
 ## 验收条件
 
@@ -21,3 +21,5 @@ Status: ready-for-agent
 ## 讨论记录
 
 模型、框架和硬件部署位置尚未确定，本议题负责用证据作出这些选择。
+
+2026-11-25：在 01 号议题完成后由当前会话领取。核验多语言 Whisper-small、本机 RTX 2080 Ti 的实际运行、资源条件与低秩适应可行性；仅准备和推理，不执行模型参数更新。
