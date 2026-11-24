@@ -14,3 +14,5 @@
 初始化只提取说明文件和文本标注；两个内层语音压缩包仍保存在原始包中，没有完整解压或转码。后续处理从原始包读取，将派生文件写入 `interim/` 或 `processed/`，保持原始素材不变。
 
 素材盘点和已知限制见 [MDSC 素材盘点](../docs/materials/mdsc-inventory.md)。重新克隆仓库后，需要另行放回经过授权的数据；技能恢复和 Git 克隆均不包含语料。
+
+完整音频审计和派生数据准备已形成 [正式审计报告](../docs/data/dataset_report.md)。`processed/mdsc-audit-v1/` 保存原始审计清单，`processed/mdsc-prepared-v1/` 保存受限头部修正、单声道转换后的音频和候选清单；重建命令见 [审计工具说明](../docs/data-audit.md)。
