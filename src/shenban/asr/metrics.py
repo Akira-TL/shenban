@@ -1,6 +1,8 @@
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from typing import Protocol, cast
 
+from opencc import OpenCC
 from pydantic import Field
 
 from shenban.records import Record
@@ -12,8 +14,16 @@ class CharacterScore(Record):
     cer: float = Field(ge=0)
 
 
+class ChineseConverter(Protocol):
+    def convert(self, text: str) -> str: ...
+
+
+_converter = cast(Callable[[str], ChineseConverter], OpenCC)("t2s")
+
+
 def normalize_text(text: str) -> str:
     normalized = unicodedata.normalize("NFKC", text.replace("<p>", "")).casefold()
+    normalized = _converter.convert(normalized)
     return "".join(char for char in normalized if not char.isspace() and not unicodedata.category(char).startswith("P"))
 
 

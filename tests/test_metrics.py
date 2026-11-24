@@ -4,6 +4,9 @@ from shenban.asr.metrics import character_errors, normalize_text
 
 
 class CharacterMetricTests(unittest.TestCase):
+    def test_traditional_and_simplified_forms_share_the_reference_script(self) -> None:
+        self.assertEqual(character_errors("我要开灯", "我要開燈").errors, 0)
+
     def test_known_substitution_has_one_error_in_four_characters(self) -> None:
         score = character_errors("我要喝水", "我想喝水")
         self.assertEqual(score.errors, 1)

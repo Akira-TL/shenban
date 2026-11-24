@@ -3,7 +3,7 @@ name = "shenban"
 version = "0.1.0"
 description = "声伴语音数据审计与实验工具"
 requires-python = ">=3.12"
-dependencies = ["numpy>=2,<3", "pydantic>=2,<3"]
+dependencies = ["numpy>=2,<3", "pydantic>=2,<3", "opencc-python-reimplemented==0.1.7"]
 
 [project.optional-dependencies]
 training = [
@@ -31,3 +31,8 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["opencc", "opencc.*"]
+follow_untyped_imports = true
+implicit_reexport = true
