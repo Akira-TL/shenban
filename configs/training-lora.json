@@ -1,0 +1,25 @@
+{
+  "version": "whisper-small-lora-v1",
+  "purpose": "noncommercial_research",
+  "model_config_path": "configs/whisper-small.json",
+  "data_config_path": "configs/data-splits.json",
+  "output_directory": "models/whisper-small-lora-v1",
+  "rank": 8,
+  "alpha": 16,
+  "dropout": 0.05,
+  "target_modules": [
+    "q_proj",
+    "v_proj"
+  ],
+  "learning_rate": 0.0001,
+  "epochs": 3,
+  "micro_batch_size": 1,
+  "gradient_accumulation_steps": 16,
+  "warmup_ratio": 0.1,
+  "weight_decay": 0.01,
+  "seed": 20261125,
+  "gradient_checkpointing": true,
+  "fp16": true,
+  "bf16": false,
+  "normalization_version": "cer-zh-v2"
+}

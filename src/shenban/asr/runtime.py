@@ -5,7 +5,8 @@ from typing import Literal, Protocol, cast
 
 import torch
 from torch import Tensor
-from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration, WhisperProcessor, WhisperTokenizer
+from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration, WhisperProcessor
+from transformers.tokenization_utils_base import BatchEncoding
 
 from shenban.asr.config import ModelConfig, load_model_config
 from shenban.preparation import prepare_audio
@@ -40,9 +41,15 @@ class SmokeReport(Record):
     optimizer_steps: Literal[0] = 0
 
 
+class TokenizerAssets(Protocol):
+    pad_token_id: int | None
+
+    def __call__(self, text: str | list[str], *, return_tensors: Literal["pt"] | None = None) -> BatchEncoding: ...
+
+
 class ProcessorAssets(Protocol):
     feature_extractor: WhisperFeatureExtractor
-    tokenizer: WhisperTokenizer
+    tokenizer: TokenizerAssets
 
     def batch_decode(self, sequences: Tensor, *, skip_special_tokens: bool) -> list[str]: ...
 
