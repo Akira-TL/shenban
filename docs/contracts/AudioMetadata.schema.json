@@ -1,0 +1,70 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "recording_id": {
+      "minLength": 1,
+      "title": "Recording Id",
+      "type": "string"
+    },
+    "container": {
+      "enum": [
+        "wav",
+        "pcm"
+      ],
+      "title": "Container",
+      "type": "string"
+    },
+    "sample_rate": {
+      "const": 16000,
+      "default": 16000,
+      "title": "Sample Rate",
+      "type": "integer"
+    },
+    "channels": {
+      "const": 1,
+      "default": 1,
+      "title": "Channels",
+      "type": "integer"
+    },
+    "sample_width": {
+      "const": 2,
+      "default": 2,
+      "title": "Sample Width",
+      "type": "integer"
+    },
+    "speaker_profile_id": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Speaker Profile Id"
+    },
+    "consent_ref": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Consent Ref"
+    }
+  },
+  "required": [
+    "recording_id",
+    "container"
+  ],
+  "title": "AudioMetadata",
+  "type": "object"
+}

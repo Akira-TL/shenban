@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "Candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "SpeechSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "start_seconds": {
+          "minimum": 0,
+          "title": "Start Seconds",
+          "type": "number"
+        },
+        "end_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "End Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "text",
+        "start_seconds",
+        "end_seconds"
+      ],
+      "title": "SpeechSegment",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "model_version": {
+      "minLength": 1,
+      "title": "Model Version",
+      "type": "string"
+    },
+    "speaker_profile_id": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Speaker Profile Id"
+    },
+    "personal_adapter_version": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Personal Adapter Version"
+    },
+    "transcript_candidates": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      },
+      "title": "Transcript Candidates",
+      "type": "array"
+    },
+    "score_type": {
+      "default": "unavailable",
+      "enum": [
+        "unavailable",
+        "uncalibrated_model_score"
+      ],
+      "title": "Score Type",
+      "type": "string"
+    },
+    "decision": {
+      "default": "needs_confirmation",
+      "enum": [
+        "needs_confirmation",
+        "unavailable"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "speech_segments": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SpeechSegment"
+      },
+      "title": "Speech Segments",
+      "type": "array"
+    },
+    "phoneme_analysis_available": {
+      "const": false,
+      "default": false,
+      "title": "Phoneme Analysis Available",
+      "type": "boolean"
+    },
+    "latency_ms": {
+      "minimum": 0,
+      "title": "Latency Ms",
+      "type": "number"
+    },
+    "failure_reason": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Failure Reason"
+    }
+  },
+  "required": [
+    "model_version",
+    "latency_ms"
+  ],
+  "title": "ASRResponse",
+  "type": "object"
+}

@@ -1,0 +1,51 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "text": {
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "source_recording_id": {
+      "minLength": 1,
+      "title": "Source Recording Id",
+      "type": "string"
+    },
+    "speaker_profile_id": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Speaker Profile Id"
+    },
+    "confirmed_by": {
+      "enum": [
+        "user",
+        "authorized_caregiver"
+      ],
+      "title": "Confirmed By",
+      "type": "string"
+    },
+    "confirmation_ref": {
+      "minLength": 1,
+      "title": "Confirmation Ref",
+      "type": "string"
+    }
+  },
+  "required": [
+    "text",
+    "source_recording_id",
+    "speaker_profile_id",
+    "confirmed_by",
+    "confirmation_ref"
+  ],
+  "title": "ConfirmedText",
+  "type": "object"
+}
