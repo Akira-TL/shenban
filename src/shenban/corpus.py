@@ -80,6 +80,8 @@ def inspect_sample(
     speaker = path.parent.name
     transcript = transcripts.get(path.stem)
     errors: list[str] = [] if transcript is not None else ["missing_transcript"]
+    if transcript and transcript.member.partition("/transcript/")[0] != entry.filename.partition("/wav/")[0]:
+        errors.append("transcript_partition_mismatch")
     warnings: list[str] = []
     stats = None
     audio_path = None

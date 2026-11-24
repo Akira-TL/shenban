@@ -60,3 +60,13 @@ class CorpusAuditTests(unittest.TestCase):
             root = Path(temporary)
             summary = audit_corpus(corpus_archive(root, members), root / "audit")
             self.assertIn("speaker_leakage", tuple(item.code for item in summary.findings))
+
+    def test_transcript_from_another_partition_is_not_eligible(self) -> None:
+        members = (
+            ("Control/dev/wav/CM0001/CM0001_0001.wav", wav_bytes((100, -100))),
+            ("Control/train/transcript/label.txt", "CM0001_0001 你好\n".encode()),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            summary = audit_corpus(corpus_archive(root, members), root / "audit")
+            self.assertEqual(summary.eligible, 0)
