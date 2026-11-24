@@ -8,7 +8,7 @@
 
 Blocked by: 03
 
-Status: claimed
+Status: ready-for-agent
 
 ## 验收条件
 
@@ -23,3 +23,5 @@ Status: claimed
 本议题证明训练和模型恢复路径可运行；适配是否改善未见说话者结果由 05 评估。
 
 2026-11-25：按用户“停在正式训练启动之前”的目标，仅领取训练前准备范围：配置、训练入口、数据批处理与不更新权重的前后向预检。正式训练、训练后权重与效果结论不在本轮执行，不据准备完成关闭整个议题。
+
+准备子范围已完成并释放本议题，正式训练保持未完成。代码 `86a04c8`，证据 `docs/training.md`、`docs/experiments/training-preflight.json`、`docs/reviews/training-preparation.md`。144 组适配参数梯度有限，初始权重格式回读和 Trainer 验证计分链通过；没有创建优化器或执行参数更新。后续仅在用户另行启动训练时继续验收本议题的全部条件。
