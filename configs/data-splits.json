@@ -1,0 +1,35 @@
+{
+  "manifest": "data/processed/mdsc-prepared-v1/manifest.jsonl",
+  "dataset_version": "mdsc-prepared-v1",
+  "group": "Uncontrol",
+  "training_speakers": [
+    "DF0001",
+    "DF0006",
+    "DF0007",
+    "DF0009",
+    "DF0011",
+    "DF0013",
+    "DF0018",
+    "DF0021",
+    "DM0003",
+    "DM0008",
+    "DM0010",
+    "DM0017",
+    "DM0020"
+  ],
+  "validation_speakers": [
+    "DF0014",
+    "DM0002"
+  ],
+  "test_speakers": [
+    "DF0004",
+    "DF0015",
+    "DF0016",
+    "DM0005",
+    "DM0012",
+    "DM0019"
+  ],
+  "train_samples": 5265,
+  "validation_samples": 722,
+  "test_samples": 2177
+}
