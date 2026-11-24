@@ -90,3 +90,32 @@ class AuditSummary(Record):
     partitions: tuple[Partition, ...]
     speakers: tuple[Speaker, ...]
     findings: tuple[Finding, ...]
+
+
+class PreparedSample(Record):
+    dataset_version: str = "mdsc-prepared-v1"
+    sample_id: str
+    speaker_id: str
+    group: Group
+    split: Split
+    subset: Subset
+    audio_path: str
+    sample_rate: Literal[16000] = 16000
+    duration_seconds: float = Field(gt=0, le=30)
+    reference_text: str = Field(min_length=1)
+    training_text: str = Field(min_length=1)
+    annotation_source: Literal["publisher_transcript"] = "publisher_transcript"
+    intelligibility: float | None
+    processing: tuple[str, ...]
+
+
+class PreparationSummary(Record):
+    dataset_version: str = "mdsc-prepared-v1"
+    source_dataset_version: str
+    prepared: int
+    repaired_headers: int
+    downmixed: int
+    excluded: tuple[str, ...]
+    training_speakers: tuple[str, ...]
+    validation_speakers: tuple[str, ...]
+    test_speakers: tuple[str, ...]

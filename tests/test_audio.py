@@ -6,10 +6,10 @@ import wave
 from shenban.audio import inspect_audio
 
 
-def wav_bytes(samples: tuple[int, ...], rate: int = 4) -> bytes:
+def wav_bytes(samples: tuple[int, ...], rate: int = 4, channels: int = 1) -> bytes:
     output = io.BytesIO()
     with wave.open(output, "wb") as audio:
-        audio.setnchannels(1)
+        audio.setnchannels(channels)
         audio.setsampwidth(2)
         audio.setframerate(rate)
         audio.writeframes(struct.pack(f"<{len(samples)}h", *samples))
