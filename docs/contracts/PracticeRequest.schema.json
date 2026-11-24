@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "speaker_profile_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Speaker Profile Id",
+      "type": "string"
+    },
+    "report_ref": {
+      "minLength": 1,
+      "title": "Report Ref",
+      "type": "string"
+    },
+    "user_opt_in": {
+      "const": true,
+      "title": "User Opt In",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "speaker_profile_id",
+    "report_ref",
+    "user_opt_in"
+  ],
+  "title": "PracticeRequest",
+  "type": "object"
+}

@@ -1,0 +1,41 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "speaker_profile_id": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "title": "Speaker Profile Id",
+      "type": "string"
+    },
+    "recording_id": {
+      "minLength": 1,
+      "title": "Recording Id",
+      "type": "string"
+    },
+    "assessment_consent_ref": {
+      "minLength": 1,
+      "title": "Assessment Consent Ref",
+      "type": "string"
+    },
+    "target_text": {
+      "minLength": 1,
+      "title": "Target Text",
+      "type": "string"
+    },
+    "target_pinyin": {
+      "minLength": 1,
+      "title": "Target Pinyin",
+      "type": "string"
+    }
+  },
+  "required": [
+    "speaker_profile_id",
+    "recording_id",
+    "assessment_consent_ref",
+    "target_text",
+    "target_pinyin"
+  ],
+  "title": "PhonemeAssessmentRequest",
+  "type": "object"
+}

@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from shenban.records import PreparedSample, Record
 
@@ -18,6 +18,8 @@ class AudioMetadata(Record):
     sample_width: Literal[2] = 2
     speaker_profile_id: ProfileId | None = None
     consent_ref: NonEmpty | None = None
+    session_id: NonEmpty | None = None
+    recorded_at: AwareDatetime | None = None
 
 
 class Candidate(Record):
@@ -74,10 +76,73 @@ class ConfirmedText(Record):
     confirmation_ref: NonEmpty
 
 
+class PersonalTrainingSample(Record):
+    recording_id: NonEmpty
+    speaker_profile_id: ProfileId
+    consent_ref: NonEmpty
+    confirmed_text: ConfirmedText
+
+
+class PersonalAdaptationRequest(Record):
+    speaker_profile_id: ProfileId
+    training_consent_ref: NonEmpty
+    base_model_version: NonEmpty
+    previous_adapter_version: NonEmpty | None = None
+    samples: tuple[PersonalTrainingSample, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def single_profile(self) -> Self:
+        for sample in self.samples:
+            if (
+                sample.speaker_profile_id != self.speaker_profile_id
+                or sample.confirmed_text.speaker_profile_id != self.speaker_profile_id
+            ):
+                raise ValueError("个人适配不得混入其他档案的录音或确认")
+            if sample.confirmed_text.source_recording_id != sample.recording_id:
+                raise ValueError("确认文字必须对应同一份录音")
+        return self
+
+
+class PersonalSynthesisRequest(Record):
+    speaker_profile_id: ProfileId
+    voice_profile_version: NonEmpty
+    voice_consent_ref: NonEmpty
+    confirmed_text: ConfirmedText
+
+    @model_validator(mode="after")
+    def confirmed_profile(self) -> Self:
+        if self.confirmed_text.speaker_profile_id != self.speaker_profile_id:
+            raise ValueError("个人音色与确认文字必须归属同一档案")
+        return self
+
+
+class PhonemeAssessmentRequest(Record):
+    speaker_profile_id: ProfileId
+    recording_id: NonEmpty
+    assessment_consent_ref: NonEmpty
+    target_text: NonEmpty
+    target_pinyin: NonEmpty
+
+
+class PracticeRequest(Record):
+    speaker_profile_id: ProfileId
+    report_ref: NonEmpty
+    user_opt_in: Literal[True]
+
+
 def main() -> None:
     directory = Path("docs/contracts")
     directory.mkdir(parents=True, exist_ok=True)
-    models = (AudioMetadata, ASRResponse, ConfirmedText, PreparedSample)
+    models = (
+        AudioMetadata,
+        ASRResponse,
+        ConfirmedText,
+        PreparedSample,
+        PersonalAdaptationRequest,
+        PersonalSynthesisRequest,
+        PhonemeAssessmentRequest,
+        PracticeRequest,
+    )
     for model in models:
         schema = json.dumps(model.model_json_schema(), ensure_ascii=False, indent=2)
         (directory / f"{model.__name__}.schema.json").write_text(schema + "\n")
