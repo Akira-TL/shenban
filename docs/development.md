@@ -22,3 +22,5 @@ uv run python -m unittest discover -s tests -v
 模型推理与训练准备额外执行 `bash scripts/asr/setup.sh` 安装已锁定的 `training` 依赖。模型下载和真实音频运行方法见 [模型与算力选型](research/model-selection.md)。基础审计工具不要求加载模型或访问显卡。
 
 项目依赖同步不使用全局 uv 缓存，模型与 CUDA 运行缓存限定在项目 `models/` 下，便于在受限环境运行并保持产物边界。
+
+源码包包含 `py.typed` 标记，使针对单个测试文件的类型检查和包外调用者也能读取本项目类型信息，而不是把可编辑安装误判为缺少类型的第三方包。
