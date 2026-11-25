@@ -26,3 +26,17 @@ bash scripts/asr/baseline.sh --split test
 ```
 
 已有部分输出时使用同一命令追加 `--resume`。默认输出为 `outputs/whisper-small-baseline-v1/<划分>/`，日志追加到 `logs/baseline.log`。时间指标包含该批次的音频读取、特征处理与模型生成，模型加载另属于运行环境开销；它不是产品交互延迟保证。
+
+## 已训练适配权重
+
+正式训练结束后，`result.json` 记录训练器步数、最佳验证检查点和最终导出目录。评估加载器只接受该记录指向的最终导出或最佳验证检查点，核对底座提交、LoRA 配置与实验目录，拒绝零训练步的初始格式验证工件。
+
+```sh
+bash scripts/asr/smoke.sh --adapter models/whisper-small-lora-v1/adapter --output outputs/adapted-smoke.json
+bash scripts/asr/baseline.sh --adapter models/whisper-small-lora-v1/adapter --split dev
+bash scripts/asr/baseline.sh --adapter models/whisper-small-lora-v1/adapter --split test
+```
+
+适配模型默认输出到 `outputs/whisper-small-adapted-v1/<划分>/`，不会覆盖原始基线。它复用同一处理器、数据读取、生成与计分路径，只增加已训练 LoRA 层；评估时关闭随机失活。运行元数据包含实际权重来源、训练结果和选择依据。
+
+报告中的 `optimizer_steps=0` 表示本次推理或评估不更新权重；`training_global_step` 及适配引用中的训练记录另行表达模型已经完成的训练器步骤，二者不可混淆。

@@ -11,6 +11,7 @@ from shenban.asr.config import ModelConfig, load_model_config
 from shenban.asr.data import DataSelection, load_selection, load_split
 from shenban.asr.metrics import CharacterScore, aggregate_scores, character_errors, normalize_text
 from shenban.asr.runtime import WhisperRuntime
+from shenban.asr.training.artifacts import TrainedAdapter, load_trained_adapter
 from shenban.records import Record
 
 EvaluationSplit = Literal["dev", "test"]
@@ -18,6 +19,7 @@ EvaluationSplit = Literal["dev", "test"]
 
 class EvaluationRun(Record):
     model: ModelConfig
+    adapter: TrainedAdapter | None = None
     data: DataSelection
     split: EvaluationSplit
     batch_size: int
@@ -47,6 +49,7 @@ class SpeakerScore(Record):
 
 class BaselineSummary(Record):
     run: EvaluationRun
+    training_global_step: int = 0
     samples: int
     score: CharacterScore
     exact_matches: int
@@ -71,6 +74,7 @@ def summarize(run: EvaluationRun, predictions: list[Prediction], audio_seconds: 
     seconds = sum(prediction.amortized_latency_ms for prediction in predictions) / 1000
     return BaselineSummary(
         run=run,
+        training_global_step=run.adapter.training.global_step if run.adapter is not None else 0,
         samples=len(predictions),
         score=aggregate_scores(prediction.score for prediction in predictions),
         exact_matches=sum(prediction.score.errors == 0 for prediction in predictions),
@@ -115,7 +119,7 @@ def evaluate(run: EvaluationRun, output: Path, resume: bool = False) -> Baseline
         raise ValueError("已有预测含重复或其他划分的样本")
     remaining = [sample for sample in records if sample.sample_id not in completed_ids]
     if remaining:
-        runtime = WhisperRuntime(run.model)
+        runtime = WhisperRuntime(run.model, adapter=run.adapter)
         started = time.perf_counter()
         with prediction_file.open("a") as stream:
             for offset in range(0, len(remaining), run.batch_size):
@@ -153,19 +157,25 @@ class Arguments(argparse.Namespace):
     batch_size: int
     output: Path
     resume: bool
+    adapter: Path | None
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="运行固定协议的完整零适配基线，不更新参数")
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
     parser.add_argument("--batch-size", type=int, default=4)
-    parser.add_argument("--output", type=Path, default=Path("outputs/whisper-small-baseline-v1"))
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--adapter", type=Path)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args(namespace=Arguments())
     if not 1 <= args.batch_size <= 16 or not torch.cuda.is_available():
         raise ValueError("需要有效批次大小和可访问的 CUDA 显卡")
+    model = load_model_config()
+    adapter = load_trained_adapter(args.adapter, model) if args.adapter is not None else None
+    output = args.output or Path("outputs/whisper-small-adapted-v1" if adapter else "outputs/whisper-small-baseline-v1")
     run = EvaluationRun(
-        model=load_model_config(),
+        model=model,
+        adapter=adapter,
         data=load_selection(),
         split=args.split,
         batch_size=args.batch_size,
@@ -174,7 +184,7 @@ def main() -> None:
         converter_version=importlib.metadata.version("opencc-python-reimplemented"),
         gpu_name=torch.cuda.get_device_name(),
     )
-    summary = evaluate(run, args.output / args.split, args.resume)
+    summary = evaluate(run, output / args.split, args.resume)
     print(summary.model_dump_json(indent=2))
 
 

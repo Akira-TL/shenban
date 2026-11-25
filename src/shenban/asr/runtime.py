@@ -4,11 +4,13 @@ from pathlib import Path
 from typing import Literal, Protocol, cast
 
 import torch
+from peft import PeftModel
 from torch import Tensor
 from transformers import WhisperFeatureExtractor, WhisperForConditionalGeneration, WhisperProcessor
 from transformers.tokenization_utils_base import BatchEncoding
 
 from shenban.asr.config import ModelConfig, load_model_config
+from shenban.asr.training.artifacts import TrainedAdapter, load_trained_adapter
 from shenban.preparation import prepare_audio
 from shenban.records import PreparedSample, Record
 
@@ -28,6 +30,8 @@ class SmokeSample(Record):
 
 class SmokeReport(Record):
     model: ModelConfig
+    adapter: TrainedAdapter | None = None
+    training_global_step: int = 0
     device: str
     torch_version: str
     cuda_version: str | None
@@ -55,11 +59,15 @@ class ProcessorAssets(Protocol):
 
 
 class WhisperRuntime:
-    def __init__(self, config: ModelConfig, device: Literal["cuda", "cpu"] = "cuda") -> None:
+    def __init__(
+        self, config: ModelConfig, device: Literal["cuda", "cpu"] = "cuda", adapter: TrainedAdapter | None = None
+    ) -> None:
         if device == "cuda" and not torch.cuda.is_available():
             raise RuntimeError("当前执行环境不能使用 CUDA；请在具备显卡访问的环境运行")
         started = time.perf_counter()
         self.config = config
+        self.adapter = adapter
+        self.adapter_wrapper: PeftModel | None = None
         self.device = torch.device(device)
         torch.manual_seed(config.seed)
         self.processor = cast(
@@ -74,6 +82,14 @@ class WhisperRuntime:
             dtype=torch.float32,
             attn_implementation="sdpa",
         ).to(self.device)
+        if adapter is not None:
+            self.adapter_wrapper = PeftModel.from_pretrained(self.model, str(adapter.directory), is_trainable=False).to(
+                self.device
+            )
+            self.adapter_wrapper.eval()
+            self.model = cast(WhisperForConditionalGeneration, self.adapter_wrapper.get_base_model())
+            if not any("lora_" in name for name, _ in self.model.named_parameters()):
+                raise ValueError("模型中没有加载预期的 LoRA 适配层")
         self.model.eval()
         self.model.generation_config.forced_decoder_ids = None
         self.model.generation_config.language = config.language
@@ -129,6 +145,7 @@ class Arguments(argparse.Namespace):
     config: Path
     manifest: Path
     output: Path
+    adapter: Path | None
 
 
 def main() -> None:
@@ -136,6 +153,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=Path("configs/whisper-small.json"))
     parser.add_argument("--manifest", type=Path, default=Path("data/processed/mdsc-prepared-v1/manifest.jsonl"))
     parser.add_argument("--output", type=Path, default=Path("outputs/model-smoke.json"))
+    parser.add_argument("--adapter", type=Path)
     args = parser.parse_args(namespace=Arguments())
     config = load_model_config(args.config)
     records = [PreparedSample.model_validate_json(line) for line in args.manifest.read_text().splitlines()]
@@ -143,12 +161,15 @@ def main() -> None:
     selected = [next(sample for sample in records if sample.sample_id == name) for name in selected_ids]
     if any(sample.split != "train" or sample.subset != "main" for sample in selected):
         raise ValueError("最小运行验证只使用训练组录音")
-    runtime = WhisperRuntime(config)
+    adapter = load_trained_adapter(args.adapter, config) if args.adapter is not None else None
+    runtime = WhisperRuntime(config, adapter=adapter)
     inference = runtime.transcribe([args.manifest.parent / sample.audio_path for sample in selected])
     free, total = torch.cuda.mem_get_info()
     capability = torch.cuda.get_device_capability()
     report = SmokeReport(
         model=config,
+        adapter=adapter,
+        training_global_step=adapter.training.global_step if adapter is not None else 0,
         device="cuda",
         torch_version=str(torch.__version__),
         cuda_version=torch.version.cuda,
