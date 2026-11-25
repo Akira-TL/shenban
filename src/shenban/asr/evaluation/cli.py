@@ -9,11 +9,15 @@ from shenban.asr.evaluation.render import render_report
 
 class Arguments(argparse.Namespace):
     config: Path
+    plot: bool
+    font: Path | None
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="按固定配对规则汇总完整验证和测试结果")
     parser.add_argument("--config", type=Path, default=Path("configs/paired-comparison.json"))
+    parser.add_argument("--plot", action="store_true")
+    parser.add_argument("--font", type=Path)
     args = parser.parse_args(namespace=Arguments())
     plan = load_comparison_plan(args.config)
     splits: tuple[Literal["dev", "test"], ...] = ("dev", "test")
@@ -29,6 +33,10 @@ def main() -> None:
         )
         print(f"记录：{plan.output_root / split / 'comparison.json'}")
     (plan.output_root / "report.md").write_text(render_report(reports[0], reports[1]))
+    if args.plot:
+        from shenban.asr.evaluation.plot import plot_report
+
+        print(f"对照图：{plot_report(reports[0], reports[1], args.font)}")
 
 
 if __name__ == "__main__":

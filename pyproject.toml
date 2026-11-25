@@ -13,6 +13,7 @@ training = [
   "accelerate>=1.10,<2",
   "safetensors>=0.6,<1",
 ]
+reporting = ["matplotlib>=3.10,<4"]
 
 [dependency-groups]
 dev = ["mypy>=1.13,<2", "ruff>=0.8,<1"]
