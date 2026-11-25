@@ -1,0 +1,12 @@
+{
+  "version": "paired-comparison-v1",
+  "baseline_root": "outputs/whisper-small-baseline-v1",
+  "adapted_root": "outputs/whisper-small-adapted-v1",
+  "output_root": "outputs/paired-comparison-v1",
+  "confidence_level": 0.95,
+  "resamples": 10000,
+  "seed": 20261125,
+  "resampling_unit": "speaker",
+  "statistic": "after_minus_before_micro_cer",
+  "method": "percentile"
+}

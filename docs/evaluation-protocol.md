@@ -40,3 +40,11 @@ bash scripts/asr/baseline.sh --adapter models/whisper-small-lora-v1/adapter --sp
 适配模型默认输出到 `outputs/whisper-small-adapted-v1/<划分>/`，不会覆盖原始基线。它复用同一处理器、数据读取、生成与计分路径，只增加已训练 LoRA 层；评估时关闭随机失活。运行元数据包含实际权重来源、训练结果和选择依据。
 
 报告中的 `optimizer_steps=0` 表示本次推理或评估不更新权重；`training_global_step` 及适配引用中的训练记录另行表达模型已经完成的训练器步骤，二者不可混淆。
+
+## 适配差值的不确定性
+
+比较计划在适配模型最终测试前固定于 `configs/paired-comparison.json`：以说话者为单位，有放回抽取相同数量的说话者；两模型使用完全相同的抽样索引。每次重新累计两模型错误数与参考字符数，计算“适配后 CER 减适配前 CER”，执行 10,000 次，种子 20261125，取第 2.5% 与第 97.5% 分位数。
+
+这一配对和百分位区间的计算方式可参见 [SciPy 官方方法说明](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html)。项目使用既有 NumPy 实现，独立例子校核字符加权以及两模型相同时不引入虚假差值波动，不在训练运行期间更换依赖。
+
+差值为负表示错误减少。逐人给出点估计，总体区间按说话者而非逐条录音重采样；只有两位验证、六位测试说话者，且不是总体随机抽取，因此区间只作为本语料下的经验不确定性描述，不据此声称临床或总体人群效果。
