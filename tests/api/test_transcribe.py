@@ -95,3 +95,11 @@ class TranscriptionAPITests(unittest.TestCase):
         result = ASRResponse.model_validate_json(response.text)
         self.assertEqual(result.decision, "unavailable")
         self.assertEqual(result.transcript_candidates, ())
+
+    def test_demo_upload_rejection_remains_a_readable_page(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            client = TestClient(create_app(SpeechService(FixedRecognizer(), Path(directory))))
+            response = client.post("/demo/transcribe", files={"audio": ("large.wav", b"\0" * 1_100_001)})
+        self.assertEqual(response.status_code, 413)
+        self.assertIn("text/html", response.headers["content-type"])
+        self.assertIn("录音", response.text)
