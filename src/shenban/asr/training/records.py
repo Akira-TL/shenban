@@ -2,6 +2,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from shenban.asr.config import ModelConfig
+from shenban.asr.data import DataSelection
 from shenban.asr.training.config import TrainingSettings
 from shenban.records import Record
 
@@ -35,3 +37,24 @@ class NativeTrainerState(BaseModel):
     best_metric: float | None
     best_model_checkpoint: str | None
     log_history: tuple[NativeHistoryEvent, ...]
+
+
+class EpochEvaluation(Record):
+    step: int
+    epoch: float
+    loss: float
+    cer: float
+
+
+class TrainingEvidence(Record):
+    result: TrainingResult
+    model: ModelConfig
+    data: DataSelection
+    completed_epochs: float
+    selected_checkpoint_step: int
+    selected_validation_cer: float
+    validation_history: tuple[EpochEvaluation, ...]
+    training_seconds: float
+    logged_nonfinite_gradient_steps: tuple[int, ...]
+    trained_adapter_reloaded: bool
+    best_checkpoint_reloaded: bool
