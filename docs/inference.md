@@ -66,4 +66,5 @@ curl --noproxy '*' -F 'model=adapted' \
 
 当前受限沙箱会阻塞 AnyIO 跨线程空任务，表现为测试客户端等待不返回；相同空任务及相同接口测试在宿主运行通过。遇到该限制时在具备线程通信能力的环境运行测试，不通过修改识别逻辑绕过测试。
 
+
 上传方式与大小限制分别依据 [FastAPI 文件上传文档](https://fastapi.tiangolo.com/tutorial/request-files/) 和 [请求体限制文档](https://fastapi.tiangolo.com/advanced/request-body-limits/)；项目实际依赖版本由 `uv.lock` 固定。
