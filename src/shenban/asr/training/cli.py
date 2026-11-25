@@ -6,10 +6,10 @@ from transformers.trainer_utils import TrainOutput
 
 from shenban.asr.config import load_model_config
 from shenban.asr.data import load_selection
-from shenban.asr.training.config import TrainingSettings, load_training_settings
+from shenban.asr.training.config import load_training_settings
 from shenban.asr.training.engine import prepare_training
 from shenban.asr.training.preflight import PreflightReport
-from shenban.records import Record
+from shenban.asr.training.records import TrainingResult
 
 
 class TrainerExecution(Protocol):
@@ -18,14 +18,6 @@ class TrainerExecution(Protocol):
     def save_model(self, output_dir: str) -> None: ...
 
     def save_state(self) -> None: ...
-
-
-class TrainingResult(Record):
-    settings: TrainingSettings
-    global_step: int
-    training_loss: float
-    selected_checkpoint: str | None
-    adapter_directory: Path
 
 
 class Arguments(argparse.Namespace):
