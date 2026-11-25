@@ -7,7 +7,7 @@ from fastapi.openapi.models import OpenAPI
 from fastapi.responses import HTMLResponse
 
 from shenban.api.audio import MAX_UPLOAD_BYTES
-from shenban.api.models import ModelChoice
+from shenban.api.models import ModelChoice, ServiceResult
 from shenban.api.page import render_page
 from shenban.api.service import SpeechService
 from shenban.asr.contracts import ASRResponse
@@ -35,6 +35,12 @@ def create_app(service: SpeechService | None = None) -> FastAPI:
         form_limits={"max_files": 1, "max_fields": 2, "max_part_size": 1024},
     )
 
+    def read_upload(audio: UploadFile, model: ModelChoice) -> ServiceResult:
+        try:
+            return active.transcribe(audio.file.read(MAX_UPLOAD_BYTES + 1), model)
+        finally:
+            audio.file.close()
+
     @app.post(
         "/v1/asr/dysarthria/transcribe",
         response_model=ASRResponse,
@@ -48,10 +54,7 @@ def create_app(service: SpeechService | None = None) -> FastAPI:
         response: Response,
         model: Annotated[ModelChoice, Form()] = "adapted",
     ) -> ASRResponse:
-        try:
-            result = active.transcribe(audio.file.read(MAX_UPLOAD_BYTES + 1), model)
-        finally:
-            audio.file.close()
+        result = read_upload(audio, model)
         response.status_code = result.status_code
         return result.response
 
@@ -67,10 +70,7 @@ def create_app(service: SpeechService | None = None) -> FastAPI:
     def upload_demo(
         audio: Annotated[UploadFile, File()], model: Annotated[ModelChoice, Form()] = "adapted"
     ) -> HTMLResponse:
-        try:
-            result = active.transcribe(audio.file.read(MAX_UPLOAD_BYTES + 1), model)
-        finally:
-            audio.file.close()
+        result = read_upload(audio, model)
         return HTMLResponse(render_page(result.response), status_code=result.status_code)
 
     @app.post("/demo/example", response_class=HTMLResponse, include_in_schema=False)
