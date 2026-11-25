@@ -14,6 +14,7 @@
 - [训练配置与运行](docs/training.md)：固定实验参数、历史预检证据、训练与恢复入口。
 - [适配前后对照](docs/experiments/whisper-small-lora-v1/report.md)：完整验证与测试、逐人变化、置信区间和失败案例。
 - [适配模型卡](docs/models/whisper-small-mdsc-lora-v1.md)：最佳权重来源、数据范围、效果与许可条件。
+- [需求目标核对](docs/reviews/prd-goal-status.md)：本轮研究、第一阶段交付与最终产品目标的达成情况。
 - [数据目录说明](data/README.md)：原始素材位置和派生数据边界。
 - [AGENTS.md](AGENTS.md)：Agent 的任务入口、工程约束和本地议题规则。
 - [CONTEXT.md](CONTEXT.md)：本项目的领域用语。
