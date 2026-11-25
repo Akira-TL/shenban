@@ -4,6 +4,7 @@ from typing import Literal
 
 from shenban.asr.evaluation.comparison import compare
 from shenban.asr.evaluation.config import load_comparison_plan
+from shenban.asr.evaluation.render import render_report
 
 
 class Arguments(argparse.Namespace):
@@ -16,8 +17,10 @@ def main() -> None:
     args = parser.parse_args(namespace=Arguments())
     plan = load_comparison_plan(args.config)
     splits: tuple[Literal["dev", "test"], ...] = ("dev", "test")
+    reports = []
     for split in splits:
         report = compare(plan, split)
+        reports.append(report)
         bounds = report.paired_interval
         print(
             f"{split}：{report.samples} 条，CER {report.before.cer * 100:.2f}% → {report.after.cer * 100:.2f}%，"
@@ -25,6 +28,7 @@ def main() -> None:
             f"{bounds.confidence_level * 100:.0f}% 区间 [{bounds.lower * 100:.2f}, {bounds.upper * 100:.2f}]"
         )
         print(f"记录：{plan.output_root / split / 'comparison.json'}")
+    (plan.output_root / "report.md").write_text(render_report(reports[0], reports[1]))
 
 
 if __name__ == "__main__":
