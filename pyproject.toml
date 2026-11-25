@@ -14,9 +14,18 @@ training = [
   "safetensors>=0.6,<1",
 ]
 reporting = ["matplotlib>=3.10,<4"]
+api = [
+  "fastapi>=0.165.0",
+  "python-multipart>=0.0.34",
+  "uvicorn>=0.54.0",
+]
 
 [dependency-groups]
-dev = ["mypy>=1.13,<2", "ruff>=0.8,<1"]
+dev = [
+  "httpx>=0.28.1",
+  "mypy>=1.13,<2",
+  "ruff>=0.8,<1",
+]
 
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]
