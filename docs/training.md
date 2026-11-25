@@ -1,6 +1,6 @@
 # 领域适配训练准备与运行
 
-2026-11-25 用户授权的首轮非商业研究训练已经完成 3 轮，按验证规则恢复 `checkpoint-660`。完整证据见 [模型卡](models/whisper-small-mdsc-lora-v1.md)。配置在 `configs/training-lora.json`；模型、数据和基线由固定配置与 [评测协议](evaluation-protocol.md) 约束。下文预检的零更新记录属于训练前阶段，不代表本轮训练没有更新参数。
+2026-11-25 用户授权的首轮非商业研究训练已经完成 3 轮，按验证规则恢复 `checkpoint-660`，完整同条件验证与测试也已完成。证据见 [模型卡](models/whisper-small-mdsc-lora-v1.md) 和 [对照报告](experiments/whisper-small-lora-v1/report.md)。配置在 `configs/training-lora.json`；模型、数据和基线由固定配置与 [评测协议](evaluation-protocol.md) 约束。下文预检的零更新记录属于训练前阶段，不代表本轮训练没有更新参数。
 
 ## 首轮配置
 
@@ -32,21 +32,35 @@ PEFT 使用通用 LoRA 包装而不设置文本序列模型任务包装，保留
 
 `outputs/training-preflight/untrained-adapter/` 只保存初始未训练适配权重，重新加载后前向损失同样为 9.556604。该目录是格式验证工件，不能作为已经训练的模型参与效果对照。预检没有创建优化器、执行优化器步或调用训练器训练循环；优化器更新次数为零。
 
-上述显存是当前预检点的实测值，尚不包含正式优化器状态和完整训练过程的峰值；训练后检查点恢复也需要在真实训练产生检查点后验证。
+上述显存仅覆盖该次预检，不包含正式优化器状态和完整训练过程的峰值。后续真实训练检查点的回读验证及其范围记录在模型卡中，不能用预检显存推断全过程峰值。
 
-## 后续显式启动
+## 运行与恢复入口
 
-训练入口不传 `--execute` 时会在创建训练上下文前退出，已实际验证。用户另行决定启动后，使用：
+训练入口不传 `--execute` 时会在创建训练上下文前退出，已实际验证。本轮正式训练使用：
 
 ```sh
 bash scripts/asr/train.sh --execute
 ```
 
-入口要求完整基线存在，且模型、数据、计分、推理与计分依赖版本及预检配置相符。配置改变需重新预检。实际训练会把适配权重与检查点写入 `models/whisper-small-lora-v1/`，终端日志写入 `logs/training.log`，训练器日志目录为 `logs/trainer/`；不会自动向外部跟踪服务上报或上传模型。
+入口要求完整基线存在，且模型、数据、计分、推理与计分依赖版本及预检配置相符。配置改变需重新预检。该次训练把适配权重与检查点写入 `models/whisper-small-lora-v1/`，终端日志写入 `logs/training.log`，训练器日志目录为 `logs/trainer/`；不会自动向外部跟踪服务上报或上传模型。后续重复实验应先设置独立的实验、输出和日志目录，保留本轮产物。
 
 训练器保留检查点、优化器和随机状态。中断续训时在启动命令后追加 `--resume-from-checkpoint` 与实际完整检查点目录；当前已经完成正式训练与最佳验证权重恢复，没有额外模拟中断续训。
 
 正式训练的原生过程和选择依据保存在实验目录的 `trainer_state.json` 与检查点内的同名文件，完成后的导出关联记录为 `result.json`。项目通过明确的训练历史与状态模型读取这些产物，不把训练器步数等同于未经过核验的成功优化器更新次数。
+
+## 同条件评估与报告复现
+
+零适配结果保持在 `outputs/whisper-small-baseline-v1/`，适配结果写入独立的 `outputs/whisper-small-adapted-v1/`。本轮使用以下入口完成全部固定验证、测试和配对统计：
+
+```sh
+bash scripts/asr/baseline.sh --adapter models/whisper-small-lora-v1/adapter --split dev
+bash scripts/asr/baseline.sh --adapter models/whisper-small-lora-v1/adapter --split test
+bash scripts/asr/compare.sh --plot
+```
+
+已有完整预测时，可直接重新汇总配对统计；中断推理的恢复方式见评测协议。绘图使用项目声明的 `reporting` 可选依赖，并可通过 `--font` 指定现有中文字体文件，不改变模型和计分依赖。
+
+原生训练器选择统计与共享评估的精度作用范围差异及诊断证据见评测协议。模型选择保留原生三轮规则；最终适配前后比较统一使用共享路径，没有按最终测试修改参数或重选检查点。
 
 ## 使用条件
 
