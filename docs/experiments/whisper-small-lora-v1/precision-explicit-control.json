@@ -1,0 +1,11 @@
+{
+  "shared_pipeline_encoder_autocast": [
+    true
+  ],
+  "trainer_encoder_autocast": [
+    true,
+    true
+  ],
+  "explicit_control": true,
+  "optimizer_created": false
+}
