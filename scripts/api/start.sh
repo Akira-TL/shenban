@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+cd "$project_root"
+mkdir -p logs outputs/api-tmp
+pid_file="$project_root/logs/inference-api.pid"
+if ! (set -o noclobber; printf '%s\n' "$$" > "$pid_file"); then
+  printf '%s\n' '服务已有运行记录，请先执行 bash scripts/api/stop.sh' >&2
+  exit 1
+fi
+server_pid=""
+cleanup() {
+  trap - EXIT INT TERM
+  if [[ -n "$server_pid" ]]; then
+    kill -TERM "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  fi
+  rm -f -- "$pid_file"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+export HF_HOME="$project_root/models/hf-cache"
+export CUDA_CACHE_PATH="$project_root/models/cuda-cache"
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
+port="${SHENBAN_API_PORT:-8765}"
+printf '本地演示：http://127.0.0.1:%s；日志：logs/inference-api.log\n' "$port"
+uv run --no-cache --frozen --no-sync python -m uvicorn shenban.api.app:create_app \
+  --factory --host 127.0.0.1 --port "$port" --workers 1 \
+  --limit-concurrency 8 --timeout-graceful-shutdown 30 >> logs/inference-api.log 2>&1 &
+server_pid=$!
+wait "$server_pid"

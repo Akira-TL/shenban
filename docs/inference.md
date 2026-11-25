@@ -1,5 +1,45 @@
 # 本地真实音频研究演示
 
+本轮提供本机上传页面和真实模型接口，首轮试用面向喝水、休息、求助等日常短句。现有 MDSC 训练与评测偏短句、唤醒词和家电指令；日常表达的可靠性需要另行用授权录音验证，页面上的建议句子不作为模型已达到效果的证据。
+
+## 你可以怎样试用
+
+上传录音或主动录音可生成待确认的候选文字。
+
+
+第一轮反馈只需记录想表达的原话、识别文字、哪里不方便核对。下一轮效果试用再由目标用户自愿提供少量常用短句和对应文字；录音按舒适方式完成，不以反复说清困难发音为使用门槛。
+
+## 运行、停止与复现
+
+```sh
+bash scripts/api/setup.sh
+bash scripts/api/start.sh
+```
+
+启动脚本以前台方式运行，仅绑定 `127.0.0.1`，日志位于 `logs/inference-api.log`，运行记录为 `logs/inference-api.pid`。模型首次使用时加载并在本进程缓存；同一服务可选择原始模型与既定 `checkpoint-660` 的正式适配导出，不接受任意权重目录或个人档案。
+
+另一个终端可运行：
+
+```sh
+bash scripts/api/verify.sh
+bash scripts/api/stop.sh
+```
+
+验证结果保存到 `outputs/api-smoke-v1/report.json`，验证日志写入 `logs/api-verification.log`。停止脚本核对项目路径与运行入口再发出终止请求，启动入口负责结束子进程和清理运行记录。需要其他空闲端口时设置 `SHENBAN_API_PORT`，同时将验证参数 `--url` 改为相同本机地址。
+
+接口描述由服务提供 `GET /openapi.json`，可用以下静态命令导出到 [OpenAPI 文件](openapi/asr.json)：
+
+```sh
+uv run --frozen --no-sync python -m shenban.api.app --export-openapi docs/openapi/asr.json
+```
+
+直接调用示例：
+
+```sh
+curl --noproxy '*' -F 'model=adapted' \
+  http://127.0.0.1:8765/v1/asr/dysarthria/transcribe
+```
+
 ## 识别接口约定
 
 `POST /v1/asr/dysarthria/transcribe` 接收 `multipart/form-data`：`audio` 为 WAV 文件，`model` 可选 `adapted` 或 `baseline`，默认使用本轮选定的适配模型。文件须为 16 kHz、单声道、16 位 PCM，最长 30 秒；整个请求限制为 1,100,000 字节。

@@ -1,26 +1,102 @@
+import argparse
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, File, Form, Response, UploadFile
+from fastapi.openapi.models import OpenAPI
+from fastapi.responses import HTMLResponse
 
+from shenban.api.audio import MAX_UPLOAD_BYTES
 from shenban.api.models import ModelChoice
+from shenban.api.page import render_page
 from shenban.api.service import SpeechService
 from shenban.asr.contracts import ASRResponse
+from shenban.asr.data import load_selection, load_split
 
 
-def create_app(service: SpeechService) -> FastAPI:
-    app = FastAPI(title="声伴本地研究接口", version="0.1.0", docs_url=None, redoc_url=None, max_body_size=1_100_000)
+def example_audio() -> bytes:
+    data = load_selection()
+    sample = next(item for item in load_split(data, "train") if item.sample_id == "DM0017_0095")
+    return (data.manifest.parent / sample.audio_path).read_bytes()
 
-    @app.post("/v1/asr/dysarthria/transcribe", response_model=ASRResponse)
+
+def create_app(service: SpeechService | None = None) -> FastAPI:
+    if service is None:
+        from shenban.api.backend import WhisperRecognizer
+
+        service = SpeechService(WhisperRecognizer(), Path("outputs/api-tmp"))
+    active = service
+    app = FastAPI(
+        title="声伴本地研究接口",
+        version="0.1.0",
+        docs_url=None,
+        redoc_url=None,
+        max_body_size=MAX_UPLOAD_BYTES,
+        form_limits={"max_files": 1, "max_fields": 2, "max_part_size": 1024},
+    )
+
+    @app.post(
+        "/v1/asr/dysarthria/transcribe",
+        response_model=ASRResponse,
+        responses={
+            400: {"model": ASRResponse, "description": "录音格式、内容或时长无效"},
+            503: {"model": ASRResponse, "description": "识别模型或本机资源不可用"},
+        },
+    )
     def transcribe(
         audio: Annotated[UploadFile, File()],
         response: Response,
         model: Annotated[ModelChoice, Form()] = "adapted",
     ) -> ASRResponse:
         try:
-            result = service.transcribe(audio.file.read(1_100_001), model)
+            result = active.transcribe(audio.file.read(MAX_UPLOAD_BYTES + 1), model)
         finally:
             audio.file.close()
         response.status_code = result.status_code
         return result.response
 
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    def index() -> str:
+        return render_page()
+
+    @app.get("/health", include_in_schema=False)
+    def health() -> str:
+        return "ok"
+
+    @app.post("/demo/transcribe", response_class=HTMLResponse, include_in_schema=False)
+    def upload_demo(
+        audio: Annotated[UploadFile, File()], model: Annotated[ModelChoice, Form()] = "adapted"
+    ) -> HTMLResponse:
+        try:
+            result = active.transcribe(audio.file.read(MAX_UPLOAD_BYTES + 1), model)
+        finally:
+            audio.file.close()
+        return HTMLResponse(render_page(result.response), status_code=result.status_code)
+
+    @app.post("/demo/example", response_class=HTMLResponse, include_in_schema=False)
+    def example_demo(model: Annotated[ModelChoice, Form()] = "adapted") -> HTMLResponse:
+        try:
+            payload = example_audio()
+        except (OSError, ValueError, StopIteration):
+            return HTMLResponse(render_page(error="本机研究示例不可用，可以上传自己的录音试用。"), status_code=503)
+        result = active.transcribe(payload, model)
+        return HTMLResponse(render_page(result.response), status_code=result.status_code)
+
     return app
+
+
+class Arguments(argparse.Namespace):
+    export_openapi: Path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="导出本地识别接口结构，不运行推理")
+    parser.add_argument("--export-openapi", type=Path, default=Path("docs/openapi/asr.json"))
+    args = parser.parse_args(namespace=Arguments())
+    schema = OpenAPI.model_validate(create_app().openapi())
+    args.export_openapi.parent.mkdir(parents=True, exist_ok=True)
+    args.export_openapi.write_text(schema.model_dump_json(by_alias=True, exclude_none=True, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
