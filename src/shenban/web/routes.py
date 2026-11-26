@@ -1,0 +1,38 @@
+from collections.abc import Callable
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from shenban.api.page import render_page
+
+
+def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist: Path | None = None) -> None:
+    directory = (
+        frontend_dist if frontend_dist is not None else Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    )
+    index = directory / "index.html"
+    assets = directory / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="assets")
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/review", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/show", response_class=HTMLResponse, include_in_schema=False)
+    def frontend() -> Response:
+        if index.is_file():
+            return FileResponse(index, media_type="text/html")
+        return HTMLResponse(render_page())
+
+    @app.get("/research", response_class=HTMLResponse, include_in_schema=False)
+    def research() -> str:
+        return render_page()
+
+    @app.get("/demo/example.wav", include_in_schema=False)
+    def sample() -> Response:
+        try:
+            payload = example_audio()
+        except (OSError, ValueError, StopIteration):
+            raise HTTPException(status_code=503, detail="本机研究示例不可用，可以上传自己的录音试用。") from None
+        return Response(payload, media_type="audio/wav", headers={"Cache-Control": "no-store"})
