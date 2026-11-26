@@ -1,11 +1,13 @@
-# 本地真实音频研究演示
+# 本地真实音频研究与表达演示
 
-本轮提供本机上传页面和真实模型接口，首轮试用面向喝水、休息、求助等日常短句。现有 MDSC 训练与评测偏短句、唤醒词和家电指令；日常表达的可靠性需要另行用授权录音验证，页面上的建议句子不作为模型已达到效果的证据。
+本轮提供品牌表达界面、原研究页面和真实模型接口，首轮试用面向喝水、休息、求助等日常短句。现有 MDSC 训练与评测偏短句、唤醒词和家电指令；日常表达的可靠性需要另行用授权录音验证，页面上的建议句子不作为模型已达到效果的证据。
 
 ## 你可以怎样试用
 
 上传录音或主动录音可生成待确认的候选文字。
 
+
+蓝白品牌界面的安装、截图和验证范围见 [前端试用说明](design/bp-aligned/implementation.md)。旧研究页面位于 `/research`，保留原模型与适配模型的上传对比，不提供确认展示或播报。
 
 第一轮反馈只需记录想表达的原话、识别文字、哪里不方便核对。下一轮效果试用再由目标用户自愿提供少量常用短句和对应文字；录音按舒适方式完成，不以反复说清困难发音为使用门槛。
 
@@ -13,7 +15,8 @@
 
 ```sh
 bash scripts/api/setup.sh
-bash scripts/api/start.sh
+bash scripts/web/setup.sh
+bash scripts/web/start.sh
 ```
 
 启动脚本以前台方式运行，仅绑定 `127.0.0.1`，日志位于 `logs/inference-api.log`，运行记录为 `logs/inference-api.pid`。模型首次使用时加载并在本进程缓存；同一服务可选择原始模型与既定 `checkpoint-660` 的正式适配导出，不接受任意权重目录或个人档案。
@@ -42,7 +45,7 @@ curl --noproxy '*' -F 'model=adapted' \
 
 ## 识别接口约定
 
-`POST /v1/asr/dysarthria/transcribe` 接收 `multipart/form-data`：`audio` 为 WAV 文件，`model` 可选 `adapted` 或 `baseline`，默认使用本轮选定的适配模型。文件须为 16 kHz、单声道、16 位 PCM，最长 30 秒；整个请求限制为 1,100,000 字节。
+`POST /v1/asr/dysarthria/transcribe` 接收 `multipart/form-data`：`audio` 为 WAV 文件，`model` 可选 `adapted` 或 `baseline`，默认使用本轮选定的适配模型。文件须为 16 kHz、单声道、16 位 PCM，最长 30 秒；整个请求限制为 1,100,000 字节。品牌界面先在浏览器内解码并转换支持的录音格式，再调用此接口；旧研究页面和直接调用仍需提交合规WAV。
 
 成功响应沿用 [识别数据契约](contracts.md) 的 `ASRResponse`：候选文字保持 `needs_confirmation`，分数缺失时使用 `score_type=unavailable` 和 `score=null`，不生成虚构时间戳或音素判断。识别输出不产生已确认文本，也不自动进入播报。
 

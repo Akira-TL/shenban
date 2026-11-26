@@ -6,6 +6,8 @@
 
 ## 阅读入口
 
+- [蓝白品牌表达端](docs/design/bp-aligned/implementation.md)：按参赛材料重画的录音、核对与展示三页，附本机启动方法和实际截图。
+- [当前能力与产品差距](docs/design/bp-aligned/capabilities.md)：区分已验证的成人构音障碍研究、第一阶段交付和参赛产品目标。
 - [原始技术需求书 V3.0](docs/prd/声伴_构音障碍识别与个性化语音重建_技术需求_v3.0.md)：产品目标、阶段边界与验收要求。
 - [第一阶段执行规格与议题索引](.scratch/phase-a-asr/spec.md)：A01–A08 的执行顺序、依赖和验收切片。
 - [MDSC 素材盘点](docs/materials/mdsc-inventory.md)：已经核对的包结构、文本标注与评估划分事实。
