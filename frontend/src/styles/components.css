@@ -118,7 +118,8 @@
 #draft-text {
   width: 100%;
   min-width: 0;
-  min-height: 156px;
+  min-height: 144px;
+  height: 144px;
   padding: 16px clamp(16px, 1.62vw, 24px);
   margin-top: clamp(4px, 0.67vw, 10px);
   resize: vertical;
@@ -139,7 +140,8 @@
 .listen-button {
   justify-content: flex-start;
   gap: 22px;
-  min-height: 72px;
+  min-height: 68px;
+  padding-block: 8px;
   padding-inline: 24px;
   margin-top: 6px;
 }

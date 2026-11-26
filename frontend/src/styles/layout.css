@@ -185,14 +185,18 @@
   min-height: 556px;
 }
 .review-panel {
-  gap: 14px;
+  gap: 8px;
+  padding: 24px;
+}
+.review-heading label {
+  font-size: clamp(25px, 2.3vw, 34px);
 }
 .review-actions {
   display: grid;
   grid-template-columns: 1.25fr 1fr;
   gap: 16px;
   margin-top: auto;
-  padding-top: 16px;
+  padding-top: 0;
 }
 .review-guide {
   padding: 20px 18px 32px;
