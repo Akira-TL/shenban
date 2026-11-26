@@ -128,12 +128,12 @@
   font: 650 clamp(30px, 3.8vw, 56px)/1.35 var(--font);
 }
 #draft-text::placeholder {
-  color: #8291b6;
+  color: var(--muted);
   font-size: 24px;
   font-weight: 400;
 }
 .edit-hint {
-  color: #7686b7;
+  color: var(--muted);
   font-size: clamp(18px, 1.48vw, 22px);
 }
 .listen-button {
