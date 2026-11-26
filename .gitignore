@@ -19,3 +19,5 @@ __pycache__/
 .ruff_cache/
 .DS_Store
 __MACOSX/
+/frontend/node_modules/
+/frontend/dist/
