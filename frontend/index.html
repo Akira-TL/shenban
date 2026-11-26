@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#edf6ff" />
+    <meta name="description" content="声伴，陪你慢慢说，让想表达的话被听见。" />
+    <title>声伴 · 随时说一说</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="声伴导航">
+        <a id="brand-home" class="brand" href="/" aria-label="声伴，重新开始">
+          <img src="/assets/brand/logo.png" alt="声伴" width="220" height="82" />
+        </a>
+        <nav class="side-nav" aria-label="主要导航">
+          <button
+            id="nav-express"
+            class="nav-button"
+            type="button"
+            aria-current="page"
+            aria-label="随时说一说"
+          >
+            <i class="ph-duotone ph-microphone" aria-hidden="true"></i>
+            <span class="nav-label">随时说一说</span>
+          </button>
+          <button id="nav-phrases" class="nav-button" type="button" aria-label="常用表达">
+            <i class="ph-duotone ph-chat-circle-text" aria-hidden="true"></i>
+            <span class="nav-label">常用表达</span>
+          </button>
+          <button id="nav-help" class="nav-button" type="button" aria-label="使用帮助">
+            <i class="ph-duotone ph-question" aria-hidden="true"></i>
+            <span class="nav-label">使用帮助</span>
+          </button>
+        </nav>
+        <p class="privacy-badge row">
+          <i class="ph-duotone ph-lock-simple" aria-hidden="true"></i>
+          本机处理
+        </p>
+      </aside>
+
+      <div class="app-content">
+        <header class="topbar row">
+          <p class="page-name">随时说一说</p>
+          <ol class="stepper" aria-label="表达步骤">
+            <li class="row" data-step="speak" aria-current="step">
+              <span class="step-number">1</span><span>表达</span>
+            </li>
+            <li class="row" data-step="review">
+              <span class="step-number">2</span><span>核对</span>
+            </li>
+            <li class="row" data-step="show">
+              <span class="step-number">3</span><span>展示</span>
+            </li>
+          </ol>
+          <div class="header-actions row">
+            <span class="experience-badge">本地体验</span>
+            <button id="help-button" class="icon-button" type="button" aria-label="打开使用帮助">
+              <i class="ph-duotone ph-question" aria-hidden="true"></i>
+            </button>
+          </div>
+        </header>
+
+        <main id="main" tabindex="-1">
+          <div id="notice" class="notice" role="alert" hidden></div>
+
+          <section id="screen-speak" class="screen screen--speak" aria-labelledby="speak-title">
+            <div class="hero">
+              <div class="hero-copy">
+                <h1 id="speak-title" tabindex="-1">今天，想说点什么？</h1>
+                <p>慢慢说，也可以从常用表达开始。</p>
+              </div>
+              <img
+                class="hero-art"
+                src="/assets/brand/companion.png"
+                alt=""
+                width="1536"
+                height="1024"
+              />
+            </div>
+
+            <div class="workspace speak-workspace">
+              <section class="panel record-panel" aria-labelledby="record-title">
+                <h2 id="record-title">用自己的节奏，说一句话</h2>
+                <button
+                  id="record-orb"
+                  class="record-orb"
+                  type="button"
+                  aria-label="录音，点击开始或结束"
+                  aria-describedby="record-hint"
+                  aria-pressed="false"
+                  data-input-action
+                >
+                  <i class="ph-duotone ph-microphone" aria-hidden="true"></i>
+                </button>
+                <button
+                  id="record-button"
+                  class="primary-button record-button"
+                  type="button"
+                  aria-describedby="record-hint"
+                  aria-pressed="false"
+                  data-input-action
+                >
+                  <span id="record-icon" aria-hidden="true"></span>
+                  <span id="record-label">开始录音</span>
+                </button>
+                <p id="record-hint" class="record-hint">点一下开始，再点一下结束</p>
+                <div
+                  id="processing"
+                  class="processing-box row"
+                  role="status"
+                  aria-live="polite"
+                  hidden
+                >
+                  <i class="ph-duotone ph-circle-notch" aria-hidden="true"></i>
+                  <p id="processing-message">正在听懂这句话，请稍等。</p>
+                  <button id="cancel-request" class="secondary-button" type="button">取消</button>
+                </div>
+                <div class="input-actions">
+                  <button
+                    id="upload-button"
+                    class="secondary-button"
+                    type="button"
+                    data-input-action
+                  >
+                    <i class="ph-duotone ph-upload-simple" aria-hidden="true"></i>
+                    <span>上传录音</span>
+                  </button>
+                  <button id="type-button" class="secondary-button" type="button" data-input-action>
+                    <i class="ph-duotone ph-keyboard" aria-hidden="true"></i>
+                    <span>直接打字</span>
+                  </button>
+                  <button
+                    id="example-button"
+                    class="secondary-button"
+                    type="button"
+                    data-input-action
+                  >
+                    <i class="ph-duotone ph-play" aria-hidden="true"></i>
+                    <span>试用示例</span>
+                  </button>
+                </div>
+                <input id="audio-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm" hidden />
+              </section>
+
+              <section class="panel phrases-panel" aria-labelledby="phrases-title">
+                <div class="panel-heading row">
+                  <h2 id="phrases-title" tabindex="-1">常用表达</h2>
+                  <p>点一句，再确认。</p>
+                </div>
+                <div class="phrase-grid">
+                  <button
+                    class="phrase-button phrase-button--water"
+                    type="button"
+                    data-phrase="我想喝水"
+                    data-input-action
+                  >
+                    <i class="ph-duotone ph-pint-glass" aria-hidden="true"></i>
+                    <span>我想喝水</span>
+                  </button>
+                  <button
+                    class="phrase-button phrase-button--rest"
+                    type="button"
+                    data-phrase="我想休息"
+                    data-input-action
+                  >
+                    <i class="ph-duotone ph-bed" aria-hidden="true"></i>
+                    <span>我想休息</span>
+                  </button>
+                  <button
+                    class="phrase-button phrase-button--help"
+                    type="button"
+                    data-phrase="请帮帮我"
+                    data-input-action
+                  >
+                    <i class="ph-duotone ph-hand-heart" aria-hidden="true"></i>
+                    <span>请帮帮我</span>
+                  </button>
+                  <button
+                    class="phrase-button phrase-button--unwell"
+                    type="button"
+                    data-phrase="我不舒服"
+                    data-input-action
+                  >
+                    <i class="ph-duotone ph-thermometer" aria-hidden="true"></i>
+                    <span>我不舒服</span>
+                  </button>
+                </div>
+              </section>
+            </div>
+
+            <footer class="footer-tip row">
+              <span class="footer-brand" aria-hidden="true"
+                ><img src="/assets/brand/logo.png" alt="" width="220" height="82"
+              /></span>
+              <p>先核对，再给对方看。</p>
+            </footer>
+          </section>
+
+          <section
+            id="screen-review"
+            class="screen screen--review"
+            aria-labelledby="review-title"
+            hidden
+          >
+            <div class="hero">
+              <div class="hero-copy">
+                <h1 id="review-title" tabindex="-1">先核对，再安心表达</h1>
+                <p>改成你真正想说的话，再交给对方。</p>
+              </div>
+              <img
+                class="hero-art"
+                src="/assets/brand/companion.png"
+                alt=""
+                width="1536"
+                height="1024"
+              />
+            </div>
+
+            <div class="workspace review-workspace">
+              <section class="panel review-panel" aria-label="核对和修改表达">
+                <div class="review-heading row">
+                  <label id="draft-source" for="draft-text">识别结果</label>
+                  <span class="status-badge status-badge--pending row">待你核对</span>
+                </div>
+                <textarea
+                  id="draft-text"
+                  rows="2"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-describedby="edit-hint"
+                  placeholder="写下你想说的话"
+                ></textarea>
+                <p id="edit-hint" class="edit-hint row">
+                  <i class="ph-duotone ph-pencil-simple" aria-hidden="true"></i>
+                  点文字就能修改
+                </p>
+                <button
+                  id="listen-button"
+                  class="secondary-button listen-button"
+                  type="button"
+                  hidden
+                >
+                  <i class="ph-duotone ph-play" aria-hidden="true"></i>
+                  听听原录音
+                </button>
+                <div class="review-actions">
+                  <button id="confirm-button" class="primary-button" type="button">
+                    <i class="ph-duotone ph-check-circle" aria-hidden="true"></i>
+                    确认这句话
+                  </button>
+                  <button id="retry-button" class="secondary-button" type="button">
+                    <i class="ph-duotone ph-arrow-counter-clockwise" aria-hidden="true"></i>
+                    重说一次
+                  </button>
+                </div>
+              </section>
+
+              <aside class="panel review-guide" aria-label="核对小提示">
+                <div class="review-companion" aria-hidden="true">
+                  <img src="/assets/brand/companion.png" alt="" width="1536" height="1024" />
+                </div>
+                <ul class="guide-list">
+                  <li class="row">
+                    <i class="ph-duotone ph-pencil-simple" aria-hidden="true"></i
+                    ><span>文字可以改</span>
+                  </li>
+                  <li class="row">
+                    <i class="ph-duotone ph-arrow-counter-clockwise" aria-hidden="true"></i
+                    ><span>不满意可以重说</span>
+                  </li>
+                  <li class="row">
+                    <i class="ph-duotone ph-play" aria-hidden="true"></i
+                    ><span>确认后，由你播放</span>
+                  </li>
+                </ul>
+              </aside>
+            </div>
+
+            <footer class="footer-tip row">
+              <span class="footer-brand" aria-hidden="true"
+                ><img src="/assets/brand/logo.png" alt="" width="220" height="82"
+              /></span>
+              <p>你的表达，由你确认。</p>
+            </footer>
+          </section>
+
+          <section id="screen-show" class="screen screen--show" aria-labelledby="show-title" hidden>
+            <div class="hero">
+              <div class="hero-copy">
+                <h1 id="show-title" tabindex="-1">这是我想说的</h1>
+                <p>把确认好的表达，清楚地给对方看。</p>
+              </div>
+              <img
+                class="hero-art"
+                src="/assets/brand/companion.png"
+                alt=""
+                width="1536"
+                height="1024"
+              />
+            </div>
+
+            <section class="panel show-panel" aria-label="已确认的表达">
+              <span class="status-badge status-badge--confirmed row">
+                <i class="ph-duotone ph-check-circle" aria-hidden="true"></i>
+                已由你确认
+              </span>
+              <p id="confirmed-text" class="confirmed-text" dir="auto"></p>
+              <p class="voice-badge row">
+                <i class="ph-duotone ph-speaker-high" aria-hidden="true"></i>
+                设备标准音色
+              </p>
+              <button id="speak-button" class="primary-button speak-button" type="button">
+                <span id="speak-icon" aria-hidden="true">
+                  <i class="ph-duotone ph-speaker-high"></i>
+                </span>
+                <span id="speak-label">播放标准语音</span>
+              </button>
+              <div class="show-actions">
+                <button id="edit-button" class="secondary-button" type="button">
+                  <i class="ph-duotone ph-pencil-simple" aria-hidden="true"></i>
+                  修改文字
+                </button>
+                <button id="new-button" class="secondary-button" type="button">
+                  <i class="ph-duotone ph-arrow-counter-clockwise" aria-hidden="true"></i>
+                  再说一句
+                </button>
+              </div>
+            </section>
+
+            <footer class="footer-tip row">
+              <span class="footer-brand" aria-hidden="true"
+                ><img src="/assets/brand/logo.png" alt="" width="220" height="82"
+              /></span>
+              <p>只有你点击，才会播放。</p>
+            </footer>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <dialog id="help-dialog" aria-labelledby="help-title">
+      <div class="dialog-heading row">
+        <h2 id="help-title">慢慢来，这样就能表达</h2>
+        <button id="close-help-button" class="icon-button" type="button" aria-label="关闭使用帮助">
+          <i class="ph-duotone ph-x" aria-hidden="true"></i>
+        </button>
+      </div>
+      <ol class="help-steps">
+        <li>点“开始录音”说一句话，再点一下结束。也可以上传录音、直接打字或选择常用表达。</li>
+        <li>核对文字，点文字就能修改。确认是自己的意思后，点“确认这句话”。</li>
+        <li>把文字给对方看；需要发声时，点“播放标准语音”。</li>
+      </ol>
+      <p class="help-boundary">
+        播放使用设备标准音色。个人音色、训练和设备联动在此演示中尚未接入。
+      </p>
+    </dialog>
+    <audio id="recording-audio" preload="none" hidden></audio>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

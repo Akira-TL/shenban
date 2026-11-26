@@ -1,0 +1,244 @@
+.primary-button {
+  min-height: clamp(68px, 5.4vw, 80px);
+  background: var(--gradient);
+  color: white;
+  font-size: clamp(24px, 2vw, 30px);
+  box-shadow:
+    inset 0 2px 3px #fff5,
+    0 5px 14px #477af727;
+}
+.secondary-button i {
+  color: var(--blue);
+}
+.record-button {
+  font-size: clamp(28px, 2.45vw, 36px);
+}
+.record-orb {
+  align-self: center;
+  justify-self: center;
+  width: clamp(144px, 12vw, 180px);
+  aspect-ratio: 1;
+  padding: 0;
+  border: clamp(14px, 1.2vw, 18px) solid #edf7ff;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f4fbff, #a7daff);
+  color: #0781ff;
+  box-shadow:
+    inset 0 0 0 2px white,
+    inset 0 -8px 20px #70b6f23b;
+}
+.record-orb i {
+  font-size: clamp(70px, 5.9vw, 88px);
+}
+.record-orb[aria-pressed="true"] {
+  color: #e14869;
+  background: #ffe4ee;
+}
+.record-button[aria-pressed="true"] {
+  background: linear-gradient(110deg, #f36b83, #bd4bb7);
+}
+.record-hint {
+  color: var(--muted);
+  text-align: center;
+  font-size: clamp(17px, 1.48vw, 22px);
+}
+.input-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 0.94vw, 14px);
+  margin-top: clamp(4px, 0.8vw, 12px);
+}
+.input-actions button {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 12px 4px;
+  border-radius: 20px;
+  font-size: clamp(15px, 1.35vw, 20px);
+}
+.processing-box {
+  flex-wrap: wrap;
+  padding: 14px;
+  border-radius: 20px;
+  background: #e9f2ff;
+  color: #3b5494;
+}
+.processing-box p {
+  flex: 1;
+  min-width: 150px;
+  font-size: 18px;
+}
+.processing-box button {
+  min-height: 56px;
+  font-size: 18px;
+}
+.phrase-button {
+  flex-direction: column;
+  gap: 12px;
+  min-height: clamp(138px, 10.75vw, 160px);
+  padding: 18px 10px;
+  border-radius: 26px;
+  background: #e7f5ff;
+  font-size: clamp(23px, 1.82vw, 27px);
+  --icon-color: #42b6f4;
+}
+.phrase-button i {
+  color: var(--icon-color);
+  font-size: clamp(52px, 4.44vw, 66px);
+}
+.phrase-button--rest {
+  background: #eee7ff;
+  --icon-color: #8952ed;
+}
+.phrase-button--help {
+  background: #fff6dd;
+  --icon-color: #f7b54b;
+}
+.phrase-button--unwell {
+  background: #defaf0;
+  --icon-color: #ff7381;
+}
+.status-badge,
+.voice-badge {
+  padding: 8px 22px;
+  border-radius: 32px;
+  font: 550 clamp(19px, 1.48vw, 22px)/1.5 var(--font);
+}
+.status-badge--pending {
+  background: #e9e0ff;
+  color: #6740c6;
+}
+.status-badge--confirmed {
+  align-self: flex-start;
+  background: #dcfaf3;
+}
+.status-badge--confirmed i {
+  color: #08b59e;
+  font-size: 1.6em;
+}
+#draft-text {
+  width: 100%;
+  min-width: 0;
+  min-height: 156px;
+  padding: 16px clamp(16px, 1.62vw, 24px);
+  margin-top: clamp(4px, 0.67vw, 10px);
+  resize: vertical;
+  border: 2px solid #a5d4ff;
+  border-radius: 24px;
+  background: linear-gradient(110deg, #f3f9ff, #e6f2ff);
+  font: 650 clamp(30px, 3.8vw, 56px)/1.35 var(--font);
+}
+#draft-text::placeholder {
+  color: #8291b6;
+  font-size: 24px;
+  font-weight: 400;
+}
+.edit-hint {
+  color: #7686b7;
+  font-size: clamp(18px, 1.48vw, 22px);
+}
+.listen-button {
+  justify-content: flex-start;
+  gap: 22px;
+  min-height: 72px;
+  padding-inline: 24px;
+  margin-top: 6px;
+}
+.listen-button i {
+  padding: 10px;
+  border-radius: 50%;
+  background: white;
+  font-size: 28px;
+}
+.review-actions button {
+  min-height: 84px;
+  padding-inline: 14px;
+  font-size: clamp(24px, 1.9vw, 28px);
+  white-space: nowrap;
+}
+.guide-list li {
+  min-height: 76px;
+  padding: 10px 16px;
+  border: 1px solid white;
+  border-radius: 28px;
+  background: #ffffff9c;
+  font: 650 23px/1.5 var(--font);
+}
+.guide-list i {
+  padding: 10px;
+  border-radius: 18px;
+  background: color-mix(in srgb, currentColor 15%, white);
+  color: #0782f8;
+  font-size: 32px;
+}
+.guide-list li:nth-child(2) i {
+  color: #7f3bfb;
+}
+.guide-list li:nth-child(3) i {
+  color: #07b5a0;
+}
+.confirmed-text {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  width: 100%;
+  min-height: 140px;
+  padding: 20px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  text-align: center;
+  font: 800 clamp(48px, 8.35vw, 124px)/1.35 var(--font);
+  letter-spacing: -2px;
+}
+.confirmed-text[data-length="long"] {
+  font-size: clamp(32px, 4.5vw, 68px);
+}
+.voice-badge {
+  padding: 6px 22px;
+  background: #e1eeff;
+}
+.voice-badge i {
+  color: var(--blue);
+}
+.speak-button {
+  width: min(600px, 100%);
+  min-height: clamp(74px, 6.46vw, 96px);
+  margin: 16px 0 28px;
+  font-size: clamp(25px, 2.56vw, 38px);
+}
+.show-actions button {
+  gap: 8px;
+  min-height: 72px;
+  padding: 10px 6px;
+  font-size: clamp(18px, 1.82vw, 27px);
+}
+dialog {
+  width: min(640px, calc(100% - 32px));
+  max-height: calc(100svh - 40px);
+  padding: clamp(22px, 2vw, 30px);
+  overflow-y: auto;
+  border: 1px solid white;
+  border-radius: 30px;
+  background: #f5faff;
+  color: #101548;
+}
+dialog::backdrop {
+  background: #18295866;
+  backdrop-filter: blur(4px);
+}
+.dialog-heading {
+  justify-content: space-between;
+}
+.dialog-heading h2 {
+  font-size: clamp(24px, 1.9vw, 28px);
+}
+.help-steps {
+  display: grid;
+  gap: 18px;
+  padding: 24px 0 24px 28px;
+}
+.help-boundary {
+  padding-top: 18px;
+  border-top: 1px solid #d8e4f6;
+  color: var(--muted);
+  font-size: 18px;
+}
