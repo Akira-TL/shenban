@@ -39,7 +39,7 @@ def main() -> None:
     temporary_manifest = manifest.with_suffix(".json.tmp")
     temporary_manifest.write_text(result.model_dump_json(by_alias=True, indent=2) + "\n")
     temporary_manifest.replace(manifest)
-    for avatar, original, _ in prepared:
+    for _avatar, original, _ in prepared:
         if original.parent == destination:
             original.unlink()
     print("三组九款显示资源已生成；原始图保留在docs/design/avatars/originals")
