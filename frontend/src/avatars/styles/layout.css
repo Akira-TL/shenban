@@ -1,0 +1,232 @@
+.sb-avatar-picker {
+  --sb-avatar-ink: #20345b;
+  --sb-avatar-muted: #5d6d88;
+  --sb-avatar-blue: #465ec8;
+  --sb-avatar-line: #dce4f5;
+  width: min(720px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100svh - 24px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #ffffff;
+  border-radius: 30px;
+  color: var(--sb-avatar-ink);
+  background: #f8faff;
+  box-shadow: 0 24px 90px #21356333;
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow: hidden;
+  color-scheme: light;
+}
+
+.sb-avatar-picker[open] {
+  display: flex;
+  flex-direction: column;
+  animation: sb-avatar-appear 180ms ease-out;
+}
+
+.sb-avatar-picker::backdrop {
+  background: #20305470;
+  backdrop-filter: blur(5px);
+}
+
+.sb-avatar-picker *,
+.sb-avatar-picker *::before,
+.sb-avatar-picker *::after {
+  box-sizing: border-box;
+}
+
+.sb-avatar-picker [hidden] {
+  display: none !important;
+}
+
+.sb-avatar-picker :is(p, h2, h3, figure) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sb-avatar-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 26px 18px;
+  background: linear-gradient(115deg, #e6f6ff, #f2edff 80%, #f9f2ff);
+}
+
+.sb-avatar-heading {
+  min-width: 0;
+}
+
+.sb-avatar-picker .sb-avatar-eyebrow {
+  margin-bottom: 4px;
+  color: #5a668e;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.sb-avatar-picker .sb-avatar-title {
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.sb-avatar-body {
+  min-height: 0;
+  padding: 18px 26px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.sb-avatar-picker .sb-avatar-privacy {
+  margin-bottom: 16px;
+  padding: 10px 13px;
+  border: 1px solid #e4d9b8;
+  border-radius: 14px;
+  color: #6e5623;
+  background: #fffbef;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.sb-avatar-sources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.sb-avatar-source-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
+.sb-avatar-source-copy strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.sb-avatar-source-copy span {
+  font-size: 11px;
+  color: var(--sb-avatar-muted);
+}
+
+.sb-avatar-content {
+  min-width: 0;
+}
+
+.sb-avatar-picker :is(.sb-avatar-status, .sb-avatar-error) {
+  margin: 0 0 15px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.sb-avatar-status {
+  color: #425982;
+  background: #eef4ff;
+}
+
+.sb-avatar-error {
+  border: 1px solid #edc7bc;
+  color: #873d31;
+  background: #fff4ef;
+}
+
+.sb-avatar-footer {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 10px;
+  padding: 16px 26px max(18px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--sb-avatar-line);
+  background: #ffffff;
+}
+
+.sb-avatar-selection {
+  color: #4f6084;
+  font-size: 13px;
+}
+
+.sb-avatar-actions {
+  display: grid;
+  grid-template-columns: minmax(80px, 0.55fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.sb-avatar-picker .sb-avatar-existing {
+  color: var(--sb-avatar-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+@keyframes sb-avatar-appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 420px) {
+  .sb-avatar-picker {
+    width: calc(100% - 16px);
+    max-height: calc(100svh - 16px);
+    max-height: calc(100dvh - 16px);
+    border-radius: 24px;
+  }
+
+  .sb-avatar-header {
+    padding: 17px 16px 14px;
+  }
+
+  .sb-avatar-body {
+    padding: 14px 14px 18px;
+    scrollbar-gutter: auto;
+  }
+
+  .sb-avatar-footer {
+    padding: 13px 16px max(14px, env(safe-area-inset-bottom));
+  }
+
+  .sb-avatar-picker .sb-avatar-title {
+    font-size: 21px;
+  }
+
+  .sb-avatar-sources {
+    gap: 7px;
+  }
+
+  .sb-avatar-source-copy {
+    text-align: center;
+  }
+
+  .sb-avatar-source-copy strong {
+    font-size: 12px;
+  }
+
+  .sb-avatar-source-copy span {
+    font-size: 10px;
+  }
+
+  .sb-avatar-actions {
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sb-avatar-picker[open],
+  .sb-avatar-picker * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

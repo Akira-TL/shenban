@@ -83,8 +83,11 @@ function profile(state: OnboardingState): string {
   const locked = state.busy !== null || operationLocked(state);
   const dateMode = state.draft.ageMode === "birthDate";
   return `<section class="profile-content"><h1 id="step-title" class="sr-only" tabindex="-1">创建儿童档案</h1>
-    <figure class="default-avatar"><img src="/assets/brand/companion.png" alt="声伴默认星星伙伴头像" />
-      <figcaption>使用声伴默认伙伴头像</figcaption></figure>
+    <figure class="default-avatar">
+      <button type="button" class="avatar-edit" data-action="avatar-edit" ${locked ? "disabled" : ""}>
+        <img src="${escape(state.avatar?.previewUrl ?? "/assets/brand/companion.png")}" alt="当前选择的头像" />
+        <span>${state.avatar ? escape(state.avatar.label) : "默认星星伙伴"} · 设置头像</span>
+      </button></figure>
     ${syntheticExplanation(state)}
     <form id="profile-form" novalidate><fieldset class="profile-fields glass-card" ${locked ? "disabled" : ""}>
       <legend class="sr-only">儿童基本资料</legend>
@@ -211,6 +214,13 @@ function complete(state: OnboardingState, celebrate: boolean): string {
     <div class="complete-mark ${celebrate ? "celebrate" : ""}">${icon("check")}</div>
     <h1 id="step-title" tabindex="-1">${child.dataOrigin === "synthetic" ? "测试档案已创建！" : "档案已创建！"}<br />欢迎加入声伴</h1>
     <p class="lead">${escape(child.nickname)}，我们一起慢慢来。</p>
+    ${
+      child.avatarAssetId
+        ? `<figure class="default-avatar"><img
+          src="/api/v1/assets/avatar/${encodeURIComponent(child.avatarAssetId)}" alt="已保存的头像" />
+          <figcaption>已保存到本次儿童档案</figcaption></figure>`
+        : ""
+    }
     <div class="companion-scene complete-scene"><img src="/assets/brand/companion.png" alt="星星伙伴欢迎你加入声伴" /></div>
     <div class="feature-shortcuts" aria-label="功能介绍">
       <button type="button" data-feature="expression">${icon("music-note")}<span>随时表达</span></button>
@@ -266,11 +276,13 @@ export function footer(state: OnboardingState): string {
       `${
         state.busy === "preparing"
           ? "正在准备提交…"
-          : state.busy === "creating"
-            ? "正在创建档案…"
-            : state.busy === "checking"
-              ? "正在核对结果…"
-              : "同意并继续"
+          : state.busy === "uploadingAvatar"
+            ? "正在处理头像…"
+            : state.busy === "creating"
+              ? "正在创建档案…"
+              : state.busy === "checking"
+                ? "正在核对结果…"
+                : "同意并继续"
       } ${icon("arrow-right")}`,
       disabled,
     )}

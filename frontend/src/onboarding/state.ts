@@ -1,4 +1,5 @@
 import type { IdentityResponse } from "../account/contracts.ts";
+import type { AvatarSelection } from "../avatars/index.ts";
 import type {
   Child,
   FieldError,
@@ -23,6 +24,8 @@ export interface PendingOperation {
   status: "draft" | "prepared" | "unknown" | "completed" | "expired";
   createDispatched: boolean;
   childId: string | null;
+  avatarFile: File | null;
+  avatarAssetId: string | null;
 }
 
 export interface Notice {
@@ -35,6 +38,7 @@ export interface OnboardingState {
   step: Step;
   role: SelectedRole | null;
   draft: ProfileDraft;
+  avatar: AvatarSelection | null;
   service: boolean;
   modelImprovement: boolean;
   verificationRef: string;
@@ -42,7 +46,7 @@ export interface OnboardingState {
   context: OnboardingContext | null;
   serverTime: string | null;
   access: "idle" | "loading" | "ready" | "signedOut" | "error";
-  busy: "loading" | "preparing" | "creating" | "checking" | null;
+  busy: "loading" | "preparing" | "uploadingAvatar" | "creating" | "checking" | null;
   notice: Notice | null;
   errors: readonly FieldError[];
   operation: PendingOperation | null;
@@ -57,6 +61,7 @@ export function initialState(): OnboardingState {
     step: 1,
     role: null,
     draft: emptyDraft(),
+    avatar: null,
     service: false,
     modelImprovement: false,
     verificationRef: "",

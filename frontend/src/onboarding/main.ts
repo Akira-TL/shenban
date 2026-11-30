@@ -1,6 +1,7 @@
 import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/duotone/style.css";
 import "./styles.css";
+import { openAvatarPicker, releaseAvatarSelection } from "../avatars/index.ts";
 import { isGender } from "./contracts.ts";
 import {
   OnboardingFlow,
@@ -18,6 +19,7 @@ const state = initialState();
 let modalReturn = "#step-title";
 let modalScroll = 0;
 let celebrationPlayed = false;
+let pickerGeneration = 0;
 
 function changed(focus?: string): void {
   const celebrate =
@@ -43,6 +45,7 @@ function clearEditableOperation(): void {
 }
 
 function go(step: Step): void {
+  pickerGeneration += 1;
   state.step = step;
   state.notice = null;
   state.errors = [];
@@ -89,7 +92,33 @@ async function submit(resume = false): Promise<void> {
     return;
   }
   if (!state.service || !state.verificationRef.trim()) return;
-  await flow.submit(result.profile);
+  await flow.submit({
+    ...result.profile,
+    ...(state.avatar?.kind === "builtin" ? { avatarAssetId: state.avatar.assetId } : {}),
+  });
+}
+
+async function pickAvatar(): Promise<void> {
+  if (state.step !== 3 || state.busy || operationLocked(state) || !contextReady(state)) return;
+  const generation = ++pickerGeneration;
+  const previous = state.avatar;
+  const owner = state.session?.data.userId;
+  const selected = await openAvatarPicker(previous, {
+    allowPhoto: state.context?.photoStagingAllowed === true,
+    notice:
+      state.context?.dataOrigin === "synthetic"
+        ? "当前为虚构资料测试，请使用插画或不含个人信息的测试图片。"
+        : "照片先在本页预览，主动同意必要用途后才会上传处理。",
+  });
+  if (!selected) return;
+  if (generation !== pickerGeneration || state.step !== 3 || owner !== state.session?.data.userId) {
+    if (selected.previewUrl !== previous?.previewUrl) releaseAvatarSelection(selected);
+    return;
+  }
+  clearEditableOperation();
+  if (selected.previewUrl !== previous?.previewUrl) releaseAvatarSelection(previous);
+  state.avatar = selected;
+  changed('[data-action="avatar-edit"]');
 }
 
 function closeModal(): void {
@@ -124,6 +153,9 @@ async function act(action: string): Promise<void> {
       break;
     case "profile-next":
       profileNext();
+      break;
+    case "avatar-edit":
+      await pickAvatar();
       break;
     case "reload":
       await flow.load();
@@ -168,7 +200,7 @@ document.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
   const control = target.closest<HTMLButtonElement>("button");
-  if (!control || control.disabled) return;
+  if (!control || control.disabled || !control.closest("#onboarding-app")) return;
   if (control.dataset.action) {
     void act(control.dataset.action);
     return;
@@ -193,7 +225,8 @@ document.addEventListener("click", (event) => {
 document.addEventListener(
   "cancel",
   (event) => {
-    if (!(event.target instanceof HTMLDialogElement)) return;
+    if (!(event.target instanceof HTMLDialogElement) || event.target.id !== "onboarding-dialog")
+      return;
     event.preventDefault();
     closeModal();
   },
@@ -201,7 +234,8 @@ document.addEventListener(
 );
 
 document.addEventListener("submit", (event) => {
-  if (!(event.target instanceof HTMLFormElement)) return;
+  if (!(event.target instanceof HTMLFormElement) || !event.target.closest("#onboarding-app"))
+    return;
   event.preventDefault();
   if (event.target.id === "profile-form") profileNext();
   if (event.target.id === "consent-form") void submit();
@@ -271,12 +305,23 @@ for (const event of ["online", "offline"] as const) {
 
 window.addEventListener("beforeunload", (event) => {
   if (state.navigating || (state.step === 5 && state.child)) return;
-  if (state.draft.nickname || state.draft.ageYears || state.draft.birthDate || state.operation) {
+  if (
+    state.draft.nickname ||
+    state.draft.ageYears ||
+    state.draft.birthDate ||
+    state.operation ||
+    state.avatar
+  ) {
     event.preventDefault();
     event.returnValue = "";
   }
 });
-window.addEventListener("pagehide", () => flow.dispose());
+window.addEventListener("pagehide", () => {
+  pickerGeneration += 1;
+  releaseAvatarSelection(state.avatar);
+  state.avatar = null;
+  flow.dispose();
+});
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) {
     state.child = null;

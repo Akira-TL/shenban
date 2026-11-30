@@ -1,0 +1,240 @@
+.sb-avatar-picker button {
+  min-width: 48px;
+  min-height: 48px;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sb-avatar-picker :is(button, input):focus-visible {
+  outline: 3px solid #355bd5;
+  outline-offset: 3px;
+}
+
+.sb-avatar-picker button:disabled {
+  cursor: default;
+}
+
+.sb-avatar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 10px 16px;
+  border: 1px solid var(--sb-avatar-line);
+  border-radius: 16px;
+  color: #465c89;
+  background: #ffffff;
+  font-weight: 650;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  transition: background-color 140ms ease;
+}
+
+.sb-avatar-button svg {
+  flex: 0 0 auto;
+  width: 23px;
+  height: 23px;
+}
+
+.sb-avatar-button--primary {
+  border-color: transparent;
+  border-radius: 18px;
+  color: #ffffff;
+  background: linear-gradient(105deg, #1876a5, #5b67d6 65%, #8256ce);
+  box-shadow: 0 4px 12px #5c65c526;
+}
+
+.sb-avatar-button--primary:disabled {
+  color: #4c5a73;
+  background: #e2e8f3;
+  box-shadow: none;
+}
+
+.sb-avatar-button--icon {
+  flex: 0 0 48px;
+  width: 48px;
+  padding: 10px;
+  border-color: #ffffffb3;
+  border-radius: 50%;
+  color: #516487;
+  background: #ffffffb3;
+}
+
+.sb-avatar-button--source {
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 12px 11px;
+  border-radius: 18px;
+  background: #ffffff;
+}
+
+.sb-avatar-button--source[aria-pressed="true"] {
+  border-color: #8d9de8;
+  color: #4a54b6;
+  background: #eeefff;
+  box-shadow: inset 0 0 0 1px #a3b0ed;
+}
+
+.sb-avatar-button--source[data-unavailable="true"] {
+  color: #6e7891;
+  background: #f4f6fa;
+}
+
+.sb-avatar-catalog {
+  display: grid;
+  gap: 20px;
+}
+
+.sb-avatar-picker .sb-avatar-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sb-avatar-group-count {
+  color: #5d6b92;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.sb-avatar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sb-avatar-button--avatar {
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 10px 8px;
+  border: 2px solid #e5eaf6;
+  border-radius: 21px;
+  color: #4b5d80;
+  background: #ffffff;
+}
+
+.sb-avatar-button--avatar[aria-pressed="true"] {
+  border-color: #7785db;
+  color: #414d9d;
+  background: #f0f1ff;
+  box-shadow: 0 4px 12px #6879be12;
+}
+
+.sb-avatar-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 134px;
+  aspect-ratio: 1;
+  border-radius: 17px;
+  background: #f5f8ff;
+}
+
+.sb-avatar-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+}
+
+.sb-avatar-image-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  border-radius: inherit;
+  color: #67779c;
+  background: #f2f5fd;
+  font-size: 12px;
+}
+
+.sb-avatar-checked {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  color: #ffffff;
+  background: #6b74cd;
+}
+
+.sb-avatar-checked svg {
+  width: 17px;
+  height: 17px;
+}
+
+.sb-avatar-button--avatar[aria-pressed="true"] .sb-avatar-checked {
+  display: grid;
+}
+
+.sb-avatar-name {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.sb-avatar-retry {
+  width: 100%;
+  margin-top: 18px !important;
+  font-size: 13px !important;
+}
+
+@media (hover: hover) {
+  .sb-avatar-button--secondary:hover:not(:disabled),
+  .sb-avatar-button--icon:hover:not(:disabled) {
+    background: #f0f4ff;
+  }
+
+  .sb-avatar-button--source:hover:not(:disabled),
+  .sb-avatar-button--avatar:hover:not(:disabled) {
+    border-color: #9cabe7;
+  }
+
+  .sb-avatar-button--primary:hover:not(:disabled) {
+    filter: brightness(1.045);
+  }
+}
+
+@media (max-width: 420px) {
+  .sb-avatar-button--source {
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px 3px;
+  }
+
+  .sb-avatar-grid {
+    gap: 7px;
+  }
+
+  .sb-avatar-button--avatar {
+    gap: 7px;
+    padding: 7px 6px;
+    border-radius: 17px;
+  }
+
+  .sb-avatar-picture {
+    border-radius: 12px;
+  }
+
+  .sb-avatar-picker .sb-avatar-actions > button {
+    padding-right: 7px;
+    padding-left: 7px;
+    font-size: 14px;
+  }
+}

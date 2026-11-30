@@ -118,6 +118,7 @@ export function createChild(
   payload: PrepareRequest,
   prepared: PreparedConsent,
   csrfToken: string,
+  avatarAssetId?: string,
 ): Promise<ApiResponse<Child>> {
   return request(
     "/children",
@@ -131,6 +132,7 @@ export function createChild(
       },
       body: JSON.stringify({
         ...payload.profile,
+        ...(avatarAssetId === undefined ? {} : { avatarAssetId }),
         verificationRef: payload.verificationRef,
         consentId: prepared.consentId,
       }),
@@ -145,4 +147,64 @@ export function readOperation(operationId: string): Promise<ApiResponse<Operatio
 
 export function readChild(childId: string): Promise<ApiResponse<Child>> {
   return request(`/children/${encodeURIComponent(childId)}`, isChild);
+}
+
+export interface UploadedAvatar {
+  readonly assetId: string;
+  readonly width: number;
+  readonly height: number;
+  readonly byteSize: number;
+  readonly mimeType: "image/webp";
+  readonly expiresAt: string | null;
+  readonly dataOrigin: "synthetic" | "real";
+}
+
+function isUploadedAvatar(value: unknown): value is UploadedAvatar {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "assetId" in value &&
+    typeof value.assetId === "string" &&
+    value.assetId.length > 0 &&
+    "width" in value &&
+    value.width === 512 &&
+    "height" in value &&
+    value.height === 512 &&
+    "byteSize" in value &&
+    typeof value.byteSize === "number" &&
+    Number.isSafeInteger(value.byteSize) &&
+    value.byteSize > 0 &&
+    value.byteSize <= 800 * 1024 &&
+    "mimeType" in value &&
+    value.mimeType === "image/webp" &&
+    "expiresAt" in value &&
+    (value.expiresAt === null ||
+      (typeof value.expiresAt === "string" && Number.isFinite(Date.parse(value.expiresAt)))) &&
+    "dataOrigin" in value &&
+    (value.dataOrigin === "synthetic" || value.dataOrigin === "real")
+  );
+}
+
+export function uploadAvatar(
+  file: File,
+  prepared: PreparedConsent,
+  operationId: string,
+  csrfToken: string,
+): Promise<ApiResponse<UploadedAvatar>> {
+  const body = new FormData();
+  body.append("file", file);
+  return request(
+    "/assets/avatar",
+    isUploadedAvatar,
+    {
+      method: "POST",
+      headers: {
+        "X-CSRF-Token": csrfToken,
+        "Idempotency-Key": `${operationId}:avatar`,
+        "X-Onboarding-Consent": prepared.consentId,
+      },
+      body,
+    },
+    [201],
+  );
 }

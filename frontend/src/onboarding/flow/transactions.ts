@@ -1,4 +1,5 @@
 import { AccountError, restoreSession } from "../../account/api.ts";
+import { releaseAvatarSelection } from "../../avatars/index.ts";
 import {
   createChild,
   OnboardingError,
@@ -6,6 +7,7 @@ import {
   readChild,
   readContext,
   readOperation,
+  uploadAvatar,
 } from "../api.ts";
 import type { ApiResponse, ChildProfile, OperationStatus } from "../contracts.ts";
 import { emptyDraft } from "../profile.ts";
@@ -89,6 +91,8 @@ export class OnboardingFlow {
     this.state.serverTime = session.meta.serverTime;
     this.armExpiry();
     if (previous && previous !== session.data.userId) {
+      releaseAvatarSelection(this.state.avatar);
+      this.state.avatar = null;
       this.state.draft = emptyDraft();
       this.state.child = null;
       this.state.context = null;
@@ -103,6 +107,8 @@ export class OnboardingFlow {
           prepared: null,
           status: "unknown",
           childId: null,
+          avatarFile: null,
+          avatarAssetId: null,
         };
       }
       throw new OnboardingError("账号已变化，旧资料已清除。请切回提交账号查询原操作。", 403);
@@ -262,6 +268,9 @@ export class OnboardingFlow {
     this.state.service = false;
     this.state.modelImprovement = false;
     this.state.verificationRef = "";
+    releaseAvatarSelection(this.state.avatar);
+    this.state.avatar = null;
+    operation.avatarFile = null;
     this.state.errors = [];
     this.state.notice = null;
     operation.createDispatched = false;
@@ -303,6 +312,8 @@ export class OnboardingFlow {
         status: "draft",
         createDispatched: false,
         childId: null,
+        avatarFile: this.state.avatar?.kind === "photo" ? this.state.avatar.file : null,
+        avatarAssetId: profile.avatarAssetId ?? null,
         payload: {
           operationId,
           profile,
@@ -345,6 +356,27 @@ export class OnboardingFlow {
         operation.status = "prepared";
         writing = false;
       }
+      if (operation.avatarFile && !operation.avatarAssetId) {
+        if (this.state.context?.photoStagingAllowed !== true) {
+          throw new OnboardingError("当前协议尚未允许提交前暂存照片，可返回选择虚拟头像。", 403);
+        }
+        this.state.busy = "uploadingAvatar";
+        this.changed();
+        writing = true;
+        const uploaded = await uploadAvatar(
+          operation.avatarFile,
+          operation.prepared,
+          operation.operationId,
+          csrfToken,
+        );
+        if (!this.current(generation)) return;
+        this.sessionValid();
+        if (uploaded.data.dataOrigin !== this.state.context?.dataOrigin) {
+          throw new OnboardingError("头像资源与当前资料来源不一致，不能继续创建。", 409);
+        }
+        operation.avatarAssetId = uploaded.data.assetId;
+        writing = false;
+      }
       this.state.busy = "creating";
       this.state.notice = null;
       this.changed();
@@ -352,7 +384,12 @@ export class OnboardingFlow {
       operation.createDispatched = true;
       operation.status = "unknown";
       writing = true;
-      const created = await createChild(operation.payload, operation.prepared, csrfToken);
+      const created = await createChild(
+        operation.payload,
+        operation.prepared,
+        csrfToken,
+        operation.avatarAssetId ?? undefined,
+      );
       if (!this.current(generation)) return;
       writing = false;
       operation.childId = created.data.childId;
@@ -398,5 +435,7 @@ export function recoveredOperation(operationId: string): PendingOperation {
     status: "unknown",
     createDispatched: true,
     childId: null,
+    avatarFile: null,
+    avatarAssetId: null,
   };
 }

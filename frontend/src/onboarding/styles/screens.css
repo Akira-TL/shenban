@@ -180,6 +180,26 @@
   margin: -3px auto 21px;
   text-align: center;
 }
+.avatar-edit {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 48px;
+  margin: 0 auto;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 18px;
+  color: #37528b;
+  background: transparent;
+}
+.avatar-edit > span {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.avatar-edit:hover {
+  background: #ffffff85;
+}
 .default-avatar img {
   width: 120px;
   height: 120px;
