@@ -31,12 +31,18 @@ class ConsentReference:
 def migrate_current_consents(connection: sqlite3.Connection, now: datetime) -> None:
     connection.executescript(SCHEMA)
     connection.execute("BEGIN IMMEDIATE")
-    migration_id = "current-consent-20261201-v1"
+    migration_id = "current-consent-20261201-v2"
     applied = connection.execute(
         "SELECT 1 FROM product_schema_migrations WHERE migration_id = ?", (migration_id,)
     ).fetchone()
     if applied is not None:
         return
+    connection.execute(
+        "DELETE FROM product_consent_current WHERE EXISTS (SELECT 1 FROM product_consents p "
+        "JOIN product_consents peer ON peer.guardian_id = p.guardian_id AND peer.child_id = p.child_id "
+        "AND peer.purpose = p.purpose AND peer.granted_at = p.granted_at AND peer.created_at = p.created_at "
+        "AND peer.consent_id != p.consent_id WHERE p.consent_id = product_consent_current.consent_id)"
+    )
     connection.execute(
         "INSERT INTO product_consent_current "
         "(guardian_id, child_id, purpose, consent_id, revision, created_at, updated_at) "
@@ -44,8 +50,10 @@ def migrate_current_consents(connection: sqlite3.Connection, now: datetime) -> N
         "FROM product_consents p WHERE NOT EXISTS (SELECT 1 FROM product_consents newer "
         "WHERE newer.guardian_id = p.guardian_id AND newer.child_id = p.child_id AND newer.purpose = p.purpose "
         "AND (newer.granted_at > p.granted_at OR (newer.granted_at = p.granted_at "
-        "AND (newer.created_at > p.created_at OR (newer.created_at = p.created_at "
-        "AND newer.consent_id > p.consent_id))))) "
+        "AND newer.created_at > p.created_at))) "
+        "AND NOT EXISTS (SELECT 1 FROM product_consents peer WHERE peer.guardian_id = p.guardian_id "
+        "AND peer.child_id = p.child_id AND peer.purpose = p.purpose AND peer.granted_at = p.granted_at "
+        "AND peer.created_at = p.created_at AND peer.consent_id != p.consent_id) "
         "AND NOT EXISTS (SELECT 1 FROM product_consent_current selected WHERE selected.guardian_id = p.guardian_id "
         "AND selected.child_id = p.child_id AND selected.purpose = p.purpose)",
         (now.timestamp(),),

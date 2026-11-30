@@ -15,7 +15,7 @@ from shenban.api.models import ModelChoice, Recognition
 from shenban.api.service import SpeechService
 from shenban.product.children.models import ChildProfile, ChildView, CreateChildRequest, PrepareConsentRequest
 from shenban.product.children.onboarding.fixtures import issue_synthetic_permission
-from shenban.product.database import ProductSettings
+from shenban.product.database import ProductSettings, connect
 from shenban.product.identity import provision_identity
 from shenban.product.identity.models import Role
 
@@ -438,3 +438,36 @@ class ChildManagementTests(unittest.TestCase):
         current = fixture.client.get(path).json()["data"][0]
         self.assertEqual(current["revision"], 1)
         self.assertIsNone(current["revokedAt"])
+
+    def test_legacy_consents_with_indistinguishable_order_do_not_grant_processing(self) -> None:
+        fixture = self.registered_child()
+        consent_id = fixture.client.get(f"/api/v1/children/{fixture.child.child_id}/consents").json()["data"][0][
+            "consentId"
+        ]
+        with connect(self.settings) as connection:
+            connection.execute("DROP TABLE product_consent_current")
+            connection.execute("DELETE FROM product_schema_migrations")
+            connection.execute(
+                "UPDATE product_consents SET revoked_at = granted_at, revision = 2 WHERE consent_id = ?",
+                (consent_id,),
+            )
+            connection.execute(
+                "INSERT INTO product_consents "
+                "(consent_id, child_id, guardian_id, purpose, policy_version, evidence_ref, granted_at, "
+                "expires_at, revoked_at, revision, created_at, updated_at, created_by, data_origin) "
+                "SELECT ?, child_id, guardian_id, purpose, policy_version, evidence_ref, granted_at, "
+                "expires_at, NULL, 1, created_at, updated_at, created_by, data_origin "
+                "FROM product_consents WHERE consent_id = ?",
+                ("ffffffff-ffff-ffff-ffff-ffffffffffff", consent_id),
+            )
+        with self.client() as upgraded:
+            upgraded.cookies.update(fixture.client.cookies)
+            child = upgraded.get(f"/api/v1/children/{fixture.child.child_id}")
+            self.assertEqual(child.status_code, 200)
+            self.assertEqual(child.json()["data"]["capabilities"], [])
+            edit = upgraded.patch(
+                f"/api/v1/children/{fixture.child.child_id}",
+                json={"nickname": "不应获权", "expectedRevision": 1},
+                headers=fixture.headers(),
+            )
+            self.assertEqual(edit.status_code, 403)
