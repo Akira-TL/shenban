@@ -1,5 +1,6 @@
 import { roleNames } from "./contracts.ts";
 import type { AccountState, IdentityResponse, Notice } from "./contracts.ts";
+import { onboardingReturnPath } from "./return.ts";
 
 function required<T extends HTMLElement>(id: string, kind: new () => T): T {
   const element = document.getElementById(id);
@@ -175,6 +176,43 @@ function setButton(id: string, icon: string, label: string, loading: boolean): v
   setText(`${id}-label`, label);
 }
 
+function showReturn(state: AccountState): void {
+  const onboardingPath = onboardingReturnPath(window.location.search);
+  const destination = onboardingPath ?? "/";
+  required("account-back", HTMLAnchorElement).href = destination;
+  setText("account-back-label", onboardingPath ? "返回引导" : "返回表达");
+  const unavailableBack = required("unavailable-back", HTMLAnchorElement);
+  unavailableBack.href = destination;
+  unavailableBack.textContent = onboardingPath ? "返回引导" : "返回表达入口";
+  setText(
+    "account-description",
+    onboardingPath
+      ? "登录后可点击“返回引导”，继续完成设置。"
+      : "在这里登录，查看属于你的身份与能力。",
+  );
+  setText(
+    "companion-description",
+    onboardingPath
+      ? "登录后返回引导，继续先前选择的设置。"
+      : "返回表达入口，继续录音、核对文字，或直接打字。",
+  );
+  setText("account-continue-label", onboardingPath ? "返回引导" : "返回表达");
+  required("account-continue-icon", HTMLElement).className = onboardingPath
+    ? "ph-duotone ph-arrow-right"
+    : "ph-duotone ph-chat-circle-text";
+  const continuation = required("account-continue", HTMLAnchorElement);
+  const enabled = onboardingPath === null || state.phase === "signedIn";
+  if (enabled) {
+    continuation.href = destination;
+    continuation.removeAttribute("aria-disabled");
+    continuation.removeAttribute("tabindex");
+  } else {
+    continuation.removeAttribute("href");
+    continuation.setAttribute("aria-disabled", "true");
+    continuation.tabIndex = -1;
+  }
+}
+
 export function renderAccount(state: AccountState, focus = false): void {
   const busy = ["restoring", "signingIn", "refreshing", "signingOut"].includes(state.phase);
   const coolingDown = state.notice?.retryAt ? state.notice.retryAt > Date.now() : false;
@@ -183,6 +221,7 @@ export function renderAccount(state: AccountState, focus = false): void {
   panels.login.hidden = state.phase !== "signedOut" && state.phase !== "signingIn";
   panels.unavailable.hidden = state.phase !== "unavailable";
   panels.identity.hidden = !("session" in state);
+  showReturn(state);
   controls.credential.disabled = busy;
   required("login-button", HTMLButtonElement).disabled = busy || coolingDown;
   controls.retry.disabled = busy || coolingDown;

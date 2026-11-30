@@ -16,9 +16,9 @@
         <a class="brand-link" href="/" aria-label="声伴，返回表达">
           <img src="/assets/brand/logo.png" alt="声伴" width="220" height="82" />
         </a>
-        <a class="back-link" href="/">
+        <a id="account-back" class="back-link" href="/">
           <i class="ph-duotone ph-arrow-left" aria-hidden="true"></i>
-          返回表达
+          <span id="account-back-label">返回表达</span>
         </a>
       </header>
 
@@ -26,7 +26,7 @@
         <div class="page-heading">
           <p class="eyebrow">陪你慢慢说</p>
           <h1>我的账号</h1>
-          <p>在这里登录，查看属于你的身份与能力。</p>
+          <p id="account-description">在这里登录，查看属于你的身份与能力。</p>
         </div>
 
         <div class="account-layout">
@@ -37,7 +37,7 @@
                 每一份表达，都值得被听见
               </span>
               <h2>按自己的节奏，<br />安心说一说。</h2>
-              <p>返回表达入口，继续录音、核对文字，或直接打字。</p>
+              <p id="companion-description">返回表达入口，继续录音、核对文字，或直接打字。</p>
             </div>
             <img
               class="companion-art"
@@ -78,7 +78,7 @@
                 <i class="ph-duotone ph-arrow-clockwise" aria-hidden="true"></i>
                 重新读取账号
               </button>
-              <a class="text-link" href="/">返回表达入口</a>
+              <a id="unavailable-back" class="text-link" href="/">返回表达入口</a>
             </section>
 
             <section id="account-login" class="account-card" aria-labelledby="login-title" hidden>
@@ -181,9 +181,13 @@
               </section>
 
               <div class="account-actions">
-                <a class="primary-action" href="/">
-                  <i class="ph-duotone ph-chat-circle-text" aria-hidden="true"></i>
-                  返回表达
+                <a id="account-continue" class="primary-action" href="/">
+                  <i
+                    id="account-continue-icon"
+                    class="ph-duotone ph-chat-circle-text"
+                    aria-hidden="true"
+                  ></i>
+                  <span id="account-continue-label">返回表达</span>
                 </a>
                 <button id="refresh-identity" class="secondary-action" type="button">
                   <i id="refresh-icon" class="ph-duotone ph-arrow-clockwise" aria-hidden="true"></i>

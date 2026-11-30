@@ -229,6 +229,10 @@ h1 {
   color: white;
   box-shadow: 0 4px 14px #6268df20;
 }
+.primary-action[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: wait;
+}
 #login-button {
   margin-top: 18px;
 }

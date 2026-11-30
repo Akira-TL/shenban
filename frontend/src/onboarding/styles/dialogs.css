@@ -1,0 +1,117 @@
+dialog {
+  width: min(600px, calc(100% - 32px));
+  max-height: 88svh;
+  margin: auto;
+  padding: 24px;
+  border: 1px solid #dce3f2;
+  border-radius: 24px;
+  color: #1b2b50;
+  background: #fbfdff;
+  overflow: auto;
+  box-shadow: 0 20px 90px #22376740;
+}
+dialog::backdrop {
+  background: #18274b66;
+  backdrop-filter: blur(4px);
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog h2 {
+  font-size: 21px;
+  line-height: 1.6;
+}
+dialog > p {
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.9;
+}
+.dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dialog-header .icon-button {
+  flex: 0 0 48px;
+  margin-top: -8px;
+  margin-right: -10px;
+}
+.document-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.95;
+  margin: 18px 0 24px;
+}
+.dialog-footer {
+  border-top: 1px solid #e0e6f3;
+  padding-top: 18px;
+}
+.dialog-footer p {
+  text-align: center;
+  margin-top: 10px;
+}
+.dialog-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+.dialog-feature-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  margin-bottom: 15px;
+  border-radius: 20px;
+  background: #eef0ff;
+  color: #6471db;
+  font-size: 36px;
+}
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes brand-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes companion-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes check-enter {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes confetti {
+  from {
+    transform: scale(0.5) rotate(-12deg);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.8) rotate(15deg);
+    opacity: 0;
+  }
+}

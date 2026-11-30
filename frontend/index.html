@@ -34,6 +34,10 @@
             <i class="ph-duotone ph-question" aria-hidden="true"></i>
             <span class="nav-label">使用帮助</span>
           </button>
+          <a class="nav-button" href="/onboarding" aria-label="创建儿童档案">
+            <i class="ph-duotone ph-user-plus" aria-hidden="true"></i>
+            <span class="nav-label">创建档案</span>
+          </a>
         </nav>
         <p class="privacy-badge row">
           <i class="ph-duotone ph-lock-simple" aria-hidden="true"></i>
@@ -64,6 +68,25 @@
         </header>
 
         <main id="main" tabindex="-1">
+          <section id="child-context" class="child-context" aria-label="当前儿童" hidden>
+            <i id="child-context-icon" class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+            <div
+              id="child-context-status"
+              class="child-context-copy"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <p id="child-context-title" class="child-context-title"></p>
+              <p id="child-context-detail" class="child-context-detail"></p>
+            </div>
+            <div class="child-context-actions">
+              <button id="child-context-retry" class="secondary-button" type="button" hidden>
+                重新核验
+              </button>
+              <a id="child-context-account" href="/account" hidden>前往账号</a>
+            </div>
+          </section>
           <div id="notice" class="notice" role="alert" hidden></div>
 
           <section id="screen-speak" class="screen screen--speak" aria-labelledby="speak-title">

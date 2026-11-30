@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { onboardingReturnPath } from "../src/account/return.ts";
+
+test("账号登录后可返回本站引导", () => {
+  assert.equal(onboardingReturnPath("?next=/onboarding"), "/onboarding");
+});
+
+test("只传回引导中已经选定的角色", () => {
+  assert.equal(onboardingReturnPath("?next=/onboarding&role=child"), "/onboarding?role=child");
+  assert.equal(
+    onboardingReturnPath("?next=/onboarding&role=guardian"),
+    "/onboarding?role=guardian",
+  );
+  assert.equal(
+    onboardingReturnPath("?role=therapist&next=%2Fonboarding"),
+    "/onboarding?role=therapist",
+  );
+});
+
+test("外站、协议地址和含用户信息的地址均不能作为返回目标", () => {
+  const targets = [
+    "https://example.com/onboarding",
+    "http://127.0.0.1:8765/onboarding",
+    "//example.com/onboarding",
+    "//user:password@example.com/onboarding",
+    "https://user:password@localhost/onboarding",
+    "javascript:alert(1)",
+    "data:text/html,example",
+    "\\\\example.com\\onboarding",
+    "/\\example.com/onboarding",
+    "/onboarding/../account",
+    "/onboarding/",
+    "/onboarding?nickname=小星",
+    "/onboarding#credential=secret",
+    "/onboarding\r\nhttps://example.com",
+    "/onboarding\u0000",
+    " /onboarding",
+    "%2Fonboarding",
+  ];
+  for (const target of targets) {
+    assert.equal(onboardingReturnPath(`?next=${encodeURIComponent(target)}`), null, target);
+  }
+});
+
+test("不接受重复参数、未经允许的角色或敏感资料", () => {
+  const queries = [
+    "",
+    "?role=guardian",
+    "?next=",
+    "?next=/onboarding&next=/onboarding",
+    "?next=/onboarding&next=//example.com",
+    "?next=/onboarding&n%65xt=/onboarding",
+    "?next=/onboarding&role=guardian&role=guardian",
+    "?next=/onboarding&role=",
+    "?next=/onboarding&role=admin",
+    "?next=/onboarding&role=collaborator",
+    "?next=/onboarding&role=Guardian",
+    "?next=/onboarding&role=guardian%26credential%3Dsecret",
+    "?next=/onboarding&credential=secret",
+    "?next=/onboarding&sessionId=secret",
+    "?next=/onboarding&userId=private",
+    "?next=/onboarding&nickname=小星&ageYears=6",
+    "?next=/onboarding&redirect=/account",
+    "?next=/onboarding&role=guardian&verificationRef=private",
+  ];
+  for (const query of queries) assert.equal(onboardingReturnPath(query), null, query);
+});

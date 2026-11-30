@@ -5,6 +5,7 @@ import { exampleRecording, recognizeWav } from "./api.ts";
 import { AudioCapture } from "./audio/capture.ts";
 import { StandardSpeech } from "./audio/speech.ts";
 import { normalizeAudio } from "./audio/wav.ts";
+import { ChildContext } from "./child-context.ts";
 import { beginDraft, confirmDraft, revise } from "./state.ts";
 import type { InputSource, Session } from "./state.ts";
 import { elements, notify, setRecordMode, showBusy, showSession, showSpeaking } from "./view.ts";
@@ -18,14 +19,28 @@ let busy = false;
 let speaking = false;
 const recorder = new AudioCapture();
 const speech = new StandardSpeech();
+const childContext = new ChildContext(() => {
+  clearSession();
+  showSession(session, false, false);
+});
+
+function updateInputMode(mode: "idle" | "recording" | "busy"): void {
+  setRecordMode(mode);
+  childContext.render(mode, session.screen === "speak" ? null : session.source);
+}
 
 function navigate(replace = false, focus = true): void {
-  const path = session.screen === "speak" ? "/" : `/${session.screen}`;
-  if (location.pathname !== path) {
+  const path = childContext.path(session.screen === "speak" ? "/" : `/${session.screen}`);
+  if (`${location.pathname}${location.search}${location.hash}` !== path) {
     if (replace) history.replaceState(null, "", path);
     else history.pushState(null, "", path);
   }
   showSession(session, audioUrl !== null, focus);
+  childContext.render(
+    busy ? "busy" : recorder.running ? "recording" : "idle",
+    session.screen === "speak" ? null : session.source,
+  );
+  elements.home.href = childContext.path("/");
   if (focus) window.scrollTo({ top: 0, behavior: "instant" });
 }
 
@@ -55,12 +70,13 @@ function clearSession(): void {
   stopTimer();
   stopPlayback();
   clearAudio();
+  elements.file.value = "";
   busy = false;
   session = { screen: "speak" };
   if (elements.help.open) elements.help.close();
   notify();
   showBusy(false);
-  setRecordMode("idle");
+  updateInputMode("idle");
 }
 
 function reset(replace = false): void {
@@ -80,6 +96,7 @@ async function recognize(
   load: (signal: AbortSignal) => Promise<Blob>,
   source: InputSource,
 ): Promise<void> {
+  if (busy || !childContext.allowsSource(source)) return;
   const current = ++operation;
   request?.abort();
   const controller = new AbortController();
@@ -88,14 +105,16 @@ async function recognize(
   stopPlayback();
   busy = true;
   notify();
-  setRecordMode("busy");
+  updateInputMode("busy");
   showBusy(true, "正在准备录音，请稍候…");
   try {
-    const wav = await normalizeAudio(await load(controller.signal));
-    if (current !== operation) return;
+    const audio = await load(controller.signal);
+    if (current !== operation || !childContext.allowsSource(source)) return;
+    const wav = await normalizeAudio(audio);
+    if (current !== operation || !childContext.allowsSource(source)) return;
     showBusy(true);
     const result = await recognizeWav(wav, controller.signal);
-    if (current !== operation) return;
+    if (current !== operation || !childContext.allowsSource(source)) return;
     clearAudio();
     audioUrl = URL.createObjectURL(wav);
     elements.audio.src = audioUrl;
@@ -108,13 +127,13 @@ async function recognize(
       request = null;
       busy = false;
       showBusy(false);
-      setRecordMode("idle");
+      updateInputMode("idle");
     }
   }
 }
 
 async function toggleRecording(): Promise<void> {
-  if (busy) return;
+  if (busy || !childContext.allows("expression.audio")) return;
   if (recorder.running) {
     await recognize(() => recorder.finish(), "recognition");
     return;
@@ -122,15 +141,16 @@ async function toggleRecording(): Promise<void> {
   const current = ++operation;
   busy = true;
   notify();
-  setRecordMode("busy");
+  updateInputMode("busy");
   showBusy(true, "正在打开麦克风…");
   try {
     if (!(await recorder.start()) || current !== operation) return;
     busy = false;
     showBusy(false);
-    setRecordMode("recording");
+    updateInputMode("recording");
     const started = Date.now();
     timer = window.setInterval(() => {
+      if (current !== operation) return;
       const elapsed = Math.floor((Date.now() - started) / 1000);
       const seconds = String(Math.min(elapsed, 30)).padStart(2, "0");
       elements.recordHint.textContent = `正在录音 00:${seconds} · 点击结束`;
@@ -141,17 +161,19 @@ async function toggleRecording(): Promise<void> {
     explain(error);
     busy = false;
     showBusy(false);
-    setRecordMode("idle");
+    updateInputMode("idle");
   }
 }
 
 elements.record.addEventListener("click", () => void toggleRecording());
 elements.orb.addEventListener("click", () => elements.record.click());
-elements.upload.addEventListener("click", () => elements.file.click());
+elements.upload.addEventListener("click", () => {
+  if (!busy && !recorder.running && childContext.allows("expression.audio")) elements.file.click();
+});
 elements.file.addEventListener("change", () => {
   const file = elements.file.files?.[0];
   elements.file.value = "";
-  if (!file) return;
+  if (!file || busy || recorder.running || !childContext.allows("expression.audio")) return;
   if (file.size > 20_000_000) {
     notify("请选择一段30秒以内的短录音，或直接打字表达");
     return;
@@ -161,6 +183,7 @@ elements.file.addEventListener("change", () => {
 elements.example.addEventListener("click", () => void recognize(exampleRecording, "example"));
 elements.cancel.addEventListener("click", () => reset());
 elements.type.addEventListener("click", () => {
+  if (busy || recorder.running || !childContext.allows("expression.text")) return;
   session = beginDraft("", "typed");
   notify();
   navigate();
@@ -168,16 +191,20 @@ elements.type.addEventListener("click", () => {
 });
 document.querySelectorAll<HTMLButtonElement>("[data-phrase]").forEach((button) => {
   button.addEventListener("click", () => {
+    if (busy || recorder.running || !childContext.allows("expression.phrase")) return;
     session = beginDraft(button.dataset.phrase ?? "", "phrase");
     notify();
     navigate();
   });
 });
 elements.draft.addEventListener("input", () => {
-  elements.confirm.disabled = !elements.draft.value.trim();
+  elements.confirm.disabled =
+    session.screen !== "review" ||
+    !childContext.allowsSource(session.source) ||
+    !elements.draft.value.trim();
 });
 elements.confirm.addEventListener("click", () => {
-  if (session.screen !== "review") return;
+  if (session.screen !== "review" || !childContext.allowsSource(session.source)) return;
   try {
     session = confirmDraft(beginDraft(elements.draft.value, session.source));
     notify();
@@ -188,41 +215,47 @@ elements.confirm.addEventListener("click", () => {
   }
 });
 elements.listen.addEventListener("click", () => {
-  if (!audioUrl) return;
+  if (!audioUrl || session.screen !== "review" || !childContext.allowsSource(session.source))
+    return;
+  const current = operation;
   const currentAudio = audioUrl;
   elements.audio.currentTime = 0;
   void elements.audio.play().catch(() => {
-    if (session.screen === "review" && currentAudio === audioUrl) {
+    if (current === operation && session.screen === "review" && currentAudio === audioUrl) {
       notify("录音暂时无法回放，可以核对文字或重新录制");
     }
   });
 });
 elements.edit.addEventListener("click", () => {
-  if (session.screen !== "show") return;
+  if (session.screen !== "show" || !childContext.allowsSource(session.source)) return;
   stopPlayback();
   session = revise(session);
   notify();
   navigate();
 });
 elements.speak.addEventListener("click", async () => {
-  if (session.screen !== "show") return;
+  if (session.screen !== "show" || !childContext.allowsSource(session.source)) return;
   if (speaking) {
     stopPlayback();
     return;
   }
   speaking = true;
+  const current = operation;
   showSpeaking(true);
   notify();
   const ended = (): void => {
+    if (current !== operation) return;
     speaking = false;
     showSpeaking(false);
   };
   try {
     await speech.play(session.text, ended, (message) => {
+      if (current !== operation) return;
       ended();
       notify(message);
     });
   } catch (error) {
+    if (current !== operation) return;
     ended();
     explain(error);
   }
@@ -252,8 +285,16 @@ for (const button of [elements.navHelp, elements.helpButton]) {
 }
 elements.closeHelp.addEventListener("click", () => elements.help.close());
 window.addEventListener("popstate", () => {
+  if (document.visibilityState === "hidden") {
+    childContext.suspend();
+    return;
+  }
+  if (childContext.resume()) {
+    navigate(true, false);
+    return;
+  }
   stopPlayback();
-  if (location.pathname === "/") {
+  if (location.pathname === "/" || busy || recorder.running) {
     reset(true);
     return;
   }
@@ -261,9 +302,19 @@ window.addEventListener("popstate", () => {
   navigate(true);
 });
 window.addEventListener("pagehide", () => {
-  clearSession();
-  showSession(session, false, false);
+  childContext.suspend();
 });
-window.addEventListener("pageshow", () => navigate(true, false));
-setRecordMode("idle");
+window.addEventListener("pageshow", () => {
+  if (document.visibilityState !== "hidden") childContext.resume();
+  navigate(true, false);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") childContext.suspend();
+  else {
+    childContext.resume();
+    navigate(true, false);
+  }
+});
+if (document.visibilityState !== "hidden") childContext.resume();
+updateInputMode("idle");
 navigate(true, false);

@@ -1,0 +1,240 @@
+.consent-symbol {
+  display: flex;
+  justify-content: center;
+  font-size: 62px;
+  padding: 16px 0 26px;
+}
+.policy-list {
+  display: grid;
+  gap: 10px;
+}
+.policy-card {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 13px;
+  min-height: 76px;
+  padding: 13px;
+  text-align: left;
+  border: 1px solid #dee3f5;
+  border-radius: 17px;
+  background: #ffffffbf;
+  box-shadow: 0 3px 8px #667fba05;
+}
+.policy-card:hover {
+  background: #fff;
+}
+.policy-card strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.policy-card > span > span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin-top: 2px;
+}
+.policy-card > .ph-duotone {
+  color: #6d78a4;
+}
+.consent-fields {
+  margin-top: 16px;
+}
+.consent-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 4px;
+  font-size: 13px;
+  line-height: 1.85;
+  cursor: pointer;
+}
+.consent-option input {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  margin: 2px 0 0;
+  accent-color: #526ce0;
+}
+.consent-option b {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 500;
+  color: #4864b3;
+  margin-left: 8px;
+}
+#model-hint {
+  padding-left: 38px;
+}
+.verification-field {
+  display: grid;
+  gap: 7px;
+  margin: 18px 0 10px;
+  padding: 15px;
+  border: 1px solid #e1e6f3;
+  border-radius: 16px;
+  background: #ffffff91;
+}
+.consent-footnote {
+  margin-top: 12px;
+}
+.test-explanation {
+  margin: 8px 0 15px;
+  padding: 0 12px;
+  border: 1px solid #dfcfb0;
+  border-radius: 13px;
+  color: #77591f;
+  background: #fffbf2;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.test-explanation summary {
+  min-height: 48px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+.test-explanation .document-text {
+  margin: 0 0 14px;
+}
+.pending-card {
+  margin-bottom: 14px;
+  padding: 17px;
+  border: 1px solid #d7dff0;
+  border-radius: 18px;
+  background: #f7faff;
+}
+.pending-card h2 {
+  font-size: 16px;
+  line-height: 1.7;
+  margin-bottom: 5px;
+}
+.pending-card p {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+.pending-card button {
+  margin-top: 6px;
+  background: #eaf0ff;
+}
+.pending-card .operation-id {
+  margin-top: 10px;
+}
+.status-card {
+  display: grid;
+  justify-items: center;
+  gap: 15px;
+  text-align: center;
+  padding: 30px 18px;
+  border: 1px solid #fff;
+  border-radius: 24px;
+  background: #ffffffbe;
+}
+.status-card > .ph-duotone {
+  font-size: 42px;
+  color: #6474d5;
+}
+.status-card h2 {
+  font-size: 21px;
+  line-height: 1.6;
+}
+.status-card p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+.status-card .primary-button {
+  margin-top: 10px;
+}
+
+.complete-content {
+  text-align: center;
+}
+.complete-mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  margin: 18px auto 26px;
+  border: 6px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(130deg, #4bd5c9, #2eb7ad);
+  color: #fff;
+  font-size: 55px;
+  box-shadow: 0 0 0 8px #6edbd818;
+}
+.complete-mark.celebrate {
+  animation: check-enter 300ms ease-out both;
+}
+.complete-mark.celebrate::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: #ffc765;
+  box-shadow:
+    65px -19px #b3a2fb,
+    -58px 18px #6dc8ee,
+    45px 66px #eab2e4,
+    -47px -43px #76d8d1;
+  animation: confetti 700ms ease-out both;
+  pointer-events: none;
+}
+.complete-content h1 {
+  font-size: 27px;
+  line-height: 1.45;
+  font-weight: 800;
+}
+.complete-content > .lead {
+  margin: 9px 0 12px;
+}
+.complete-scene {
+  aspect-ratio: 1.8;
+  margin-bottom: 14px;
+}
+.complete-scene img {
+  width: 93%;
+  margin: -9% auto -16%;
+}
+.feature-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 15px;
+}
+.feature-shortcuts button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 90px;
+  padding: 12px 5px;
+  border: 1px solid #fff;
+  border-radius: 19px;
+  background: #ffffffc7;
+}
+.feature-shortcuts button:hover {
+  background: #fff;
+}
+.feature-shortcuts .ph-duotone {
+  font-size: 27px;
+  color: #6074d5;
+}
+.feature-shortcuts span {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+.test-caption {
+  padding-top: 12px;
+  color: #7c602d;
+  font-size: 12px;
+  line-height: 1.8;
+}

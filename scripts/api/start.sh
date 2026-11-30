@@ -25,6 +25,7 @@ export CUDA_CACHE_PATH="$project_root/models/cuda-cache"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
 export SHENBAN_INSECURE_LOCAL_COOKIE="${SHENBAN_INSECURE_LOCAL_COOKIE:-1}"
+export SHENBAN_ALLOW_SYNTHETIC_DATA="${SHENBAN_ALLOW_SYNTHETIC_DATA:-1}"
 port="${SHENBAN_API_PORT:-8765}"
 printf '本地演示：http://127.0.0.1:%s；日志：logs/inference-api.log\n' "$port"
 uv run --no-cache --frozen --no-sync python -m uvicorn shenban.api.app:create_app \
