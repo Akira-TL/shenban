@@ -1,11 +1,14 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from shenban.product.avatars.catalog import is_builtin
 from shenban.product.children.models import ChildProfile, ProfileRules
 from shenban.product.errors import FieldError, ProductError
 
 
-def validate_profile(profile: ChildProfile, rules: ProfileRules, now: datetime) -> None:
+def validate_profile(
+    profile: ChildProfile, rules: ProfileRules, now: datetime, *, allow_uploaded_avatar: bool = False
+) -> None:
     errors: list[FieldError] = []
     if not 1 <= len(profile.nickname) <= rules.nickname_limit:
         errors.append(
@@ -32,10 +35,10 @@ def validate_profile(profile: ChildProfile, rules: ProfileRules, now: datetime) 
                 field="ageYears", code="AGE_INVALID", message=f"当前资料范围为{rules.min_age}至{rules.max_age}周岁"
             )
         )
-    if profile.avatar_asset_id is not None:
+    if profile.avatar_asset_id is not None and not allow_uploaded_avatar and not is_builtin(profile.avatar_asset_id):
         errors.append(
             FieldError(
-                field="avatarAssetId", code="ASSET_UNAVAILABLE", message="请先使用默认头像，独立头像处理尚未完成"
+                field="avatarAssetId", code="ASSET_INVALID", message="请选择目录中的虚拟头像，照片须在同意后上传并关联"
             )
         )
     if errors:

@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from pydantic import AwareDatetime
 
+from shenban.product.avatars.store import AvatarStore
 from shenban.product.children.models import (
     ChildView,
     CreateChildRequest,
@@ -130,6 +131,7 @@ class RegistrationService:
         self.identities = IdentityStore(settings)
         with connect(settings) as connection:
             connection.executescript(SCHEMA)
+        self.avatars = AvatarStore(settings, clock)
 
     def preparation(self, actor_id: str, key: str) -> Preparation | None:
         with connect(self.settings) as connection:
@@ -247,7 +249,7 @@ class RegistrationService:
             raise ProductError(503, "SERVICE_UNAVAILABLE", context.reason or "当前没有获准建档条件")
         if context.policy_version != previous.policy_version or context_digest(context) != previous.policy_digest:
             raise ProductError(409, "STATE_TRANSITION_INVALID", "协议或校验规则已变化，请重新阅读并准备")
-        validate_profile(body, context.rules, self.clock())
+        validate_profile(body, context.rules, self.clock(), allow_uploaded_avatar=True)
         if previous.profile_digest != profile_digest(body) or previous.verification_ref != body.verification_ref:
             raise conflict()
         try:
@@ -357,6 +359,15 @@ class RegistrationService:
                                 evidence.data_origin,
                             ),
                         )
+                    self.avatars.bind(
+                        connection,
+                        identity.user_id,
+                        child_id,
+                        body.avatar_asset_id,
+                        previous.consent_id,
+                        evidence.data_origin,
+                        now,
+                    )
                     connection.execute(
                         "INSERT INTO used_child_verifications VALUES (?, ?, ?)",
                         (identity.identity_provider, evidence.verification_ref, child_id),
