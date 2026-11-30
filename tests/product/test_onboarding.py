@@ -279,7 +279,8 @@ class OnboardingTests(unittest.TestCase):
         ):
             with self.subTest(field=field):
                 response = fixture.client.post("/api/v1/children", json={**payload, **changed}, headers=fixture.headers)
-                self.assertIn(response.status_code, (409, 422))
+                self.assertEqual(response.status_code, 422)
+                self.assertIn(field, {error["field"] for error in response.json()["error"]["fieldErrors"]})
                 self.assertNotIn("private-diagnosis", response.text)
                 self.assertNotIn(fixture.create.verification_ref, response.text)
         self.assertEqual(fixture.client.get("/api/v1/children").json()["data"], [])

@@ -250,14 +250,14 @@ class RegistrationService:
                 raise conflict()
             return self.children.get(identity.user_id, previous.child_id)
         self.view(previous)
-        if previous.profile_digest != profile_digest(body) or previous.verification_ref != body.verification_ref:
-            raise conflict()
         context = self.authority.context(identity)
         if not context.available:
             raise ProductError(503, "SERVICE_UNAVAILABLE", context.reason or "当前没有获准建档条件")
         if context.policy_version != previous.policy_version or context_digest(context) != previous.policy_digest:
             raise ProductError(409, "STATE_TRANSITION_INVALID", "协议或校验规则已变化，请重新阅读并准备")
         validate_profile(body, context.rules, self.clock())
+        if previous.profile_digest != profile_digest(body) or previous.verification_ref != body.verification_ref:
+            raise conflict()
         try:
             evidence = self.authority.verify(
                 identity, previous.verification_ref, previous.profile_digest, previous.policy_version
