@@ -7,6 +7,7 @@ import type { IdentityResponse } from "../../frontend/src/account/contracts.ts";
 import {
   listConsents,
   readConsentContext,
+  readConsentPage,
 } from "../../frontend/src/consents/api.ts";
 import {
   isConsentPurpose,
@@ -46,6 +47,9 @@ interface WireResult {
   readonly currentRevision: number;
   readonly documentCount: number;
   readonly consentCount: number;
+  readonly historyFirstPageSize: number;
+  readonly historyHasMore: boolean;
+  readonly historyNextPageSize: number | null;
 }
 
 async function check(
@@ -100,10 +104,30 @@ async function check(
     if (context.data.dataOrigin !== "synthetic")
       throw new Error("此检查不能读取真实儿童用途。");
     const consents = await listConsents(childId);
+    const history = await readConsentPage(childId, {
+      includeHistory: true,
+      limit: 1,
+    });
+    const next = history.meta.hasMore
+      ? await readConsentPage(childId, {
+          includeHistory: true,
+          limit: 1,
+          cursor: history.meta.nextCursor,
+        })
+      : null;
+    const samples = [...consents.data, ...history.data, ...(next?.data ?? [])];
     if (
-      consents.data.some((value) => value.guardianId !== active.data.userId)
+      samples.some(
+        (value) =>
+          value.guardianId !== active.data.userId ||
+          value.dataOrigin !== "synthetic",
+      ) ||
+      (next !== null &&
+        next.data.some((value) =>
+          history.data.some((first) => first.consentId === value.consentId),
+        ))
     ) {
-      throw new Error("响应混入了其他账号的同意记录。");
+      throw new Error("分页记录重复或不属于当前虚构测试资料。");
     }
     result = {
       childId,
@@ -111,6 +135,9 @@ async function check(
       currentRevision: context.data.currentRevision,
       documentCount: context.data.documents.length,
       consentCount: consents.data.length,
+      historyFirstPageSize: history.data.length,
+      historyHasMore: history.meta.hasMore,
+      historyNextPageSize: next?.data.length ?? null,
     };
   } finally {
     globalThis.fetch = actualFetch;

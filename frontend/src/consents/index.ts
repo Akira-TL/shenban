@@ -4,6 +4,7 @@ export {
   listConsents,
   readConsentContext,
   readConsentOperation,
+  readConsentPage,
   readConsentPolicy,
   revokeConsent,
 } from "./api.ts";
@@ -17,6 +18,8 @@ export type {
   ConsentErrorDetails,
   ConsentFieldError,
   ConsentOperation,
+  ConsentPageOptions,
+  ConsentPageResponse,
   ConsentPolicy,
   ConsentPolicyDialogOptions,
   ConsentPolicySnapshot,

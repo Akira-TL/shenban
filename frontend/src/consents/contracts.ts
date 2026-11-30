@@ -81,8 +81,25 @@ export interface ApiResponse<T> {
   readonly meta: ApiMeta;
 }
 
+export interface ConsentPageOptions {
+  readonly includeHistory?: boolean;
+  readonly limit?: number;
+  readonly cursor?: string;
+}
+
+export interface ConsentPageResponse extends ApiResponse<readonly Consent[]> {
+  readonly meta: ApiMeta &
+    (
+      | { readonly hasMore: true; readonly nextCursor: string }
+      | { readonly hasMore: false; readonly nextCursor: null }
+    );
+}
+
 export interface CreatedConsentResponse extends ApiResponse<Consent> {
-  readonly meta: ApiMeta & { readonly operationId: string; readonly revision: number };
+  readonly meta: ApiMeta & {
+    readonly operationId: string;
+    readonly revision: number;
+  };
 }
 
 export interface ConsentFieldError {

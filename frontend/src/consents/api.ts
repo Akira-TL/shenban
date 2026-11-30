@@ -3,6 +3,8 @@ import type {
   Consent,
   ConsentContext,
   ConsentOperation,
+  ConsentPageOptions,
+  ConsentPageResponse,
   ConsentPolicySnapshot,
   ConsentPurpose,
   CreatedConsentResponse,
@@ -28,7 +30,9 @@ export { ConsentError } from "./http.ts";
 
 function identifier(value: string): string {
   if (!isIdentifier(value))
-    throw new ConsentError("请提供完整的儿童、同意或操作标识。", { kind: "input" });
+    throw new ConsentError("请提供完整的儿童、同意或操作标识。", {
+      kind: "input",
+    });
   return encodeURIComponent(value);
 }
 
@@ -93,7 +97,9 @@ export async function createConsent(
   signal?: AbortSignal,
 ): Promise<CreatedConsentResponse> {
   if (!isCreateConsentBody(body))
-    throw new ConsentError("用途同意的版本、验证引用或期限不完整。", { kind: "input" });
+    throw new ConsentError("用途同意的版本、验证引用或期限不完整。", {
+      kind: "input",
+    });
   const submitted: CreateConsentBody = {
     purpose: body.purpose,
     policyVersion: body.policyVersion,
@@ -174,7 +180,9 @@ export async function revokeConsent(
     !isText(reason) ||
     [...reason.trim().normalize("NFC")].length > 2000
   ) {
-    throw new ConsentError("请核对当前同意版本，并填写1至2000字的撤回理由。", { kind: "input" });
+    throw new ConsentError("请核对当前同意版本，并填写1至2000字的撤回理由。", {
+      kind: "input",
+    });
   }
   const reply = await consentRequest(
     `/consents/${identifier(consentId)}/revoke`,
@@ -195,23 +203,72 @@ export async function revokeConsent(
   return reply;
 }
 
+export async function readConsentPage(
+  childId: string,
+  options: ConsentPageOptions = {},
+  signal?: AbortSignal,
+): Promise<ConsentPageResponse> {
+  const path = `/children/${identifier(childId)}/consents`;
+  if (typeof options !== "object" || options === null || Array.isArray(options))
+    throw new ConsentError("请提供有效的同意分页选项。", { kind: "input" });
+  const { includeHistory = false, limit = 20, cursor } = options;
+  if (
+    typeof includeHistory !== "boolean" ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 100 ||
+    (cursor !== undefined && (!isText(cursor) || cursor.length > 2048))
+  ) {
+    throw new ConsentError("请核对历史选项、1至100条页大小及有效分页游标。", {
+      kind: "input",
+    });
+  }
+  const query = new URLSearchParams({
+    includeHistory: String(includeHistory),
+    limit: String(limit),
+  });
+  if (cursor !== undefined) query.set("cursor", cursor);
+  const reply = await consentRequest(`${path}?${query}`, isConsentList, signal);
+  if (reply.data.some((consent) => consent.childId !== childId))
+    throw invalidConsentResponse(reply);
+  if (
+    new Set(reply.data.map((consent) => consent.consentId.toLowerCase())).size !== reply.data.length
+  ) {
+    throw new ConsentError("同意分页包含重复的同意标识，请重新读取。", {
+      kind: "contract",
+      requestId: reply.meta.requestId,
+    });
+  }
+  const { hasMore, nextCursor } = reply.meta;
+  if (reply.data.length <= limit) {
+    if (hasMore === false && nextCursor === null)
+      return { ...reply, meta: { ...reply.meta, hasMore, nextCursor } };
+    if (
+      hasMore === true &&
+      reply.data.length === limit &&
+      isText(nextCursor) &&
+      nextCursor.length <= 2048 &&
+      nextCursor !== cursor
+    )
+      return { ...reply, meta: { ...reply.meta, hasMore, nextCursor } };
+  }
+  throw new ConsentError("同意分页标识或页大小不一致，请刷新列表。", {
+    kind: "contract",
+    requestId: reply.meta.requestId,
+  });
+}
+
 export async function listConsents(
   childId: string,
   includeHistory = false,
   signal?: AbortSignal,
 ): Promise<ApiResponse<readonly Consent[]>> {
-  const query = new URLSearchParams({ includeHistory: String(includeHistory) });
-  const reply = await consentRequest(
-    `/children/${identifier(childId)}/consents?${query}`,
-    isConsentList,
-    signal,
-  );
-  if (
-    reply.data.some((consent) => consent.childId !== childId) ||
-    reply.meta.hasMore === true ||
-    reply.meta.nextCursor != null
-  ) {
-    throw invalidConsentResponse(reply);
+  const reply = await readConsentPage(childId, { includeHistory }, signal);
+  if (reply.meta.hasMore) {
+    throw new ConsentError("同意列表尚有后续页，请使用分页读取查看完整记录。", {
+      kind: "contract",
+      requestId: reply.meta.requestId,
+    });
   }
   return reply;
 }

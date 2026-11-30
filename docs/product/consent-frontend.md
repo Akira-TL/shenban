@@ -11,7 +11,8 @@
 | `readConsentOperation(operationId,childId,signal)` | 始终绑定原儿童，检查响应操作及儿童标识；恢复不改写原请求键或原对象 |
 | `readConsentPolicy(consentId,signal)` | 读取原同意的完整历史文档与原儿童标识，供只读查看 |
 | `revokeConsent(consentId,reason,expectedRevision,key,csrf,signal)` | 按原同意版本及稳定键提交撤回，检查版本增加与回执；处置入队不表示清理完成 |
-| `listConsents(childId,includeHistory,signal)` | 当前实现读取完整当前或历史列表；不把带后续游标的部分结果当成完整清单，游标分页由对应后续实现接通 |
+| `readConsentPage(childId,{includeHistory,limit,cursor},signal)` | 读取一页；校验1至100条页大小、儿童、重复标识及`hasMore`与`nextCursor`一致性，不自动遍历全部历史 |
+| `listConsents(childId,includeHistory,signal)` | 保持完整清单语义；仅当一页已包含全部结果时返回，有后续页则明确报错，历史页面应改用分页读取 |
 
 页面应从实时账号响应取得操作者与防跨站请求令牌，并检查返回的监护人标识。跨儿童或账号切换先停止媒体、取消旧读取、清空旧视图；读请求使用各自的取消信号。已发送写入遇到中断、超时或不明确响应时，`ConsentError.outcomeUnknown`提示结果未知，页面必须查询原操作或同键重试，不展示已取消或换键新建。
 
@@ -30,6 +31,8 @@
 后端12项新增与续签业务及1项本机命令检查通过；原建档18项、档案及头像26项回归通过。前端客户端的类型及格式检查通过，并通过真实本机HTTP登录会话读取用途上下文和当前列表，记录在`logs/consent-client-wire.log`。该检查使用实际响应及服务器签发的会话，角色与关联以服务端记录为准；退出的是本次单独创建的测试会话，原浏览器会话保留，已消费临时凭证文件已清理。
 
 实际分页标识`hasMore`为布尔值，未分页时为false，客户端契约与真实响应一致；没有把它放宽为空值。上述网络检查只证明读取契约，不替代创建、撤回的页面操作或H09完整验收。
+
+2026-12-01分页补充：真实应用中的20/6历史分段、同时间顺序与跨查询拒绝通过接口回归。前端分页调用已接通，`logs/consent-paging-client-wire.log`记录实际本机HTTP的当前清单及一条历史页读取。该虚构儿童当时只有一条记录，日志明确`historyHasMore=false`，不将此网络检查记为前端后续页分支通过。检查命令在实际有后续页时再读取一页并拒绝重复，不会为检查而生成历史或自动遍历无限页。
 
 已有本机监护测试账号及虚构儿童后，可签发一份新的临时登录凭证并运行真实网络检查：
 
