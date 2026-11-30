@@ -157,6 +157,7 @@ async function act(action: string): Promise<void> {
       break;
     case "enter":
       if (state.step === 5 && state.child && state.operation?.status === "completed") {
+        rememberOperation(null);
         navigate(`/?childId=${encodeURIComponent(state.child.childId)}`);
       }
       break;
