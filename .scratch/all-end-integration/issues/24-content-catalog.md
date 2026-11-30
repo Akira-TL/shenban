@@ -4,7 +4,7 @@
 
 **What to build:** 儿童和成人按正确分类选择已审核的课程、绘本和场景内容，内容与版本一致。
 
-Blocked by: 02
+Blocked by: 01
 
 Status: ready-for-agent
 

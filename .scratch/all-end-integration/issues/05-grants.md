@@ -4,7 +4,7 @@
 
 **What to build:** 监护人分别配置和启用个人或机构授权，并可即时撤回指定范围和用途。
 
-Blocked by: 02
+Blocked by: 01, 04
 
 Status: ready-for-agent
 

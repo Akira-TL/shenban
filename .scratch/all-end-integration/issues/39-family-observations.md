@@ -4,7 +4,7 @@
 
 **What to build:** 家长按实际日期添加和查询家庭观察，不覆盖专业签发结论。
 
-Blocked by: 02
+Blocked by: 04, 05
 
 Status: ready-for-agent
 

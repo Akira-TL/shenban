@@ -4,7 +4,7 @@
 
 **What to build:** 儿童查看真实伙伴进度，预览并确认保存已经拥有且部位匹配的装扮。
 
-Blocked by: 02, 30
+Blocked by: 04, 30
 
 Status: ready-for-agent
 

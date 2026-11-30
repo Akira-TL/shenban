@@ -4,7 +4,7 @@
 
 **What to build:** 儿童在八个系统场景间选择，保存自己的场景与短语，点击短语进入待确认表达。
 
-Blocked by: 02
+Blocked by: 04, 05
 
 Status: ready-for-agent
 

@@ -4,7 +4,7 @@
 
 **What to build:** 监护人选择明确设备完成物理确认和协议认证后，为当前儿童建立真实绑定。
 
-Blocked by: 02
+Blocked by: 04, 05
 
 Status: ready-for-agent
 

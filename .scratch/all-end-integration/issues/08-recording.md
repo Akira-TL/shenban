@@ -4,7 +4,7 @@
 
 **What to build:** 用户主动启停真实采集，明确提交后上传，服务安全解码并建立可授权访问的录音。
 
-Blocked by: 02
+Blocked by: 05, 07
 
 Status: ready-for-agent
 

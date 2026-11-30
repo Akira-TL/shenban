@@ -88,11 +88,11 @@
 数据契约,ENTITY-DeviceCommand,,commandId:ID; deviceId:ID; type:string; desiredValue:object; state:queued\|sent\|acknowledged\|failed\|unknown; expectedDeviceRevision:int; actualValue:object?; ackAt:timestamp?；ACK带commandId、协议版本与真实参数；超时未知先回读，不能盲目重放不可逆升级命令,59,未实现或未验收,
 接口,API-01,,GET /me；无；User+memberships+guardianChildIds+capabilities；认证后返回当前可用身份，角色选择不授予权限；A02 HME M08,"01,02,57,65",基础身份已实现并验证；监护及机构关系与正式渠道待验收,docs/reviews/identity-flow.md；8d9adc5；83eff6a
 接口,API-02,,POST /session/logout；sessionId；204；撤销会话并清本机敏感缓存；认证接入另见Q01；HME M08,"01,65",本机退出已实现并验证；正式身份渠道联调待65,docs/reviews/identity-flow.md；8d9adc5
-接口,API-03,,"GET/POST /children；GET q?,cursor?,limit?；POST nickname,birthDate或ageYears,gender?,avatarAssetId?,verificationRef,consentId；GET Child[]；POST 201 Child；认证监护人创建，关系与档案事务；禁止继承旧孩子授权；A03 A05 H02 T02 K02",02,未实现或未验收,
-接口,API-04,,"GET/PATCH /children/{childId}；PATCH nickname?,birthDate?,gender?,avatarAssetId?,expectedRevision；Child；白名单字段；部分更新仍校验完整适用年龄；A03 H02 T02 K02",02,未实现或未验收,
+接口,API-03,,"GET/POST /children；GET q?,cursor?,limit?；POST nickname,birthDate或ageYears,gender?,avatarAssetId?,verificationRef,consentId；GET Child[]；POST 201 Child；认证监护人创建，关系与档案事务；禁止继承旧孩子授权；A03 A05 H02 T02 K02",02,合成资料接口验证；全端及头像未完成,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
+接口,API-04,,"GET/PATCH /children/{childId}；PATCH nickname?,birthDate?,gender?,avatarAssetId?,expectedRevision；Child；白名单字段；部分更新仍校验完整适用年龄；A03 H02 T02 K02",04,有权GET已验证；PATCH和跨端未完成,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 接口,API-05,,"POST /children/{childId}/archive；reason,expectedRevision；Child；解除本人的活动关联，不删除记录或其他监护关系；H02",04,未实现或未验收,
 接口,API-06,,"POST /assets/avatar；multipart file,childId?；201 assetId,width,height,byteSize；5 MiB输入、真实解码、去EXIF、≤800 KiB产物；临时资产有清理TTL；A03 H02",03,未实现或未验收,
-接口,API-07,,"GET/POST /children/{childId}/consents；POST purpose,policyVersion,evidenceRef,expiresAt?；Consent或Consent[]；监护验证；拒绝可选目的不拒基础服务；A04 G01 H09",05,未实现或未验收,
+接口,API-07,,"GET/POST /children/{childId}/consents；POST purpose,policyVersion,evidenceRef,expiresAt?；Consent或Consent[]；监护验证；拒绝可选目的不拒基础服务；A04 G01 H09",05,初始化同意与GET已验证；独立变更及撤回未完成,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 接口,API-08,,"POST /consents/{consentId}/revoke；reason,expectedRevision；Consent+impactJobId；即时阻断新处理并生成衍生物处置任务；A04 H09 G01",05,未实现或未验收,
 接口,API-09,,"GET/PUT /children/{childId}/grants/{subjectId}；PUT subjectType,scopes,purposes,expiresAt,status,consentId,expectedRevision；Grant；配置与启用分开；expiry必须未来；跨对象不修改；H09",05,未实现或未验收,
 接口,API-10,,"POST /family-invitations；childId,inviteeContact,role,expiresAt；201 invitationId,status=invited；邀请令牌一次性且限时；账号绑定后验证接受，日志不含令牌；H09",06,未实现或未验收,
@@ -247,32 +247,32 @@
 真实条件,Q10,,内容与激励规则；内容/专业/产品；完整题库、绘本版权、五场景、奖励次数、等级阈值、商店价格、勋章条件；缺素材不显示假完整课程；无规则不发虚拟余额；对应模块开放前,74,未实现或未验收,
 真实条件,Q11,,容量与平台选择；架构/运维/产品；目标用户/并发、部署地域、服务预算、App技术栈、Web能力、SLO与灾备；按NFR建议做容量验证，不将建议当承诺；技术方案冻结前,75,未实现或未验收,
 真实条件,Q12,,报告用途及签发责任；专业/机构/隐私；是否构成正式康复文书、签发资格、复核身份、撤销/更正流程和PDF版式；默认辅助记录非医疗诊断；签发采用独立复核且不可变版本；正式报告开放阻断,76,未实现或未验收,
-页面,REQ-A01,A01,欢迎引导,02,未实现或未验收,
+页面,REQ-A01,A01,欢迎引导,02,已实现；完整页面矩阵未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A01-01,A01,A01-M01 品牌与伙伴入场；首次进入；品牌淡入，伙伴轻浮动；不阻塞按钮；目标 A01；减少动态时保持静止,02,未实现或未验收,
-模块,CH-A01-02,A01,A01-M02 功能价值介绍 静态展示；仅阅读，不响应点击；保留三条功能介绍，删除跳转和该区域动效；目标 A01；不得出现手型、按压缩放或功能预览页,02,未实现或未验收,
+模块,CH-A01-02,A01,A01-M02 功能价值介绍 静态展示；仅阅读，不响应点击；保留三条功能介绍，删除跳转和该区域动效；目标 A01；不得出现手型、按压缩放或功能预览页,02,已实现且本机浏览器验证,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A01-03,A01,A01-M03 立即开始；点击主按钮；进入身份选择；目标 A02；连续点击只导航一次,02,未实现或未验收,
-页面,REQ-A02,A02,选择角色,02,未实现或未验收,
+页面,REQ-A02,A02,选择角色,02,儿童分支已验证；成人工作台未完成,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A02-01,A02,A02-M01 步骤指示器；切换步骤；进度从第1步移动到第2步；目标 A02；进度条不允许跳过授权,02,未实现或未验收,
 模块,CH-A02-02,A02,A02-M02 儿童角色卡；点击我是小朋友；蓝色描边与勾选出现，保持单选；目标 A02-S1；默认角色需用户主动确认,02,未实现或未验收,
 模块,CH-A02-03,A02,A02-M03 家长与康复师身份；选择家长或康复师并继续；分别进入家长首页H01或康复师工作台T01；目标 A02-S2；组织权限由服务端校验，选择身份不等于获得权限,02,未实现或未验收,
 模块,CH-A02-04,A02,A02-M04 下一步与返回；选择儿童后下一步；进入儿童档案；返回保留选择；目标 A03；未选角色按钮禁用,02,未实现或未验收,
 补充状态,A02-S1,A02,儿童身份已选；这份档案由监护人协助创建。；✓ 我是小朋友；○ 我是家长；○ 我是老师 / 康复师；下一步 → A03；重新选择,02,未实现或未验收,
 补充状态,A02-S2,A02,选择使用端；家长陪伴管理，康复师专业指导。；家长端：儿童管理、训练与成长报告；康复师端：评估、标注与康复计划；协同管理与运营后台：桌面工作台；进入家长端 → H01；返回身份选择,02,未实现或未验收,
-页面,REQ-A03,A03,创建儿童档案,02,未实现或未验收,
+页面,REQ-A03,A03,创建儿童档案,02,基础表单与事务已验证；九款头像及照片未完成,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A03-01,A03,A03-M01 虚拟头像 相册 摄像头；点击头像编辑；打开三个来源；虚拟头像有3组9款；相册与拍摄均先预览再确认；目标 A03-S1；拒绝相册权限仍可用默认头像,03,未实现或未验收,
-模块,CH-A03-02,A03,A03-M02 昵称年龄性别；编辑字段/点下拉；仅编辑昵称、年龄、性别；不收集主要表达情况；目标 A03-S2；昵称空值提示；不使用医疗诊断标签,02,未实现或未验收,
+模块,CH-A03-02,A03,A03-M02 昵称年龄性别；编辑字段/点下拉；仅编辑昵称、年龄、性别；不收集主要表达情况；目标 A03-S2；昵称空值提示；不使用医疗诊断标签,02,合成资料字段验证；正式规则待67,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A03-03,A03,A03-M04 下一步校验；提交档案；昵称与年龄通过后进入授权；目标 A04；保留已填内容并定位错误字段,02,未实现或未验收,
 补充状态,A03-S1,A03,设置头像；选择一个喜欢的形象，也可以使用自己的照片。；选择虚拟头像；从相册上传；选择摄像头；选择虚拟头像 → A03-S3；取消,03,未实现或未验收,
 补充状态,A03-S2,A03,完善基本资料；请监护人协助填写，可稍后修改非必填项。；昵称：萌萌；年龄：6岁；性别：可选择不透露；保存资料 → A04；取消,02,未实现或未验收,
 补充状态,A03-S3,A03,选择虚拟头像；3组9款统一风格形象，选择后可随时更换。；探索伙伴：小朗 / 小悠 / 小森；软萌动物：软软 / 暖暖 / 喵喵；幻想伙伴：星星 / 小蓝 / 云朵；使用此头像 → A03；返回头像来源,03,未实现或未验收,
-页面,REQ-A04,A04,监护人授权,02,未实现或未验收,
-模块,CH-A04-01,A04,A04-M01 协议与隐私入口；点击协议/隐私政策；打开全文并提供返回；目标 A04-S1；查看文本不等同于同意,02,未实现或未验收,
+页面,REQ-A04,A04,监护人授权,02,合成资料用途验证；正式渠道及协议待65、66,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
+模块,CH-A04-01,A04,A04-M01 协议与隐私入口；点击协议/隐私政策；打开全文并提供返回；目标 A04-S1；查看文本不等同于同意,02,测试说明阅读与返回已验证；正式协议未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A04-02,A04,A04-M02 数据授权说明；点击数据使用说明；说明采集用途、保留期限、撤回方式；目标 A04-S1；模型改进授权独立可选且默认关闭,02,未实现或未验收,
-模块,CH-A04-03,A04,A04-M03 监护人确认；监护人主动勾选；仅必要服务同意被记录；目标 A04-S2；初始不勾选；儿童误触不视为监护人验证,02,未实现或未验收,
-模块,CH-A04-04,A04,A04-M04 同意并继续；监护人验证及同意后提交；完成初始化；目标 A05；未同意不可提交；可返回或退出,02,未实现或未验收,
+模块,CH-A04-03,A04,A04-M03 监护人确认；监护人主动勾选；仅必要服务同意被记录；目标 A04-S2；初始不勾选；儿童误触不视为监护人验证,02,合成资料必要同意已验证；真实监护验证未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
+模块,CH-A04-04,A04,A04-M04 同意并继续；监护人验证及同意后提交；完成初始化；目标 A05；未同意不可提交；可返回或退出,02,合成事务与响应丢失恢复已验证；正式条件未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 补充状态,A04-S1,A04,授权内容详情；正式上线必须替换为经审阅的完整法律文本。；必要：创建儿童档案与提供表达服务；可选：用于模型改进 · 默认关闭；访问与撤回：监护人设置；数据保留期限：上线前确认；已了解，返回 → A04；关闭,02,未实现或未验收,
 补充状态,A04-S2,A04,监护人确认 · 默认未同意；必须由监护人完成身份验证和主动同意。；□ 我已阅读必要服务条款；□ 我同意语音用于模型改进（可选）；监护人验证方式：待产品/法务确定；验证并同意（演示） → A05；暂不同意,02,未实现或未验收,
-页面,REQ-A05,A05,初始化完成,02,未实现或未验收,
+页面,REQ-A05,A05,初始化完成,02,实际合成建档与表达入口已验证；完整矩阵未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A05-01,A05,A05-M01 完成反馈；创建成功返回；对勾缩放进入，彩纸一次性播放；目标 A05；仅服务端成功后显示完成,02,未实现或未验收,
 模块,CH-A05-02,A05,A05-M02 功能快捷介绍；点表达/训练/故事；预览对应核心功能；目标 A05-S1；介绍不触发录音或自动播放,02,未实现或未验收,
 模块,CH-A05-03,A05,A05-M03 开始使用；点击开始使用；进入实时表达首页；目标 C01；保存初始化完成标记,02,未实现或未验收,

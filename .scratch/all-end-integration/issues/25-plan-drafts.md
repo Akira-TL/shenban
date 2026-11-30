@@ -4,7 +4,7 @@
 
 **What to build:** 有权作者创建和编辑同一儿童计划草稿，看到任务、频次、日期及时区的真实负担预览。
 
-Blocked by: 02, 24
+Blocked by: 04, 05, 24
 
 Status: ready-for-agent
 
