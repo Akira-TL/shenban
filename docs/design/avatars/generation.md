@@ -1,18 +1,18 @@
 # 九款头像的生成来源与提示词
 
-日期：2026-12-01。使用内置`image_gen`工具，每个角色独立生成一张图片，参考现有声伴伙伴。以下均为虚构角色，不是儿童照片。生成图片与九项目录已放入`frontend/public/assets/avatars/v1/`；未以本记录宣称选择器、照片处理或03号验收完成。
+日期：2026-12-01。使用内置`image_gen`工具，每个角色独立生成一张图片，参考现有声伴伙伴。以下均为虚构角色，不是儿童照片。原始生成图片保存在`docs/design/avatars/originals/`，派生显示图与九项目录位于`frontend/public/assets/avatars/v1/`；未以本记录宣称选择器、照片处理或03号验收完成。
 
 图1为首个小朗头像，图2为既有声伴星星伙伴。后续生成保留材质、柔光和构图参考，各自替换主体。九张均实际解码为带透明通道的PNG，检查透明度包含完全透明和不透明像素；未计算文件哈希。
 
 原始提示词及工具实际返回路径另见`generation.json`。原图保持在工具默认位置，项目使用目录中的副本。
 
-当前九张是1254×1254的原始生成图，部分文件超过800 KiB；页面最终资产仍须通过后续图像处理形成合适尺寸。此处没有把原图大小当作INT-03规定的处理产物已通过，也没有把图片生成当成03号议题完成。
+九张原始生成图为1254×1254，已通过实际头像处理模块生成512×512的透明WebP，逐图体积为22,264至37,440字节，均小于800 KiB。`bash scripts/product/build-avatars.sh`可以重建派生资源，日志写入`logs/avatar-catalog-build.log`；原图不覆盖。图片及尺寸处理不等同于03号全部交互和真实条件验收完成。
 
 ## 逐图提示词
 
 ### explorer-lang
 
-项目文件：`frontend/public/assets/avatars/v1/explorer-lang.png`。
+原始文件：`docs/design/avatars/originals/explorer-lang.png`；显示文件：`frontend/public/assets/avatars/v1/explorer-lang.webp`。
 
 ```text
 Use case: stylized-concept. 编辑给定的声伴星星伙伴图片，制作同一品牌风格的一张独立儿童应用头像资源。保留原图柔软圆润的3D玩具质感、干净高光、友善表情和浅蓝紫色系，但把主体替换为一个原创的虚构探索伙伴“小朗”：短卷黑发、明亮黑眼睛、淡淡腮红、温暖微笑，穿浅天蓝色连帽衫。仅头肩肖像，正面略微三分之四角度，头肩整体在正方形画面中居中，周围留15%安全边距，面部清晰适合缩小到64像素显示。真正透明背景。只有一个角色，不要圆形底板，不要原图中的星星、云台、音符、气泡或文字，不要logo、水印或边框。高品质精致儿童产品插画，完整自然的衣服和肩部，轮廓简洁。
@@ -20,7 +20,7 @@ Use case: stylized-concept. 编辑给定的声伴星星伙伴图片，制作同�
 
 ### explorer-you
 
-项目文件：`frontend/public/assets/avatars/v1/explorer-you.png`。
+原始文件：`docs/design/avatars/originals/explorer-you.png`；显示文件：`frontend/public/assets/avatars/v1/explorer-you.webp`。
 
 ```text
 Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一张独立头像。图1只作为统一的3D玩具质感、友善表情、透明边缘和头肩构图参考；图2只作为声伴品牌风格参考。用下列原创角色完全替换图1人物。正方形画面，单个角色正面略三分之四角度，头部占主要面积，整体居中，四周15%安全边距，脸部在64像素时仍清晰。柔和蓝紫环境光、细腻干净的亮面材质、黑色圆眼、淡腮红、温暖微笑。真正透明背景，不要圆形底板，不要文字、logo、水印、边框、场景、额外角色、音符或气泡。完整自然的轮廓，不贴边。
@@ -29,7 +29,7 @@ Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一�
 
 ### explorer-sen
 
-项目文件：`frontend/public/assets/avatars/v1/explorer-sen.png`。
+原始文件：`docs/design/avatars/originals/explorer-sen.png`；显示文件：`frontend/public/assets/avatars/v1/explorer-sen.webp`。
 
 ```text
 Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一张独立头像。图1只作为统一的3D玩具质感、友善表情、透明边缘和头肩构图参考；图2只作为声伴品牌风格参考。用下列原创角色完全替换图1人物。正方形画面，单个角色正面略三分之四角度，头部占主要面积，整体居中，四周15%安全边距，脸部在64像素时仍清晰。柔和蓝紫环境光、细腻干净的亮面材质、黑色圆眼、淡腮红、温暖微笑。真正透明背景，不要圆形底板，不要文字、logo、水印、边框、场景、额外角色、音符或气泡。完整自然的轮廓，不贴边。
@@ -38,7 +38,7 @@ Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一�
 
 ### animal-ruan
 
-项目文件：`frontend/public/assets/avatars/v1/animal-ruan.png`。
+原始文件：`docs/design/avatars/originals/animal-ruan.png`；显示文件：`frontend/public/assets/avatars/v1/animal-ruan.webp`。
 
 ```text
 Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一张独立头像。图1只作为统一的3D玩具质感、友善表情、透明边缘和头肩构图参考；图2只作为声伴品牌风格参考。用下列原创角色完全替换图1人物。正方形画面，单个角色正面略三分之四角度，头部占主要面积，整体居中，四周15%安全边距，脸部在64像素时仍清晰。柔和蓝紫环境光、细腻干净的亮面材质、黑色圆眼、淡腮红、温暖微笑。真正透明背景，不要圆形底板，不要文字、logo、水印、边框、场景、额外角色、音符或气泡。完整自然的轮廓，不贴边。
@@ -47,7 +47,7 @@ Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一�
 
 ### animal-nuan
 
-项目文件：`frontend/public/assets/avatars/v1/animal-nuan.png`。
+原始文件：`docs/design/avatars/originals/animal-nuan.png`；显示文件：`frontend/public/assets/avatars/v1/animal-nuan.webp`。
 
 ```text
 Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一张独立头像。图1只作为统一的3D玩具质感、友善表情、透明边缘和头肩构图参考；图2只作为声伴品牌风格参考。用下列原创角色完全替换图1人物。正方形画面，单个角色正面略三分之四角度，头部占主要面积，整体居中，四周15%安全边距，脸部在64像素时仍清晰。柔和蓝紫环境光、细腻干净的亮面材质、黑色圆眼、淡腮红、温暖微笑。真正透明背景，不要圆形底板，不要文字、logo、水印、边框、场景、额外角色、音符或气泡。完整自然的轮廓，不贴边。
@@ -56,7 +56,7 @@ Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一�
 
 ### animal-miao
 
-项目文件：`frontend/public/assets/avatars/v1/animal-miao.png`。
+原始文件：`docs/design/avatars/originals/animal-miao.png`；显示文件：`frontend/public/assets/avatars/v1/animal-miao.webp`。
 
 ```text
 Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一张独立头像。图1只作为统一的3D玩具质感、友善表情、透明边缘和头肩构图参考；图2只作为声伴品牌风格参考。用下列原创角色完全替换图1人物。正方形画面，单个角色正面略三分之四角度，头部占主要面积，整体居中，四周15%安全边距，脸部在64像素时仍清晰。柔和蓝紫环境光、细腻干净的亮面材质、黑色圆眼、淡腮红、温暖微笑。真正透明背景，不要圆形底板，不要文字、logo、水印、边框、场景、额外角色、音符或气泡。完整自然的轮廓，不贴边。
@@ -65,7 +65,7 @@ Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一�
 
 ### fantasy-star
 
-项目文件：`frontend/public/assets/avatars/v1/fantasy-star.png`。
+原始文件：`docs/design/avatars/originals/fantasy-star.png`；显示文件：`frontend/public/assets/avatars/v1/fantasy-star.webp`。
 
 ```text
 Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一张独立头像。图1只作为统一的3D玩具质感、友善表情、透明边缘和头肩构图参考；图2只作为声伴品牌风格参考。用下列原创角色完全替换图1人物。正方形画面，单个角色正面略三分之四角度，头部占主要面积，整体居中，四周15%安全边距，脸部在64像素时仍清晰。柔和蓝紫环境光、细腻干净的亮面材质、黑色圆眼、淡腮红、温暖微笑。真正透明背景，不要圆形底板，不要文字、logo、水印、边框、场景、额外角色、音符或气泡。完整自然的轮廓，不贴边。
@@ -74,7 +74,7 @@ Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一�
 
 ### fantasy-blue
 
-项目文件：`frontend/public/assets/avatars/v1/fantasy-blue.png`。
+原始文件：`docs/design/avatars/originals/fantasy-blue.png`；显示文件：`frontend/public/assets/avatars/v1/fantasy-blue.webp`。
 
 ```text
 Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一张独立头像。图1只作为统一的3D玩具质感、友善表情、透明边缘和头肩构图参考；图2只作为声伴品牌风格参考。用下列原创角色完全替换图1人物。正方形画面，单个角色正面略三分之四角度，头部占主要面积，整体居中，四周15%安全边距，脸部在64像素时仍清晰。柔和蓝紫环境光、细腻干净的亮面材质、黑色圆眼、淡腮红、温暖微笑。真正透明背景，不要圆形底板，不要文字、logo、水印、边框、场景、额外角色、音符或气泡。完整自然的轮廓，不贴边。
@@ -83,7 +83,7 @@ Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一�
 
 ### fantasy-cloud
 
-项目文件：`frontend/public/assets/avatars/v1/fantasy-cloud.png`。
+原始文件：`docs/design/avatars/originals/fantasy-cloud.png`；显示文件：`frontend/public/assets/avatars/v1/fantasy-cloud.webp`。
 
 ```text
 Use case: stylized-concept. 编辑参考图片，输出声伴儿童应用的一张独立头像。图1只作为统一的3D玩具质感、友善表情、透明边缘和头肩构图参考；图2只作为声伴品牌风格参考。用下列原创角色完全替换图1人物。正方形画面，单个角色正面略三分之四角度，头部占主要面积，整体居中，四周15%安全边距，脸部在64像素时仍清晰。柔和蓝紫环境光、细腻干净的亮面材质、黑色圆眼、淡腮红、温暖微笑。真正透明背景，不要圆形底板，不要文字、logo、水印、边框、场景、额外角色、音符或气泡。完整自然的轮廓，不贴边。

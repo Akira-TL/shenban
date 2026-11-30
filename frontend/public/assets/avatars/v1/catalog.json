@@ -10,19 +10,19 @@
           "assetId": "391321a4-858f-5ef8-b6de-7738e4152d8a",
           "slug": "explorer-lang",
           "name": "小朗",
-          "src": "/assets/avatars/v1/explorer-lang.png"
+          "src": "/assets/avatars/v1/explorer-lang.webp"
         },
         {
           "assetId": "2468d632-a990-5ce0-b5ed-8aa61380acd7",
           "slug": "explorer-you",
           "name": "小悠",
-          "src": "/assets/avatars/v1/explorer-you.png"
+          "src": "/assets/avatars/v1/explorer-you.webp"
         },
         {
           "assetId": "e9ec0bf6-0626-59f2-81bb-19998109e201",
           "slug": "explorer-sen",
           "name": "小森",
-          "src": "/assets/avatars/v1/explorer-sen.png"
+          "src": "/assets/avatars/v1/explorer-sen.webp"
         }
       ]
     },
@@ -34,19 +34,19 @@
           "assetId": "d7395a5a-23c8-54f3-bc4e-ba76c2d3172c",
           "slug": "animal-ruan",
           "name": "软软",
-          "src": "/assets/avatars/v1/animal-ruan.png"
+          "src": "/assets/avatars/v1/animal-ruan.webp"
         },
         {
           "assetId": "cd3088ed-e332-5981-a719-9d088cb44214",
           "slug": "animal-nuan",
           "name": "暖暖",
-          "src": "/assets/avatars/v1/animal-nuan.png"
+          "src": "/assets/avatars/v1/animal-nuan.webp"
         },
         {
           "assetId": "bc734d8c-1e31-5f75-a7a1-0ad72d219511",
           "slug": "animal-miao",
           "name": "喵喵",
-          "src": "/assets/avatars/v1/animal-miao.png"
+          "src": "/assets/avatars/v1/animal-miao.webp"
         }
       ]
     },
@@ -58,19 +58,19 @@
           "assetId": "bcc30cb2-6607-554f-9db8-77ef01025fe6",
           "slug": "fantasy-star",
           "name": "星星",
-          "src": "/assets/avatars/v1/fantasy-star.png"
+          "src": "/assets/avatars/v1/fantasy-star.webp"
         },
         {
           "assetId": "aa4447f0-a838-51d8-bd66-86f6f24de6df",
           "slug": "fantasy-blue",
           "name": "小蓝",
-          "src": "/assets/avatars/v1/fantasy-blue.png"
+          "src": "/assets/avatars/v1/fantasy-blue.webp"
         },
         {
           "assetId": "74812ff5-9ce3-572b-936a-2ed9ef922fed",
           "slug": "fantasy-cloud",
           "name": "云朵",
-          "src": "/assets/avatars/v1/fantasy-cloud.png"
+          "src": "/assets/avatars/v1/fantasy-cloud.webp"
         }
       ]
     }
