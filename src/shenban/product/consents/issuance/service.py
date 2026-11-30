@@ -38,7 +38,7 @@ class ConsentIssuanceService:
 
     def identity(self, connection: sqlite3.Connection, session: ActiveSession, now: datetime) -> IdentityView:
         self.identities.assert_current(connection, session, now, Role.GUARDIAN)
-        identity = self.identities.identity(connection, session.identity.user_id)
+        identity = self.identities.identity(connection, session.identity.user_id, now=now)
         if (identity.identity_provider, identity.identity_subject) != (
             session.identity.identity_provider,
             session.identity.identity_subject,
@@ -401,7 +401,7 @@ def issue_synthetic_consent_permission(
     service = ConsentIssuanceService(settings, clock)
     with connect(settings) as connection:
         connection.execute("BEGIN")
-        identity = service.identities.identity(connection, user_id)
+        identity = service.identities.identity(connection, user_id, now=clock())
         if (
             identity.identity_provider != "local_research"
             or identity.status != "active"

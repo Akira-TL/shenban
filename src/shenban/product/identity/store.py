@@ -6,9 +6,12 @@ import unicodedata
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from shenban.product.audit_schema import SCHEMA as AUDIT_SCHEMA
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession, IdentityView, IssuedCredential, Role
+from shenban.product.organizations.roster import memberships
+from shenban.product.organizations.schema import SCHEMA as ORGANIZATION_SCHEMA
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS identity_users (
@@ -77,6 +80,8 @@ class IdentityStore:
         self.settings = settings
         with connect(settings) as connection:
             connection.executescript(SCHEMA)
+            connection.executescript(ORGANIZATION_SCHEMA)
+            connection.executescript(AUDIT_SCHEMA)
             connection.execute("BEGIN IMMEDIATE")
             columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(identity_users)")}
             if "identity_provider" not in columns:
@@ -146,14 +151,14 @@ class IdentityStore:
         credential = secrets.token_urlsafe(32)
         expires_at = now + timedelta(seconds=self.settings.credential_ttl_seconds)
         with connect(self.settings) as connection:
-            self.identity(connection, user_id)
+            self.identity(connection, user_id, now=now)
             connection.execute(
                 "INSERT INTO identity_credentials VALUES (?, ?, ?, NULL)",
                 (secret_digest(credential), user_id, expires_at.timestamp()),
             )
         return IssuedCredential(user_id=user_id, expires_at=expires_at, credential=credential)
 
-    def identity(self, connection: sqlite3.Connection, user_id: str) -> IdentityView:
+    def identity(self, connection: sqlite3.Connection, user_id: str, *, now: datetime) -> IdentityView:
         row = connection.execute(
             "SELECT display_name, status, identity_provider, identity_subject FROM identity_users WHERE user_id = ?",
             (user_id,),
@@ -166,12 +171,15 @@ class IdentityStore:
                 "SELECT role FROM identity_roles WHERE user_id = ? ORDER BY role", (user_id,)
             )
         )
+        member_views = memberships(connection, user_id, now, include_synthetic=self.settings.allow_synthetic_data)
+        roles = tuple(sorted(set(roles) | {member.role for member in member_views if member.status == "active"}))
         return IdentityView(
             user_id=user_id,
             identity_provider=str(row[2]),
             identity_subject=str(row[3]),
             display_name=row[0],
             roles=roles,
+            memberships=member_views,
             capabilities=capabilities(roles),
         )
 
@@ -188,7 +196,7 @@ class IdentityStore:
             if row is None or row[2] is not None or row[1] <= now.timestamp():
                 raise expired()
             user_id = str(row[0])
-            identity = self.identity(connection, user_id)
+            identity = self.identity(connection, user_id, now=now)
             connection.execute(
                 "UPDATE identity_credentials SET used_at = ? WHERE digest = ?",
                 (now.timestamp(), secret_digest(credential)),
@@ -203,6 +211,7 @@ class IdentityStore:
         if not token:
             raise expired()
         with connect(self.settings) as connection:
+            connection.execute("BEGIN")
             row = connection.execute(
                 "SELECT session_id, user_id, expires_at, revoked_at FROM identity_sessions WHERE digest = ?",
                 (secret_digest(token),),
@@ -212,7 +221,7 @@ class IdentityStore:
             return ActiveSession(
                 session_id=str(row[0]),
                 expires_at=datetime.fromtimestamp(row[2], UTC),
-                identity=self.identity(connection, str(row[1])),
+                identity=self.identity(connection, str(row[1]), now=now),
                 token=token,
             )
 
@@ -231,7 +240,7 @@ class IdentityStore:
         ).fetchone()
         if row is None:
             raise expired()
-        identity = self.identity(connection, session.identity.user_id)
+        identity = self.identity(connection, session.identity.user_id, now=now)
         if role not in identity.roles:
             raise ProductError(403, "GRANT_DENIED", "当前身份不再拥有此项权限")
         if (identity.identity_provider, identity.identity_subject) != (

@@ -107,7 +107,7 @@ def issue_synthetic_permission(
     now = clock()
     validate_profile(profile, ProfileRules(), now)
     with connect(settings) as connection:
-        identity = identities.identity(connection, user_id)
+        identity = identities.identity(connection, user_id, now=now)
         if identity.identity_provider != "local_research" or Role.GUARDIAN not in identity.roles:
             raise ValueError("合成资料许可只供受控本机监护测试账号")
         reference = str(uuid4())
