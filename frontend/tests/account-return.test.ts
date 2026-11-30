@@ -66,3 +66,25 @@ test("不接受重复参数、未经允许的角色或敏感资料", () => {
   ];
   for (const query of queries) assert.equal(onboardingReturnPath(query), null, query);
 });
+
+test("孩子管理及新增后的返回仅接受固定站内目标", () => {
+  assert.equal(onboardingReturnPath("?next=/children"), "/children");
+  assert.equal(
+    onboardingReturnPath("?next=/onboarding&role=child&returnTo=children"),
+    "/onboarding?role=child&returnTo=children",
+  );
+});
+
+test("管理返回不接收额外资料或任意跳转地址", () => {
+  for (const query of [
+    "?next=/children&role=guardian",
+    "?next=/children&childId=private",
+    "?next=/onboarding&returnTo=https://example.com",
+    "?next=/onboarding&returnTo=children&returnTo=children",
+    "?next=/children&next=/onboarding",
+    "?next=/children/",
+    "?next=/children?nickname=private",
+  ]) {
+    assert.equal(onboardingReturnPath(query), null, query);
+  }
+});

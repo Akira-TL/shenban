@@ -177,31 +177,32 @@ function setButton(id: string, icon: string, label: string, loading: boolean): v
 }
 
 function showReturn(state: AccountState): void {
-  const onboardingPath = onboardingReturnPath(window.location.search);
-  const destination = onboardingPath ?? "/";
+  const returnPath = onboardingReturnPath(window.location.search);
+  const destination = returnPath ?? "/";
+  const label = destination === "/children" ? "返回孩子管理" : returnPath ? "返回引导" : "返回表达";
   required("account-back", HTMLAnchorElement).href = destination;
-  setText("account-back-label", onboardingPath ? "返回引导" : "返回表达");
+  setText("account-back-label", label);
   const unavailableBack = required("unavailable-back", HTMLAnchorElement);
   unavailableBack.href = destination;
-  unavailableBack.textContent = onboardingPath ? "返回引导" : "返回表达入口";
+  unavailableBack.textContent = label;
   setText(
     "account-description",
-    onboardingPath
-      ? "登录后可点击“返回引导”，继续完成设置。"
+    returnPath
+      ? `登录后可点击“${label}”，继续先前的操作。`
       : "在这里登录，查看属于你的身份与能力。",
   );
   setText(
     "companion-description",
-    onboardingPath
-      ? "登录后返回引导，继续先前选择的设置。"
+    returnPath
+      ? `登录后点击“${label}”，继续先前的操作。`
       : "返回表达入口，继续录音、核对文字，或直接打字。",
   );
-  setText("account-continue-label", onboardingPath ? "返回引导" : "返回表达");
-  required("account-continue-icon", HTMLElement).className = onboardingPath
+  setText("account-continue-label", label);
+  required("account-continue-icon", HTMLElement).className = returnPath
     ? "ph-duotone ph-arrow-right"
     : "ph-duotone ph-chat-circle-text";
   const continuation = required("account-continue", HTMLAnchorElement);
-  const enabled = onboardingPath === null || state.phase === "signedIn";
+  const enabled = returnPath === null || state.phase === "signedIn";
   if (enabled) {
     continuation.href = destination;
     continuation.removeAttribute("aria-disabled");

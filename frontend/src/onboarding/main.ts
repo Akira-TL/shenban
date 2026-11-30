@@ -13,7 +13,7 @@ import { validateProfile } from "./profile.ts";
 import { contextReady, initialState, operationLocked } from "./state.ts";
 import type { SelectedRole, Step } from "./state.ts";
 import { focusTarget, render, renderFieldErrors, updateConsentButton } from "./view.ts";
-import { accountLink } from "./views/components.ts";
+import { accountLink, returningToChildren } from "./views/components.ts";
 
 const state = initialState();
 let modalReturn = "#step-title";
@@ -188,9 +188,17 @@ async function act(action: string): Promise<void> {
       go(1);
       break;
     case "enter":
+    case "return-children":
+      if (action === "return-children" && !returningToChildren()) return;
       if (state.step === 5 && state.child && state.operation?.status === "completed") {
         rememberOperation(null);
-        navigate(`/?childId=${encodeURIComponent(state.child.childId)}`);
+        if (typeof BroadcastChannel !== "undefined") {
+          const channel = new BroadcastChannel("shenban.child-context");
+          channel.postMessage({ type: "child-selection", childId: state.child.childId });
+          channel.close();
+        }
+        const path = action === "return-children" ? "/children" : "/";
+        navigate(`${path}?childId=${encodeURIComponent(state.child.childId)}`);
       }
       break;
   }

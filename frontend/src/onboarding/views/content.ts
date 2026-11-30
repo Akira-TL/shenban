@@ -1,6 +1,7 @@
 import { contextReady, networkReady, operationLocked } from "../state.ts";
 import type { OnboardingState, SelectedRole } from "../state.ts";
 import { familyToday } from "../profile.ts";
+import { returningToChildren } from "./components.ts";
 import {
   button,
   escape,
@@ -288,5 +289,6 @@ export function footer(state: OnboardingState): string {
     )}
       ${button("decline", "暂不同意，返回修改", busy || operationLocked(state), true)}`;
   }
-  return button("enter", `开始使用 ${icon("arrow-right")}`, busy || !state.child || !state.online);
+  return `${button("enter", `开始使用 ${icon("arrow-right")}`, busy || !state.child || !state.online)}
+    ${returningToChildren() ? button("return-children", "返回孩子管理", busy || !state.child || !state.online, true) : ""}`;
 }

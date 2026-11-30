@@ -31,7 +31,13 @@ export function invalid(state: OnboardingState, field: string): string {
 }
 
 export function accountLink(role = "guardian"): string {
-  return `/account?next=/onboarding&role=${encodeURIComponent(role)}`;
+  const returnTo = returningToChildren() ? "&returnTo=children" : "";
+  return `/account?next=/onboarding&role=${encodeURIComponent(role)}${returnTo}`;
+}
+
+export function returningToChildren(search = location.search): boolean {
+  const values = new URLSearchParams(search).getAll("returnTo");
+  return values.length === 1 && values[0] === "children";
 }
 
 export function loadingOrUnavailable(state: OnboardingState): string {

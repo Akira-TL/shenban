@@ -1,12 +1,25 @@
 export function onboardingReturnPath(search: string): string | null {
   const parameters = new URLSearchParams(search);
-  if (parameters.getAll("next").length !== 1 || parameters.get("next") !== "/onboarding") {
+  if (parameters.getAll("next").length !== 1) {
     return null;
   }
-  if ([...parameters.keys()].some((key) => key !== "next" && key !== "role")) return null;
-  if (!parameters.has("role")) return "/onboarding";
-  if (parameters.getAll("role").length !== 1) return null;
-  const role = parameters.get("role");
-  if (role !== "child" && role !== "guardian" && role !== "therapist") return null;
-  return `/onboarding?role=${role}`;
+  if (parameters.get("next") === "/children") {
+    return [...parameters.keys()].length === 1 ? "/children" : null;
+  }
+  if (parameters.get("next") !== "/onboarding") return null;
+  if ([...parameters.keys()].some((key) => !["next", "role", "returnTo"].includes(key)))
+    return null;
+  const target = new URLSearchParams();
+  if (parameters.has("role")) {
+    if (parameters.getAll("role").length !== 1) return null;
+    const role = parameters.get("role");
+    if (role !== "child" && role !== "guardian" && role !== "therapist") return null;
+    target.set("role", role);
+  }
+  if (parameters.has("returnTo")) {
+    if (parameters.getAll("returnTo").length !== 1 || parameters.get("returnTo") !== "children")
+      return null;
+    target.set("returnTo", "children");
+  }
+  return `/onboarding${target.size ? `?${target}` : ""}`;
 }
