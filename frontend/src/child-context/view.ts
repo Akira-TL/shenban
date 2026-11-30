@@ -28,6 +28,9 @@ function describeContext(state: ChildContextState): readonly [string, string] {
     return ["正在核验儿童访问权限", "核验完成后再开始表达，请稍候。"];
   }
   if (state.kind === "error") return ["儿童资料未就绪", state.message];
+  if (state.kind === "empty") {
+    return ["当前未选择儿童", "请前往儿童管理选择或创建档案；选择完成前不会开启录音、识别或播放。"];
+  }
   if (state.kind !== "ready") {
     return ["页面已暂停", "返回后将重新核验儿童访问权限。"];
   }
@@ -72,6 +75,7 @@ export function renderChildContext(
     state.kind === "loading" ? "ph-duotone ph-circle-notch" : "ph-duotone ph-user-circle";
   retryContext.hidden = state.kind !== "error";
   required<HTMLAnchorElement>("#child-context-account").hidden = state.kind !== "error";
+  required<HTMLAnchorElement>("#child-context-children").hidden = !selected;
 
   const idle = mode === "idle";
   const audio = allowed("expression.audio");
@@ -95,9 +99,11 @@ export function renderChildContext(
     elements.recordLabel.textContent = loading ? "正在核验" : "录音暂未开放";
     elements.recordHint.textContent = loading
       ? "核验完成前不会开启麦克风或上传录音"
-      : state.kind === "ready"
-        ? "当前儿童暂未开放录音和上传，请使用已开放的表达方式"
-        : "儿童访问权限尚未确认，请先完成核验";
+      : state.kind === "empty"
+        ? "请先在儿童管理中选择或创建档案"
+        : state.kind === "ready"
+          ? "当前儿童暂未开放录音和上传，请使用已开放的表达方式"
+          : "儿童访问权限尚未确认，请先完成核验";
     elements.orb.setAttribute("aria-label", loading ? "正在核验儿童访问权限" : "录音暂未开放");
   }
 }

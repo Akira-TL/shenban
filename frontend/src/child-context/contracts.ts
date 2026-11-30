@@ -21,6 +21,7 @@ export interface Child {
 export type ChildContextState =
   | { readonly kind: "inactive" }
   | { readonly kind: "research" }
+  | { readonly kind: "empty" }
   | { readonly kind: "loading" }
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready"; readonly child: Child };

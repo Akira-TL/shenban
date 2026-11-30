@@ -45,8 +45,15 @@
   font-size: 17px;
 }
 .child-context-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
   color: #0754d7;
   font-size: 17px;
+}
+.child-context[data-state="empty"] {
+  border-style: dashed;
+  background: #f6f9ff;
 }
 .primary-button {
   min-height: clamp(68px, 5.4vw, 80px);

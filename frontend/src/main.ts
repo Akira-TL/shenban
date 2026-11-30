@@ -21,7 +21,7 @@ const recorder = new AudioCapture();
 const speech = new StandardSpeech();
 const childContext = new ChildContext(() => {
   clearSession();
-  showSession(session, false, false);
+  navigate(true, false);
 });
 
 function updateInputMode(mode: "idle" | "recording" | "busy"): void {
@@ -63,16 +63,20 @@ function clearAudio(): void {
 }
 
 function clearSession(): void {
-  operation += 1;
-  request?.abort();
-  request = null;
   recorder.cancel();
   stopTimer();
   stopPlayback();
+  request?.abort();
+  request = null;
   clearAudio();
   elements.file.value = "";
   busy = false;
   session = { screen: "speak" };
+  showSession(session, false, false);
+  elements.draftSource.textContent = "";
+  elements.editHint.textContent = "";
+  delete elements.confirmed.dataset.length;
+  operation += 1;
   if (elements.help.open) elements.help.close();
   notify();
   showBusy(false);
