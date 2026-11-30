@@ -23,4 +23,16 @@
 
 实际分页标识`hasMore`为布尔值，未分页时为false，客户端契约与真实响应一致；没有把它放宽为空值。上述网络检查只证明读取契约，不替代创建、撤回的页面操作或H09完整验收。
 
+已有本机监护测试账号及虚构儿童后，可签发一份新的临时登录凭证并运行真实网络检查：
+
+```sh
+bash scripts/product/identity.sh --user-id <测试账号标识> \
+  --credential-output outputs/product/check-login.txt
+bash scripts/product/check-consent-client.sh \
+  --credential-file outputs/product/check-login.txt \
+  --child-id <本人的虚构儿童标识>
+```
+
+检查仅接受回环地址、本机测试身份和虚构资料，使用登录响应中的实际会话；只读取用途和列表，不创建或撤回用途。结束时退出本次测试会话，原有浏览器会话保留。输入凭证文件不会自动删除，调用者完成消费后清理自己签发的文件。`SHENBAN_API_BASE`可指定其他本机端口，工具拒绝外部主机、凭证型网址、重定向及带路径的服务地址。
+
 历史文档弹窗、H09入口与完整交互仍须集成及真实浏览器检查。正式身份、协议、本人同意、原音撤权与实际处置保持原议题未通过状态。
