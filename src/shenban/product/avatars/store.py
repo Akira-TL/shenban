@@ -58,6 +58,42 @@ class AvatarStore:
         except (OSError, sqlite3.Error) as error:
             raise ProductError(503, "SERVICE_UNAVAILABLE", "头像资源暂时不可用，请稍后重试", retryable=True) from error
 
+    def replay(
+        self,
+        session: ActiveSession,
+        key: str,
+        payload: bytes,
+        content_type: str,
+        child_id: str | None,
+        consent_id: str | None,
+    ) -> AvatarView | None:
+        key_digest = hashlib.sha256(require_key(key).encode()).hexdigest()
+        self.cleanup()
+        with connect(self.settings) as connection:
+            connection.execute("BEGIN")
+            now = self.clock()
+            actor_id = session.identity.user_id
+            self.identities.assert_current(connection, session, now, Role.GUARDIAN)
+            receipt = find_receipt(connection, actor_id, key_digest)
+            if receipt is None:
+                return None
+            record = find_asset(connection, receipt.asset_id)
+            if record is None:
+                raise ProductError(410, "RESOURCE_EXPIRED", "该次头像资源已清理，请重新选择并提交")
+            target = UploadTarget(
+                scope_child_id=child_id,
+                onboarding_consent_id=consent_id,
+                data_origin=record.data_origin,
+                expires_at=record.expires_at,
+            )
+            if receipt.request_digest != request_digest(payload, content_type, target):
+                raise ProductError(409, "CONFLICT", "同一头像提交标识不能更改图片或目标")
+            if record.owner_id != actor_id:
+                raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的头像资源")
+            self._readable(connection, actor_id, record, now)
+            self.files.read(record.asset_id, record.byte_size)
+            return record.view()
+
     def put(
         self,
         session: ActiveSession,
@@ -74,7 +110,6 @@ class AvatarStore:
                 connection.execute("BEGIN IMMEDIATE")
                 now = self.clock()
                 self.identities.assert_current(connection, session, now, Role.GUARDIAN)
-                revalidate_target(connection, self.settings, session.identity.user_id, target, now)
                 receipt = find_receipt(connection, session.identity.user_id, key_digest)
                 if receipt is not None:
                     if receipt.request_digest != digest:
@@ -82,9 +117,12 @@ class AvatarStore:
                     previous = find_asset(connection, receipt.asset_id)
                     if previous is None:
                         raise ProductError(410, "RESOURCE_EXPIRED", "该次头像资源已清理，请重新选择并提交")
+                    if previous.owner_id != session.identity.user_id:
+                        raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的头像资源")
                     self._readable(connection, session.identity.user_id, previous, now)
                     self.files.read(previous.asset_id, previous.byte_size)
                     return previous.view()
+                revalidate_target(connection, self.settings, session.identity.user_id, target, now)
                 record = AvatarRecord(
                     asset_id=str(uuid4()),
                     owner_id=session.identity.user_id,

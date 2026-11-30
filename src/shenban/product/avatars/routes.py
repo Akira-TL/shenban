@@ -88,25 +88,30 @@ def mount_avatars(router: APIRouter, access: ProductAccess) -> None:
         key = require_key(unique_header(request, "idempotency-key"))
         consent_header = unique_header(request, "x-onboarding-consent")
         consent_id = identifier(consent_header) if consent_header is not None else None
-        target = await run_in_threadpool(authority.onboarding, session, consent_id) if consent_id is not None else None
         if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "multipart/form-data":
             raise ProductError(415, "UNSUPPORTED_MEDIA_TYPE", "请使用图片表单提交头像")
         try:
             async with request.form(max_files=1, max_fields=1, max_part_size=65536) as form:
                 file, child_id = avatar_form(form)
-                if child_id is not None:
-                    if consent_id is not None:
-                        raise ProductError(422, "VALIDATION_FAILED", "儿童目标与首次建档准备不能同时提交")
-                    target = await run_in_threadpool(authority.child, session, child_id)
-                elif target is None:
+                if child_id is not None and consent_id is not None:
+                    raise ProductError(422, "VALIDATION_FAILED", "儿童目标与首次建档准备不能同时提交")
+                if child_id is None and consent_id is None:
                     raise ProductError(403, "GRANT_DENIED", "首次建档头像需要有效的提交准备")
                 payload = await read_file(file)
                 content_type = file.content_type or ""
-                image = await run_in_threadpool(decode_avatar, payload, content_type)
-                if consent_id is not None:
-                    target = await run_in_threadpool(authority.onboarding, session, consent_id)
-                digest = request_digest(payload, content_type, target)
-                value = await run_in_threadpool(store.put, session, target, key, digest, image)
+                value = await run_in_threadpool(store.replay, session, key, payload, content_type, child_id, consent_id)
+                if value is None:
+                    if child_id is not None:
+                        target = await run_in_threadpool(authority.child, session, child_id)
+                    elif consent_id is not None:
+                        target = await run_in_threadpool(authority.onboarding, session, consent_id)
+                    else:
+                        raise ProductError(403, "GRANT_DENIED", "首次建档头像需要有效的提交准备")
+                    image = await run_in_threadpool(decode_avatar, payload, content_type)
+                    if consent_id is not None:
+                        target = await run_in_threadpool(authority.onboarding, session, consent_id)
+                    digest = request_digest(payload, content_type, target)
+                    value = await run_in_threadpool(store.put, session, target, key, digest, image)
         except HTTPException as error:
             if error.status_code == 413:
                 raise ProductError(413, "PAYLOAD_TOO_LARGE", "头像请求超过允许大小") from error

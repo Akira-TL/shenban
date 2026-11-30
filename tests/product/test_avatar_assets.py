@@ -298,3 +298,32 @@ class AvatarAssetTests(unittest.TestCase):
         )
         self.assertEqual(retried.status_code, 201)
         self.assertIsNone(retried.json()["data"]["avatarAssetId"])
+
+    def test_same_upload_can_be_replayed_after_its_child_is_created(self) -> None:
+        fixture = self.prepared_fixture()
+        source = jpeg_with_orientation_and_metadata()
+        first = fixture.client.post(
+            "/api/v1/assets/avatar", files={"file": ("test.jpg", source, "image/jpeg")}, headers=fixture.headers()
+        )
+        self.assertEqual(first.status_code, 201)
+        asset_id = first.json()["data"]["assetId"]
+        body = CreateChildRequest(
+            nickname=fixture.profile.nickname,
+            age_years=fixture.profile.age_years,
+            avatar_asset_id=asset_id,
+            verification_ref=fixture.verification_ref,
+            consent_id=fixture.consent_id,
+        )
+        created = fixture.client.post(
+            "/api/v1/children",
+            json=body.model_dump(mode="json", by_alias=True),
+            headers={"X-CSRF-Token": fixture.csrf_token, "Idempotency-Key": str(fixture.operation_id)},
+        )
+        self.assertEqual(created.status_code, 201)
+        self.now += timedelta(minutes=1)
+        replayed = fixture.client.post(
+            "/api/v1/assets/avatar", files={"file": ("test.jpg", source, "image/jpeg")}, headers=fixture.headers()
+        )
+        self.assertEqual(replayed.status_code, 201)
+        self.assertEqual(replayed.json()["data"]["assetId"], asset_id)
+        self.assertEqual(len(fixture.client.get("/api/v1/children").json()["data"]), 1)
