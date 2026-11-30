@@ -328,7 +328,10 @@ class RegistrationService:
                         ),
                     )
                     connection.execute(
-                        "INSERT INTO guardian_children VALUES (?, ?, ?, 'primary', 'verified', ?, ?, 1, ?, ?, ?)",
+                        "INSERT INTO guardian_children "
+                        "(relationship_id, guardian_id, child_id, role, status, verification_ref, verified_at, "
+                        "revision, created_at, updated_at, created_by) "
+                        "VALUES (?, ?, ?, 'primary', 'verified', ?, ?, 1, ?, ?, ?)",
                         (
                             str(uuid4()),
                             identity.user_id,
