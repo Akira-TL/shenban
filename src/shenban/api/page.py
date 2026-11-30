@@ -1,10 +1,5 @@
 from html import escape
 
-from fastapi import FastAPI
-from starlette.datastructures import Headers
-from starlette.responses import HTMLResponse
-from starlette.types import Message, Receive, Scope, Send
-
 from shenban.asr.contracts import ASRResponse
 
 _STYLE = """
@@ -168,29 +163,3 @@ def render_page(result: ASRResponse | None = None, error: str | None = None) -> 
 </body>
 </html>
 """
-
-
-class DemoFastAPI(FastAPI):
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not scope["path"].startswith("/demo/"):
-            await super().__call__(scope, receive, send)
-            return
-        replaced = False
-
-        async def display_error(message: Message) -> None:
-            nonlocal replaced
-            if replaced:
-                return
-            if message["type"] == "http.response.start":
-                status = message["status"]
-                content_type = Headers(raw=message["headers"]).get("content-type", "")
-                if status in (400, 413, 422) and "text/html" not in content_type:
-                    replaced = True
-                    text = "录音或识别版本未填写正确，请重新选择后提交。"
-                    if status == 413:
-                        text = "录音文件过大，请选择不超过30秒的短录音。"
-                    await HTMLResponse(render_page(error=text), status_code=status)(scope, receive, send)
-                    return
-            await send(message)
-
-        await super().__call__(scope, receive, display_error)

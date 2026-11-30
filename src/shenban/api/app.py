@@ -8,12 +8,13 @@ from fastapi.responses import HTMLResponse
 
 from shenban.api.audio import MAX_UPLOAD_BYTES
 from shenban.api.models import ModelChoice, ServiceResult
-from shenban.api.page import DemoFastAPI, render_page
+from shenban.api.page import render_page
 from shenban.api.service import SpeechService
 from shenban.asr.contracts import ASRResponse
 from shenban.asr.data import load_selection, load_split
 from shenban.product.app import mount_product
 from shenban.product.database import Clock, ProductSettings, utc_now
+from shenban.web.application import ShenbanFastAPI
 from shenban.web.routes import mount_web
 
 
@@ -35,7 +36,7 @@ def create_app(
 
         service = SpeechService(WhisperRecognizer(), Path("outputs/api-tmp"))
     active = service
-    app = DemoFastAPI(
+    app = ShenbanFastAPI(
         title="声伴本地研究接口",
         version="0.1.0",
         docs_url=None,
