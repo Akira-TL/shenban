@@ -6,6 +6,10 @@
 
 ## 阅读入口
 
+- [五端完整实施规格](.scratch/all-end-integration/spec.md)：完整压缩包目标及不能以占位或局部功能结束的完成条件。
+- [全部77份实施议题与依赖](.scratch/all-end-integration/tickets.md)：持续执行清单及真实条件验收，逐条状态保存在各议题内。
+- [逐条需求追溯](.scratch/all-end-integration/coverage.csv)：页面、补充状态、模块、接口及验收的负责议题与证据。
+- [完整需求来源与73张原图](docs/prd/20261129/README.md)：整合正文和原包参考，不作为当前已实现清单。
 - [蓝白品牌表达端](docs/design/bp-aligned/implementation.md)：按参赛材料重画的录音、核对与展示三页，附本机启动方法和实际截图。
 - [当前能力与产品差距](docs/design/bp-aligned/capabilities.md)：区分已验证的成人构音障碍研究、第一阶段交付和参赛产品目标。
 - [原始技术需求书 V3.0](docs/prd/声伴_构音障碍识别与个性化语音重建_技术需求_v3.0.md)：产品目标、阶段边界与验收要求。
