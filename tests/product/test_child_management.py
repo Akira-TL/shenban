@@ -54,7 +54,7 @@ class ChildManagementTests(unittest.TestCase):
             base_url="https://testserver",
         )
 
-    def registered_child(self) -> ChildFixture:
+    def registered_child(self, *, model_improvement: bool = False) -> ChildFixture:
         issued = provision_identity(self.settings, "档案管理测试", (Role.GUARDIAN,), clock=lambda: self.now)
         profile = ChildProfile(nickname="档案小星", age_years=6)
         permit = issue_synthetic_permission(self.settings, issued.user_id, profile, clock=lambda: self.now)
@@ -70,6 +70,7 @@ class ChildManagementTests(unittest.TestCase):
             verification_ref=permit.verification_ref,
             policy_version=permit.policy_version,
             service=True,
+            model_improvement=model_improvement,
         )
         headers = {"X-CSRF-Token": csrf, "Idempotency-Key": str(prepare.operation_id)}
         prepared = client.post(
@@ -283,3 +284,157 @@ class ChildManagementTests(unittest.TestCase):
         self.assertEqual([child["childId"] for child in found.json()["data"]], [fixture.child.child_id])
         empty = fixture.client.get("/api/v1/children", params={"q": "不存在的孩子"})
         self.assertEqual(empty.json()["data"], [])
+
+    def test_revoking_service_blocks_new_processing_and_keeps_real_disposal_pending(self) -> None:
+        fixture = self.registered_child()
+        path = f"/api/v1/children/{fixture.child.child_id}"
+        consents = fixture.client.get(f"{path}/consents").json()["data"]
+        consent = next(value for value in consents if value["purpose"] == "service")
+        self.assertIn("expression.text", fixture.client.get(path).json()["data"]["capabilities"])
+        response = fixture.client.post(
+            f"/api/v1/consents/{consent['consentId']}/revoke",
+            json={"reason": "停止此用途", "expectedRevision": consent["revision"]},
+            headers=fixture.headers(),
+        )
+        self.assertEqual(response.status_code, 200)
+        result = response.json()["data"]
+        self.assertEqual(result["revision"], 2)
+        self.assertIsNotNone(result["revokedAt"])
+        self.assertEqual(fixture.client.get(path).json()["data"]["capabilities"], [])
+        edited = fixture.client.patch(
+            path, json={"nickname": "不应写入", "expectedRevision": 1}, headers=fixture.headers()
+        )
+        self.assertEqual(edited.status_code, 403)
+        job = fixture.client.get(f"/api/v1/jobs/{result['impactJobId']}")
+        self.assertEqual(job.status_code, 200)
+        self.assertEqual(job.json()["data"]["status"], "queued")
+        self.assertIsNone(job.json()["data"]["progress"])
+        self.assertEqual(job.json()["data"]["inputSnapshot"]["consentId"], consent["consentId"])
+
+    def test_consent_revocation_retry_survives_app_recreation_without_a_new_job(self) -> None:
+        fixture = self.registered_child()
+        consent = fixture.client.get(f"/api/v1/children/{fixture.child.child_id}/consents").json()["data"][0]
+        path = f"/api/v1/consents/{consent['consentId']}/revoke"
+        headers = fixture.headers()
+        body = {"reason": "本次撤回", "expectedRevision": 1}
+        first = fixture.client.post(path, json=body, headers=headers)
+        self.assertEqual(first.status_code, 200)
+        with self.client() as restored:
+            restored.cookies.update(fixture.client.cookies)
+            replay = restored.post(path, json=body, headers=headers)
+            self.assertEqual(replay.status_code, 200)
+            self.assertEqual(replay.json()["data"], first.json()["data"])
+            different = restored.post(path, json={**body, "reason": "不同理由"}, headers=headers)
+            self.assertEqual(different.status_code, 409)
+            duplicate = restored.post(path, json=body, headers=fixture.headers())
+            self.assertEqual(duplicate.status_code, 409)
+            self.assertEqual(duplicate.json()["error"]["currentRevision"], 2)
+            self.assertEqual(restored.get(f"/api/v1/jobs/{first.json()['data']['impactJobId']}").status_code, 200)
+
+    def test_optional_revoke_keeps_service_and_service_revoke_blocks_private_photo(self) -> None:
+        fixture = self.registered_child(model_improvement=True)
+        path = f"/api/v1/children/{fixture.child.child_id}"
+        output = BytesIO()
+        Image.new("RGBA", (32, 32), (100, 30, 200, 128)).save(output, format="PNG")
+        uploaded = fixture.client.post(
+            "/api/v1/assets/avatar",
+            data={"childId": fixture.child.child_id},
+            files={"file": ("avatar.png", output.getvalue(), "image/png")},
+            headers=fixture.headers(),
+        )
+        self.assertEqual(uploaded.status_code, 201)
+        asset_id = uploaded.json()["data"]["assetId"]
+        edited = fixture.client.patch(
+            path, json={"avatarAssetId": asset_id, "expectedRevision": 1}, headers=fixture.headers()
+        )
+        self.assertEqual(edited.status_code, 200)
+        photo = f"/api/v1/assets/avatar/{asset_id}"
+        self.assertEqual(fixture.client.get(photo).status_code, 200)
+        consents = fixture.client.get(f"{path}/consents").json()["data"]
+        optional = next(value for value in consents if value["purpose"] == "model_improvement")
+        response = fixture.client.post(
+            f"/api/v1/consents/{optional['consentId']}/revoke",
+            json={"reason": "只撤回模型改进", "expectedRevision": 1},
+            headers=fixture.headers(),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("expression.text", fixture.client.get(path).json()["data"]["capabilities"])
+        self.assertEqual(fixture.client.get(photo).status_code, 200)
+        service = next(
+            value for value in fixture.client.get(f"{path}/consents").json()["data"] if value["purpose"] == "service"
+        )
+        self.assertIsNone(service["revokedAt"])
+        revoked = fixture.client.post(
+            f"/api/v1/consents/{service['consentId']}/revoke",
+            json={"reason": "停止必要服务", "expectedRevision": 1},
+            headers=fixture.headers(),
+        )
+        self.assertEqual(revoked.status_code, 200)
+        blocked = fixture.client.get(photo)
+        self.assertEqual(blocked.status_code, 403)
+        self.assertEqual(blocked.json()["error"]["code"], "GRANT_DENIED")
+
+    def test_other_guardian_cannot_revoke_or_read_disposal_and_archive_keeps_own_status_access(self) -> None:
+        fixture = self.registered_child()
+        other = self.registered_child()
+        consent = fixture.client.get(f"/api/v1/children/{fixture.child.child_id}/consents").json()["data"][0]
+        path = f"/api/v1/consents/{consent['consentId']}/revoke"
+        body = {"reason": "撤回这项用途", "expectedRevision": 1}
+        self.assertEqual(other.client.post(path, json=body, headers=other.headers()).status_code, 404)
+        headers = fixture.headers()
+        own = fixture.client.post(path, json=body, headers=headers)
+        self.assertEqual(own.status_code, 200)
+        job = f"/api/v1/jobs/{own.json()['data']['impactJobId']}"
+        self.assertEqual(other.client.get(job).status_code, 404)
+        archived = fixture.client.post(
+            f"/api/v1/children/{fixture.child.child_id}/archive",
+            json={"reason": "收起活动关联", "expectedRevision": 1},
+            headers=fixture.headers(),
+        )
+        self.assertEqual(archived.status_code, 200)
+        self.assertEqual(fixture.client.get(job).status_code, 200)
+        self.assertEqual(fixture.client.post(path, json=body, headers=headers).status_code, 200)
+
+    def test_concurrent_revocations_commit_one_version_and_one_disposal_result(self) -> None:
+        fixture = self.registered_child()
+        consent = fixture.client.get(f"/api/v1/children/{fixture.child.child_id}/consents").json()["data"][0]
+        path = f"/api/v1/consents/{consent['consentId']}/revoke"
+
+        def revoke(index: int) -> tuple[int, str | None]:
+            response = fixture.client.post(
+                path,
+                json={"reason": f"并发撤回{index}", "expectedRevision": 1},
+                headers=fixture.headers(),
+            )
+            return response.status_code, response.json()["data"]["impactJobId"] if response.status_code == 200 else None
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            results = list(executor.map(revoke, range(4)))
+        self.assertEqual(sorted(status for status, _ in results), [200, 409, 409, 409])
+        job_id = next(job for status, job in results if status == 200)
+        self.assertEqual(fixture.client.get(f"/api/v1/jobs/{job_id}").status_code, 200)
+        current = fixture.client.get(f"/api/v1/children/{fixture.child.child_id}/consents").json()["data"][0]
+        self.assertEqual(current["revision"], 2)
+
+    def test_invalid_revocation_or_stale_revision_preserves_original_consent(self) -> None:
+        fixture = self.registered_child()
+        path = f"/api/v1/children/{fixture.child.child_id}/consents"
+        consent = fixture.client.get(path).json()["data"][0]
+        for reason, revision in ((" ", 1), ("长" * 2001, 1), ("有效理由", 0), ("有效理由", "1")):
+            with self.subTest(reason_length=len(reason), revision=revision):
+                result = fixture.client.post(
+                    f"/api/v1/consents/{consent['consentId']}/revoke",
+                    json={"reason": reason, "expectedRevision": revision},
+                    headers=fixture.headers(),
+                )
+                self.assertEqual(result.status_code, 422)
+        stale = fixture.client.post(
+            f"/api/v1/consents/{consent['consentId']}/revoke",
+            json={"reason": "有效理由", "expectedRevision": 2},
+            headers=fixture.headers(),
+        )
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.json()["error"]["currentRevision"], 1)
+        current = fixture.client.get(path).json()["data"][0]
+        self.assertEqual(current["revision"], 1)
+        self.assertIsNone(current["revokedAt"])

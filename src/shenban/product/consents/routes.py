@@ -1,0 +1,33 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Header, Request, Response
+
+from shenban.product.access import ProductAccess
+from shenban.product.consents.models import ConsentImpactJob, RevokeConsent, RevokedConsent
+from shenban.product.consents.service import ConsentService
+from shenban.product.responses import ApiReply, response_meta
+
+
+def mount_consents(router: APIRouter, access: ProductAccess) -> None:
+    service = ConsentService(access.settings, access.clock)
+
+    @router.post("/consents/{consent_id}/revoke")
+    def revoke_consent(
+        consent_id: UUID,
+        body: RevokeConsent,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> ApiReply[RevokedConsent]:
+        session = access.write(request)
+        meta = response_meta(response, access.clock)
+        value = service.revoke(session, str(consent_id), body, idempotency_key, meta.request_id)
+        meta.revision = value.revision
+        return ApiReply(data=value, meta=meta)
+
+    @router.get("/jobs/{job_id}")
+    def impact_job(job_id: UUID, request: Request, response: Response) -> ApiReply[ConsentImpactJob]:
+        session = access.session(request)
+        value = service.impact_job(session, str(job_id))
+        return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
