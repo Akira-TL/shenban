@@ -219,3 +219,10 @@ class IdentityTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["data"]["userId"], first.user_id)
             self.assertEqual(response.json()["data"]["roles"], ["guardian"])
+
+    def test_display_name_is_normalized_before_becoming_identity_data(self) -> None:
+        issued = provision_identity(self.settings, " e\u0301 ", (Role.GUARDIAN,), clock=lambda: self.now)
+        with self.client() as client:
+            response = client.post("/api/v1/session/login", json={"credential": issued.credential})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["displayName"], "é")

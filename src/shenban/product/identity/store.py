@@ -2,6 +2,7 @@ import hashlib
 import math
 import secrets
 import sqlite3
+import unicodedata
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -118,7 +119,7 @@ class IdentityStore:
                 )
 
     def provision(self, name: str, roles: tuple[Role, ...], now: datetime) -> IssuedCredential:
-        name = name.strip()
+        name = unicodedata.normalize("NFC", name.strip())
         if not 1 <= len(name) <= 30 or not roles:
             raise ValueError("显示名称须为1至30字，且至少有一个受控角色")
         roles = tuple(Role(role) for role in roles)
