@@ -145,12 +145,16 @@ class ChildStore:
             raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的儿童档案")
         return self.project(guardian_id, (ChildView.model_validate(dict(row)),))[0]
 
-    def consents(self, guardian_id: str, child_id: str) -> tuple[ConsentView, ...]:
+    def consents(self, guardian_id: str, child_id: str, *, include_history: bool = False) -> tuple[ConsentView, ...]:
         self.get(guardian_id, child_id)
         with connect(self.settings) as connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(
-                "SELECT * FROM product_consents WHERE guardian_id = ? AND child_id = ? ORDER BY purpose",
-                (guardian_id, child_id),
+                "SELECT p.* FROM product_consents p WHERE p.guardian_id = ? AND p.child_id = ? "
+                "AND (? OR EXISTS (SELECT 1 FROM product_consent_current selected "
+                "WHERE selected.guardian_id = p.guardian_id AND selected.child_id = p.child_id "
+                "AND selected.purpose = p.purpose AND selected.consent_id = p.consent_id)) "
+                "ORDER BY p.purpose, p.created_at DESC, p.consent_id DESC",
+                (guardian_id, child_id, include_history),
             )
             return tuple(ConsentView.model_validate(dict(row)) for row in rows)

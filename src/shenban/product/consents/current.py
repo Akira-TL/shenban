@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from shenban.product.children.models import ConsentPurpose
+from shenban.product.consents.issuance.models import ConsentPolicy, policy_digest
+from shenban.product.errors import ProductError
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS product_schema_migrations (
@@ -18,6 +20,10 @@ CREATE TABLE IF NOT EXISTS product_consent_current (
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL,
     PRIMARY KEY(guardian_id, child_id, purpose)
+);
+CREATE TABLE IF NOT EXISTS product_consent_policy_snapshots (
+    consent_id TEXT PRIMARY KEY REFERENCES product_consents(consent_id),
+    policy_json TEXT NOT NULL
 );
 """
 
@@ -83,3 +89,18 @@ def effective_consents(
         (guardian_id, purpose, child_id, child_id, now.timestamp(), now.timestamp()),
     )
     return tuple(ConsentReference(str(row[0]), str(row[1])) for row in rows)
+
+
+def store_policy_snapshot(connection: sqlite3.Connection, consent_id: str, policy: ConsentPolicy) -> None:
+    previous = connection.execute(
+        "SELECT snapshot.policy_json FROM product_consent_policy_snapshots snapshot "
+        "JOIN product_consents p ON p.consent_id = snapshot.consent_id "
+        "WHERE p.purpose = ? AND p.policy_version = ? AND p.data_origin = ? LIMIT 1",
+        (policy.purpose, policy.policy_version, policy.data_origin),
+    ).fetchone()
+    if previous is not None and policy_digest(ConsentPolicy.model_validate_json(previous[0])) != policy_digest(policy):
+        raise ProductError(409, "STATE_TRANSITION_INVALID", "同一版本的用途文档出现不同内容，请联系服务负责人核对")
+    connection.execute(
+        "INSERT INTO product_consent_policy_snapshots (consent_id, policy_json) VALUES (?, ?)",
+        (consent_id, policy.model_dump_json(by_alias=True)),
+    )

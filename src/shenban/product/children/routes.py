@@ -121,10 +121,16 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         )
 
     @router.get("/children/{child_id}/consents")
-    def consents(child_id: UUID, request: Request, response: Response) -> ApiReply[tuple[ConsentView, ...]]:
+    def consents(
+        child_id: UUID,
+        request: Request,
+        response: Response,
+        include_history: Annotated[bool, Query(alias="includeHistory")] = False,
+    ) -> ApiReply[tuple[ConsentView, ...]]:
         session = guardian(request)
         return ApiReply(
-            data=store.consents(session.identity.user_id, str(child_id)), meta=response_meta(response, access.clock)
+            data=store.consents(session.identity.user_id, str(child_id), include_history=include_history),
+            meta=response_meta(response, access.clock),
         )
 
     @router.post("/children/{child_id}/archive")

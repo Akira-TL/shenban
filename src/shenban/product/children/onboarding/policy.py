@@ -41,7 +41,7 @@ class OnboardingAuthority:
             )
         from shenban.product.children.gateway import GuardianGateway
 
-        return GuardianGateway(self.settings).context(identity)
+        return GuardianGateway(self.settings, self.clock).context(identity)
 
     def verify(self, identity: IdentityView, reference: str, digest: str, version: str) -> VerifiedEvidence:
         if self.settings.allow_synthetic_data and identity.identity_provider == "local_research":
@@ -50,7 +50,7 @@ class OnboardingAuthority:
             raise ProductError(403, "GRANT_DENIED", "需要有效的正式监护身份核验")
         from shenban.product.children.gateway import GuardianGateway
 
-        evidence = GuardianGateway(self.settings).verify(
+        evidence = GuardianGateway(self.settings, self.clock).verify(
             VerificationQuery(
                 identity_provider=identity.identity_provider,
                 identity_subject=identity.identity_subject,

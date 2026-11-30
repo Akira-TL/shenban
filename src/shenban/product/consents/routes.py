@@ -4,6 +4,8 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Request, Response
 
 from shenban.product.access import ProductAccess
+from shenban.product.consents.issuance.models import ConsentPolicySnapshot
+from shenban.product.consents.issuance.routes import mount_consent_issuance
 from shenban.product.consents.models import ConsentImpactJob, RevokeConsent, RevokedConsent
 from shenban.product.consents.service import ConsentService
 from shenban.product.responses import ApiReply, response_meta
@@ -11,6 +13,7 @@ from shenban.product.responses import ApiReply, response_meta
 
 def mount_consents(router: APIRouter, access: ProductAccess) -> None:
     service = ConsentService(access.settings, access.clock)
+    mount_consent_issuance(router, access)
 
     @router.post("/consents/{consent_id}/revoke")
     def revoke_consent(
@@ -31,3 +34,8 @@ def mount_consents(router: APIRouter, access: ProductAccess) -> None:
         session = access.session(request)
         value = service.impact_job(session, str(job_id))
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
+
+    @router.get("/consents/{consent_id}/policy")
+    def policy(consent_id: UUID, request: Request, response: Response) -> ApiReply[ConsentPolicySnapshot]:
+        value = service.policy(access.session(request), str(consent_id))
+        return ApiReply(data=value, meta=response_meta(response, access.clock))

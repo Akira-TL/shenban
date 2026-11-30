@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from shenban.product.children.models import ConsentView
 from shenban.product.children.onboarding.service import AuditDiff, require_key
+from shenban.product.consents.issuance.models import ConsentPolicy, ConsentPolicySnapshot
 from shenban.product.consents.models import (
     ConsentImpactInput,
     ConsentImpactJob,
@@ -55,6 +56,24 @@ class ConsentService:
             self.consent(connection, session.identity.user_id, row[0], now)
             return ConsentImpactJob.model_validate_json(row[1])
 
+    def policy(self, session: ActiveSession, consent_id: str) -> ConsentPolicySnapshot:
+        with connect(self.settings) as connection:
+            self.identities.assert_current(connection, session, self.clock(), Role.GUARDIAN)
+            consent = self.consent(connection, session.identity.user_id, consent_id, self.clock())
+            row = connection.execute(
+                "SELECT policy_json FROM product_consent_policy_snapshots WHERE consent_id = ?", (consent_id,)
+            ).fetchone()
+            if row is None:
+                raise ProductError(404, "RESOURCE_NOT_FOUND", "这份历史同意没有可核验的文档快照")
+            policy = ConsentPolicy.model_validate_json(row[0])
+            if (policy.purpose, policy.policy_version, policy.data_origin) != (
+                consent.purpose,
+                consent.policy_version,
+                consent.data_origin,
+            ):
+                raise ProductError(503, "SERVICE_UNAVAILABLE", "历史用途文档暂时无法核对")
+            return ConsentPolicySnapshot(**policy.model_dump(), consent_id=consent_id, child_id=consent.child_id)
+
     def revoke(
         self, session: ActiveSession, consent_id: str, body: RevokeConsent, key: str | None, request_id: str
     ) -> RevokedConsent:
@@ -86,6 +105,11 @@ class ConsentService:
                 "UPDATE product_consents SET revoked_at = ?, revision = revision + 1, updated_at = ? "
                 "WHERE consent_id = ? AND revision = ? AND revoked_at IS NULL",
                 (now.timestamp(), now.timestamp(), consent_id, body.expected_revision),
+            )
+            connection.execute(
+                "UPDATE product_consent_current SET revision = revision + 1, updated_at = ? "
+                "WHERE guardian_id = ? AND child_id = ? AND purpose = ? AND consent_id = ?",
+                (now.timestamp(), actor_id, previous.child_id, previous.purpose, consent_id),
             )
             job = ConsentImpactJob(
                 job_id=str(uuid4()),

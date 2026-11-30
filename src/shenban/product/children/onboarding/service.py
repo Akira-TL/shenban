@@ -9,6 +9,7 @@ from pydantic import AwareDatetime
 from shenban.product.avatars.store import AvatarStore
 from shenban.product.children.models import (
     ChildView,
+    ConsentPurpose,
     CreateChildRequest,
     OnboardingOperation,
     PrepareConsentRequest,
@@ -18,7 +19,8 @@ from shenban.product.children.models import (
 from shenban.product.children.onboarding.policy import OnboardingAuthority, context_digest
 from shenban.product.children.onboarding.validation import validate_profile
 from shenban.product.children.store import ChildStore
-from shenban.product.consents.current import migrate_current_consents
+from shenban.product.consents.current import migrate_current_consents, store_policy_snapshot
+from shenban.product.consents.issuance.models import ConsentPolicy
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ApiModel, FieldError, ProductError
 from shenban.product.identity.models import ActiveSession, Role
@@ -345,7 +347,9 @@ class RegistrationService:
                             identity.user_id,
                         ),
                     )
-                    purposes = ("service", "model_improvement") if previous.model_improvement else ("service",)
+                    purposes: tuple[ConsentPurpose, ...] = (
+                        ("service", "model_improvement") if previous.model_improvement else ("service",)
+                    )
                     for purpose in purposes:
                         consent_id = previous.consent_id if purpose == "service" else str(uuid4())
                         connection.execute(
@@ -369,6 +373,20 @@ class RegistrationService:
                             "(guardian_id, child_id, purpose, consent_id, revision, created_at, updated_at) "
                             "VALUES (?, ?, ?, ?, 1, ?, ?)",
                             (identity.user_id, child_id, purpose, consent_id, now.timestamp(), now.timestamp()),
+                        )
+                        store_policy_snapshot(
+                            connection,
+                            consent_id,
+                            ConsentPolicy(
+                                available=True,
+                                purpose=purpose,
+                                data_origin=context.data_origin,
+                                policy_version=context.policy_version,
+                                documents=context.documents,
+                                provisional=context.rules.provisional,
+                                approval_ref=context.approval_ref,
+                                approved_at=context.approved_at,
+                            ),
                         )
                     self.avatars.bind(
                         connection,

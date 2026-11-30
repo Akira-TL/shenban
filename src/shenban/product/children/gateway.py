@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from http.client import HTTPException, HTTPMessage, HTTPResponse
 from typing import IO, Literal, cast
 from urllib.error import HTTPError
@@ -6,12 +5,20 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from shenban.product.children.models import (
+    ConsentPurpose,
     OnboardingContext,
     ProfileRules,
     VerificationQuery,
     VerifiedEvidence,
 )
-from shenban.product.database import ProductSettings
+from shenban.product.consents.issuance.models import (
+    ConsentPolicy,
+    ConsentPolicyQuery,
+    ConsentVerificationQuery,
+    VerifiedConsentEvidence,
+    evidence_binding,
+)
+from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.models import IdentityView
 
@@ -31,8 +38,9 @@ class _RejectRedirects(HTTPRedirectHandler):
 
 
 class GuardianGateway:
-    def __init__(self, settings: ProductSettings) -> None:
+    def __init__(self, settings: ProductSettings, clock: Clock = utc_now) -> None:
         self._settings = settings
+        self._clock = clock
 
     def context(self, identity: IdentityView) -> OnboardingContext:
         if not self._settings.guardian_gateway_url or not self._settings.guardian_gateway_token:
@@ -61,7 +69,7 @@ class GuardianGateway:
 
     def verify(self, query: VerificationQuery) -> VerifiedEvidence:
         evidence = self._post("verify", query, VerifiedEvidence)
-        now = datetime.now(UTC)
+        now = self._clock()
         if (
             evidence.data_origin != "real"
             or evidence.identity_provider != query.identity_provider
@@ -76,7 +84,10 @@ class GuardianGateway:
         return evidence
 
     def _post[Model: ApiModel](
-        self, operation: Literal["context", "verify"], query: ApiModel, model: type[Model]
+        self,
+        operation: Literal["context", "verify", "consents/context", "consents/verify"],
+        query: ApiModel,
+        model: type[Model],
     ) -> Model:
         try:
             url = self._endpoint(operation)
@@ -95,14 +106,14 @@ class GuardianGateway:
                 method="POST",
             )
             with cast(HTTPResponse, build_opener(_RejectRedirects()).open(request, timeout=10)) as response:
-                if operation == "verify" and response.status in (401, 403):
+                if operation in ("verify", "consents/verify") and response.status in (401, 403):
                     raise self._denied()
                 if not 200 <= response.status < 300:
                     raise self._failure()
                 payload = self._read(response)
             return model.model_validate_json(payload, strict=True)
         except HTTPError as error:
-            denied = operation == "verify" and error.code in (401, 403)
+            denied = operation in ("verify", "consents/verify") and error.code in (401, 403)
             try:
                 error.close()
             except OSError:
@@ -113,7 +124,7 @@ class GuardianGateway:
         except (HTTPException, OSError, ValueError):
             raise self._failure() from None
 
-    def _endpoint(self, operation: Literal["context", "verify"]) -> str:
+    def _endpoint(self, operation: Literal["context", "verify", "consents/context", "consents/verify"]) -> str:
         root = self._settings.guardian_gateway_url
         if not root or any(ord(part) <= 32 or ord(part) == 127 for part in root):
             raise self._failure()
@@ -181,3 +192,26 @@ class GuardianGateway:
     @staticmethod
     def _denied() -> ProductError:
         return ProductError(403, "GUARDIAN_VERIFICATION_DENIED", "监护验证未通过或已失效，请重新完成验证")
+
+    def consent_context(self, identity: IdentityView, child_id: str, purpose: ConsentPurpose) -> ConsentPolicy:
+        return self._post(
+            "consents/context",
+            ConsentPolicyQuery(
+                identity_provider=identity.identity_provider,
+                identity_subject=identity.identity_subject,
+                child_id=child_id,
+                purpose=purpose,
+            ),
+            ConsentPolicy,
+        )
+
+    def verify_consent(self, query: ConsentVerificationQuery) -> VerifiedConsentEvidence:
+        evidence = self._post("consents/verify", query, VerifiedConsentEvidence)
+        if (
+            evidence_binding(evidence) != query
+            or evidence.data_origin != "real"
+            or not evidence.guardian_confirmed
+            or not evidence.verified_at <= self._clock() < evidence.valid_until
+        ):
+            raise self._denied()
+        return evidence
