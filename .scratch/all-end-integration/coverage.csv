@@ -93,7 +93,7 @@
 接口,API-05,,"POST /children/{childId}/archive；reason,expectedRevision；Child；解除本人的活动关联，不删除记录或其他监护关系；H02",04,本人归档及最后关联接口已验证；共同监护和完整页面未验收,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11
 接口,API-06,,"POST /assets/avatar；multipart file,childId?；201 assetId,width,height,byteSize；5 MiB输入、真实解码、去EXIF、≤800 KiB产物；临时资产有清理TTL；A03 H02",03,新建及既有档案上传读取已验证；完整真机及正式参数未验收,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11
 接口,API-07,,"GET/POST /children/{childId}/consents；POST purpose,policyVersion,evidenceRef,expiresAt?；Consent或Consent[]；监护验证；拒绝可选目的不拒基础服务；A04 G01 H09",05,初始化同意与GET已验证；独立变更及撤回未完成,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
-接口,API-08,,"POST /consents/{consentId}/revoke；reason,expectedRevision；Consent+impactJobId；即时阻断新处理并生成衍生物处置任务；A04 H09 G01",05,未实现或未验收,
+接口,API-08,,"POST /consents/{consentId}/revoke；reason,expectedRevision；Consent+impactJobId；即时阻断新处理并生成衍生物处置任务；A04 H09 G01",05,已有同意撤回及档案/照片即时拒绝已验证；原音和真实处置未验收,docs/reviews/authorization-flow.md；e6e92c1
 接口,API-09,,"GET/PUT /children/{childId}/grants/{subjectId}；PUT subjectType,scopes,purposes,expiresAt,status,consentId,expectedRevision；Grant；配置与启用分开；expiry必须未来；跨对象不修改；H09",05,未实现或未验收,
 接口,API-10,,"POST /family-invitations；childId,inviteeContact,role,expiresAt；201 invitationId,status=invited；邀请令牌一次性且限时；账号绑定后验证接受，日志不含令牌；H09",06,未实现或未验收,
 接口,API-11,,"POST /invitations/{invitationId}/accept；token,identityProofRef；relationshipId或membershipId,status；接受者身份匹配；重复同人幂等；过期410；H09 M08",06,未实现或未验收,
@@ -118,7 +118,7 @@
 接口,API-30,,"POST /collections/{collectionId}/samples；itemId,attemptId,recordingId；202 sampleId,qualityJobId；录音归属校验；质量异步，不立即显示通过；B03 B04 G02 G03",16,未实现或未验收,
 接口,API-31,,"POST /samples/{sampleId}/confirm；expectedRevision,replacesSampleId?；Sample+confirmedCount；accepted才可确认；替换原样本与计数同事务；B04 B05 G03",17,未实现或未验收,
 接口,API-32,,"POST /collections/{collectionId}/build；purpose,consentId,expectedRevision；202 jobId；最低有效样本规则来自已批准配置；用途再次检查；B05 B06 G03 H07",18,未实现或未验收,
-接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,未实现或未验收,
+接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,同意处置任务查询已验证；其余任务类型未完成,docs/reviews/authorization-flow.md；e6e92c1
 接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,未实现或未验收,
 接口,API-35,,"GET/PATCH /children/{childId}/recognition-profile；PATCH active,expectedRevision；RecognitionProfile；停用不删样本；授权失效不可恢复；H07 B06 K02",19,未实现或未验收,
 接口,API-36,,GET /children/{childId}/voices；无；VoiceProfile[]+selectedVoiceId；仅本人个人声线与预设；未ready返回disabledReason；G04,23,未实现或未验收,
@@ -197,7 +197,7 @@
 非功能,NFR-12,,硬件停录/播放/音量与OTA实际ACK验收；服务器连接在线不证明物理采音或出声；无停录确认须明确状态未知，不能宣传物理断麦,72,未实现或未验收,
 跨端验收,AT-01,,P0；A02 A04 H09；未认证用户选择康复师；直接请求别家childId；角色选择不提权；请求403/404且无敏感响应,77,未实现或未验收,
 跨端验收,AT-02,,P0；A04 H09 G01；仅同意必要服务；拒绝模型改进与声线；基础文字/预设声音可用，训练用途和声线任务被拒,77,未实现或未验收,
-跨端验收,AT-03,,P0；H09 T05 M03；撤销audio.read及model_improvement，再取流/新建训练；新访问立即被拒；链接不能继续取得新字节；训练任务重新验权,77,未实现或未验收,
+跨端验收,AT-03,,P0；H09 T05 M03；撤销audio.read及model_improvement，再取流/新建训练；新访问立即被拒；链接不能继续取得新字节；训练任务重新验权,77,独立用途撤回及照片拒绝有证据；原音和实际任务执行未验收,docs/reviews/authorization-flow.md；e6e92c1
 跨端验收,AT-04,,P0；全端儿童上下文；快速切换两个儿童，并让第一个请求迟到；不闪现旧儿童数据，迟到响应被丢弃；写入绑定原资源ID,77,H02与表达页延迟切换已有证据；全端矩阵未验收,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11
 跨端验收,AT-05,,P0；A03 H02；昵称空白、12/13码点；17/18岁；5MiB边界和伪装PNG；按INT-01至03统一校验；原图EXIF不出现在产物；非法文件拒绝,77,未实现或未验收,
 跨端验收,AT-06,,P0；C01至C06；快捷短语、低/高置信识别及修改后分别操作；均停C04确认；未经确认无TTS播放请求；取消修改恢复原值,77,未实现或未验收,

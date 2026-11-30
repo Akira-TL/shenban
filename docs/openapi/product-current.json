@@ -1323,6 +1323,192 @@
           }
         }
       }
+    },
+    "/api/v1/consents/{consent_id}/revoke": {
+      "post": {
+        "summary": "Revoke Consent",
+        "operationId": "revoke_consent_api_v1_consents__consent_id__revoke_post",
+        "parameters": [
+          {
+            "name": "consent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Consent Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeConsent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_RevokedConsent_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "summary": "Impact Job",
+        "operationId": "impact_job_api_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_ConsentImpactJob_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1535,6 +1721,23 @@
         ],
         "title": "ApiReply[ChildView]"
       },
+      "ApiReply_ConsentImpactJob_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConsentImpactJob"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[ConsentImpactJob]"
+      },
       "ApiReply_OnboardingContext_": {
         "properties": {
           "data": {
@@ -1585,6 +1788,23 @@
           "meta"
         ],
         "title": "ApiReply[PreparedConsentView]"
+      },
+      "ApiReply_RevokedConsent_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RevokedConsent"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[RevokedConsent]"
       },
       "ApiReply_tuple_ChildView__________": {
         "properties": {
@@ -1953,6 +2173,151 @@
           "dataOrigin"
         ],
         "title": "ChildView"
+      },
+      "ConsentImpactInput": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "consent_revocation",
+            "title": "Action",
+            "default": "consent_revocation"
+          },
+          "consentId": {
+            "type": "string",
+            "title": "Consentid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "service",
+              "recognition_adaptation",
+              "voice_synthesis",
+              "model_improvement"
+            ],
+            "title": "Purpose"
+          },
+          "revokedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Revokedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "consentId",
+          "purpose",
+          "revokedAt"
+        ],
+        "title": "ConsentImpactInput"
+      },
+      "ConsentImpactJob": {
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "title": "Jobid"
+          },
+          "childId": {
+            "type": "string",
+            "title": "Childid"
+          },
+          "kind": {
+            "type": "string",
+            "const": "deletion",
+            "title": "Kind",
+            "default": "deletion"
+          },
+          "inputSnapshot": {
+            "$ref": "#/components/schemas/ConsentImpactInput"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "parentJobId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentjobid"
+          },
+          "resultRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultref"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "createdBy": {
+            "type": "string",
+            "title": "Createdby"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jobId",
+          "childId",
+          "inputSnapshot",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "createdBy"
+        ],
+        "title": "ConsentImpactJob"
       },
       "ConsentView": {
         "properties": {
@@ -2757,6 +3122,137 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProfileRules"
+      },
+      "RevokeConsent": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason",
+          "expectedRevision"
+        ],
+        "title": "RevokeConsent"
+      },
+      "RevokedConsent": {
+        "properties": {
+          "consentId": {
+            "type": "string",
+            "title": "Consentid"
+          },
+          "childId": {
+            "type": "string",
+            "title": "Childid"
+          },
+          "guardianId": {
+            "type": "string",
+            "title": "Guardianid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "service",
+              "recognition_adaptation",
+              "voice_synthesis",
+              "model_improvement"
+            ],
+            "title": "Purpose"
+          },
+          "policyVersion": {
+            "type": "string",
+            "title": "Policyversion"
+          },
+          "evidenceRef": {
+            "type": "string",
+            "title": "Evidenceref"
+          },
+          "grantedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Grantedat"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          },
+          "revokedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revokedat"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "createdBy": {
+            "type": "string",
+            "title": "Createdby"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "real"
+            ],
+            "title": "Dataorigin"
+          },
+          "impactJobId": {
+            "type": "string",
+            "title": "Impactjobid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "consentId",
+          "childId",
+          "guardianId",
+          "purpose",
+          "policyVersion",
+          "evidenceRef",
+          "grantedAt",
+          "revision",
+          "createdAt",
+          "updatedAt",
+          "createdBy",
+          "dataOrigin",
+          "impactJobId"
+        ],
+        "title": "RevokedConsent"
       },
       "Role": {
         "type": "string",
