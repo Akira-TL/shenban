@@ -12,6 +12,8 @@ from shenban.api.page import DemoFastAPI, render_page
 from shenban.api.service import SpeechService
 from shenban.asr.contracts import ASRResponse
 from shenban.asr.data import load_selection, load_split
+from shenban.product.app import mount_product
+from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.web.routes import mount_web
 
 
@@ -21,7 +23,13 @@ def example_audio() -> bytes:
     return (data.manifest.parent / sample.audio_path).read_bytes()
 
 
-def create_app(service: SpeechService | None = None, *, frontend_dist: Path | None = None) -> FastAPI:
+def create_app(
+    service: SpeechService | None = None,
+    *,
+    frontend_dist: Path | None = None,
+    product_settings: ProductSettings | None = None,
+    product_clock: Clock = utc_now,
+) -> FastAPI:
     if service is None:
         from shenban.api.backend import WhisperRecognizer
 
@@ -79,6 +87,7 @@ def create_app(service: SpeechService | None = None, *, frontend_dist: Path | No
         result = active.transcribe(payload, model)
         return HTMLResponse(render_page(result.response), status_code=result.status_code)
 
+    mount_product(app, product_settings or ProductSettings.from_environment(), product_clock)
     mount_web(app, example_audio, frontend_dist=frontend_dist)
     return app
 

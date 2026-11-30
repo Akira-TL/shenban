@@ -1,0 +1,223 @@
+import hashlib
+import math
+import secrets
+import sqlite3
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from shenban.product.database import ProductSettings, connect
+from shenban.product.errors import ProductError
+from shenban.product.identity.models import ActiveSession, IdentityView, IssuedCredential, Role
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS identity_users (
+    user_id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('active', 'suspended')),
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS identity_roles (
+    user_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    role TEXT NOT NULL,
+    PRIMARY KEY (user_id, role)
+);
+CREATE TABLE IF NOT EXISTS identity_credentials (
+    digest TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    expires_at REAL NOT NULL,
+    used_at REAL
+);
+CREATE TABLE IF NOT EXISTS identity_sessions (
+    session_id TEXT PRIMARY KEY,
+    digest TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    expires_at REAL NOT NULL,
+    revoked_at REAL
+);
+CREATE TABLE IF NOT EXISTS identity_login_attempts (
+    client_key TEXT PRIMARY KEY,
+    attempts INTEGER NOT NULL,
+    window_start REAL NOT NULL
+);
+"""
+
+
+def secret_digest(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def csrf_token(token: str) -> str:
+    return secret_digest(f"{token}/csrf")
+
+
+def capabilities(roles: tuple[Role, ...]) -> tuple[str, ...]:
+    allowed: set[str] = set()
+    for role in roles:
+        match role:
+            case Role.CHILD:
+                allowed.add("child.workspace")
+            case Role.GUARDIAN:
+                allowed.add("guardian.workspace")
+            case Role.THERAPIST:
+                allowed.add("therapist.workspace")
+            case Role.COLLABORATOR | Role.TEACHER:
+                allowed.add("collaboration.workspace")
+            case _:
+                allowed.add("operations.workspace")
+    return tuple(sorted(allowed))
+
+
+def expired() -> ProductError:
+    return ProductError(401, "SESSION_EXPIRED", "身份凭证无效、已使用或已过期，请重新验证")
+
+
+class IdentityStore:
+    def __init__(self, settings: ProductSettings) -> None:
+        self.settings = settings
+        with connect(settings) as connection:
+            connection.executescript(SCHEMA)
+            connection.execute("BEGIN IMMEDIATE")
+            columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(identity_users)")}
+            if "identity_provider" not in columns:
+                connection.execute(
+                    "ALTER TABLE identity_users ADD COLUMN identity_provider TEXT NOT NULL DEFAULT 'local_research'"
+                )
+            if "identity_subject" not in columns:
+                connection.execute("ALTER TABLE identity_users ADD COLUMN identity_subject TEXT NOT NULL DEFAULT ''")
+            connection.execute("UPDATE identity_users SET identity_subject = user_id WHERE identity_subject = ''")
+            connection.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS identity_provider_subject "
+                "ON identity_users(identity_provider, identity_subject)"
+            )
+
+    def check_exchange_limit(self, client: str, now: datetime) -> None:
+        key = secret_digest(client)
+        current = now.timestamp()
+        with connect(self.settings) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT attempts, window_start FROM identity_login_attempts WHERE client_key = ?", (key,)
+            ).fetchone()
+            if row is None or current - row[1] >= 60:
+                connection.execute(
+                    "INSERT INTO identity_login_attempts VALUES (?, 1, ?) "
+                    "ON CONFLICT(client_key) DO UPDATE SET attempts = 1, window_start = excluded.window_start",
+                    (key, current),
+                )
+            elif row[0] >= self.settings.login_attempts_per_minute:
+                raise ProductError(
+                    429,
+                    "RATE_LIMITED",
+                    "身份验证请求较多，请稍后再试",
+                    retryable=True,
+                    retry_after=max(1, math.ceil(60 - (current - row[1]))),
+                )
+            else:
+                connection.execute(
+                    "UPDATE identity_login_attempts SET attempts = attempts + 1 WHERE client_key = ?", (key,)
+                )
+
+    def provision(self, name: str, roles: tuple[Role, ...], now: datetime) -> IssuedCredential:
+        name = name.strip()
+        if not 1 <= len(name) <= 30 or not roles:
+            raise ValueError("显示名称须为1至30字，且至少有一个受控角色")
+        roles = tuple(Role(role) for role in roles)
+        user_id = str(uuid4())
+        credential = secrets.token_urlsafe(32)
+        expires_at = now + timedelta(seconds=self.settings.credential_ttl_seconds)
+        with connect(self.settings) as connection:
+            connection.execute(
+                "INSERT INTO identity_users "
+                "(user_id, display_name, status, created_at, identity_provider, identity_subject) "
+                "VALUES (?, ?, 'active', ?, 'local_research', ?)",
+                (user_id, name, now.timestamp(), user_id),
+            )
+            connection.executemany(
+                "INSERT INTO identity_roles VALUES (?, ?)", ((user_id, role.value) for role in set(roles))
+            )
+            connection.execute(
+                "INSERT INTO identity_credentials VALUES (?, ?, ?, NULL)",
+                (secret_digest(credential), user_id, expires_at.timestamp()),
+            )
+        return IssuedCredential(user_id=user_id, expires_at=expires_at, credential=credential)
+
+    def issue(self, user_id: str, now: datetime) -> IssuedCredential:
+        credential = secrets.token_urlsafe(32)
+        expires_at = now + timedelta(seconds=self.settings.credential_ttl_seconds)
+        with connect(self.settings) as connection:
+            self.identity(connection, user_id)
+            connection.execute(
+                "INSERT INTO identity_credentials VALUES (?, ?, ?, NULL)",
+                (secret_digest(credential), user_id, expires_at.timestamp()),
+            )
+        return IssuedCredential(user_id=user_id, expires_at=expires_at, credential=credential)
+
+    def identity(self, connection: sqlite3.Connection, user_id: str) -> IdentityView:
+        row = connection.execute(
+            "SELECT display_name, status, identity_provider, identity_subject FROM identity_users WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if row is None or row[1] != "active":
+            raise expired()
+        roles = tuple(
+            Role(item[0])
+            for item in connection.execute(
+                "SELECT role FROM identity_roles WHERE user_id = ? ORDER BY role", (user_id,)
+            )
+        )
+        return IdentityView(
+            user_id=user_id,
+            identity_provider=str(row[2]),
+            identity_subject=str(row[3]),
+            display_name=row[0],
+            roles=roles,
+            capabilities=capabilities(roles),
+        )
+
+    def exchange(self, credential: str, now: datetime) -> ActiveSession:
+        token = secrets.token_urlsafe(32)
+        session_id = str(uuid4())
+        expires_at = now + timedelta(seconds=self.settings.session_ttl_seconds)
+        with connect(self.settings) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT user_id, expires_at, used_at FROM identity_credentials WHERE digest = ?",
+                (secret_digest(credential),),
+            ).fetchone()
+            if row is None or row[2] is not None or row[1] <= now.timestamp():
+                raise expired()
+            user_id = str(row[0])
+            identity = self.identity(connection, user_id)
+            connection.execute(
+                "UPDATE identity_credentials SET used_at = ? WHERE digest = ?",
+                (now.timestamp(), secret_digest(credential)),
+            )
+            connection.execute(
+                "INSERT INTO identity_sessions VALUES (?, ?, ?, ?, NULL)",
+                (session_id, secret_digest(token), user_id, expires_at.timestamp()),
+            )
+        return ActiveSession(session_id=session_id, expires_at=expires_at, identity=identity, token=token)
+
+    def authenticate(self, token: str | None, now: datetime) -> ActiveSession:
+        if not token:
+            raise expired()
+        with connect(self.settings) as connection:
+            row = connection.execute(
+                "SELECT session_id, user_id, expires_at, revoked_at FROM identity_sessions WHERE digest = ?",
+                (secret_digest(token),),
+            ).fetchone()
+            if row is None or row[3] is not None or row[2] <= now.timestamp():
+                raise expired()
+            return ActiveSession(
+                session_id=str(row[0]),
+                expires_at=datetime.fromtimestamp(row[2], UTC),
+                identity=self.identity(connection, str(row[1])),
+                token=token,
+            )
+
+    def revoke(self, session: ActiveSession, now: datetime) -> None:
+        with connect(self.settings) as connection:
+            connection.execute(
+                "UPDATE identity_sessions SET revoked_at = ? WHERE session_id = ? AND digest = ?",
+                (now.timestamp(), session.session_id, secret_digest(session.token)),
+            )

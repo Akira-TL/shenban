@@ -43,6 +43,7 @@ class WebTests(unittest.TestCase):
     def build(self) -> None:
         (self.dist / "assets").mkdir(parents=True)
         (self.dist / "index.html").write_text('<!doctype html><html lang="zh-CN"><body>表达界面</body></html>')
+        (self.dist / "account.html").write_text('<!doctype html><html lang="zh-CN"><body>账号界面</body></html>')
         (self.dist / "assets" / "app.js").write_text('document.title = "声伴";')
 
     def test_three_pages_serve_the_same_build_and_research_remains_available(self) -> None:
@@ -66,6 +67,15 @@ class WebTests(unittest.TestCase):
                     self.assertEqual(response.status_code, 200)
                     self.assertIn("上传一段自己的录音", response.text)
             self.assertEqual(client.get("/assets/missing.js").status_code, 404)
+            self.assertEqual(client.get("/account").status_code, 503)
+
+    def test_account_build_is_available_without_caching_identity_content(self) -> None:
+        self.build()
+        with self.client() as client:
+            response = client.get("/account")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("账号界面", response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
 
     def test_only_build_assets_are_public(self) -> None:
         self.build()
@@ -132,7 +142,10 @@ class WebTests(unittest.TestCase):
             response = client.post(
                 "/v1/asr/dysarthria/transcribe", files={"audio": ("sample.wav", payload, "audio/wav")}
             )
-        self.assertEqual(set(schema.paths or ()), {"/v1/asr/dysarthria/transcribe"})
+        paths = set(schema.paths or ())
+        self.assertIn("/v1/asr/dysarthria/transcribe", paths)
+        self.assertTrue(all(path == "/v1/asr/dysarthria/transcribe" or path.startswith("/api/v1/") for path in paths))
+        self.assertNotIn("/research", paths)
         result = ASRResponse.model_validate_json(response.text)
         self.assertEqual(result.transcript_candidates[0].text, "我要喝水")
         self.assertEqual(result.decision, "needs_confirmation")

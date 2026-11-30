@@ -1,0 +1,230 @@
+import { roleNames } from "./contracts.ts";
+import type { AccountState, IdentityResponse, Notice } from "./contracts.ts";
+
+function required<T extends HTMLElement>(id: string, kind: new () => T): T {
+  const element = document.getElementById(id);
+  if (!(element instanceof kind)) throw new Error(`账号页面缺少必要元素：${id}`);
+  return element;
+}
+
+export const controls = {
+  form: required("login-form", HTMLFormElement),
+  credential: required("credential", HTMLInputElement),
+  retry: required("retry-session", HTMLButtonElement),
+  refresh: required("refresh-identity", HTMLButtonElement),
+  logout: required("logout-button", HTMLButtonElement),
+};
+
+const panels = {
+  loading: required("account-loading", HTMLElement),
+  login: required("account-login", HTMLElement),
+  identity: required("account-identity", HTMLElement),
+  unavailable: required("account-unavailable", HTMLElement),
+  notice: required("account-notice", HTMLElement),
+};
+
+const personalTextIds = [
+  "identity-title",
+  "identity-status",
+  "identity-user-id",
+  "identity-verified",
+  "session-expiry",
+  "guardian-summary",
+  "membership-summary",
+] as const;
+
+const personalListIds = [
+  "identity-roles",
+  "identity-capabilities",
+  "guardian-children",
+  "identity-memberships",
+] as const;
+
+function setText(id: string, value: string): void {
+  required(id, HTMLElement).textContent = value;
+}
+
+function formatTime(value: string): string {
+  return new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(value));
+}
+
+function statusName(status: string): string {
+  switch (status) {
+    case "active":
+      return "有效";
+    case "suspended":
+      return "已停用";
+    case "invited":
+      return "待接受";
+    case "pending":
+      return "待确认";
+    case "expired":
+      return "已到期";
+    case "revoked":
+      return "已撤销";
+    default:
+      return "状态待核实";
+  }
+}
+
+function capabilityName(capability: string): string {
+  switch (capability) {
+    case "child.workspace":
+      return "儿童表达与练习";
+    case "guardian.workspace":
+      return "家长陪伴与管理";
+    case "therapist.workspace":
+      return "康复师工作台";
+    case "collaboration.workspace":
+      return "机构协同";
+    case "operations.workspace":
+      return "运营工作台";
+    default:
+      return "其他已授权功能";
+  }
+}
+
+function listItem(text: string, code = false): HTMLLIElement {
+  const item = document.createElement("li");
+  const label = document.createElement(code ? "code" : "span");
+  label.textContent = text;
+  item.append(label);
+  return item;
+}
+
+function showIdentity(session: IdentityResponse): void {
+  const identity = session.data;
+  setText("identity-title", identity.displayName);
+  setText("identity-status", `账号状态：${statusName(identity.status)}`);
+  setText("identity-user-id", identity.userId);
+  setText(
+    "identity-verified",
+    identity.verifiedAt ? formatTime(identity.verifiedAt) : "尚未完成身份核验",
+  );
+  setText("session-expiry", `${formatTime(session.meta.sessionExpiresAt)}（本地时间）`);
+
+  const roles = required("identity-roles", HTMLUListElement);
+  roles.replaceChildren(...identity.roles.map((role) => listItem(roleNames[role])));
+  required("roles-empty", HTMLElement).hidden = identity.roles.length > 0;
+  const capabilities = required("identity-capabilities", HTMLUListElement);
+  capabilities.replaceChildren(
+    ...identity.capabilities.map((capability) => listItem(capabilityName(capability))),
+  );
+  required("capabilities-empty", HTMLElement).hidden = identity.capabilities.length > 0;
+
+  setText(
+    "guardian-summary",
+    identity.guardianChildIds.length > 0
+      ? `已关联 ${identity.guardianChildIds.length} 位儿童：`
+      : "尚无监护儿童关联。账号角色不会自动建立监护关系。",
+  );
+  required("guardian-children", HTMLUListElement).replaceChildren(
+    ...identity.guardianChildIds.map((childId) => listItem(childId, true)),
+  );
+  setText(
+    "membership-summary",
+    identity.memberships.length > 0
+      ? `已关联 ${identity.memberships.length} 项机构成员关系：`
+      : "尚无机构成员关系。",
+  );
+  const memberships = identity.memberships.map((membership) => {
+    const item = listItem(`机构标识：${membership.orgId}`, true);
+    const description = document.createElement("p");
+    description.textContent = `${roleNames[membership.role]} · ${statusName(membership.status)}`;
+    const expiry = document.createElement("p");
+    expiry.textContent = `到期时间：${formatTime(membership.expiresAt)}（本地时间）`;
+    item.append(description, expiry);
+    return item;
+  });
+  required("identity-memberships", HTMLUListElement).replaceChildren(...memberships);
+}
+
+function showNotice(notice: Notice | null): void {
+  panels.notice.hidden = notice === null;
+  panels.notice.dataset.tone = notice?.tone ?? "info";
+  panels.notice.setAttribute("role", notice?.tone === "error" ? "alert" : "status");
+  setText("notice-message", notice?.message ?? "");
+  const request = required("notice-request", HTMLElement);
+  request.hidden = !notice?.requestId;
+  request.textContent = notice?.requestId ? `请求标识：${notice.requestId}` : "";
+  const retry = required("notice-retry", HTMLElement);
+  const retryAt = notice?.retryAt;
+  retry.hidden = !retryAt || retryAt <= Date.now();
+  retry.textContent = retryAt ? `请在 ${formatTime(new Date(retryAt).toISOString())} 后重试。` : "";
+  const icon = notice?.tone === "success" ? "ph-check-circle" : "ph-info";
+  required("notice-icon", HTMLElement).className = `ph-duotone ${icon}`;
+
+  controls.credential.setAttribute("aria-invalid", String(notice?.credentialError === true));
+  const fieldError = required("credential-error", HTMLElement);
+  fieldError.hidden = notice?.credentialError !== true;
+  fieldError.textContent = notice?.credentialError ? notice.message : "";
+}
+
+function setButton(id: string, icon: string, label: string, loading: boolean): void {
+  required(`${id}-icon`, HTMLElement).className = loading
+    ? "ph-duotone ph-circle-notch spinner"
+    : `ph-duotone ${icon}`;
+  setText(`${id}-label`, label);
+}
+
+export function renderAccount(state: AccountState, focus = false): void {
+  const busy = ["restoring", "signingIn", "refreshing", "signingOut"].includes(state.phase);
+  const coolingDown = state.notice?.retryAt ? state.notice.retryAt > Date.now() : false;
+  required("account-workspace", HTMLElement).setAttribute("aria-busy", String(busy));
+  panels.loading.hidden = state.phase !== "restoring";
+  panels.login.hidden = state.phase !== "signedOut" && state.phase !== "signingIn";
+  panels.unavailable.hidden = state.phase !== "unavailable";
+  panels.identity.hidden = !("session" in state);
+  controls.credential.disabled = busy;
+  required("login-button", HTMLButtonElement).disabled = busy || coolingDown;
+  controls.retry.disabled = busy || coolingDown;
+  controls.refresh.disabled = busy || coolingDown;
+  controls.logout.disabled = busy || coolingDown;
+  setButton(
+    "login",
+    "ph-sign-in",
+    state.phase === "signingIn" ? "正在登录…" : "登录",
+    state.phase === "signingIn",
+  );
+  setButton(
+    "refresh",
+    "ph-arrow-clockwise",
+    state.phase === "refreshing" ? "正在读取…" : "重新读取账号",
+    state.phase === "refreshing",
+  );
+  setButton(
+    "logout",
+    "ph-sign-out",
+    state.phase === "signingOut" ? "正在退出…" : "退出登录",
+    state.phase === "signingOut",
+  );
+  setText(
+    "account-operation",
+    state.phase === "signingOut"
+      ? "正在请求服务端撤销当前会话…"
+      : state.phase === "refreshing"
+        ? "正在核对最新身份与权限…"
+        : "",
+  );
+  if ("session" in state) {
+    showIdentity(state.session);
+  } else {
+    for (const id of personalTextIds) setText(id, "");
+    for (const id of personalListIds) required(id, HTMLUListElement).replaceChildren();
+  }
+  showNotice(state.notice);
+  if (focus) {
+    const target = state.notice
+      ? panels.notice
+      : required(state.phase === "signedIn" ? "identity-title" : "login-title", HTMLElement);
+    target.focus({ preventScroll: true });
+  }
+}

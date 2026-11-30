@@ -1,9 +1,19 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  build: {
+    rolldownOptions: {
+      input: {
+        index: fileURLToPath(new URL("./index.html", import.meta.url)),
+        account: fileURLToPath(new URL("./account.html", import.meta.url)),
+      },
+    },
+  },
   server: {
     host: "127.0.0.1",
     proxy: {
+      "/api": "http://127.0.0.1:8765",
       "/v1": "http://127.0.0.1:8765",
       "/demo": "http://127.0.0.1:8765",
     },

@@ -25,6 +25,13 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             return FileResponse(index, media_type="text/html")
         return HTMLResponse(render_page())
 
+    @app.get("/account", response_class=HTMLResponse, include_in_schema=False)
+    def account() -> Response:
+        document = directory / "account.html"
+        if not document.is_file():
+            raise HTTPException(status_code=503, detail="账号页面尚未构建，请先运行前端构建")
+        return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
+
     @app.get("/research", response_class=HTMLResponse, include_in_schema=False)
     def research() -> str:
         return render_page()

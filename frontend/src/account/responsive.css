@@ -1,0 +1,91 @@
+@media (max-width: 760px) {
+  .account-shell {
+    padding-inline: 20px;
+  }
+  .account-header {
+    min-height: 86px;
+  }
+  .account-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .companion-panel {
+    position: relative;
+    top: auto;
+    min-height: 0;
+    padding: 22px;
+  }
+  .companion-copy {
+    max-width: 68%;
+  }
+  .companion-copy h2 {
+    margin-block: 12px 0;
+    font-size: 1.25rem;
+  }
+  .companion-copy > p,
+  .companion-footnote {
+    display: none;
+  }
+  .companion-art {
+    position: absolute;
+    right: -25px;
+    bottom: -14px;
+    width: 215px;
+    margin: 0;
+  }
+  .soft-label {
+    font-size: 0.7rem;
+  }
+  .account-card {
+    padding: 26px;
+  }
+  .page-heading {
+    padding-block: 24px;
+  }
+}
+@media (max-width: 430px) {
+  .account-shell {
+    padding-inline: 16px;
+  }
+  .brand-link img {
+    width: 108px;
+  }
+  .back-link {
+    gap: 6px;
+    padding-inline: 12px;
+    font-size: 0.83rem;
+  }
+  .companion-art {
+    right: -38px;
+    width: 184px;
+  }
+  .companion-copy {
+    max-width: 78%;
+  }
+  .soft-label {
+    font-size: 0.63rem;
+  }
+  .account-card {
+    padding: 22px;
+    border-radius: 26px;
+  }
+  .identity-banner {
+    padding: 18px;
+    margin: -8px -8px 22px;
+  }
+  .identity-details > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .account-actions {
+    gap: 12px;
+  }
+  .loading-card {
+    min-height: 270px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

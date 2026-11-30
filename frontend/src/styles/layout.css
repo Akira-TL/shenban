@@ -91,6 +91,7 @@
   border-color: white;
 }
 .experience-badge {
+  text-decoration: none;
   padding: 8px 24px;
   border-radius: 30px;
   background: #cfe5ff;

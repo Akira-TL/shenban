@@ -1,0 +1,47 @@
+import os
+import sqlite3
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Self
+
+Clock = Callable[[], datetime]
+
+
+def utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class ProductSettings:
+    database_path: Path = Path("outputs/product/state.sqlite3")
+    secure_cookie: bool = True
+    credential_ttl_seconds: int = 300
+    session_ttl_seconds: int = 28800
+    login_attempts_per_minute: int = 5
+
+    @classmethod
+    def from_environment(cls) -> Self:
+        return cls(
+            database_path=Path(os.environ.get("SHENBAN_PRODUCT_DATABASE", "outputs/product/state.sqlite3")),
+            secure_cookie=os.environ.get("SHENBAN_INSECURE_LOCAL_COOKIE") != "1",
+        )
+
+    @property
+    def cookie_name(self) -> str:
+        return "__Host-shenban" if self.secure_cookie else "shenban_session"
+
+
+@contextmanager
+def connect(settings: ProductSettings) -> Iterator[sqlite3.Connection]:
+    settings.database_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(settings.database_path, timeout=10)
+    settings.database_path.chmod(0o600)
+    connection.execute("PRAGMA foreign_keys = ON")
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()

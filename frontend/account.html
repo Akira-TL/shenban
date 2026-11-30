@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#edf6ff" />
+    <meta name="referrer" content="same-origin" />
+    <meta name="description" content="登录声伴，查看当前账号、可用身份与能力。" />
+    <title>我的账号 · 声伴</title>
+    <link rel="stylesheet" href="/src/account/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">跳到主要内容</a>
+    <div class="account-shell">
+      <header class="account-header">
+        <a class="brand-link" href="/" aria-label="声伴，返回表达">
+          <img src="/assets/brand/logo.png" alt="声伴" width="220" height="82" />
+        </a>
+        <a class="back-link" href="/">
+          <i class="ph-duotone ph-arrow-left" aria-hidden="true"></i>
+          返回表达
+        </a>
+      </header>
+
+      <main id="main" tabindex="-1">
+        <div class="page-heading">
+          <p class="eyebrow">陪你慢慢说</p>
+          <h1>我的账号</h1>
+          <p>在这里登录，查看属于你的身份与能力。</p>
+        </div>
+
+        <div class="account-layout">
+          <aside class="companion-panel" aria-label="声伴陪伴提示">
+            <div class="companion-copy">
+              <span class="soft-label">
+                <i class="ph-duotone ph-chat-circle-text" aria-hidden="true"></i>
+                每一份表达，都值得被听见
+              </span>
+              <h2>按自己的节奏，<br />安心说一说。</h2>
+              <p>返回表达入口，继续录音、核对文字，或直接打字。</p>
+            </div>
+            <img
+              class="companion-art"
+              src="/assets/brand/companion.png"
+              alt=""
+              width="1536"
+              height="1024"
+            />
+            <p class="companion-footnote">
+              <i class="ph-duotone ph-hand-heart" aria-hidden="true"></i>
+              你的表达，由你确认
+            </p>
+          </aside>
+
+          <div id="account-workspace" class="account-workspace" aria-busy="true">
+            <div id="account-notice" class="account-notice" role="alert" tabindex="-1" hidden>
+              <i id="notice-icon" class="ph-duotone ph-warning-circle" aria-hidden="true"></i>
+              <div>
+                <p id="notice-message"></p>
+                <p id="notice-request" class="request-reference" hidden></p>
+                <p id="notice-retry" class="request-reference" hidden></p>
+              </div>
+            </div>
+
+            <section id="account-loading" class="account-card loading-card" role="status">
+              <i class="ph-duotone ph-circle-notch spinner" aria-hidden="true"></i>
+              <h2>正在读取账号</h2>
+              <p>正在检查当前会话，请稍候。</p>
+            </section>
+
+            <section id="account-unavailable" class="account-card" hidden>
+              <span class="section-icon">
+                <i class="ph-duotone ph-cloud-slash" aria-hidden="true"></i>
+              </span>
+              <h2 id="unavailable-title" tabindex="-1">暂时无法确认账号状态</h2>
+              <p class="section-description">重新读取账号，确认当前会话后再继续。</p>
+              <button id="retry-session" class="primary-action" type="button">
+                <i class="ph-duotone ph-arrow-clockwise" aria-hidden="true"></i>
+                重新读取账号
+              </button>
+              <a class="text-link" href="/">返回表达入口</a>
+            </section>
+
+            <section id="account-login" class="account-card" aria-labelledby="login-title" hidden>
+              <div class="section-heading">
+                <span class="section-icon">
+                  <i class="ph-duotone ph-keyhole" aria-hidden="true"></i>
+                </span>
+                <span class="state-label">未登录</span>
+              </div>
+              <h2 id="login-title" tabindex="-1">登录声伴</h2>
+              <p class="section-description">输入由可信身份服务签发的一次性登录凭证。</p>
+              <form id="login-form" method="post" action="/api/v1/session/login" autocomplete="off">
+                <label for="credential">登录凭证</label>
+                <input
+                  id="credential"
+                  name="credential"
+                  type="password"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  maxlength="512"
+                  required
+                  aria-describedby="credential-hint credential-error"
+                  placeholder="粘贴一次性登录凭证"
+                />
+                <p id="credential-hint" class="field-hint">凭证只能使用一次，请在有效期内登录。</p>
+                <p id="credential-error" class="field-error" hidden></p>
+                <button id="login-button" class="primary-action" type="submit">
+                  <i id="login-icon" class="ph-duotone ph-sign-in" aria-hidden="true"></i>
+                  <span id="login-label">登录</span>
+                </button>
+              </form>
+              <p class="form-footnote">
+                <i class="ph-duotone ph-lock-simple" aria-hidden="true"></i>
+                浏览器不持久保存登录凭证和账号资料
+              </p>
+            </section>
+
+            <section
+              id="account-identity"
+              class="account-card identity-card"
+              aria-labelledby="identity-title"
+              hidden
+            >
+              <div class="identity-banner">
+                <span class="identity-avatar" aria-hidden="true">
+                  <i class="ph-duotone ph-user-circle"></i>
+                </span>
+                <div>
+                  <p class="eyebrow">当前账号</p>
+                  <h2 id="identity-title" tabindex="-1"></h2>
+                  <p id="identity-status"></p>
+                </div>
+                <span class="state-label state-label--active">已登录</span>
+              </div>
+
+              <dl class="identity-details">
+                <div>
+                  <dt>账号标识</dt>
+                  <dd id="identity-user-id"></dd>
+                </div>
+                <div>
+                  <dt>账号核验时间</dt>
+                  <dd id="identity-verified"></dd>
+                </div>
+                <div>
+                  <dt>会话到期时间</dt>
+                  <dd id="session-expiry"></dd>
+                </div>
+              </dl>
+
+              <section class="identity-section" aria-labelledby="roles-title">
+                <div class="subheading">
+                  <h3 id="roles-title">可用身份</h3>
+                  <span class="readonly-label">只读</span>
+                </div>
+                <ul id="identity-roles" class="role-list"></ul>
+                <p id="roles-empty" class="empty-message" hidden>当前账号尚未获授角色。</p>
+                <p class="field-hint">身份由服务端授予，登录不会增加访问权限。</p>
+              </section>
+
+              <section class="identity-section" aria-labelledby="capabilities-title">
+                <div class="subheading">
+                  <h3 id="capabilities-title">当前能力</h3>
+                  <span class="readonly-label">只读</span>
+                </div>
+                <ul id="identity-capabilities" class="capability-list"></ul>
+                <p id="capabilities-empty" class="empty-message" hidden>
+                  服务端尚未为当前账号开放能力。
+                </p>
+                <p class="field-hint">使用能力仍需满足具体对象和用途的授权条件。</p>
+              </section>
+
+              <section class="identity-section" aria-labelledby="relationships-title">
+                <h3 id="relationships-title">关联范围</h3>
+                <p id="guardian-summary" class="relationship-summary"></p>
+                <ul id="guardian-children" class="reference-list"></ul>
+                <p id="membership-summary" class="relationship-summary"></p>
+                <ul id="identity-memberships" class="membership-list"></ul>
+              </section>
+
+              <div class="account-actions">
+                <a class="primary-action" href="/">
+                  <i class="ph-duotone ph-chat-circle-text" aria-hidden="true"></i>
+                  返回表达
+                </a>
+                <button id="refresh-identity" class="secondary-action" type="button">
+                  <i id="refresh-icon" class="ph-duotone ph-arrow-clockwise" aria-hidden="true"></i>
+                  <span id="refresh-label">重新读取账号</span>
+                </button>
+                <button id="logout-button" class="logout-action" type="button">
+                  <i id="logout-icon" class="ph-duotone ph-sign-out" aria-hidden="true"></i>
+                  <span id="logout-label">退出登录</span>
+                </button>
+              </div>
+              <p id="account-operation" class="operation-message" role="status"></p>
+            </section>
+
+            <p class="identity-boundary">
+              <i class="ph-duotone ph-info" aria-hidden="true"></i>
+              <span>当前接入为本机受控身份。正式身份渠道及监护关系需另行核验。</span>
+            </p>
+            <noscript>
+              <p class="account-card">此页面需要启用 JavaScript 才能连接账号服务。</p>
+            </noscript>
+          </div>
+        </div>
+      </main>
+      <footer class="account-footer">声伴 · 陪你慢慢说，让想表达的话被听见</footer>
+    </div>
+    <script type="module" src="/src/account/main.ts"></script>
+  </body>
+</html>

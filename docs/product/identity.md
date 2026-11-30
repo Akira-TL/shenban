@@ -20,7 +20,7 @@
 | `GET /api/v1/me` | 返回真实当前账号、角色、能力、成员关系和监护儿童标识；没有会话返回401 |
 | `POST /api/v1/session/logout`，正文`sessionId`，请求头`X-CSRF-Token` | 只撤销当前会话并删除Cookie；旧会话再次读取身份被拒绝 |
 
-成功响应为`data`与`meta`。身份数据字段为`userId`、`displayName`、`status`、`verifiedAt`、`roles`、`memberships`、`guardianChildIds`、`capabilities`。会话元数据包含`requestId`、`serverTime`、`sessionId`、`sessionExpiresAt`、`csrfToken`。账号角色并不自动产生监护关系、机构资格或儿童数据权限；未建立的关系列表确实为空。
+成功响应为`data`与`meta`。身份数据字段为`userId`、`identityProvider`、`identitySubject`、`displayName`、`status`、`verifiedAt`、`roles`、`memberships`、`guardianChildIds`、`capabilities`。供应方与主体的组合唯一，本机受控主体稳定关联原账号，不以显示名称合并身份。会话元数据包含`requestId`、`serverTime`、`sessionId`、`sessionExpiresAt`、`csrfToken`。账号角色并不自动产生监护关系、机构资格或儿童数据权限；未建立的关系列表确实为空。
 
 角色字面量为`child`、`guardian`、`therapist`、`collaborator`、`teacher`、`algorithm`、`annotator`、`support`、`reviewer`、`release_executor`、`admin`。前端中文展示对应儿童、监护人、康复师、协同人员、教师、算法研发、数据标注、运营支持、审核员、发布执行人及管理员。角色能力由服务端计算，机构和逐对象授权在后续明确议题中接入。
 
@@ -33,3 +33,28 @@
 通过应用HTTP入口配合真实临时数据库验证：未认证、有效交换、凭证重放、过期、角色篡改、错误来源、缺失令牌、错误会话、退出后失效与限流。浏览器另验证实际登录、可用身份展示、刷新恢复及退出。测试身份由受控入口签发，不通过修改Cookie、调试角色列表或伪造监护状态替代。
 
 随机值与常量时间比较使用 [Python标准库文档](https://docs.python.org/3.14/library/secrets.html) 的现有能力；会话Cookie、退出撤销及缓存处理依据 [OWASP会话管理说明](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。这些技术保护不等于正式身份、监护或保留策略已经获准。
+
+## 本机运行与签发
+
+构建并启动使用项目入口：
+
+```sh
+bash scripts/web/start.sh
+```
+
+此入口只绑定回环地址，明确启用本机HTTP Cookie模式。直接部署应用时默认要求安全连接，不能把本机模式转用于外部主机。数据库默认位于本机输出目录，不加入Git；正式环境使用获准的独立数据库和身份渠道。
+
+由受控运维终端签发工程凭证：
+
+```sh
+bash scripts/product/identity.sh --name '本机研究账号' --role guardian \
+  --credential-output outputs/product/private-login.txt
+```
+
+文件使用仅当前用户可读写权限，存在时拒绝覆盖；终端只显示文件路径及到期信息。凭证有效期内在`/account`输入一次，输入成功后字段清空。它只建立受控账号，不自动建立监护关系，不验证真实儿童资料。测试账号及输出目录不作为生产资料迁移。
+
+已有账号再次登录时使用`--user-id`重新签发，不能同时传名称或角色；新凭证回到原用户标识和原角色，不会创建空账号或丢失后续关联资料。旧版本机身份表升级时补充供应方及主体字段，保持已有用户、凭证和会话关联不变。
+
+用户已于2026年11月30日明确允许Agent仅为本机声伴测试自动输入自己签发的临时凭证。该授权不包含个人密码、其他网站、真实监护验证或扩大浏览器范围。
+
+当前实际接口说明见 [运行中接口结构](../openapi/product-current.json)。其中是已经实现的身份接口与保留的研究接口，不是目标97组接口的完成声明。
