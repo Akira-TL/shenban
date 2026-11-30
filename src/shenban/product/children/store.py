@@ -3,10 +3,11 @@ import unicodedata
 from uuid import UUID
 
 from shenban.product.children.age import age_in_timezone
-from shenban.product.children.models import ChildView, ConsentView
+from shenban.product.children.models import ChildView
 from shenban.product.children.paging import ChildCursor, ChildPage, decode_cursor
 from shenban.product.children.schema import migrate_relations
 from shenban.product.consents.current import effective_consents
+from shenban.product.consents.paging import ConsentPage, read_consents
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
 
@@ -145,16 +146,21 @@ class ChildStore:
             raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的儿童档案")
         return self.project(guardian_id, (ChildView.model_validate(dict(row)),))[0]
 
-    def consents(self, guardian_id: str, child_id: str, *, include_history: bool = False) -> tuple[ConsentView, ...]:
-        self.get(guardian_id, child_id)
-        with connect(self.settings) as connection:
-            connection.row_factory = sqlite3.Row
-            rows = connection.execute(
-                "SELECT p.* FROM product_consents p WHERE p.guardian_id = ? AND p.child_id = ? "
-                "AND (? OR EXISTS (SELECT 1 FROM product_consent_current selected "
-                "WHERE selected.guardian_id = p.guardian_id AND selected.child_id = p.child_id "
-                "AND selected.purpose = p.purpose AND selected.consent_id = p.consent_id)) "
-                "ORDER BY p.purpose, p.created_at DESC, p.consent_id DESC",
-                (guardian_id, child_id, include_history),
-            )
-            return tuple(ConsentView.model_validate(dict(row)) for row in rows)
+    def consents(
+        self,
+        guardian_id: str,
+        child_id: str,
+        *,
+        include_history: bool = False,
+        limit: int = 20,
+        cursor: str | None = None,
+    ) -> ConsentPage:
+        return read_consents(
+            self.settings,
+            self.clock,
+            guardian_id,
+            child_id,
+            include_history=include_history,
+            limit=limit,
+            cursor=cursor,
+        )
