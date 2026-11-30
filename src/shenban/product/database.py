@@ -2,7 +2,7 @@ import os
 import sqlite3
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Self
@@ -21,12 +21,18 @@ class ProductSettings:
     credential_ttl_seconds: int = 300
     session_ttl_seconds: int = 28800
     login_attempts_per_minute: int = 5
+    allow_synthetic_data: bool = False
+    guardian_gateway_url: str | None = None
+    guardian_gateway_token: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_environment(cls) -> Self:
         return cls(
             database_path=Path(os.environ.get("SHENBAN_PRODUCT_DATABASE", "outputs/product/state.sqlite3")),
             secure_cookie=os.environ.get("SHENBAN_INSECURE_LOCAL_COOKIE") != "1",
+            allow_synthetic_data=os.environ.get("SHENBAN_ALLOW_SYNTHETIC_DATA") == "1",
+            guardian_gateway_url=os.environ.get("SHENBAN_GUARDIAN_GATEWAY_URL"),
+            guardian_gateway_token=os.environ.get("SHENBAN_GUARDIAN_GATEWAY_TOKEN"),
         )
 
     @property

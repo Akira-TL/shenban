@@ -78,9 +78,28 @@ async def handle_product_validation(request: Request, error: Exception) -> JSONR
         raise error
     if not request.url.path.startswith("/api/v1/"):
         return await request_validation_exception_handler(request, error)
+    allowed_fields = (
+        "credential",
+        "sessionId",
+        "nickname",
+        "birthDate",
+        "ageYears",
+        "gender",
+        "avatarAssetId",
+        "verificationRef",
+        "consentId",
+        "operationId",
+        "policyVersion",
+        "service",
+        "modelImprovement",
+        "profile",
+        "cursor",
+        "limit",
+        "q",
+    )
     fields = tuple(
         FieldError(
-            field=str(item["loc"][-1]) if item["loc"][-1] in ("credential", "sessionId") else "request",
+            field=str(item["loc"][-1]) if item["loc"][-1] in allowed_fields else "request",
             code="INVALID_FIELD",
             message="请检查此项输入",
         )

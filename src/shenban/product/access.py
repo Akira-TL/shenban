@@ -1,4 +1,6 @@
 import secrets
+from collections.abc import Callable
+from dataclasses import replace
 
 from fastapi import Request
 
@@ -13,6 +15,15 @@ class ProductAccess:
         self.settings = settings
         self.clock = clock
         self.identities = IdentityStore(settings)
+        self.guardian_ids: Callable[[str], tuple[str, ...]] | None = None
+
+    def project(self, session: ActiveSession) -> ActiveSession:
+        if self.guardian_ids is None:
+            return session
+        identity = session.identity.model_copy(
+            update={"guardian_child_ids": self.guardian_ids(session.identity.user_id)}
+        )
+        return replace(session, identity=identity)
 
     def transport(self, request: Request) -> None:
         if self.settings.secure_cookie and request.url.scheme != "https":
@@ -29,7 +40,7 @@ class ProductAccess:
 
     def session(self, request: Request) -> ActiveSession:
         self.transport(request)
-        return self.identities.authenticate(request.cookies.get(self.settings.cookie_name), self.clock())
+        return self.project(self.identities.authenticate(request.cookies.get(self.settings.cookie_name), self.clock()))
 
     def write(self, request: Request) -> ActiveSession:
         self.origin(request)
@@ -42,7 +53,7 @@ class ProductAccess:
         self.origin(request)
         self.transport(request)
         self.identities.check_exchange_limit(request.client.host if request.client else "unknown", self.clock())
-        return self.identities.exchange(credential, self.clock())
+        return self.project(self.identities.exchange(credential, self.clock()))
 
     def logout(self, request: Request, session_id: str) -> None:
         session = self.write(request)

@@ -222,3 +222,20 @@ class IdentityStore:
                 "UPDATE identity_sessions SET revoked_at = ? WHERE session_id = ? AND digest = ?",
                 (now.timestamp(), session.session_id, secret_digest(session.token)),
             )
+
+    def assert_current(self, connection: sqlite3.Connection, session: ActiveSession, now: datetime, role: Role) -> None:
+        row = connection.execute(
+            "SELECT 1 FROM identity_sessions WHERE session_id = ? AND digest = ? AND user_id = ? "
+            "AND revoked_at IS NULL AND expires_at > ?",
+            (session.session_id, secret_digest(session.token), session.identity.user_id, now.timestamp()),
+        ).fetchone()
+        if row is None:
+            raise expired()
+        identity = self.identity(connection, session.identity.user_id)
+        if role not in identity.roles:
+            raise ProductError(403, "GRANT_DENIED", "当前身份不再拥有此项权限")
+        if (identity.identity_provider, identity.identity_subject) != (
+            session.identity.identity_provider,
+            session.identity.identity_subject,
+        ):
+            raise expired()

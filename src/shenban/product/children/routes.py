@@ -1,0 +1,104 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Header, Query, Request, Response
+
+from shenban.product.access import ProductAccess
+from shenban.product.children.models import (
+    ChildView,
+    ConsentView,
+    CreateChildRequest,
+    OnboardingContext,
+    OnboardingOperation,
+    PrepareConsentRequest,
+    PreparedConsentView,
+)
+from shenban.product.children.onboarding.policy import OnboardingAuthority
+from shenban.product.children.onboarding.service import RegistrationService
+from shenban.product.children.store import ChildStore
+from shenban.product.errors import ProductError
+from shenban.product.identity.models import ActiveSession, Role
+from shenban.product.responses import ApiReply, response_meta
+
+
+def mount_children(router: APIRouter, access: ProductAccess) -> None:
+    store = ChildStore(access.settings, access.clock)
+    authority = OnboardingAuthority(access.settings, access.clock)
+    registration = RegistrationService(access.settings, access.clock)
+    access.guardian_ids = store.guardian_ids
+
+    def guardian(request: Request, *, write: bool = False) -> ActiveSession:
+        session = access.write(request) if write else access.session(request)
+        if Role.GUARDIAN not in session.identity.roles:
+            raise ProductError(403, "GRANT_DENIED", "当前身份没有可用的监护管理权限")
+        return session
+
+    @router.get("/children")
+    def children(
+        request: Request,
+        response: Response,
+        q: Annotated[str, Query(max_length=100)] = "",
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+    ) -> ApiReply[tuple[ChildView, ...]]:
+        session = guardian(request)
+        page = store.list(session.identity.user_id, query=q, limit=limit, cursor=cursor)
+        meta = response_meta(response, access.clock)
+        meta.next_cursor = page.next_cursor
+        meta.has_more = page.next_cursor is not None
+        return ApiReply(data=page.children, meta=meta)
+
+    @router.get("/onboarding/context")
+    def context(request: Request, response: Response) -> ApiReply[OnboardingContext]:
+        session = guardian(request)
+        return ApiReply(
+            data=authority.context(session.identity),
+            meta=response_meta(response, access.clock),
+        )
+
+    @router.post("/onboarding/consents", status_code=201)
+    def prepare(
+        body: PrepareConsentRequest,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> ApiReply[PreparedConsentView]:
+        session = guardian(request, write=True)
+        return ApiReply(
+            data=registration.prepare(session, body, idempotency_key),
+            meta=response_meta(response, access.clock),
+        )
+
+    @router.get("/onboarding/operations/{operation_id}")
+    def operation(operation_id: UUID, request: Request, response: Response) -> ApiReply[OnboardingOperation]:
+        session = guardian(request)
+        return ApiReply(
+            data=registration.operation(session.identity.user_id, str(operation_id)),
+            meta=response_meta(response, access.clock),
+        )
+
+    @router.post("/children", status_code=201)
+    def create_child(
+        body: CreateChildRequest,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> ApiReply[ChildView]:
+        session = guardian(request, write=True)
+        meta = response_meta(response, access.clock)
+        child = registration.create(session, body, idempotency_key, meta.request_id)
+        meta.revision = child.revision
+        return ApiReply(data=child, meta=meta)
+
+    @router.get("/children/{child_id}")
+    def child(child_id: UUID, request: Request, response: Response) -> ApiReply[ChildView]:
+        session = guardian(request)
+        value = store.get(session.identity.user_id, str(child_id))
+        return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
+
+    @router.get("/children/{child_id}/consents")
+    def consents(child_id: UUID, request: Request, response: Response) -> ApiReply[tuple[ConsentView, ...]]:
+        session = guardian(request)
+        return ApiReply(
+            data=store.consents(session.identity.user_id, str(child_id)), meta=response_meta(response, access.clock)
+        )
