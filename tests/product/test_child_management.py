@@ -275,3 +275,11 @@ class ChildManagementTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, expected)
         self.assertEqual(len(fixture.client.get("/api/v1/children").json()["data"]), 1)
+
+    def test_search_matches_authorized_child_identifier_and_clears_unmatched_results(self) -> None:
+        fixture = self.registered_child()
+        found = fixture.client.get("/api/v1/children", params={"q": fixture.child.child_id[:12].upper()})
+        self.assertEqual(found.status_code, 200)
+        self.assertEqual([child["childId"] for child in found.json()["data"]], [fixture.child.child_id])
+        empty = fixture.client.get("/api/v1/children", params={"q": "不存在的孩子"})
+        self.assertEqual(empty.json()["data"], [])

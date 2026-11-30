@@ -68,13 +68,15 @@ class ChildStore:
                 "SELECT c.* FROM product_children c JOIN guardian_children g ON g.child_id = c.child_id "
                 "WHERE g.guardian_id = ? AND g.status = 'verified' AND c.status = 'active' "
                 "AND g.archived_at IS NULL AND g.verified_at IS NOT NULL AND g.verified_at <= ? "
-                "AND (? OR c.data_origin = 'real') AND instr(c.nickname, ?) > 0 "
+                "AND (? OR c.data_origin = 'real') AND (instr(c.nickname, ?) > 0 "
+                "OR instr(lower(c.child_id), lower(?)) > 0) "
                 "AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.child_id < ?)) "
                 "ORDER BY c.created_at DESC, c.child_id DESC LIMIT ?",
                 (
                     guardian_id,
                     self.clock().timestamp(),
                     self.settings.allow_synthetic_data,
+                    query,
                     query,
                     timestamp,
                     timestamp,
