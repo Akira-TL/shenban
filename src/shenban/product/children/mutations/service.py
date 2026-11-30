@@ -9,6 +9,7 @@ from shenban.product.children.onboarding.policy import OnboardingAuthority
 from shenban.product.children.onboarding.service import AuditDiff, require_key
 from shenban.product.children.onboarding.validation import validate_profile
 from shenban.product.children.store import ChildStore
+from shenban.product.consents.current import effective_consents
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession, Role
@@ -65,14 +66,7 @@ class ChildMutations:
         return ChildView.model_validate(dict(row))
 
     def service_allowed(self, connection: sqlite3.Connection, actor_id: str, child: ChildView) -> None:
-        now = self.clock().timestamp()
-        row = connection.execute(
-            "SELECT 1 FROM product_consents WHERE child_id = ? AND guardian_id = ? AND purpose = 'service' "
-            "AND data_origin = ? AND revoked_at IS NULL AND granted_at <= ? "
-            "AND (expires_at IS NULL OR expires_at > ?)",
-            (child.child_id, actor_id, child.data_origin, now, now),
-        ).fetchone()
-        if row is None:
+        if not effective_consents(connection, actor_id, "service", self.clock(), child_id=child.child_id):
             raise ProductError(403, "GRANT_DENIED", "当前必要服务用途未生效，不能修改档案")
 
     def replay(

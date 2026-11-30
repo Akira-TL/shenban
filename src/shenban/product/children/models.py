@@ -9,6 +9,8 @@ from pydantic import AwareDatetime, Field, field_validator
 
 from shenban.product.errors import ApiModel
 
+ConsentPurpose = Literal["service", "recognition_adaptation", "voice_synthesis", "model_improvement"]
+
 
 class Gender(StrEnum):
     BOY = "boy"
@@ -112,7 +114,7 @@ class ConsentView(ApiModel):
     consent_id: str
     child_id: str
     guardian_id: str
-    purpose: Literal["service", "recognition_adaptation", "voice_synthesis", "model_improvement"]
+    purpose: ConsentPurpose
     policy_version: str
     evidence_ref: str
     granted_at: AwareDatetime

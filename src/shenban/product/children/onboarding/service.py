@@ -18,6 +18,7 @@ from shenban.product.children.models import (
 from shenban.product.children.onboarding.policy import OnboardingAuthority, context_digest
 from shenban.product.children.onboarding.validation import validate_profile
 from shenban.product.children.store import ChildStore
+from shenban.product.consents.current import migrate_current_consents
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ApiModel, FieldError, ProductError
 from shenban.product.identity.models import ActiveSession, Role
@@ -131,6 +132,7 @@ class RegistrationService:
         self.identities = IdentityStore(settings)
         with connect(settings) as connection:
             connection.executescript(SCHEMA)
+            migrate_current_consents(connection, self.clock())
         self.avatars = AvatarStore(settings, clock)
 
     def preparation(self, actor_id: str, key: str) -> Preparation | None:
@@ -361,6 +363,12 @@ class RegistrationService:
                                 identity.user_id,
                                 evidence.data_origin,
                             ),
+                        )
+                        connection.execute(
+                            "INSERT INTO product_consent_current "
+                            "(guardian_id, child_id, purpose, consent_id, revision, created_at, updated_at) "
+                            "VALUES (?, ?, ?, ?, 1, ?, ?)",
+                            (identity.user_id, child_id, purpose, consent_id, now.timestamp(), now.timestamp()),
                         )
                     self.avatars.bind(
                         connection,

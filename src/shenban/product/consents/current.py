@@ -1,0 +1,77 @@
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+
+from shenban.product.children.models import ConsentPurpose
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS product_schema_migrations (
+    migration_id TEXT PRIMARY KEY,
+    applied_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS product_consent_current (
+    guardian_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    child_id TEXT NOT NULL REFERENCES product_children(child_id),
+    purpose TEXT NOT NULL,
+    consent_id TEXT NOT NULL REFERENCES product_consents(consent_id),
+    revision INTEGER NOT NULL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    PRIMARY KEY(guardian_id, child_id, purpose)
+);
+"""
+
+
+@dataclass(frozen=True)
+class ConsentReference:
+    child_id: str
+    consent_id: str
+
+
+def migrate_current_consents(connection: sqlite3.Connection, now: datetime) -> None:
+    connection.executescript(SCHEMA)
+    connection.execute("BEGIN IMMEDIATE")
+    migration_id = "current-consent-20261201-v1"
+    applied = connection.execute(
+        "SELECT 1 FROM product_schema_migrations WHERE migration_id = ?", (migration_id,)
+    ).fetchone()
+    if applied is not None:
+        return
+    connection.execute(
+        "INSERT INTO product_consent_current "
+        "(guardian_id, child_id, purpose, consent_id, revision, created_at, updated_at) "
+        "SELECT p.guardian_id, p.child_id, p.purpose, p.consent_id, 1, ?, p.updated_at "
+        "FROM product_consents p WHERE NOT EXISTS (SELECT 1 FROM product_consents newer "
+        "WHERE newer.guardian_id = p.guardian_id AND newer.child_id = p.child_id AND newer.purpose = p.purpose "
+        "AND (newer.granted_at > p.granted_at OR (newer.granted_at = p.granted_at "
+        "AND (newer.created_at > p.created_at OR (newer.created_at = p.created_at "
+        "AND newer.consent_id > p.consent_id))))) "
+        "AND NOT EXISTS (SELECT 1 FROM product_consent_current selected WHERE selected.guardian_id = p.guardian_id "
+        "AND selected.child_id = p.child_id AND selected.purpose = p.purpose)",
+        (now.timestamp(),),
+    )
+    connection.execute(
+        "INSERT INTO product_schema_migrations (migration_id, applied_at) VALUES (?, ?)",
+        (migration_id, now.timestamp()),
+    )
+
+
+def effective_consents(
+    connection: sqlite3.Connection,
+    guardian_id: str,
+    purpose: ConsentPurpose,
+    now: datetime,
+    *,
+    child_id: str | None = None,
+) -> tuple[ConsentReference, ...]:
+    rows = connection.execute(
+        "SELECT p.child_id, p.consent_id FROM product_consent_current selected "
+        "JOIN product_consents p ON p.consent_id = selected.consent_id "
+        "AND p.guardian_id = selected.guardian_id AND p.child_id = selected.child_id "
+        "AND p.purpose = selected.purpose JOIN product_children c ON c.child_id = p.child_id "
+        "WHERE selected.guardian_id = ? AND selected.purpose = ? AND (? IS NULL OR selected.child_id = ?) "
+        "AND p.data_origin = c.data_origin AND p.granted_at <= ? AND p.revoked_at IS NULL "
+        "AND (p.expires_at IS NULL OR p.expires_at > ?)",
+        (guardian_id, purpose, child_id, child_id, now.timestamp(), now.timestamp()),
+    )
+    return tuple(ConsentReference(str(row[0]), str(row[1])) for row in rows)

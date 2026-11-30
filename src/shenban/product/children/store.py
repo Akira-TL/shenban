@@ -6,6 +6,7 @@ from shenban.product.children.age import age_in_timezone
 from shenban.product.children.models import ChildView, ConsentView
 from shenban.product.children.paging import ChildCursor, ChildPage, decode_cursor
 from shenban.product.children.schema import migrate_relations
+from shenban.product.consents.current import effective_consents
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
 
@@ -100,12 +101,7 @@ class ChildStore:
         family_ids = tuple({child.owner_family_id for child in children})
         placeholders = ",".join("?" for _ in family_ids)
         with connect(self.settings) as connection:
-            rows = connection.execute(
-                "SELECT child_id FROM product_consents WHERE guardian_id = ? AND purpose = 'service' "
-                "AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
-                (guardian_id, self.clock().timestamp()),
-            )
-            granted = {str(row[0]) for row in rows}
+            granted = {value.child_id for value in effective_consents(connection, guardian_id, "service", self.clock())}
             families = connection.execute(
                 f"SELECT family_id, timezone FROM product_families WHERE family_id IN ({placeholders})",
                 family_ids,

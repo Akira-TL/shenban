@@ -2,6 +2,7 @@ import sqlite3
 from datetime import datetime
 
 from shenban.product.avatars.models import ChildAuthority, DataOrigin, PreparedAvatar, UploadTarget
+from shenban.product.consents.current import effective_consents
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
 
@@ -61,13 +62,7 @@ def child_authority(
     if row is None:
         raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的儿童头像资源")
     value = ChildAuthority.model_validate(dict(row))
-    consent = connection.execute(
-        "SELECT 1 FROM product_consents WHERE child_id = ? AND guardian_id = ? AND purpose = 'service' "
-        "AND revoked_at IS NULL AND granted_at <= ? AND (expires_at IS NULL OR expires_at > ?) "
-        "AND data_origin = ? LIMIT 1",
-        (child_id, actor_id, now.timestamp(), now.timestamp(), value.data_origin),
-    ).fetchone()
-    if consent is None:
+    if not effective_consents(connection, actor_id, "service", now, child_id=child_id):
         raise ProductError(403, "GRANT_DENIED", "必要服务用途已失效，不能处理儿童头像")
     return value
 
