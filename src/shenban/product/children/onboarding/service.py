@@ -9,13 +9,12 @@ from pydantic import AwareDatetime
 from shenban.product.children.models import (
     ChildView,
     CreateChildRequest,
-    OnboardingContext,
     OnboardingOperation,
     PrepareConsentRequest,
     PreparedConsentView,
     profile_digest,
 )
-from shenban.product.children.onboarding.policy import OnboardingAuthority
+from shenban.product.children.onboarding.policy import OnboardingAuthority, context_digest
 from shenban.product.children.onboarding.validation import validate_profile
 from shenban.product.children.store import ChildStore
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
@@ -105,22 +104,6 @@ class Preparation(ApiModel):
 class AuditDiff(ApiModel):
     fields: tuple[str, ...]
     revision: int
-
-
-def context_digest(context: OnboardingContext) -> str:
-    content = context.model_dump_json(
-        include={
-            "data_origin",
-            "rules",
-            "documents",
-            "policy_version",
-            "approval_ref",
-            "approved_at",
-            "photo_staging_allowed",
-        },
-        by_alias=True,
-    )
-    return hashlib.sha256(content.encode()).hexdigest()
 
 
 def require_key(key: str | None) -> str:

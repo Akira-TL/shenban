@@ -1,8 +1,26 @@
+import hashlib
+
 from shenban.product.children.models import OnboardingContext, ProfileRules, VerificationQuery, VerifiedEvidence
 from shenban.product.children.onboarding.fixtures import SyntheticPermissions, synthetic_context
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import IdentityView
+
+
+def context_digest(context: OnboardingContext) -> str:
+    content = context.model_dump_json(
+        include={
+            "data_origin",
+            "rules",
+            "documents",
+            "policy_version",
+            "approval_ref",
+            "approved_at",
+            "photo_staging_allowed",
+        },
+        by_alias=True,
+    )
+    return hashlib.sha256(content.encode()).hexdigest()
 
 
 class OnboardingAuthority:
