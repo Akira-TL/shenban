@@ -10,6 +10,20 @@
 
 迁移前已用SQLite备份接口保存仅当前用户可读写的本机备份，位置在`outputs/product/backups/`，不提交Git。25项档案、撤回与头像回归通过，记录为`logs/current-consent-regression.log`；已有虚构数据库迁移后，经公开接口复核当前儿童仍为版本5，原有表达能力与头像读取保留，已归档对象仍不可访问。新增多版本同意后的不回退用例随追加同意接口验证，不以本轮既有单版本回归冒充该项已通过。
 
+## 追加用途同意的实现约定
+
+本节明确随后实现的API-07衔接；是否已经可用以实际接口快照及验证记录为准。`POST /api/v1/children/{childId}/consents`保留源字段`purpose`、`policyVersion`、`evidenceRef`及可选`expiresAt`，接受稳定幂等键，成功201返回新`Consent`。创建新记录、更新当前关联、消耗一次性证据、审计、事件与操作回执同事务；旧同意记录和原政策不覆盖。重新同意不能恢复旧对象授权或自动扩大媒体复用范围。
+
+新增只读`GET /api/v1/children/{childId}/consents/context?purpose=...`，供页面阅读该用途的完整文档、当前同意及当前关联版本。默认同意列表只列每个用途当前记录，`includeHistory=true`读取本人历史。监护关系和资料来源逐次校验；失去必要服务用途不阻断管理本人同意，已归档活动关联不能因此重新提交新处理用途。
+
+证据必须绑定真实账号、儿童、当前监护关系及关系版本、用途、政策版本及正文摘要、原当前同意与关联版本，以及本次请求的同意到期时刻。证据核验有效期与用途到期时刻分别记录。正文或上下文变化时旧证据不能继续使用；同一证据不能换键创建第二份同意。供应方验证操作应只验证，不提前消耗本地业务所需凭据。当前关联在验证和提交之间变化时拒绝并要求重新核验。
+
+正式验证继续经现有受信监护网关，在原安全传输约束内补充`consents/context`及`consents/verify`。用途政策返回明确用途、真实来源、完整正文、不可变版本、批准引用和时间及非暂定状态；验证请求包含`identityProvider`、`identitySubject`、`childId`、`relationshipId`、`relationshipRevision`、`purpose`、`policyVersion`、`policyDigest`、`currentConsentId`、`currentRevision`、`consentExpiresAt`和`evidenceRef`。返回必须逐项匹配，并包含`verifiedAt`、`validUntil`、`dataOrigin`及`guardianConfirmed`。声线用途另须不同的`speakerEvidenceRef`及与当前儿童匹配的`speakerChildId`；通用录音或监护证据不能替代本人独立同意。该衔接尚须按用户实际渠道说明完成65、66号验证，不把协议设计当作已联通供应方。
+
+虚构模式另用可信本机入口签发仅对指定账号、儿童、用途、政策、当前版本和期限有效的临时测试许可；不能接受任意客户端标识来授予真实资料用途。该许可及合成说明不更新真实身份核验状态，不开放个人声线模型，不证明正式法律或本人同意成立。
+
+创建成功响应丢失时查询原操作或同键重试，禁止换键盲目创建。只在内存保留草稿、证据及交易正文；会话存储按账号隔离且只保留恢复标识。`GET /api/v1/consent-operations/{operationId}`查询原操作者的提交回执。回执复现当次提交，不重新启用已撤回用途；页面收到回执后重新读取当前用途状态。
+
 ## 撤回已有用途
 
 `POST /api/v1/consents/{consentId}/revoke`使用当前会话、来源及防跨站请求令牌，正文为`reason`和`expectedRevision`，并携带稳定`Idempotency-Key`。只能操作本人签署且仍具有有效法定监护关系的同意，隐藏其他账号对象的存在性。归档只是本人活动列表行为，不剥夺原监护人的隐私管理途径；监护关系已撤销、身份停用或资料来源不符仍拒绝。
