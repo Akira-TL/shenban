@@ -1,12 +1,26 @@
 import sqlite3
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
+
+from fastapi import Request
 
 from shenban.product.errors import FieldError, ProductError
 from shenban.product.identity.models import ActiveSession, MembershipView, Role
 from shenban.product.identity.store import IdentityStore
 
 OrganizationAction = Literal["members.read", "members.invite", "members.update", "audit.read"]
+
+
+def organization_selection(request: Request, selected: UUID | None) -> str | None:
+    if len(request.headers.getlist("x-organization-id")) > 1:
+        raise ProductError(
+            422,
+            "VALIDATION_FAILED",
+            "一次请求只能选择一个机构",
+            (FieldError(field="X-Organization-ID", code="INVALID_FIELD", message="请重新选择唯一的机构"),),
+        )
+    return str(selected) if selected is not None else None
 
 
 class OrganizationAccess:

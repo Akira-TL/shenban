@@ -4,6 +4,7 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 
 from shenban.product.access import ProductAccess
+from shenban.product.audits.routes import mount_audits
 from shenban.product.avatars.routes import mount_avatars
 from shenban.product.children.routes import mount_children
 from shenban.product.consents.routes import mount_consents
@@ -73,4 +74,5 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
     mount_avatars(router, access)
     mount_consents(router, access)
     mount_members(router, access)
+    mount_audits(router, access)
     app.include_router(router)

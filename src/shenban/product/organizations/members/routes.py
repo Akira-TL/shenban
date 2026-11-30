@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
-from shenban.product.errors import FieldError, ProductError
+from shenban.product.organizations.access import organization_selection
 from shenban.product.organizations.members.models import MemberFilters, MemberRole, MemberStatus, MemberView
 from shenban.product.organizations.members.service import MemberService
 from shenban.product.responses import ApiReply, response_meta
@@ -25,16 +25,9 @@ def mount_members(router: APIRouter, access: ProductAccess) -> None:
         cursor: Annotated[str | None, Query(max_length=2048)] = None,
     ) -> ApiReply[tuple[MemberView, ...]]:
         session = access.session(request)
-        if len(request.headers.getlist("x-organization-id")) > 1:
-            raise ProductError(
-                422,
-                "VALIDATION_FAILED",
-                "一次请求只能选择一个机构",
-                (FieldError(field="X-Organization-ID", code="INVALID_FIELD", message="请重新选择唯一的机构"),),
-            )
         page = service.list(
             session,
-            str(x_organization_id) if x_organization_id is not None else None,
+            organization_selection(request, x_organization_id),
             MemberFilters(q=q, role=role, status=status),
             limit=limit,
             cursor=cursor,
