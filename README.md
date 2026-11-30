@@ -6,6 +6,7 @@
 
 ## 阅读入口
 
+- [受控账号与身份](docs/product/identity.md)：真实持久账号、一次性登录、同账号复登和退出；正式监护验证仍单独验收。
 - [五端完整实施规格](.scratch/all-end-integration/spec.md)：完整压缩包目标及不能以占位或局部功能结束的完成条件。
 - [全部77份实施议题与依赖](.scratch/all-end-integration/tickets.md)：持续执行清单及真实条件验收，逐条状态保存在各议题内。
 - [逐条需求追溯](.scratch/all-end-integration/coverage.csv)：页面、补充状态、模块、接口及验收的负责议题与证据。
