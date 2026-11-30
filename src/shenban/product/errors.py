@@ -105,6 +105,9 @@ async def handle_product_validation(request: Request, error: Exception) -> JSONR
         "purpose",
         "evidenceRef",
         "expiresAt",
+        "role",
+        "status",
+        "x-organization-id",
     )
     fields = tuple(
         FieldError(

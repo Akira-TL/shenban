@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS product_memberships (
           (activated_at IS NOT NULL AND activation_kind IS NOT NULL AND activation_ref IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS product_memberships_user ON product_memberships(user_id, expires_at, membership_id);
+CREATE INDEX IF NOT EXISTS product_memberships_org ON product_memberships(org_id, created_at, membership_id);
 CREATE TABLE IF NOT EXISTS product_organization_bootstraps (
     actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
     operation_id TEXT NOT NULL,
