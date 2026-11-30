@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from pydantic import AwareDatetime
 
+from shenban.product.audit_schema import SCHEMA as AUDIT_SCHEMA
+from shenban.product.audit_schema import AuditDiff as AuditDiff
 from shenban.product.avatars.store import AvatarStore
 from shenban.product.children.models import (
     ChildView,
@@ -69,21 +71,8 @@ CREATE TABLE IF NOT EXISTS used_child_verifications (
     child_id TEXT NOT NULL REFERENCES product_children(child_id),
     PRIMARY KEY(provider, verification_ref)
 );
-CREATE TABLE IF NOT EXISTS product_audit_events (
-    audit_id TEXT PRIMARY KEY,
-    actor_id TEXT NOT NULL,
-    org_id TEXT,
-    child_id TEXT,
-    resource_type TEXT NOT NULL,
-    resource_id TEXT NOT NULL,
-    action TEXT NOT NULL,
-    diff TEXT NOT NULL,
-    purpose TEXT,
-    request_id TEXT NOT NULL,
-    server_time REAL NOT NULL,
-    result TEXT NOT NULL
-);
 """
+SCHEMA += AUDIT_SCHEMA
 
 
 class Preparation(ApiModel):
@@ -103,11 +92,6 @@ class Preparation(ApiModel):
     expires_at: AwareDatetime
     child_id: str | None
     completion_hash: str | None
-
-
-class AuditDiff(ApiModel):
-    fields: tuple[str, ...]
-    revision: int
 
 
 def require_key(key: str | None) -> str:
