@@ -56,6 +56,7 @@ def synthetic_context() -> OnboardingContext:
         ),
         policy_version=POLICY_VERSION,
         reason="仅限受控许可对应的虚构资料，不允许接入真实儿童",
+        photo_staging_allowed=True,
     )
 
 

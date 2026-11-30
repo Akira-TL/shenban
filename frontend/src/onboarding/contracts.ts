@@ -21,6 +21,7 @@ export interface OnboardingContext {
   readonly documents: readonly PolicyDocument[];
   readonly policyVersion: string | null;
   readonly reason: string | null;
+  readonly photoStagingAllowed?: boolean;
 }
 
 export interface ChildProfile {
@@ -159,7 +160,8 @@ export function isContext(value: unknown): value is OnboardingContext {
     "policyVersion" in value &&
     (value.policyVersion === null || isText(value.policyVersion)) &&
     "reason" in value &&
-    (value.reason === null || typeof value.reason === "string")
+    (value.reason === null || typeof value.reason === "string") &&
+    (!("photoStagingAllowed" in value) || typeof value.photoStagingAllowed === "boolean")
   );
 }
 

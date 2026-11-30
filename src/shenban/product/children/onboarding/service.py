@@ -109,7 +109,16 @@ class AuditDiff(ApiModel):
 
 def context_digest(context: OnboardingContext) -> str:
     content = context.model_dump_json(
-        include={"data_origin", "rules", "documents", "policy_version", "approval_ref", "approved_at"}, by_alias=True
+        include={
+            "data_origin",
+            "rules",
+            "documents",
+            "policy_version",
+            "approval_ref",
+            "approved_at",
+            "photo_staging_allowed",
+        },
+        by_alias=True,
     )
     return hashlib.sha256(content.encode()).hexdigest()
 

@@ -39,6 +39,7 @@ class OnboardingContext(ApiModel):
     reason: str | None = None
     approval_ref: str | None = None
     approved_at: AwareDatetime | None = None
+    photo_staging_allowed: bool = False
 
 
 class ChildProfile(ApiModel):
