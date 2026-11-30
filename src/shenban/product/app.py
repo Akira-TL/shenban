@@ -1,13 +1,13 @@
-import secrets
 from uuid import uuid4
 
 from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 
+from shenban.product.access import ProductAccess
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
 from shenban.product.identity.models import ActiveSession, IdentityResponse, LoginRequest, LogoutRequest, SessionMeta
-from shenban.product.identity.store import IdentityStore, csrf_token
+from shenban.product.identity.store import csrf_token
 
 
 def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_now) -> None:
@@ -21,20 +21,7 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
             503: {"model": ErrorResponse, "description": "当前传输或接入配置不可用"},
         },
     )
-    store = IdentityStore(settings)
-
-    def transport(request: Request) -> None:
-        if settings.secure_cookie and request.url.scheme != "https":
-            raise ProductError(503, "SERVICE_UNAVAILABLE", "请使用安全连接进行身份验证")
-        if not settings.secure_cookie and request.url.hostname not in ("localhost", "127.0.0.1", "::1"):
-            raise ProductError(503, "SERVICE_UNAVAILABLE", "当前身份配置仅允许本机安全接入")
-
-    def same_origin(request: Request) -> None:
-        origin = request.headers.get("origin")
-        if origin is not None and origin != str(request.base_url).rstrip("/"):
-            raise ProductError(403, "GRANT_DENIED", "请从声伴当前页面重新操作")
-        if request.headers.get("sec-fetch-site") == "cross-site":
-            raise ProductError(403, "GRANT_DENIED", "不允许跨站点发起此操作")
+    access = ProductAccess(settings, clock)
 
     def result(session: ActiveSession, response: Response) -> IdentityResponse:
         request_id = str(uuid4())
@@ -53,16 +40,12 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
 
     @router.get("/me")
     def me(request: Request, response: Response) -> IdentityResponse:
-        transport(request)
-        session = store.authenticate(request.cookies.get(settings.cookie_name), clock())
+        session = access.session(request)
         return result(session, response)
 
     @router.post("/session/login")
     def login(body: LoginRequest, request: Request, response: Response) -> IdentityResponse:
-        same_origin(request)
-        transport(request)
-        store.check_exchange_limit(request.client.host if request.client else "unknown", clock())
-        session = store.exchange(body.credential, clock())
+        session = access.login(request, body.credential)
         response.set_cookie(
             settings.cookie_name,
             session.token,
@@ -75,14 +58,7 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
 
     @router.post("/session/logout", status_code=204)
     def logout(body: LogoutRequest, request: Request) -> Response:
-        same_origin(request)
-        transport(request)
-        session = store.authenticate(request.cookies.get(settings.cookie_name), clock())
-        if body.session_id != session.session_id or not secrets.compare_digest(
-            request.headers.get("x-csrf-token", ""), csrf_token(session.token)
-        ):
-            raise ProductError(403, "GRANT_DENIED", "会话验证未通过，请刷新当前页面后重试")
-        store.revoke(session, clock())
+        access.logout(request, body.session_id)
         response = Response(status_code=204, headers={"Cache-Control": "no-store"})
         response.delete_cookie(settings.cookie_name, secure=settings.secure_cookie, httponly=True, samesite="strict")
         return response
