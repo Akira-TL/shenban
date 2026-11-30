@@ -24,12 +24,20 @@
   gap: 16px;
 }
 .nav-button {
+  display: inline-flex;
+  align-items: center;
   justify-content: flex-start;
   gap: 16px;
+  min-height: 68px;
+  padding-block: 12px;
   padding-inline: 22px;
+  border: 1px solid white;
   border-radius: 22px;
   background: transparent;
+  color: inherit;
   font-size: clamp(18px, 1.55vw, 23px);
+  font-weight: 650;
+  text-decoration: none;
   white-space: nowrap;
 }
 .nav-button[aria-current="page"],

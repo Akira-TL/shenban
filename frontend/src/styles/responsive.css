@@ -15,6 +15,7 @@
   .sidebar {
     position: static;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     height: auto;
