@@ -24,6 +24,7 @@ class ErrorInfo(ApiModel):
     field_errors: tuple[FieldError, ...] = ()
     retryable: bool = False
     request_id: str
+    current_revision: int | None = None
 
 
 class ErrorResponse(ApiModel):
@@ -40,6 +41,7 @@ class ProductError(Exception):
         *,
         retryable: bool = False,
         retry_after: int | None = None,
+        current_revision: int | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
@@ -48,6 +50,7 @@ class ProductError(Exception):
         self.field_errors = field_errors
         self.retryable = retryable
         self.retry_after = retry_after
+        self.current_revision = current_revision
 
 
 async def handle_product_error(request: Request, error: Exception) -> JSONResponse:
@@ -61,6 +64,7 @@ async def handle_product_error(request: Request, error: Exception) -> JSONRespon
             field_errors=error.field_errors,
             retryable=error.retryable,
             request_id=request_id,
+            current_revision=error.current_revision,
         )
     )
     response = JSONResponse(
@@ -96,6 +100,8 @@ async def handle_product_validation(request: Request, error: Exception) -> JSONR
         "cursor",
         "limit",
         "q",
+        "expectedRevision",
+        "reason",
     )
     fields = tuple(
         FieldError(

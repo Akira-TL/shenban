@@ -13,6 +13,8 @@ from shenban.product.children.models import (
     PrepareConsentRequest,
     PreparedConsentView,
 )
+from shenban.product.children.mutations.models import ChildOperation, ProfilePatch
+from shenban.product.children.mutations.service import ChildMutations
 from shenban.product.children.onboarding.policy import OnboardingAuthority
 from shenban.product.children.onboarding.service import RegistrationService
 from shenban.product.children.store import ChildStore
@@ -25,6 +27,7 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
     store = ChildStore(access.settings, access.clock)
     authority = OnboardingAuthority(access.settings, access.clock)
     registration = RegistrationService(access.settings, access.clock)
+    mutations = ChildMutations(access.settings, access.clock)
     access.guardian_ids = store.guardian_ids
 
     def guardian(request: Request, *, write: bool = False) -> ActiveSession:
@@ -95,6 +98,27 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         session = guardian(request)
         value = store.get(session.identity.user_id, str(child_id))
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
+
+    @router.patch("/children/{child_id}")
+    def update_child(
+        child_id: UUID,
+        body: ProfilePatch,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> ApiReply[ChildView]:
+        session = guardian(request, write=True)
+        meta = response_meta(response, access.clock)
+        operation = mutations.update(session, str(child_id), body, idempotency_key, meta.request_id)
+        meta.revision, meta.operation_id = operation.result.revision, operation.operation_id
+        return ApiReply(data=operation.result, meta=meta)
+
+    @router.get("/child-operations/{operation_id}")
+    def child_operation(operation_id: UUID, request: Request, response: Response) -> ApiReply[ChildOperation]:
+        session = guardian(request)
+        return ApiReply(
+            data=mutations.operation(session, str(operation_id)), meta=response_meta(response, access.clock)
+        )
 
     @router.get("/children/{child_id}/consents")
     def consents(child_id: UUID, request: Request, response: Response) -> ApiReply[tuple[ConsentView, ...]]:

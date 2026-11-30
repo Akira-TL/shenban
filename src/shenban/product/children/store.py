@@ -2,6 +2,7 @@ import sqlite3
 import unicodedata
 from uuid import UUID
 
+from shenban.product.children.age import age_in_timezone
 from shenban.product.children.models import ChildView, ConsentView
 from shenban.product.children.paging import ChildCursor, ChildPage, decode_cursor
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
@@ -78,7 +79,7 @@ class ChildStore:
                     limit + 1,
                 ),
             ).fetchall()
-        children = self.capabilities(guardian_id, tuple(ChildView.model_validate(dict(row)) for row in rows[:limit]))
+        children = self.project(guardian_id, tuple(ChildView.model_validate(dict(row)) for row in rows[:limit]))
         next_cursor = None
         if len(rows) > limit and children:
             last = children[-1]
@@ -87,7 +88,11 @@ class ChildStore:
             ).encode()
         return ChildPage(children=children, next_cursor=next_cursor)
 
-    def capabilities(self, guardian_id: str, children: tuple[ChildView, ...]) -> tuple[ChildView, ...]:
+    def project(self, guardian_id: str, children: tuple[ChildView, ...]) -> tuple[ChildView, ...]:
+        if not children:
+            return ()
+        family_ids = tuple({child.owner_family_id for child in children})
+        placeholders = ",".join("?" for _ in family_ids)
         with connect(self.settings) as connection:
             rows = connection.execute(
                 "SELECT child_id FROM product_consents WHERE guardian_id = ? AND purpose = 'service' "
@@ -95,6 +100,11 @@ class ChildStore:
                 (guardian_id, self.clock().timestamp()),
             )
             granted = {str(row[0]) for row in rows}
+            families = connection.execute(
+                f"SELECT family_id, timezone FROM product_families WHERE family_id IN ({placeholders})",
+                family_ids,
+            )
+            timezones = {str(row[0]): str(row[1]) for row in families}
         result = []
         for child in children:
             capabilities: tuple[str, ...] = (
@@ -102,7 +112,10 @@ class ChildStore:
             )
             if capabilities and child.data_origin == "synthetic":
                 capabilities += ("research.example",)
-            result.append(child.model_copy(update={"capabilities": capabilities}))
+            age = child.age_years
+            if child.birth_date is not None:
+                age = age_in_timezone(child.birth_date, self.clock(), timezones[child.owner_family_id])
+            result.append(child.model_copy(update={"capabilities": capabilities, "age_years": age}))
         return tuple(result)
 
     def guardian_ids(self, guardian_id: str) -> tuple[str, ...]:
@@ -126,7 +139,7 @@ class ChildStore:
             ).fetchone()
         if row is None:
             raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的儿童档案")
-        return self.capabilities(guardian_id, (ChildView.model_validate(dict(row)),))[0]
+        return self.project(guardian_id, (ChildView.model_validate(dict(row)),))[0]
 
     def consents(self, guardian_id: str, child_id: str) -> tuple[ConsentView, ...]:
         self.get(guardian_id, child_id)

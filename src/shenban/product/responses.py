@@ -13,6 +13,7 @@ class ApiMeta(ApiModel):
     revision: int | None = None
     next_cursor: str | None = None
     has_more: bool = False
+    operation_id: str | None = None
 
 
 class ApiReply[T](ApiModel):
