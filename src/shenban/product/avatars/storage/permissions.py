@@ -54,6 +54,7 @@ def child_authority(
         "JOIN guardian_children g ON g.child_id = c.child_id "
         "WHERE c.child_id = ? AND c.status = 'active' AND g.guardian_id = ? "
         "AND g.status = 'verified' AND g.verified_at IS NOT NULL "
+        "AND g.archived_at IS NULL "
         "AND g.verified_at <= ? AND (? OR c.data_origin = 'real')",
         (child_id, actor_id, now.timestamp(), settings.allow_synthetic_data),
     ).fetchone()

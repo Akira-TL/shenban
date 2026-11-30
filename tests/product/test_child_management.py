@@ -3,10 +3,12 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from shenban.api.app import create_app
 from shenban.api.models import ModelChoice, Recognition
@@ -209,3 +211,67 @@ class ChildManagementTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 422)
                 self.assertIn(field, {error["field"] for error in response.json()["error"]["fieldErrors"]})
         self.assertEqual(fixture.client.get(f"/api/v1/children/{fixture.child.child_id}").json()["data"]["revision"], 1)
+
+    def test_archiving_last_relation_returns_empty_list_without_deleting_child(self) -> None:
+        fixture = self.registered_child()
+        key = str(uuid4())
+        response = fixture.client.post(
+            f"/api/v1/children/{fixture.child.child_id}/archive",
+            json={"reason": "暂时归档", "expectedRevision": 1},
+            headers=fixture.headers(key),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["status"], "archived")
+        self.assertEqual(response.json()["data"]["childId"], fixture.child.child_id)
+        self.assertEqual(fixture.client.get("/api/v1/children").json()["data"], [])
+        self.assertEqual(fixture.client.get("/api/v1/me").json()["data"]["guardianChildIds"], [])
+        self.assertEqual(fixture.client.get(f"/api/v1/children/{fixture.child.child_id}").status_code, 404)
+        again = fixture.client.post(
+            f"/api/v1/children/{fixture.child.child_id}/archive",
+            json={"reason": "暂时归档", "expectedRevision": 1},
+            headers=fixture.headers(key),
+        )
+        self.assertEqual(again.status_code, 200)
+        operation = fixture.client.get(f"/api/v1/child-operations/{key}")
+        self.assertEqual(operation.status_code, 200)
+        self.assertEqual(operation.json()["data"]["result"]["nickname"], fixture.child.nickname)
+
+    def test_archive_blocks_private_avatar_and_prior_update_receipts(self) -> None:
+        fixture = self.registered_child()
+        output = BytesIO()
+        Image.new("RGBA", (32, 32), (30, 100, 200, 128)).save(output, format="PNG")
+        upload = fixture.client.post(
+            "/api/v1/assets/avatar",
+            data={"childId": fixture.child.child_id},
+            files={"file": ("avatar.png", output.getvalue(), "image/png")},
+            headers=fixture.headers(),
+        )
+        self.assertEqual(upload.status_code, 201)
+        asset_id = upload.json()["data"]["assetId"]
+        edit_key = str(uuid4())
+        edited = fixture.client.patch(
+            f"/api/v1/children/{fixture.child.child_id}",
+            json={"avatarAssetId": asset_id, "expectedRevision": 1},
+            headers=fixture.headers(edit_key),
+        )
+        self.assertEqual(edited.status_code, 200)
+        self.assertEqual(fixture.client.get(f"/api/v1/assets/avatar/{asset_id}").status_code, 200)
+        archived = fixture.client.post(
+            f"/api/v1/children/{fixture.child.child_id}/archive",
+            json={"reason": "收起关联", "expectedRevision": 2},
+            headers=fixture.headers(),
+        )
+        self.assertEqual(archived.status_code, 200)
+        self.assertEqual(fixture.client.get(f"/api/v1/assets/avatar/{asset_id}").status_code, 404)
+        self.assertEqual(fixture.client.get(f"/api/v1/child-operations/{edit_key}").status_code, 404)
+
+    def test_archive_invalid_reason_or_stale_version_keeps_relation_active(self) -> None:
+        fixture = self.registered_child()
+        for reason, revision, expected in ((" ", 1, 422), ("保留关系", 2, 409)):
+            response = fixture.client.post(
+                f"/api/v1/children/{fixture.child.child_id}/archive",
+                json={"reason": reason, "expectedRevision": revision},
+                headers=fixture.headers(),
+            )
+            self.assertEqual(response.status_code, expected)
+        self.assertEqual(len(fixture.client.get("/api/v1/children").json()["data"]), 1)

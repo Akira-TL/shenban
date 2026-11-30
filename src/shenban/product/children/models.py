@@ -22,6 +22,7 @@ class ProfileRules(ApiModel):
     max_age: int = 17
     timezone: str = "Asia/Shanghai"
     provisional: bool = True
+    allow_last_archive: bool = False
 
 
 class PolicyDocument(ApiModel):

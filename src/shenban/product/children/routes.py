@@ -13,7 +13,7 @@ from shenban.product.children.models import (
     PrepareConsentRequest,
     PreparedConsentView,
 )
-from shenban.product.children.mutations.models import ChildOperation, ProfilePatch
+from shenban.product.children.mutations.models import ArchiveChild, ChildOperation, ProfilePatch
 from shenban.product.children.mutations.service import ChildMutations
 from shenban.product.children.onboarding.policy import OnboardingAuthority
 from shenban.product.children.onboarding.service import RegistrationService
@@ -126,3 +126,17 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         return ApiReply(
             data=store.consents(session.identity.user_id, str(child_id)), meta=response_meta(response, access.clock)
         )
+
+    @router.post("/children/{child_id}/archive")
+    def archive_child(
+        child_id: UUID,
+        body: ArchiveChild,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> ApiReply[ChildView]:
+        session = guardian(request, write=True)
+        meta = response_meta(response, access.clock)
+        operation = mutations.archive(session, str(child_id), body, idempotency_key, meta.request_id)
+        meta.revision, meta.operation_id = operation.result.revision, operation.operation_id
+        return ApiReply(data=operation.result, meta=meta)

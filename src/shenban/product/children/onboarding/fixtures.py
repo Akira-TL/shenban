@@ -49,7 +49,7 @@ def synthetic_context() -> OnboardingContext:
     return OnboardingContext(
         available=True,
         data_origin="synthetic",
-        rules=ProfileRules(),
+        rules=ProfileRules(allow_last_archive=True),
         documents=tuple(
             PolicyDocument(document_id=str(uuid5(NAMESPACE_URL, f"{POLICY_VERSION}/{key}")), title=title, text=text)
             for key, title, text in texts

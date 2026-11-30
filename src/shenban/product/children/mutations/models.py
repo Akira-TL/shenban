@@ -45,3 +45,13 @@ class ChildOperation(ApiModel):
     action: Action
     status: Literal["completed"] = "completed"
     result: ChildView
+
+
+class ArchiveChild(ApiModel):
+    reason: Annotated[str, Field(min_length=1, max_length=2000)]
+    expected_revision: Annotated[int, Field(strict=True, ge=1)]
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def normalize_reason(cls, value: object) -> object:
+        return unicodedata.normalize("NFC", value.strip()) if isinstance(value, str) else value

@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.avatars.store import AvatarStore
 from shenban.product.children.models import ChildProfile, ChildView
-from shenban.product.children.mutations.models import Action, ChildOperation, ProfilePatch
+from shenban.product.children.mutations.models import Action, ArchiveChild, ChildOperation, ProfilePatch
 from shenban.product.children.onboarding.policy import OnboardingAuthority
 from shenban.product.children.onboarding.service import AuditDiff, require_key
 from shenban.product.children.onboarding.validation import validate_profile
@@ -48,14 +48,17 @@ class ChildMutations:
         with connect(settings) as connection:
             connection.executescript(SCHEMA)
 
-    def visible(self, connection: sqlite3.Connection, actor_id: str, child_id: str) -> ChildView:
+    def visible(
+        self, connection: sqlite3.Connection, actor_id: str, child_id: str, *, include_archived: bool = False
+    ) -> ChildView:
         cursor = connection.cursor()
         cursor.row_factory = sqlite3.Row
         row = cursor.execute(
             "SELECT c.* FROM product_children c JOIN guardian_children g ON g.child_id = c.child_id "
             "WHERE g.guardian_id = ? AND g.child_id = ? AND g.status = 'verified' AND c.status = 'active' "
+            "AND (? OR g.archived_at IS NULL) "
             "AND g.verified_at IS NOT NULL AND g.verified_at <= ? AND (? OR c.data_origin = 'real')",
-            (actor_id, child_id, self.clock().timestamp(), self.settings.allow_synthetic_data),
+            (actor_id, child_id, include_archived, self.clock().timestamp(), self.settings.allow_synthetic_data),
         ).fetchone()
         if row is None:
             raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的儿童档案")
@@ -97,6 +100,7 @@ class ChildMutations:
         action: Action,
         result: ChildView,
         request_id: str,
+        relationship_revision: int | None = None,
     ) -> ChildOperation:
         identifier = operation_id(key)
         now = self.clock().timestamp()
@@ -115,7 +119,8 @@ class ChildMutations:
             ),
         )
         change = AuditDiff(
-            fields=("profile",) if action == "update" else ("guardianRelationship.archived",), revision=result.revision
+            fields=("profile",) if action == "update" else ("guardianRelationship.archived",),
+            revision=relationship_revision if relationship_revision is not None else result.revision,
         )
         connection.execute(
             "INSERT INTO product_audit_events VALUES (?, ?, NULL, ?, 'child', ?, ?, ?, 'service', ?, ?, 'success')",
@@ -209,7 +214,69 @@ class ChildMutations:
             ).fetchone()
             if row is None:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的档案提交")
-            self.visible(connection, session.identity.user_id, row[0])
+            self.visible(connection, session.identity.user_id, row[0], include_archived=row[1] == "archive")
             return ChildOperation(
                 operation_id=identifier, child_id=row[0], action=row[1], result=ChildView.model_validate_json(row[2])
             )
+
+    def archive(
+        self, session: ActiveSession, child_id: str, body: ArchiveChild, key: str | None, request_id: str
+    ) -> ChildOperation:
+        key = require_key(key)
+        digest = hashlib.sha256((child_id + "/" + body.model_dump_json(by_alias=True)).encode()).hexdigest()
+        key_digest = hashlib.sha256(key.encode()).hexdigest()
+        context = self.authority.context(session.identity)
+        if not context.available:
+            raise ProductError(503, "SERVICE_UNAVAILABLE", context.reason or "当前归档规则不可用")
+        try:
+            with connect(self.settings) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                now = self.clock()
+                actor_id = session.identity.user_id
+                self.identities.assert_current(connection, session, now, Role.GUARDIAN)
+                previous = self.children.project(
+                    actor_id, (self.visible(connection, actor_id, child_id, include_archived=True),)
+                )[0]
+                cached = self.replay(connection, actor_id, key_digest, digest, "archive")
+                if cached is not None:
+                    return cached
+                if previous.data_origin != context.data_origin:
+                    raise ProductError(403, "GRANT_DENIED", "当前规则不适用于这份档案")
+                relation = connection.execute(
+                    "SELECT relationship_id, revision, archived_at FROM guardian_children "
+                    "WHERE guardian_id = ? AND child_id = ?",
+                    (actor_id, child_id),
+                ).fetchone()
+                if relation is None or relation[2] is not None:
+                    raise ProductError(404, "RESOURCE_NOT_FOUND", "当前没有此儿童的活动关联")
+                if previous.revision != body.expected_revision:
+                    raise ProductError(
+                        409, "REVISION_CONFLICT", "档案已有更新，请核对后再归档", current_revision=previous.revision
+                    )
+                count = connection.execute(
+                    "SELECT count(*) FROM guardian_children g JOIN product_children c ON c.child_id = g.child_id "
+                    "WHERE g.guardian_id = ? AND g.status = 'verified' AND g.archived_at IS NULL "
+                    "AND g.verified_at IS NOT NULL AND g.verified_at <= ? AND c.status = 'active' "
+                    "AND (? OR c.data_origin = 'real')",
+                    (actor_id, now.timestamp(), self.settings.allow_synthetic_data),
+                ).fetchone()[0]
+                if count <= 1 and not context.rules.allow_last_archive:
+                    raise ProductError(409, "POLICY_REVIEW_REQUIRED", "当前规则尚未允许归档最后一位儿童")
+                connection.execute(
+                    "UPDATE guardian_children SET archived_at = ?, archive_reason = ?, revision = revision + 1, "
+                    "updated_at = ? WHERE relationship_id = ? AND revision = ? AND archived_at IS NULL",
+                    (now.timestamp(), body.reason, now.timestamp(), relation[0], relation[1]),
+                )
+                result = previous.model_copy(update={"status": "archived", "capabilities": ()})
+                return self.receipt(
+                    connection,
+                    session,
+                    key,
+                    digest,
+                    "archive",
+                    result,
+                    request_id,
+                    relationship_revision=int(relation[1]) + 1,
+                )
+        except sqlite3.IntegrityError:
+            raise ProductError(409, "IDEMPOTENCY_MISMATCH", "操作标识已被使用，请核对原提交") from None

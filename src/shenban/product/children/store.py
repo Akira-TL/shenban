@@ -5,6 +5,7 @@ from uuid import UUID
 from shenban.product.children.age import age_in_timezone
 from shenban.product.children.models import ChildView, ConsentView
 from shenban.product.children.paging import ChildCursor, ChildPage, decode_cursor
+from shenban.product.children.schema import migrate_relations
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
 
@@ -54,6 +55,7 @@ class ChildStore:
         self.clock = clock
         with connect(settings) as connection:
             connection.executescript(SCHEMA)
+            migrate_relations(connection)
 
     def list(self, guardian_id: str, *, query: str = "", limit: int = 20, cursor: str | None = None) -> ChildPage:
         query = unicodedata.normalize("NFC", query.strip())
@@ -65,11 +67,13 @@ class ChildStore:
             rows = connection.execute(
                 "SELECT c.* FROM product_children c JOIN guardian_children g ON g.child_id = c.child_id "
                 "WHERE g.guardian_id = ? AND g.status = 'verified' AND c.status = 'active' "
+                "AND g.archived_at IS NULL AND g.verified_at IS NOT NULL AND g.verified_at <= ? "
                 "AND (? OR c.data_origin = 'real') AND instr(c.nickname, ?) > 0 "
                 "AND (? IS NULL OR c.created_at < ? OR (c.created_at = ? AND c.child_id < ?)) "
                 "ORDER BY c.created_at DESC, c.child_id DESC LIMIT ?",
                 (
                     guardian_id,
+                    self.clock().timestamp(),
                     self.settings.allow_synthetic_data,
                     query,
                     timestamp,
@@ -123,8 +127,9 @@ class ChildStore:
             rows = connection.execute(
                 "SELECT c.child_id FROM product_children c JOIN guardian_children g ON g.child_id = c.child_id "
                 "WHERE g.guardian_id = ? AND g.status = 'verified' AND c.status = 'active' "
+                "AND g.archived_at IS NULL AND g.verified_at IS NOT NULL AND g.verified_at <= ? "
                 "AND (? OR c.data_origin = 'real') ORDER BY c.child_id",
-                (guardian_id, self.settings.allow_synthetic_data),
+                (guardian_id, self.clock().timestamp(), self.settings.allow_synthetic_data),
             )
             return tuple(str(row[0]) for row in rows)
 
@@ -134,8 +139,9 @@ class ChildStore:
             row = connection.execute(
                 "SELECT c.* FROM product_children c JOIN guardian_children g ON g.child_id = c.child_id "
                 "WHERE g.guardian_id = ? AND g.status = 'verified' AND c.child_id = ? AND c.status = 'active' "
+                "AND g.archived_at IS NULL AND g.verified_at IS NOT NULL AND g.verified_at <= ? "
                 "AND (? OR c.data_origin = 'real')",
-                (guardian_id, child_id, self.settings.allow_synthetic_data),
+                (guardian_id, child_id, self.clock().timestamp(), self.settings.allow_synthetic_data),
             ).fetchone()
         if row is None:
             raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的儿童档案")
