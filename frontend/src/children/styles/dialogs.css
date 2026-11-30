@@ -1,0 +1,221 @@
+.children-page .ch-dialog {
+  width: min(640px, calc(100% - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  padding: 28px;
+  border: 1px solid #fff;
+  border-radius: 28px;
+  background: linear-gradient(135deg, #fcfeff, #f6f5ff);
+  color: #1b2a50;
+  box-shadow: 0 24px 90px #253b6f30;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.children-page .ch-dialog::backdrop {
+  background: #273c6f59;
+  backdrop-filter: blur(6px);
+}
+.children-page .ch-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.children-page .ch-dialog-heading > div {
+  min-width: 0;
+}
+.children-page .ch-dialog h2 {
+  margin-block: 5px 12px;
+  font-size: 1.35rem;
+  line-height: 1.65;
+}
+.children-page .ch-icon {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 48px;
+  min-height: 48px;
+  padding: 8px;
+  border: 1px solid #e0e7f4;
+  border-radius: 50%;
+  background: #f4f7ff;
+  color: #5b6a98;
+  font-size: 1.25rem;
+}
+.children-page .ch-dialog-intro {
+  margin-bottom: 22px;
+  color: #617191;
+  font-size: 0.85rem;
+  line-height: 1.9;
+}
+.children-page .ch-avatar-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+  margin-block: 0 26px;
+  padding: 18px;
+  border: 1px solid #e0e8f7;
+  border-radius: 22px;
+  background: linear-gradient(120deg, #edf7ff, #f3efff);
+}
+.children-page .ch-avatar-editor > div {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.children-page .ch-avatar-editor .ch-quiet {
+  display: block;
+}
+.children-page .ch-edit-avatar {
+  flex: 0 0 auto;
+  width: 84px;
+  height: 84px;
+  border: 4px solid white;
+  border-radius: 50%;
+  background: #e3f0ff;
+  object-fit: cover;
+}
+.children-page .ch-field {
+  margin-bottom: 22px;
+}
+.children-page .ch-field > label,
+.children-page :is(.ch-age-mode, .ch-gender) > legend {
+  display: block;
+  padding: 0;
+  margin-bottom: 9px;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.children-page .ch-field > label > span {
+  color: #6b75ac;
+}
+.children-page .ch-field :is(input, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 1px solid #bfcee9;
+  border-radius: 14px;
+  background: #fcfdff;
+  color: #233458;
+}
+.children-page .ch-field textarea {
+  resize: vertical;
+}
+.children-page .ch-field [aria-invalid="true"] {
+  border-color: #b95b4e;
+}
+.children-page .ch-field-hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin-top: 8px;
+  color: #657493;
+  font-size: 0.75rem;
+  line-height: 1.8;
+}
+.children-page .ch-field-error {
+  margin-top: 8px;
+  color: #963f36;
+  font-size: 0.8rem;
+}
+.children-page .ch-age-mode,
+.children-page .ch-gender {
+  margin-bottom: 22px;
+}
+.children-page .ch-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.children-page .ch-choice-row label {
+  display: flex;
+  flex: 1 1 100px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid #dbe4f5;
+  border-radius: 14px;
+  background: #f9fbff;
+  color: #52658e;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.children-page .ch-choice-row label:has(input:checked) {
+  border-color: #8b9fe7;
+  background: #edf1ff;
+  color: #3f57a3;
+}
+.children-page .ch-choice-row input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #5c70d8;
+}
+.children-page .ch-age-input {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.children-page .ch-age-input > span {
+  flex-shrink: 0;
+  color: #6b7894;
+  font-size: 0.85rem;
+}
+.children-page .ch-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 16px;
+  margin-top: 6px;
+  border-top: 1px solid #e0e7f5;
+}
+.children-page .ch-dialog-actions > * {
+  flex: 1 1 160px;
+}
+.children-page .ch-archive-explanation {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-block: 8px 24px;
+  padding: 20px;
+  border: 1px solid #e7d9bd;
+  border-radius: 20px;
+  background: #fff9ed;
+  color: #7c6239;
+  font-size: 0.85rem;
+}
+.children-page .ch-archive-explanation > i {
+  font-size: 1.7rem;
+}
+.children-page .ch-conflict {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  margin-bottom: 22px;
+  border: 1px solid #dcc294;
+  border-radius: 18px;
+  background: #fffaef;
+  color: #795c2f;
+  font-size: 0.85rem;
+}
+.children-page .ch-conflict h3 {
+  font-size: 1rem;
+}
+.children-page .ch-conflict dl > div {
+  display: grid;
+  gap: 4px;
+  margin-block: 8px;
+}
+.children-page .ch-conflict dt {
+  color: #807053;
+  font-size: 0.75rem;
+}
+.children-page .ch-dialog fieldset:disabled {
+  opacity: 0.75;
+}

@@ -1,0 +1,122 @@
+@media (max-width: 959px) {
+  .children-page .ch-shell {
+    width: min(740px, 100%);
+    padding-inline: 24px;
+  }
+  .children-page .ch-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .children-page .ch-detail-placeholder {
+    min-height: 300px;
+  }
+  .children-page .ch-family-empty > img {
+    width: 160px;
+  }
+}
+@media (max-width: 479px) {
+  .children-page .ch-shell {
+    padding-inline: 18px;
+  }
+  .children-page .ch-header {
+    min-height: 72px;
+    gap: 10px;
+  }
+  .children-page .ch-brand {
+    flex-basis: 98px;
+  }
+  .children-page .ch-brand img {
+    width: 98px;
+  }
+  .children-page .ch-header-links {
+    gap: 5px;
+  }
+  .children-page .ch-account-link {
+    padding-inline: 12px;
+  }
+  .children-page .ch-account-link > span {
+    display: none;
+  }
+  .children-page .ch-back {
+    padding-inline: 10px;
+  }
+  .children-page .ch-page-heading {
+    padding-block: 25px 22px;
+  }
+  .children-page .ch-page-heading h1 {
+    font-size: 1.5rem;
+  }
+  .children-page .ch-family-label {
+    display: none;
+  }
+  .children-page .ch-child-card {
+    padding: 18px;
+    border-radius: 24px;
+  }
+  .children-page .ch-child-card.is-selected {
+    padding: 17px;
+  }
+  .children-page .ch-card-top {
+    gap: 10px;
+  }
+  .children-page .ch-avatar {
+    width: 50px;
+    height: 50px;
+  }
+  .children-page .ch-card-name {
+    flex-basis: 86px;
+  }
+  .children-page .ch-card-top > button {
+    padding-inline: 12px;
+  }
+  .children-page .ch-card-actions > * {
+    flex: 1 1 110px;
+    padding-inline: 12px;
+  }
+  .children-page .ch-detail-panel {
+    padding: 22px 18px;
+    border-radius: 26px;
+  }
+  .children-page .ch-dialog {
+    padding: 22px 18px max(22px, env(safe-area-inset-bottom));
+    border-radius: 24px;
+  }
+  .children-page .ch-dialog-actions {
+    flex-direction: column-reverse;
+  }
+  .children-page .ch-dialog-actions > * {
+    flex: 0 1 auto;
+    width: 100%;
+  }
+  .children-page .ch-pending {
+    padding: 18px;
+    gap: 10px;
+  }
+  .children-page .ch-pending-icon {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .children-page .ch-shell {
+    padding-inline: 14px;
+  }
+  .children-page .ch-card-name {
+    flex-basis: 76px;
+  }
+  .children-page .ch-card-top > button {
+    flex: 1 1 100%;
+  }
+  .children-page .ch-profile-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .children-page *,
+  .children-page *::before,
+  .children-page *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,270 @@
+body.children-page {
+  margin: 0;
+  min-width: 0;
+  min-height: 100svh;
+  color: #17254f;
+  background:
+    radial-gradient(ellipse at 0% 25%, #dff5ff99, transparent 48%),
+    radial-gradient(ellipse at 100% 70%, #eee5ffb3, transparent 55%), #f4f8ff;
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", sans-serif;
+  font-size: 1rem;
+  font-synthesis: none;
+  line-height: 1.65;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+.children-page :where(*) {
+  box-sizing: border-box;
+}
+.children-page :where(h1, h2, h3, p, ul, dl, dd, figure) {
+  margin: 0;
+}
+.children-page :where(h1, h2, h3, p, span, label, dt, dd, button, a) {
+  overflow-wrap: anywhere;
+}
+.children-page :where(button, input, textarea, select) {
+  font: inherit;
+}
+.children-page :where(button, a, input, textarea) {
+  -webkit-tap-highlight-color: transparent;
+}
+.children-page :where(button, a) {
+  touch-action: manipulation;
+}
+.children-page :where(button) {
+  color: inherit;
+  cursor: pointer;
+}
+.children-page :where(button:disabled) {
+  cursor: default;
+}
+.children-page :where(a) {
+  color: #415eb5;
+  text-decoration: none;
+}
+.children-page :where(img) {
+  display: block;
+  max-width: 100%;
+}
+.children-page :where(fieldset) {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.children-page :where([hidden]) {
+  display: none !important;
+}
+.children-page :where(:focus-visible) {
+  outline: 3px solid #4b64dd;
+  outline-offset: 4px;
+}
+.children-page .ch-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.children-page .ch-shell {
+  width: min(1240px, 100%);
+  padding: max(12px, env(safe-area-inset-top)) 32px 0;
+  margin-inline: auto;
+}
+.children-page .ch-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 90px;
+  border-bottom: 1px solid #dce6f5;
+}
+.children-page .ch-brand {
+  display: flex;
+  align-items: center;
+  flex: 0 1 120px;
+  min-height: 48px;
+  min-width: 64px;
+}
+.children-page .ch-brand img {
+  width: 120px;
+  height: auto;
+}
+.children-page .ch-header-links,
+.children-page .ch-account-link,
+.children-page .ch-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.children-page .ch-header-links {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.children-page .ch-back,
+.children-page .ch-account-link {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 8px 14px;
+  border: 1px solid #dce4f6;
+  border-radius: 30px;
+  background: #fff9;
+  color: #53659a;
+  font-size: 0.875rem;
+}
+.children-page .ch-header-links .ph-duotone {
+  font-size: 1.25rem;
+}
+.children-page .ch-page-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-block: 34px 28px;
+}
+.children-page .ch-kicker {
+  color: #5b6da5;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.children-page .ch-page-heading h1 {
+  margin-block: 7px 8px;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+.children-page .ch-page-heading p {
+  color: #627291;
+  font-size: 0.9rem;
+}
+.children-page .ch-family-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border: 1px solid #dce4f6;
+  border-radius: 24px;
+  background: #ffffffe6;
+  color: #53699b;
+  font-size: 0.8rem;
+}
+.children-page .ch-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.children-page .ch-primary,
+.children-page .ch-secondary,
+.children-page .ch-quiet,
+.children-page .ch-danger,
+.children-page .ch-selected-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+}
+.children-page .ch-primary {
+  background: linear-gradient(108deg, #1775cf, #5963df 58%, #8f4fda);
+  box-shadow: 0 5px 16px #6977d824;
+  color: white;
+}
+.children-page .ch-secondary {
+  border-color: #dce5f7;
+  background: #f8fbff;
+  color: #354d86;
+}
+.children-page .ch-quiet {
+  background: transparent;
+  color: #5a6186;
+}
+.children-page .ch-danger {
+  background: #924f46;
+  color: white;
+}
+.children-page .ch-selected-button {
+  border-color: #c8d5ff;
+  background: #e8efff;
+  color: #3854ad;
+}
+.children-page :is(.ch-primary, .ch-danger):disabled,
+.children-page .ch-primary[aria-disabled="true"] {
+  background: #d3dbea;
+  box-shadow: none;
+  color: #54627e;
+  cursor: default;
+}
+.children-page :is(.ch-secondary, .ch-quiet, .ch-selected-button):disabled {
+  color: #77849d;
+  background: #eff3fa;
+  border-color: #e2e8f3;
+}
+.children-page
+  :is(.ch-primary, .ch-secondary, .ch-quiet, .ch-back):hover:not(:disabled):not(
+    [aria-disabled="true"]
+  ) {
+  filter: brightness(1.025);
+}
+.children-page .ch-help {
+  color: #60708f;
+  font-size: 0.78rem;
+  line-height: 1.9;
+}
+.children-page .ch-reference {
+  margin-top: 6px;
+  color: #65728b;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.children-page .ch-notice,
+.children-page .ch-offline,
+.children-page .ch-policy-notice,
+.children-page .ch-test-notice {
+  margin-bottom: 18px;
+  padding: 14px 18px;
+  border: 1px solid #dbc69e;
+  border-radius: 16px;
+  background: #fff9ed;
+  color: #725521;
+  font-size: 0.85rem;
+  line-height: 1.9;
+}
+.children-page .ch-offline > .ph-duotone,
+.children-page .ch-test-notice > .ph-duotone {
+  margin-right: 6px;
+}
+.children-page .ch-notice[data-tone="error"] {
+  background: #fff4f0;
+  color: #8b4438;
+  border-color: #e6c5ba;
+}
+.children-page .ch-notice[data-tone="success"],
+.children-page .ch-notice[data-tone="info"] {
+  background: #eff5ff;
+  color: #3b5b98;
+  border-color: #c8d8f6;
+}
+.children-page .ch-footer {
+  padding: 32px 0 max(24px, env(safe-area-inset-bottom));
+  color: #6a7697;
+  font-size: 0.75rem;
+  text-align: center;
+}
+.children-page .ch-footer i {
+  margin-right: 6px;
+}
