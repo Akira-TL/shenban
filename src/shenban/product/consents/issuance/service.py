@@ -44,6 +44,10 @@ class ConsentIssuanceService:
             session.identity.identity_subject,
         ):
             raise ProductError(401, "SESSION_EXPIRED", "账号身份已有变化，请重新登录")
+        if identity.verified_at != session.identity.verified_at or (
+            identity.verified_at is not None and identity.verified_at > now
+        ):
+            raise ProductError(403, "GRANT_DENIED", "账号核验状态已有变化，请重新核验后继续")
         return identity
 
     def subject(

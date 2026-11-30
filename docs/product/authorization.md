@@ -20,6 +20,8 @@
 
 正式验证继续经现有受信监护网关，在原安全传输约束内补充`consents/context`及`consents/verify`。用途政策返回明确用途、真实来源、完整正文、不可变版本、批准引用和时间及非暂定状态；验证请求包含`identityProvider`、`identitySubject`、`childId`、`relationshipId`、`relationshipRevision`、`purpose`、`policyVersion`、`policyDigest`、`currentConsentId`、`currentRevision`、`consentExpiresAt`和`evidenceRef`。返回必须逐项匹配，并包含`verifiedAt`、`validUntil`、`dataOrigin`及`guardianConfirmed`。声线用途另须不同的`speakerEvidenceRef`及与当前儿童匹配的`speakerChildId`；通用录音或监护证据不能替代本人独立同意。该衔接尚须按用户实际渠道说明完成65、66号验证，不把协议设计当作已联通供应方。
 
+`guardianConfirmed`表示监护人对本次指定用途、政策及期限的主动同意，不能只从账号或监护身份验证成功推导。一次读取或提交过程中，身份供应方、主体及核验状态发生变化时拒绝沿用旧请求上下文；未来核验时间不视为已有效。真实通道的核验撤回竞态仍由65号实际验证。
+
 虚构模式另用可信本机入口签发仅对指定账号、儿童、用途、政策、当前版本和期限有效的临时测试许可；不能接受任意客户端标识来授予真实资料用途。该许可及合成说明不更新真实身份核验状态，不开放个人声线模型，不证明正式法律或本人同意成立。
 
 本机命令、私有文件交付及清理约束见[用途测试许可](consent-testing.md)。签发文件使用0600权限且拒绝覆盖，终端不打印许可引用；命令签发与真实协议、身份或本人确认的验收分别记录。
