@@ -251,7 +251,8 @@ export class ChildMutations {
   private start(metadata: PendingOperation): void {
     this.host.state.pending = metadata;
     this.host.state.pendingNotice = null;
-    this.host.state.storageAvailable = storePending(metadata);
+    const actorId = this.host.state.session?.data.userId;
+    this.host.state.storageAvailable = !!actorId && storePending(actorId, metadata);
   }
 
   async retry(): Promise<void> {
@@ -425,7 +426,8 @@ export class ChildMutations {
     state.transaction = null;
     state.writePhase = "idle";
     state.pendingNotice = null;
-    state.storageAvailable = storePending(null);
+    const actorId = state.session?.data.userId;
+    state.storageAvailable = !!actorId && storePending(actorId, null);
   }
 
   private async completed(child: Child, action: "update" | "archive"): Promise<void> {

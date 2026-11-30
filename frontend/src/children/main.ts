@@ -21,7 +21,7 @@ function locationChild(): string | null {
 }
 
 class ChildrenPage {
-  readonly state = initialState(locationChild(), loadPending());
+  readonly state = initialState(locationChild(), null);
   private readonly mutations = new ChildMutations(this);
   private sessionController: AbortController | null = null;
   private listController: AbortController | null = null;
@@ -152,8 +152,12 @@ class ChildrenPage {
         AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
       );
       if (generation !== this.generation || controller.signal.aborted || document.hidden) return;
-      if (this.previousActor && this.previousActor !== session.data.userId)
+      if (this.previousActor !== session.data.userId) {
         this.mutations.loseIdentity();
+        this.state.pending = loadPending(session.data.userId);
+        this.state.pendingNotice = null;
+        this.state.writePhase = this.state.pending ? "unknown" : "idle";
+      }
       this.previousActor = session.data.userId;
       this.state.session = session;
       this.state.serverTime = session.meta.serverTime;

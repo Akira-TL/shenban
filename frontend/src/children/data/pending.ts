@@ -1,11 +1,13 @@
 import { isPending } from "../contracts.ts";
 import type { PendingOperation } from "../contracts.ts";
 
-const storageKey = "shenban.children.pending";
+function storageKey(actorId: string): string {
+  return `shenban.children.pending.${actorId}`;
+}
 
-export function loadPending(): PendingOperation | null {
+export function loadPending(actorId: string): PendingOperation | null {
   try {
-    const raw = sessionStorage.getItem(storageKey);
+    const raw = sessionStorage.getItem(storageKey(actorId));
     if (!raw || raw.length > 512) return null;
     const value: unknown = JSON.parse(raw);
     if (!isPending(value)) return null;
@@ -15,18 +17,18 @@ export function loadPending(): PendingOperation | null {
   }
 }
 
-export function storePending(value: PendingOperation | null): boolean {
+export function storePending(actorId: string, value: PendingOperation | null): boolean {
   try {
     if (value)
       sessionStorage.setItem(
-        storageKey,
+        storageKey(actorId),
         JSON.stringify({
           operationId: value.operationId,
           childId: value.childId,
           action: value.action,
         }),
       );
-    else sessionStorage.removeItem(storageKey);
+    else sessionStorage.removeItem(storageKey(actorId));
     return true;
   } catch {
     return false;
