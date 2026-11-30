@@ -110,10 +110,6 @@ function isMembership(value: unknown): value is Membership {
     isString(value.membershipId) &&
     "userId" in value &&
     isString(value.userId) &&
-    "identityProvider" in value &&
-    isString(value.identityProvider) &&
-    "identitySubject" in value &&
-    isString(value.identitySubject) &&
     "orgId" in value &&
     isString(value.orgId) &&
     "role" in value &&
@@ -129,7 +125,7 @@ function isMembership(value: unknown): value is Membership {
     "revision" in value &&
     typeof value.revision === "number" &&
     Number.isInteger(value.revision) &&
-    value.revision >= 0
+    value.revision >= 1
   );
 }
 
@@ -139,6 +135,10 @@ function isIdentity(value: unknown): value is Identity {
     value !== null &&
     "userId" in value &&
     isString(value.userId) &&
+    "identityProvider" in value &&
+    isString(value.identityProvider) &&
+    "identitySubject" in value &&
+    isString(value.identitySubject) &&
     "displayName" in value &&
     isString(value.displayName) &&
     "status" in value &&

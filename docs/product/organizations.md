@@ -31,4 +31,6 @@ SHENBAN_ALLOW_SYNTHETIC_DATA=1 bash scripts/product/organization.sh \
 
 成员3项与身份16项合计19项接口回归通过，记录为`logs/memberships-identity-regression.log`。统一读取时刻和短事务后，另跑成员、并发登录、退出、用途与建档7项相关检查通过，记录为`logs/memberships-final-focused.log`；这些用例有重叠，不累计为全端验收数量。67个相关Python文件的严格类型检查、Ruff和Shell语法检查通过。
 
+实际非空成员响应发现前端将账号的`identityProvider`和`identitySubject`误要求在每个成员上。解析器现按账号与成员的实际契约分别检查，并要求成员版本至少为1。同一虚构机构账号经实际HTTP登录，修正前`memberCount=1,recognized=false`，修正后为`memberCount=1,recognized=true`，记录为`logs/member-identity-client-red.log`及`logs/member-identity-client-green.log`。两次均退出各自临时会话、清理已消费凭证；前端类型与生产构建通过。此检查是实际网络契约核验，非M08浏览器页面通过。
+
 普通成员邀请和接受、权限修改、停用撤销旧会话、最后管理员保护、按组织查询审计及M08页面仍须完整实现和联动；这份基础结构不代表57号完成。正式机构与身份渠道、资格及获准策略仍按65号等真实条件验证，不从虚构初始化推断成立。
