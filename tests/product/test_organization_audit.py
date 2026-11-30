@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from shenban.product.database import connect
 from shenban.product.identity import provision_identity
 from shenban.product.identity.models import Role
 from shenban.product.organizations.bootstrap import bootstrap_synthetic_organization
@@ -165,3 +166,18 @@ class OrganizationAuditTests(ProductTestCase):
             self.assertEqual(event["diff"]["revision"], 1)
             self.assertIsNone(event["childId"])
             self.assertNotIn("credential", event)
+
+    def test_unsupported_historical_diff_does_not_expose_its_original_text(self) -> None:
+        client, seeded = self.organization()
+        historical = '{"fields":["role"],"revision":1,"oldText":"不得在通用审计中出现的旧正文"}'
+        with connect(self.settings) as connection:
+            connection.execute(
+                "UPDATE product_audit_events SET diff = ? WHERE org_id = ? AND resource_id = ?",
+                (historical, seeded.organization.org_id, seeded.membership.membership_id),
+            )
+        response = client.get("/api/v1/audit-events", headers={"X-Organization-ID": seeded.organization.org_id})
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["error"]["code"], "SERVICE_UNAVAILABLE")
+        self.assertNotIn("data", response.json())
+        self.assertNotIn("oldText", response.text)
+        self.assertNotIn("不得在通用审计中出现的旧正文", response.text)
