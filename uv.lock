@@ -1739,6 +1739,7 @@ dependencies = [
 [package.optional-dependencies]
 api = [
     { name = "fastapi" },
+    { name = "pillow" },
     { name = "python-multipart" },
     { name = "uvicorn" },
 ]
@@ -1768,6 +1769,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2,<3" },
     { name = "opencc-python-reimplemented", specifier = "==0.1.7" },
     { name = "peft", marker = "extra == 'training'", specifier = ">=0.17,<0.19" },
+    { name = "pillow", marker = "extra == 'api'", specifier = "==13.0.0" },
     { name = "pydantic", specifier = ">=2,<3" },
     { name = "python-multipart", marker = "extra == 'api'", specifier = ">=0.0.34" },
     { name = "safetensors", marker = "extra == 'training'", specifier = ">=0.6,<1" },

@@ -16,6 +16,7 @@ training = [
 reporting = ["matplotlib>=3.10,<4"]
 api = [
   "fastapi>=0.165.0",
+  "pillow==13.0.0",
   "python-multipart>=0.0.34",
   "uvicorn>=0.54.0",
 ]
