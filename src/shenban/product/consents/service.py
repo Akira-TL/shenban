@@ -45,6 +45,7 @@ class ConsentService:
 
     def impact_job(self, session: ActiveSession, job_id: str) -> ConsentImpactJob:
         with connect(self.settings) as connection:
+            connection.execute("BEGIN")
             now = self.clock()
             self.identities.assert_current(connection, session, now, Role.GUARDIAN)
             row = connection.execute(
@@ -58,6 +59,7 @@ class ConsentService:
 
     def policy(self, session: ActiveSession, consent_id: str) -> ConsentPolicySnapshot:
         with connect(self.settings) as connection:
+            connection.execute("BEGIN")
             self.identities.assert_current(connection, session, self.clock(), Role.GUARDIAN)
             consent = self.consent(connection, session.identity.user_id, consent_id, self.clock())
             row = connection.execute(

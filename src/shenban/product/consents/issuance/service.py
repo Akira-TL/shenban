@@ -96,10 +96,12 @@ class ConsentIssuanceService:
 
     def context(self, session: ActiveSession, child_id: str, purpose: ConsentPurpose) -> ConsentContext:
         with connect(self.settings) as connection:
+            connection.execute("BEGIN")
             identity = self.identity(connection, session, self.clock())
             subject = self.subject(connection, identity.user_id, child_id, purpose, self.clock())
         policy = self.authority.context(identity, subject, purpose)
         with connect(self.settings) as connection:
+            connection.execute("BEGIN")
             self.identity(connection, session, self.clock())
             latest = self.subject(connection, identity.user_id, child_id, purpose, self.clock())
             if latest != subject:
@@ -163,6 +165,7 @@ class ConsentIssuanceService:
         self, session: ActiveSession, child_id: str, body: CreateConsent, key_digest: str, request_digest: str
     ) -> ConsentOperation | None:
         with connect(self.settings) as connection:
+            connection.execute("BEGIN")
             identity = self.identity(connection, session, self.clock())
             self.subject(connection, identity.user_id, child_id, body.purpose, self.clock(), include_archived=True)
             return self.cached(connection, identity.user_id, child_id, key_digest, request_digest)
@@ -178,6 +181,7 @@ class ConsentIssuanceService:
             return cached
         self.expiry(body.expires_at, self.clock())
         with connect(self.settings) as connection:
+            connection.execute("BEGIN")
             identity = self.identity(connection, session, self.clock())
             subject = self.subject(connection, identity.user_id, child_id, body.purpose, self.clock())
         policy = self.authority.context(identity, subject, body.purpose)
@@ -360,6 +364,7 @@ class ConsentIssuanceService:
 
     def operation(self, session: ActiveSession, child_id: str, operation_id: str) -> ConsentOperation:
         with connect(self.settings) as connection:
+            connection.execute("BEGIN")
             identity = self.identity(connection, session, self.clock())
             row = connection.execute(
                 "SELECT result_json FROM product_consent_creations "
@@ -395,6 +400,7 @@ def issue_synthetic_consent_permission(
         raise ValueError("未明确启用虚构资料测试模式")
     service = ConsentIssuanceService(settings, clock)
     with connect(settings) as connection:
+        connection.execute("BEGIN")
         identity = service.identities.identity(connection, user_id)
         if (
             identity.identity_provider != "local_research"
