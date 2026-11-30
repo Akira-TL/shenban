@@ -92,8 +92,8 @@
 接口,API-04,,"GET/PATCH /children/{childId}；PATCH nickname?,birthDate?,gender?,avatarAssetId?,expectedRevision；Child；白名单字段；部分更新仍校验完整适用年龄；A03 H02 T02 K02",04,监护GET/PATCH、冲突及恢复已验证；机构与完整跨端未验收,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11
 接口,API-05,,"POST /children/{childId}/archive；reason,expectedRevision；Child；解除本人的活动关联，不删除记录或其他监护关系；H02",04,本人归档及最后关联接口已验证；共同监护和完整页面未验收,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11
 接口,API-06,,"POST /assets/avatar；multipart file,childId?；201 assetId,width,height,byteSize；5 MiB输入、真实解码、去EXIF、≤800 KiB产物；临时资产有清理TTL；A03 H02",03,新建及既有档案上传读取已验证；完整真机及正式参数未验收,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11
-接口,API-07,,"GET/POST /children/{childId}/consents；POST purpose,policyVersion,evidenceRef,expiresAt?；Consent或Consent[]；监护验证；拒绝可选目的不拒基础服务；A04 G01 H09",05,初始化同意与GET已验证；独立变更及撤回未完成,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
-接口,API-08,,"POST /consents/{consentId}/revoke；reason,expectedRevision；Consent+impactJobId；即时阻断新处理并生成衍生物处置任务；A04 H09 G01",05,已有同意撤回及档案/照片即时拒绝已验证；原音和真实处置未验收,docs/reviews/authorization-flow.md；e6e92c1
+接口,API-07,,"GET/POST /children/{childId}/consents；POST purpose,policyVersion,evidenceRef,expiresAt?；Consent或Consent[]；监护验证；拒绝可选目的不拒基础服务；A04 G01 H09",05,新增续签、历史全文及恢复接口已验证；正式渠道、页面和历史分页未验收,docs/reviews/consent-issuance-flow.md；9f024dc、4649168、e8031f6
+接口,API-08,,"POST /consents/{consentId}/revoke；reason,expectedRevision；Consent+impactJobId；即时阻断新处理并生成衍生物处置任务；A04 H09 G01",05,撤回即时拒绝及旧证据失效已验证；原音和真实处置未验收,docs/reviews/consent-issuance-flow.md；e6e92c1、9f024dc
 接口,API-09,,"GET/PUT /children/{childId}/grants/{subjectId}；PUT subjectType,scopes,purposes,expiresAt,status,consentId,expectedRevision；Grant；配置与启用分开；expiry必须未来；跨对象不修改；H09",05,未实现或未验收,
 接口,API-10,,"POST /family-invitations；childId,inviteeContact,role,expiresAt；201 invitationId,status=invited；邀请令牌一次性且限时；账号绑定后验证接受，日志不含令牌；H09",06,未实现或未验收,
 接口,API-11,,"POST /invitations/{invitationId}/accept；token,identityProofRef；relationshipId或membershipId,status；接受者身份匹配；重复同人幂等；过期410；H09 M08",06,未实现或未验收,
@@ -197,7 +197,7 @@
 非功能,NFR-12,,硬件停录/播放/音量与OTA实际ACK验收；服务器连接在线不证明物理采音或出声；无停录确认须明确状态未知，不能宣传物理断麦,72,未实现或未验收,
 跨端验收,AT-01,,P0；A02 A04 H09；未认证用户选择康复师；直接请求别家childId；角色选择不提权；请求403/404且无敏感响应,77,未实现或未验收,
 跨端验收,AT-02,,P0；A04 H09 G01；仅同意必要服务；拒绝模型改进与声线；基础文字/预设声音可用，训练用途和声线任务被拒,77,未实现或未验收,
-跨端验收,AT-03,,P0；H09 T05 M03；撤销audio.read及model_improvement，再取流/新建训练；新访问立即被拒；链接不能继续取得新字节；训练任务重新验权,77,独立用途撤回及照片拒绝有证据；原音和实际任务执行未验收,docs/reviews/authorization-flow.md；e6e92c1
+跨端验收,AT-03,,P0；H09 T05 M03；撤销audio.read及model_improvement，再取流/新建训练；新访问立即被拒；链接不能继续取得新字节；训练任务重新验权,77,用途独立、续签不回退及照片拒绝有证据；原音和实际任务执行未验收,docs/reviews/consent-issuance-flow.md
 跨端验收,AT-04,,P0；全端儿童上下文；快速切换两个儿童，并让第一个请求迟到；不闪现旧儿童数据，迟到响应被丢弃；写入绑定原资源ID,77,H02与表达页延迟切换已有证据；全端矩阵未验收,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11
 跨端验收,AT-05,,P0；A03 H02；昵称空白、12/13码点；17/18岁；5MiB边界和伪装PNG；按INT-01至03统一校验；原图EXIF不出现在产物；非法文件拒绝,77,未实现或未验收,
 跨端验收,AT-06,,P0；C01至C06；快捷短语、低/高置信识别及修改后分别操作；均停C04确认；未经确认无TTS播放请求；取消修改恢复原值,77,未实现或未验收,
@@ -417,26 +417,26 @@
 模块,CH-D08-01,D08,D08-M01 词语块排序；点击词语块；组合为我想喝水，可撤销重排；目标 D08；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
 模块,CH-D08-02,D08,D08-M02 整句试听与跟读；点击试听/录音；试听已组合句子；录音结束后确认；目标 D06；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
 模块,CH-D08-03,D08,D08-M03 下一句与返回；点击下一句或返回；题目按任务单推进；返回训练中心；目标 D01；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
-页面,REQ-E01,E01,绘本书架,32,未实现或未验收,
+页面,REQ-E01,E01,绘本书架,32,原创绘本文稿已提供；页面、媒体和审核未完成,docs/content/drafts/绘本故事草稿.md；09589d6
 模块,CH-E01-01,E01,E01-M01 绘本主题横幅；点击推荐绘本；进入当前推荐书阅读页；目标 E02；未下载时先展示加载状态,32,未实现或未验收,
 模块,CH-E01-02,E01,E01-M02 分类导航；点击生活/动物/情绪/童话；点击分类图标就地更新下方书单，不弹说明页，不进入书架；目标 E01；无内容显示空态，不用无关书填充,32,未实现或未验收,
 模块,CH-E01-03,E01,E01-M03 绘本封面直接阅读；点击封面/我的书架；每张封面直接打开对应绘本和已保存页码；书架只由独立书架按钮进入；目标 E02；我的书架区别于热门推荐,32,未实现或未验收,
 模块,CH-E01-04,E01,E01-M04 开始阅读；点击开始阅读；进入选中书籍续读页；目标 E02；缺资源给重新下载入口,32,未实现或未验收,
 补充状态,E01-S1,E01,绘本分类 · 生活故事；先选一本想读的故事。；小熊的新朋友 · 原图已有封面；勇敢的小火车 · 原图已有封面；彩虹是什么 · 原图已有封面；阅读小熊的故事 → E02；返回,32,未实现或未验收,
 补充状态,E01-S2,E01,我的书架 · 空态；第一次阅读后，会在这里留下进度。；还没有收藏或阅读记录；可先从热门绘本开始；去读一本书 → E01；返回书架,32,未实现或未验收,
-页面,REQ-E02,E02,绘本阅读,32,未实现或未验收,
+页面,REQ-E02,E02,绘本阅读,32,三本逐页文字草稿已提供；阅读页面、媒体及审核未完成,docs/content/drafts/绘本故事草稿.md；09589d6
 模块,CH-E02-01,E02,E02-M01 故事插画与文本；进入当前页/点击朗读；展示本页插画和原文，朗读需用户触发；目标 E02；不能把第2页素材伪装成整本8页,32,未实现或未验收,
 模块,CH-E02-02,E02,E02-M02 上一页下一页；点击翻页；在同一阅读页更新插画、文本和页码；无翻页规格补充页；目标 E02；到首页/末页禁用越界按钮,32,未实现或未验收,
 模块,CH-E02-03,E02,E02-M03 跟读/问答/说一说；点功能；阅读页下方就地切换跟读、问答、说一说面板，不跳转阅读小任务页；目标 E02；自由表达不给唯一正确答案,32,未实现或未验收,
 模块,CH-E02-04,E02,E02-M04 创编故事；点击创编故事；阅读页就地展开创编输入，确认后保存草稿；不出现中间说明页；目标 E02；创编为补充交互；先确认再保存,32,未实现或未验收,
-页面,REQ-E03,E03,情景对话选择,33,未实现或未验收,
+页面,REQ-E03,E03,情景对话选择,33,五情景文字草稿已提供；选择页面、媒体及审核未完成,docs/content/drafts/情景对话草稿.md；35dad11
 模块,CH-E03-01,E03,E03-M01 情景引导；首次进入；明确选择情景再开始练习；目标 E03；不直接录音,33,未实现或未验收,
 模块,CH-E03-02,E03,E03-M02 五个情景入口；点击学校/家庭/购物/医院/公园；进入该情景任务；目标 E04；仅学校有原图；其他场景内容待补素材,33,未实现或未验收,
 模块,CH-E03-03,E03,E03-M03 我的练习；点击我的练习；展示进行中和已完成任务；目标 E03-S1；未练习显示友好空态,33,未实现或未验收,
 模块,CH-E03-04,E03,E03-M04 场景资源加载（补充）；场景未缓存；显示下载进度或重试；目标 E03-S2；离线优先提供已缓存任务,33,未实现或未验收,
 补充状态,E03-S1,E03,我的情景练习；记录从真实完成的任务产生。；在学校 · 进行中（示例）；在家里 · 尚未开始；其他场景素材待补；继续学校练习 → E04；返回选择,33,未实现或未验收,
 补充状态,E03-S2,E03,资源暂未加载；这次可以先练习已有内容。；检查网络后重试；已缓存内容仍可使用；未下载完成不显示空白插画；重试加载 → E03；使用学校示例,33,未实现或未验收,
-页面,REQ-E04,E04,学校情景·表达需求,33,未实现或未验收,
+页面,REQ-E04,E04,学校情景·表达需求,33,五情景各五步草稿已提供；页面、媒体、规则及审核未完成,docs/content/drafts/情景对话草稿.md；35dad11
 模块,CH-E04-01,E04,E04-M01 任务进度与提问；进入第2步；展示老师提问，可点击重听；目标 E04；问题朗读和收音互斥,33,未实现或未验收,
 模块,CH-E04-02,E04,E04-M02 按住说话；按住说话，松开提交；识别后将句子放入结果卡；目标 E04-S1；允许孩子使用快捷短句替代语音,33,未实现或未验收,
 模块,CH-E04-03,E04,E04-M03 回答结果与试听；点击播放/确认；试听老师我想喝水，保留可修改；目标 E04；语义可接受即可，不强制逐字匹配,33,未实现或未验收,
