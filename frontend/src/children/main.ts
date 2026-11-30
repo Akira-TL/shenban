@@ -284,6 +284,7 @@ class ChildrenPage {
     this.state.selectedId = childId;
     this.state.detailPhase = "loading";
     this.location(childId);
+    if (publish) this.broadcast(null);
     this.render();
     try {
       const reply = await readChild(childId, controller.signal);
