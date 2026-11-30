@@ -1,4 +1,4 @@
-import { canvasBlob } from "./photo.ts";
+import { canvasBlob, photoFile } from "./photo.ts";
 
 export class AvatarCamera {
   private stream: MediaStream | null = null;
@@ -77,7 +77,7 @@ export class AvatarCamera {
       this.stop();
     }
     const blob = await canvasBlob(canvas, 0.9);
-    return new File([blob], "camera-test.jpg", { type: "image/jpeg" });
+    return photoFile(blob, "camera");
   }
 
   stop(): void {

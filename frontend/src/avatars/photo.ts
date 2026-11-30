@@ -111,6 +111,14 @@ export function canvasBlob(canvas: HTMLCanvasElement, quality: number): Promise<
   });
 }
 
+export function photoFile(blob: Blob, source: "avatar" | "camera"): File {
+  if (blob.type !== "image/webp" && blob.type !== "image/png") {
+    throw new Error("生成图片的媒体类型不正确，请重新选择。");
+  }
+  const extension = blob.type === "image/webp" ? "webp" : "png";
+  return new File([blob], `${source}-test.${extension}`, { type: blob.type });
+}
+
 export async function exportPhoto(photo: DecodedPhoto, position: CropPosition): Promise<File> {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -119,8 +127,7 @@ export async function exportPhoto(photo: DecodedPhoto, position: CropPosition): 
   for (const quality of [0.92, 0.82, 0.7, 0.55]) {
     const blob = await canvasBlob(canvas, quality);
     if (blob.size > 0 && blob.size <= maxOutputBytes) {
-      const extension = blob.type === "image/webp" ? "webp" : "png";
-      return new File([blob], `avatar-test.${extension}`, { type: blob.type });
+      return photoFile(blob, "avatar");
     }
   }
   throw new Error("处理后的图片仍超过 800 KiB，请选择细节较少的测试图片。");
