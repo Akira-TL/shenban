@@ -111,6 +111,7 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         operation = mutations.update(session, str(child_id), body, idempotency_key, meta.request_id)
         meta.revision, meta.operation_id = operation.result.revision, operation.operation_id
+        meta.server_time = access.clock()
         return ApiReply(data=operation.result, meta=meta)
 
     @router.get("/child-operations/{operation_id}")
