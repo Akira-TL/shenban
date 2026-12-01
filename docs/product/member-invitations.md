@@ -31,6 +31,8 @@
 
 真实来源通过独立受信机构网关取得政策、准备收件对象及核验身份。配置为`SHENBAN_MEMBER_GATEWAY_URL`、`SHENBAN_MEMBER_GATEWAY_TOKEN`；共同HTTPS传输约束见[gateway-transport.md](gateway-transport.md)。政策须具备真实来源、非暂定版本、批准引用及时间，并与机构和当前成员版本一致。真实渠道、角色授予矩阵、资源目录及资格依据仍待对应材料和验证，不自行批准。
 
+政策版本、批准引用及收件引用须为非空准确标识，拒绝控制字符或额外空白；正式账号核验时间须带时区。`logs/member-policy-reference-validation.log`记录15项机械字段检查，不能替代真实政策批准或身份接入证据。
+
 ## 当前验证与剩余范围
 
 `logs/member-invitations-red.log`先观察到POST未实现405；创建5项实际应用接口用例随后通过，记录为`logs/member-invitation-creation-checked.log`。已检查未提前产生成员、同键跨应用恢复、同键异载荷、四路并发仅一份邀请、字段及数组错误、越权、受限儿童拒绝、过期回执不恢复及新资源重邀。最终规范化与极端时间输入另见`logs/member-invitation-validation.log`，并发及原建档字段/隐私回归另见`logs/member-invitation-creation-regression.log`；用例有重叠，不累计为全端数量。

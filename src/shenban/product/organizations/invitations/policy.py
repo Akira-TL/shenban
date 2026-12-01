@@ -76,7 +76,13 @@ class MemberInvitationAuthority:
                 policy=policy,
                 resource_ids=(UUID(member.org_id),),
             )
-        if origin != "real" or identity.identity_provider == "local_research" or identity.verified_at is None:
+        if (
+            origin != "real"
+            or identity.identity_provider == "local_research"
+            or identity.verified_at is None
+            or identity.verified_at.tzinfo is None
+            or identity.verified_at.utcoffset() is None
+        ):
             raise ProductError(503, "SERVICE_UNAVAILABLE", "机构邀请需要有效身份及获准权限政策，请联系管理员")
         context = self.gateway.context(
             MemberPolicyQuery(
@@ -96,6 +102,7 @@ class MemberInvitationAuthority:
             or not policy.available
             or policy.provisional
             or not policy.approval_ref
+            or not policy.approval_ref.strip()
             or policy.approved_at is None
             or policy.approved_at > self.clock()
             or identity.verified_at > self.clock()

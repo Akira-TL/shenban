@@ -95,6 +95,13 @@ class MemberPolicy(ApiModel):
     rules: tuple[AssignmentRule, ...] = ()
     reason: str | None = None
 
+    @field_validator("policy_version", "approval_ref")
+    @classmethod
+    def exact_reference(cls, value: str | None) -> str | None:
+        if value is not None and clean_text(value) != value:
+            raise ValueError("政策引用必须为非空且不含额外空白的准确标识")
+        return value
+
     @field_validator("approved_at")
     @classmethod
     def utc_approval(cls, value: datetime | None) -> datetime | None:
@@ -129,6 +136,13 @@ class PreparedInvitee(ApiModel):
     invitee_identity_hash: str
     recipient_ref: Annotated[str, Field(min_length=1, max_length=256)]
     data_origin: DataOrigin
+
+    @field_validator("recipient_ref")
+    @classmethod
+    def exact_reference(cls, value: str) -> str:
+        if clean_text(value) != value:
+            raise ValueError("收件引用必须为准确的非空标识")
+        return value
 
 
 class MemberInvitation(ApiModel):
