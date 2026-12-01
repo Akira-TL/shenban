@@ -1,6 +1,7 @@
 import { roleNames } from "./contracts.ts";
 import type { AccountState, IdentityResponse, Notice } from "./contracts.ts";
 import { onboardingReturnPath } from "./return.ts";
+import { collaborationEntry } from "./sharing/index.ts";
 
 function required<T extends HTMLElement>(id: string, kind: new () => T): T {
   const element = document.getElementById(id);
@@ -101,7 +102,7 @@ function listItem(text: string, code = false): HTMLLIElement {
   return item;
 }
 
-function showIdentity(session: IdentityResponse): void {
+function showIdentity(session: IdentityResponse, enabled: boolean): void {
   const identity = session.data;
   setText("identity-title", identity.displayName);
   setText("identity-status", `账号状态：${statusName(identity.status)}`);
@@ -143,6 +144,8 @@ function showIdentity(session: IdentityResponse): void {
     const expiry = document.createElement("p");
     expiry.textContent = `到期时间：${formatTime(membership.expiresAt)}（本地时间）`;
     item.append(description, expiry);
+    const sharing = collaborationEntry(session, membership, enabled);
+    if (sharing) item.append(sharing);
     return item;
   });
   required("identity-memberships", HTMLUListElement).replaceChildren(...memberships);
@@ -186,9 +189,11 @@ function showReturn(state: AccountState): void {
         ? "返回权限与成员"
         : destination === "/invitations/accept"
           ? "返回接受邀请"
-          : returnPath
-            ? "返回引导"
-            : "返回表达";
+          : destination.startsWith("/family")
+            ? "返回家庭与授权"
+            : returnPath
+              ? "返回引导"
+              : "返回表达";
   required("account-back", HTMLAnchorElement).href = destination;
   setText("account-back-label", label);
   const unavailableBack = required("unavailable-back", HTMLAnchorElement);
@@ -264,7 +269,7 @@ export function renderAccount(state: AccountState, focus = false): void {
         : "",
   );
   if ("session" in state) {
-    showIdentity(state.session);
+    showIdentity(state.session, !busy && !document.hidden);
   } else {
     for (const id of personalTextIds) setText(id, "");
     for (const id of personalListIds) required(id, HTMLUListElement).replaceChildren();
