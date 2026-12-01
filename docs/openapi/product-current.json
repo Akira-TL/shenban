@@ -2092,6 +2092,391 @@
             }
           }
         }
+      },
+      "post": {
+        "summary": "Create",
+        "operationId": "create_api_v1_ops_members_post",
+        "parameters": [
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMemberInvitation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_CreatedMemberInvitation_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/member-invitations/context": {
+      "get": {
+        "summary": "Context",
+        "operationId": "context_api_v1_ops_member_invitations_context_get",
+        "parameters": [
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_MemberInvitationContext_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/member-invitations/{invitation_id}": {
+      "get": {
+        "summary": "Invitation",
+        "operationId": "invitation_api_v1_ops_member_invitations__invitation_id__get",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invitation Id"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_MemberInvitation_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/member-invitation-operations/{operation_id}": {
+      "get": {
+        "summary": "Operation",
+        "operationId": "operation_api_v1_member_invitation_operations__operation_id__get",
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Operation Id"
+            }
+          },
+          {
+            "name": "orgId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Orgid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_MemberInvitationOperation_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/audit-events": {
@@ -2574,6 +2959,74 @@
         ],
         "title": "ApiReply[ConsentView]"
       },
+      "ApiReply_CreatedMemberInvitation_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CreatedMemberInvitation"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[CreatedMemberInvitation]"
+      },
+      "ApiReply_MemberInvitationContext_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MemberInvitationContext"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[MemberInvitationContext]"
+      },
+      "ApiReply_MemberInvitationOperation_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MemberInvitationOperation"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[MemberInvitationOperation]"
+      },
+      "ApiReply_MemberInvitation_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MemberInvitation"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[MemberInvitation]"
+      },
       "ApiReply_OnboardingContext_": {
         "properties": {
           "data": {
@@ -2747,6 +3200,52 @@
           "expectedRevision"
         ],
         "title": "ArchiveChild"
+      },
+      "AssignmentRule": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "therapist",
+              "collaborator",
+              "teacher",
+              "algorithm",
+              "annotator",
+              "support",
+              "reviewer",
+              "release_executor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "maximumDurationSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximumdurationseconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "actions",
+          "maximumDurationSeconds"
+        ],
+        "title": "AssignmentRule"
       },
       "AuditDiff": {
         "properties": {
@@ -3762,6 +4261,239 @@
         ],
         "title": "CreateConsent"
       },
+      "CreateMemberInvitation": {
+        "properties": {
+          "inviteeContact": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Inviteecontact"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "therapist",
+              "collaborator",
+              "teacher",
+              "algorithm",
+              "annotator",
+              "support",
+              "reviewer",
+              "release_executor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "resourceIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Resourceids"
+          },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "inviteeContact",
+          "name",
+          "role",
+          "resourceIds",
+          "actions",
+          "expiresAt"
+        ],
+        "title": "CreateMemberInvitation"
+      },
+      "CreatedMemberInvitation": {
+        "properties": {
+          "invitationId": {
+            "type": "string",
+            "title": "Invitationid"
+          },
+          "inviterId": {
+            "type": "string",
+            "title": "Inviterid"
+          },
+          "inviteeIdentityHash": {
+            "type": "string",
+            "title": "Inviteeidentityhash"
+          },
+          "targetType": {
+            "type": "string",
+            "const": "organization",
+            "title": "Targettype",
+            "default": "organization"
+          },
+          "targetId": {
+            "type": "string",
+            "title": "Targetid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "therapist",
+              "collaborator",
+              "teacher",
+              "algorithm",
+              "annotator",
+              "support",
+              "reviewer",
+              "release_executor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "resourceIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resourceids"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          },
+          "memberExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Memberexpiresat"
+          },
+          "acceptedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptedby"
+          },
+          "membershipId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membershipid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "invited",
+              "accepted",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "policyVersion": {
+            "type": "string",
+            "title": "Policyversion"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "real"
+            ],
+            "title": "Dataorigin"
+          },
+          "acceptancePath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptancepath"
+          },
+          "deliveryStatus": {
+            "type": "string",
+            "enum": [
+              "not_sent",
+              "delivered",
+              "unknown"
+            ],
+            "title": "Deliverystatus",
+            "default": "not_sent"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invitationId",
+          "inviterId",
+          "inviteeIdentityHash",
+          "targetId",
+          "name",
+          "role",
+          "scopes",
+          "resourceIds",
+          "expiresAt",
+          "memberExpiresAt",
+          "status",
+          "revision",
+          "policyVersion",
+          "createdAt",
+          "updatedAt",
+          "dataOrigin"
+        ],
+        "title": "CreatedMemberInvitation"
+      },
       "DataOrigin": {
         "type": "string",
         "enum": [
@@ -4009,6 +4741,324 @@
           "sessionId"
         ],
         "title": "LogoutRequest"
+      },
+      "MemberInvitation": {
+        "properties": {
+          "invitationId": {
+            "type": "string",
+            "title": "Invitationid"
+          },
+          "inviterId": {
+            "type": "string",
+            "title": "Inviterid"
+          },
+          "inviteeIdentityHash": {
+            "type": "string",
+            "title": "Inviteeidentityhash"
+          },
+          "targetType": {
+            "type": "string",
+            "const": "organization",
+            "title": "Targettype",
+            "default": "organization"
+          },
+          "targetId": {
+            "type": "string",
+            "title": "Targetid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "therapist",
+              "collaborator",
+              "teacher",
+              "algorithm",
+              "annotator",
+              "support",
+              "reviewer",
+              "release_executor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "resourceIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Resourceids"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          },
+          "memberExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Memberexpiresat"
+          },
+          "acceptedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptedby"
+          },
+          "membershipId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membershipid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "invited",
+              "accepted",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "policyVersion": {
+            "type": "string",
+            "title": "Policyversion"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "real"
+            ],
+            "title": "Dataorigin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invitationId",
+          "inviterId",
+          "inviteeIdentityHash",
+          "targetId",
+          "name",
+          "role",
+          "scopes",
+          "resourceIds",
+          "expiresAt",
+          "memberExpiresAt",
+          "status",
+          "revision",
+          "policyVersion",
+          "createdAt",
+          "updatedAt",
+          "dataOrigin"
+        ],
+        "title": "MemberInvitation"
+      },
+      "MemberInvitationContext": {
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Orgid"
+          },
+          "membershipId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Membershipid"
+          },
+          "membershipRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Membershiprevision"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/MemberPolicy"
+          },
+          "resourceIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Resourceids",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "orgId",
+          "membershipId",
+          "membershipRevision",
+          "policy"
+        ],
+        "title": "MemberInvitationContext"
+      },
+      "MemberInvitationOperation": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "title": "Operationid"
+          },
+          "orgId": {
+            "type": "string",
+            "title": "Orgid"
+          },
+          "status": {
+            "type": "string",
+            "const": "completed",
+            "title": "Status",
+            "default": "completed"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MemberInvitation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "orgId",
+          "result"
+        ],
+        "title": "MemberInvitationOperation"
+      },
+      "MemberPolicy": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "orgId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Orgid"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "real"
+            ],
+            "title": "Dataorigin"
+          },
+          "policyVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyversion"
+          },
+          "provisional": {
+            "type": "boolean",
+            "title": "Provisional",
+            "default": true
+          },
+          "approvalRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvalref"
+          },
+          "approvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedat"
+          },
+          "invitationLifetimeSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitationlifetimeseconds"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentRule"
+            },
+            "type": "array",
+            "title": "Rules",
+            "default": []
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available",
+          "orgId",
+          "dataOrigin",
+          "invitationLifetimeSeconds"
+        ],
+        "title": "MemberPolicy"
       },
       "MemberView": {
         "properties": {
