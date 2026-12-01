@@ -53,6 +53,22 @@ CREATE TABLE IF NOT EXISTS product_member_invitation_operations (
     PRIMARY KEY(actor_id, org_id, kind, key_digest),
     UNIQUE(actor_id, org_id, operation_id)
 );
+CREATE TABLE IF NOT EXISTS product_synthetic_invitation_evidence (
+    proof_digest TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    invitation_id TEXT NOT NULL REFERENCES product_member_invitations(invitation_id),
+    evidence_json TEXT NOT NULL,
+    valid_until REAL NOT NULL,
+    used_at REAL,
+    used_invitation_id TEXT REFERENCES product_member_invitations(invitation_id)
+);
+CREATE TABLE IF NOT EXISTS product_invitation_acceptance_evidence (
+    invitation_id TEXT PRIMARY KEY REFERENCES product_member_invitations(invitation_id),
+    user_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    proof_digest TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    accepted_at REAL NOT NULL
+);
 CREATE TRIGGER IF NOT EXISTS product_member_invitation_immutable
 BEFORE UPDATE OF org_id, inviter_id, inviter_provider, inviter_subject, inviter_membership_id,
 inviter_membership_revision, invitee_identity_hash, recipient_ref, name, role, resources_json,

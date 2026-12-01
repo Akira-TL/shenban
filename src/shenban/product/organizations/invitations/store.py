@@ -1,6 +1,7 @@
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import TypeAdapter
@@ -99,16 +100,19 @@ def audit(
     revision: int,
     request_id: str,
     now: datetime,
+    *,
+    resource_type: Literal["member_invitation", "membership"] = "member_invitation",
 ) -> None:
     connection.execute(
         "INSERT INTO product_audit_events "
         "(audit_id, actor_id, org_id, child_id, resource_type, resource_id, action, diff, purpose, "
         "request_id, server_time, result) "
-        "VALUES (?, ?, ?, NULL, 'member_invitation', ?, ?, ?, NULL, ?, ?, 'success')",
+        "VALUES (?, ?, ?, NULL, ?, ?, ?, ?, NULL, ?, ?, 'success')",
         (
             str(uuid4()),
             actor_id,
             org_id,
+            resource_type,
             invitation_id,
             action,
             AuditDiff(fields=fields, revision=revision).model_dump_json(by_alias=True),

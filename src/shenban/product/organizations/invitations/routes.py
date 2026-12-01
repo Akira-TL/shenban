@@ -5,10 +5,13 @@ from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
 from shenban.product.organizations.access import organization_selection
+from shenban.product.organizations.invitations.accept import MemberInvitationAcceptor
 from shenban.product.organizations.invitations.create import MemberInvitationCreator
 from shenban.product.organizations.invitations.models import (
+    AcceptInvitation,
     CreatedMemberInvitation,
     CreateMemberInvitation,
+    InvitationAccepted,
     MemberInvitation,
     MemberInvitationContext,
     MemberInvitationOperation,
@@ -20,6 +23,21 @@ from shenban.product.responses import ApiReply, response_meta
 def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
     creator = MemberInvitationCreator(access)
     reads = MemberInvitationReads(access)
+    acceptor = MemberInvitationAcceptor(access)
+
+    @router.post("/invitations/{invitation_id}/accept")
+    def accept(
+        invitation_id: UUID,
+        body: AcceptInvitation,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> ApiReply[InvitationAccepted]:
+        session = access.write(request)
+        meta = response_meta(response, access.clock)
+        result = acceptor.accept(session, str(invitation_id), body, idempotency_key, meta.request_id)
+        meta.operation_id, meta.revision = result.operation_id, result.invitation_revision
+        return ApiReply(data=result, meta=meta)
 
     @router.get("/ops/member-invitations/context")
     def context(

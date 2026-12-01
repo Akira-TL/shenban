@@ -13,6 +13,7 @@ from shenban.product.organizations.invitations.gateway import MemberGateway
 from shenban.product.organizations.invitations.models import (
     AssignmentRule,
     CreateMemberInvitation,
+    InvitationAssignment,
     MemberInvitationContext,
     MemberPolicy,
     MemberPolicyQuery,
@@ -122,7 +123,9 @@ class MemberInvitationAuthority:
         ):
             raise ProductError(503, "SERVICE_UNAVAILABLE", "机构权限政策暂不可用，请联系管理员")
 
-    def authorize(self, context: MemberInvitationContext, body: CreateMemberInvitation, now: datetime) -> None:
+    def authorize(
+        self, context: MemberInvitationContext, body: CreateMemberInvitation | InvitationAssignment, now: datetime
+    ) -> None:
         self.validate(context.policy, str(context.org_id))
         rule = next((rule for rule in context.policy.rules if rule.role == body.role), None)
         if rule is None or not set(body.actions) <= set(rule.actions):

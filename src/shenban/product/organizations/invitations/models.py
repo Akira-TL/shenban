@@ -186,10 +186,12 @@ class AcceptInvitation(ApiModel):
     @field_validator("identity_proof_ref")
     @classmethod
     def proof_reference(cls, value: str) -> str:
-        return clean_text(value)
+        if clean_text(value) != value:
+            raise ValueError("身份核验引用必须为准确的非空标识")
+        return value
 
 
-class InvitationAcceptanceQuery(ApiModel):
+class InvitationAcceptanceBinding(ApiModel):
     identity_provider: str
     identity_subject: str
     invitation_id: UUID
@@ -199,6 +201,9 @@ class InvitationAcceptanceQuery(ApiModel):
     recipient_ref: str
     policy_version: str
     policy_digest: str
+
+
+class InvitationAcceptanceQuery(InvitationAcceptanceBinding):
     identity_proof_ref: Annotated[str, Field(repr=False)]
 
 
@@ -208,6 +213,38 @@ class VerifiedInvitationEvidence(InvitationAcceptanceQuery):
     verification_ref: Annotated[str, Field(min_length=1, max_length=256)]
     verified_at: AwareDatetime
     valid_until: AwareDatetime
+
+    @field_validator("verification_ref")
+    @classmethod
+    def exact_reference(cls, value: str) -> str:
+        if clean_text(value) != value:
+            raise ValueError("核验回执引用必须为准确的非空标识")
+        return value
+
+
+class StoredInvitationEvidence(InvitationAcceptanceBinding):
+    proof_digest: str
+    user_id: str
+    data_origin: DataOrigin
+    identity_matched: StrictBool
+    verification_ref: str
+    verified_at: AwareDatetime
+    valid_until: AwareDatetime
+
+
+class IssuedInvitationEvidence(ApiModel):
+    invitation_id: str
+    user_id: str
+    identity_proof_ref: Annotated[str, Field(repr=False)]
+    valid_until: AwareDatetime
+    data_origin: Literal["synthetic"] = "synthetic"
+
+
+class InvitationAssignment(ApiModel):
+    role: MemberRole
+    resource_ids: tuple[UUID, ...]
+    actions: tuple[str, ...]
+    expires_at: AwareDatetime
 
 
 class InvitationAccepted(ApiModel):
@@ -219,6 +256,7 @@ class InvitationAccepted(ApiModel):
     status: Literal["accepted"] = "accepted"
     accepted_at: AwareDatetime
     operation_id: str
+    invitation_revision: Annotated[StrictInt, Field(ge=1)]
     data_origin: DataOrigin
 
 
