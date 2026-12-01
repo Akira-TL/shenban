@@ -74,6 +74,18 @@ export function renderRangeDialog(state: RangeDialogState): HTMLDialogElement {
   if (grant)
     introduction.append(summary("配置截止", familyDate(grant.expiresAt, true, state.timezone)));
   form.append(introduction);
+  if (
+    grant &&
+    subject.subjectType === "person" &&
+    grant.orgId.toLowerCase() !== subject.orgId.toLowerCase()
+  )
+    form.append(
+      element(
+        "p",
+        "family-inline-warning",
+        `该对象在${grant.subject.organizationName}已有配置。本次保存将改为${subject.organizationName}；原机构不再获得本条授权，新机构仍需单独确认启用。`,
+      ),
+    );
   const feedback = notice(state.notice);
   if (feedback) form.append(feedback);
   if (!context.policy.available)

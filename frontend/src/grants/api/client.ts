@@ -48,7 +48,13 @@ export async function readGrantContext(options: ReadGrantOptions): Promise<Grant
       (policy.validUntil === null || noLaterThan(policy.validUntil, reply.meta.serverTime))) ||
     (currentGrant === null
       ? revision > 0
-      : !grantMatches(currentGrant, { ...binding, orgId: policy.subject.orgId }) ||
+      : !grantMatches(currentGrant, {
+          ...binding,
+          orgId:
+            binding.subjectType === "person" && binding.orgId != null
+              ? currentGrant.orgId
+              : policy.subject.orgId,
+        }) ||
         !grantTime(currentGrant, reply.meta.serverTime) ||
         currentGrant.revision < revision)
   )
