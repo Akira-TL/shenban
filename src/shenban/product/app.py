@@ -6,6 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from shenban.product.access import ProductAccess
 from shenban.product.audits.routes import mount_audits
 from shenban.product.avatars.routes import mount_avatars
+from shenban.product.child_workspace.routes import mount_child_workspace
 from shenban.product.children.routes import mount_children
 from shenban.product.consents.routes import mount_consents
 from shenban.product.contents.routes import mount_contents
@@ -83,6 +84,7 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
     mount_family_members(router, access)
     mount_avatars(router, access)
     mount_consents(router, access)
+    mount_child_workspace(router, access)
     mount_contents(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)
