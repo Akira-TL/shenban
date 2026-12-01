@@ -28,3 +28,25 @@ class MemberView(MembershipView):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     created_by: str
+
+
+class OrganizationChoice(ApiModel):
+    org_id: str
+    name: str
+    data_origin: Literal["synthetic", "real"]
+    membership_id: str
+    membership_revision: int = Field(ge=1)
+    expires_at: AwareDatetime
+
+
+class RoleCount(ApiModel):
+    role: MemberRole
+    count: int = Field(ge=0)
+
+
+class MemberSummary(ApiModel):
+    org_id: str
+    total_member_count: int = Field(ge=0)
+    effective_member_count: int = Field(ge=0)
+    pending_invitation_count: int = Field(ge=0)
+    role_counts: tuple[RoleCount, ...]
