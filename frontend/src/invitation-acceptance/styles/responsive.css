@@ -1,0 +1,158 @@
+.ia-skip {
+  position: fixed;
+  top: 12px;
+  left: 16px;
+  z-index: 10;
+  transform: translateY(-180%);
+  padding: 12px 18px;
+  border-radius: 8px;
+  border: 2px solid var(--ia-blue);
+  background: #fff;
+}
+.ia-skip:focus {
+  transform: none;
+}
+@media (max-width: 1200px) {
+  .ia-identity-details:not([open]) {
+    position: static;
+    margin-top: 4px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .ia-shell {
+    width: calc(100% - 40px);
+  }
+  .ia-layout {
+    grid-template-columns: minmax(0, 0.37fr) minmax(0, 0.63fr);
+    gap: 20px;
+  }
+  .ia-guide {
+    padding: 32px 24px;
+  }
+  .ia-workspace {
+    padding: 20px;
+  }
+  .ia-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .ia-hint {
+    grid-column: 1;
+    margin-top: 0;
+  }
+  .ia-primary {
+    min-width: 0;
+  }
+}
+@media (max-width: 840px) {
+  .ia-shell {
+    width: min(650px, calc(100% - 32px));
+  }
+  .ia-header {
+    padding-inline: 0;
+  }
+  .ia-heading {
+    padding: 28px 0;
+  }
+  h1 {
+    font-size: 2rem;
+  }
+  .ia-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .ia-workspace {
+    grid-row: 1;
+  }
+  .ia-guide {
+    min-height: 0;
+  }
+  .ia-guide h2 {
+    font-size: 1.3rem;
+  }
+  .ia-steps {
+    margin: 28px 0;
+    gap: 28px;
+  }
+  .ia-step-icon {
+    width: 48px;
+    height: 48px;
+    flex-basis: 48px;
+  }
+  .ia-step-icon .ph {
+    font-size: 28px;
+  }
+  .ia-steps h3 {
+    font-size: 1rem;
+  }
+  .ia-steps p {
+    font-size: 0.9rem;
+  }
+}
+@media (max-width: 440px) {
+  .ia-header {
+    gap: 12px;
+    padding-block: 12px;
+  }
+  .ia-brand img {
+    width: 112px;
+  }
+  .ia-header-account {
+    font-size: 0.9rem;
+    gap: 8px;
+  }
+  .ia-heading > p {
+    font-size: 0.94rem;
+  }
+  .ia-workspace {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .ia-identity {
+    padding: 14px 16px;
+  }
+  .ia-avatar {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+  .ia-avatar .ph {
+    font-size: 26px;
+  }
+  .ia-identity-row {
+    gap: 10px;
+  }
+  .ia-identity-text {
+    flex-basis: 150px;
+  }
+  .ia-text-link {
+    margin-left: 54px;
+  }
+  .ia-details > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .ia-actions {
+    gap: 12px;
+  }
+  .ia-actions > .ia-button {
+    flex: 1 1 100%;
+  }
+  .ia-card:not(.ia-identity) {
+    padding-inline: 0;
+  }
+  .ia-guide {
+    padding: 24px 20px;
+  }
+  .ia-guide-foot {
+    font-size: 0.88rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}

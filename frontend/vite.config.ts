@@ -9,6 +9,9 @@ export default defineConfig({
         account: fileURLToPath(new URL("./account.html", import.meta.url)),
         onboarding: fileURLToPath(new URL("./onboarding.html", import.meta.url)),
         children: fileURLToPath(new URL("./children.html", import.meta.url)),
+        invitationAcceptance: fileURLToPath(
+          new URL("./invitation-acceptance.html", import.meta.url),
+        ),
       },
     },
   },

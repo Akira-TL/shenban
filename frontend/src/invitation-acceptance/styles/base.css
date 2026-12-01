@@ -1,0 +1,125 @@
+@import "@phosphor-icons/web/regular";
+:root {
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", sans-serif;
+  font-size: 18px;
+  color: #101c51;
+  background: #eef5ff;
+  --ia-blue: #0670ff;
+  --ia-muted: #5c6c96;
+  --ia-line: #d5dff3;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  min-width: 0;
+  background: linear-gradient(120deg, #f8fbff, #e9f2ff);
+}
+button,
+input {
+  font: inherit;
+}
+button,
+input,
+a,
+summary {
+  outline-offset: 4px;
+}
+:focus-visible {
+  outline: 3px solid #245ac9;
+}
+a {
+  color: var(--ia-blue);
+  text-underline-offset: 4px;
+}
+p {
+  line-height: 1.7;
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.45;
+  margin: 0;
+}
+h1 {
+  font-size: 2.6rem;
+  font-weight: 750;
+}
+h2 {
+  font-size: 1.4rem;
+}
+h3 {
+  font-size: 1.1rem;
+}
+p,
+span,
+a,
+dt,
+dd,
+label,
+h1,
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
+.ia-shell {
+  width: min(1388px, calc(100% - 60px));
+  margin: 0 auto;
+}
+.ia-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 74px;
+  padding: 14px 24px;
+  border-bottom: 1px solid #cddcf5;
+}
+.ia-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+}
+.ia-brand img {
+  display: block;
+  width: 132px;
+  max-width: 100%;
+  height: auto;
+}
+.ia-header-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: #101c51;
+  text-decoration: none;
+}
+.ia-header-account .ph {
+  font-size: 1.35em;
+}
+.ia-heading {
+  padding: 34px 24px 26px;
+}
+.ia-heading h1 {
+  margin: 0 0 8px;
+}
+.ia-heading > p {
+  color: #46557d;
+  font-size: 1.1rem;
+}
+.ia-eyebrow {
+  color: var(--ia-blue);
+  font-size: 0.8rem;
+}
+.ia-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.375fr) minmax(0, 0.625fr);
+  gap: 28px;
+  align-items: stretch;
+}
