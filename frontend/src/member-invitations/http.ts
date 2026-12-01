@@ -86,12 +86,12 @@ export function invalidMemberInvitationResponse(
   );
 }
 
-export async function memberInvitationRequest<T>(
+export async function memberInvitationRequest<T, Body extends object = MemberInvitationRequestBody>(
   path: string,
   guard: (data: unknown) => data is T,
   headers: Headers,
   signal?: AbortSignal,
-  body?: MemberInvitationRequestBody,
+  body?: Body,
   options: MemberInvitationRequestOptions = {},
 ): Promise<ApiResponse<T>> {
   const write = body !== undefined;
