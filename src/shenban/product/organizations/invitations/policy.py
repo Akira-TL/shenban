@@ -9,6 +9,7 @@ from shenban.product.identity.models import IdentityView, MembershipView, Role
 from shenban.product.identity.store import IdentityStore
 from shenban.product.invitations.keys import InvitationKeys
 from shenban.product.organizations.bootstrap import ADMIN_ACTIONS
+from shenban.product.organizations.fixtures.store import current_fixture_policy, initialize_fixture_schema
 from shenban.product.organizations.invitations.gateway import MemberGateway
 from shenban.product.organizations.invitations.models import (
     AssignmentRule,
@@ -39,11 +40,28 @@ def policy_digest(policy: MemberPolicy) -> str:
     return hashlib.sha256(policy.model_dump_json(by_alias=True).encode()).hexdigest()
 
 
+def default_synthetic_policy(org_id: str) -> MemberPolicy:
+    return MemberPolicy(
+        available=True,
+        org_id=UUID(org_id),
+        data_origin="synthetic",
+        policy_version="synthetic-member-policy-20261201-v1",
+        provisional=True,
+        invitation_lifetime_seconds=1800,
+        rules=tuple(
+            AssignmentRule(role=role, actions=ADMIN_ACTIONS if role == "admin" else (), maximum_duration_seconds=None)
+            for role in ROLES
+        ),
+    )
+
+
 class MemberInvitationAuthority:
     def __init__(self, settings: ProductSettings, clock: Clock) -> None:
         self.settings, self.clock = settings, clock
         self.gateway = MemberGateway(settings)
         self.identities = IdentityStore(settings)
+        if settings.allow_synthetic_data:
+            initialize_fixture_schema(settings)
 
     @staticmethod
     def denied() -> ProductError:
@@ -55,21 +73,7 @@ class MemberInvitationAuthority:
             and self.settings.allow_synthetic_data
             and identity.identity_provider == "local_research"
         ):
-            rules = tuple(
-                AssignmentRule(
-                    role=role, actions=ADMIN_ACTIONS if role == "admin" else (), maximum_duration_seconds=None
-                )
-                for role in ROLES
-            )
-            policy = MemberPolicy(
-                available=True,
-                org_id=UUID(member.org_id),
-                data_origin="synthetic",
-                policy_version="synthetic-member-policy-20261201-v1",
-                provisional=True,
-                invitation_lifetime_seconds=1800,
-                rules=rules,
-            )
+            policy = current_fixture_policy(self.settings, member.org_id) or default_synthetic_policy(member.org_id)
             return MemberInvitationContext(
                 org_id=UUID(member.org_id),
                 membership_id=UUID(member.membership_id),
@@ -127,6 +131,14 @@ class MemberInvitationAuthority:
         self, context: MemberInvitationContext, body: CreateMemberInvitation | InvitationAssignment, now: datetime
     ) -> None:
         self.validate(context.policy, str(context.org_id))
+        if context.policy.data_origin == "synthetic":
+            if not self.settings.allow_synthetic_data:
+                raise self.denied()
+            current = current_fixture_policy(self.settings, str(context.org_id)) or default_synthetic_policy(
+                str(context.org_id)
+            )
+            if context.policy != current:
+                raise ProductError(409, "STATE_TRANSITION_INVALID", "机构权限政策已有变化，请重新读取后提交")
         rule = next((rule for rule in context.policy.rules if rule.role == body.role), None)
         if rule is None or not set(body.actions) <= set(rule.actions):
             raise self.denied()
