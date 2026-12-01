@@ -1,8 +1,4 @@
-from http.client import HTTPException, HTTPMessage, HTTPResponse
-from typing import IO, Literal, cast
-from urllib.error import HTTPError
-from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from typing import Literal
 
 from shenban.product.children.models import (
     ConsentPurpose,
@@ -20,21 +16,13 @@ from shenban.product.consents.issuance.models import (
 )
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ApiModel, ProductError
+from shenban.product.gateway import GatewayTransport
 from shenban.product.identity.models import IdentityView
-
-_MAX_RESPONSE_BYTES = 1024 * 1024
 
 
 class _ContextQuery(ApiModel):
     identity_provider: str
     identity_subject: str
-
-
-class _RejectRedirects(HTTPRedirectHandler):
-    def redirect_request(
-        self, req: Request, fp: IO[bytes], code: int, msg: str, headers: HTTPMessage, newurl: str
-    ) -> None:
-        return None
 
 
 class GuardianGateway:
@@ -89,85 +77,12 @@ class GuardianGateway:
         query: ApiModel,
         model: type[Model],
     ) -> Model:
-        try:
-            url = self._endpoint(operation)
-            token = self._settings.guardian_gateway_token
-            if not token or not token.isascii() or not token.isprintable() or any(part.isspace() for part in token):
-                raise self._failure()
-            request = Request(
-                url,
-                data=query.model_dump_json(by_alias=True).encode("utf-8"),
-                headers={
-                    "Accept": "application/json",
-                    "Accept-Encoding": "identity",
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {token}",
-                },
-                method="POST",
-            )
-            with cast(HTTPResponse, build_opener(_RejectRedirects()).open(request, timeout=10)) as response:
-                if operation in ("verify", "consents/verify") and response.status in (401, 403):
-                    raise self._denied()
-                if not 200 <= response.status < 300:
-                    raise self._failure()
-                payload = self._read(response)
-            return model.model_validate_json(payload, strict=True)
-        except HTTPError as error:
-            denied = operation in ("verify", "consents/verify") and error.code in (401, 403)
-            try:
-                error.close()
-            except OSError:
-                pass
-            if denied:
-                raise self._denied() from None
-            raise self._failure() from None
-        except (HTTPException, OSError, ValueError):
-            raise self._failure() from None
-
-    def _endpoint(self, operation: Literal["context", "verify", "consents/context", "consents/verify"]) -> str:
-        root = self._settings.guardian_gateway_url
-        if not root or any(ord(part) <= 32 or ord(part) == 127 for part in root):
-            raise self._failure()
-        parsed = urlsplit(root)
-        if (
-            parsed.scheme != "https"
-            or not parsed.hostname
-            or parsed.username is not None
-            or parsed.password is not None
-            or "?" in root
-            or "#" in root
-        ):
-            raise self._failure()
-        _ = parsed.port
-        return f"{root.rstrip('/')}/{operation}"
-
-    @staticmethod
-    def _read(response: HTTPResponse) -> bytes:
-        content_type = response.headers.get_content_type()
-        if content_type != "application/json" and not (
-            content_type.startswith("application/") and content_type.endswith("+json")
-        ):
-            raise GuardianGateway._failure()
-        encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
-        if encoding != "identity":
-            raise GuardianGateway._failure()
-        lengths = response.headers.get_all("Content-Length", [])
-        if len(lengths) > 1:
-            raise GuardianGateway._failure()
-        declared_length: int | None = None
-        if lengths:
-            value = lengths[0].strip()
-            if not value.isascii() or not value.isdecimal():
-                raise GuardianGateway._failure()
-            declared_length = int(value)
-            if declared_length > _MAX_RESPONSE_BYTES:
-                raise GuardianGateway._failure()
-        payload = response.read(_MAX_RESPONSE_BYTES)
-        if declared_length is not None and len(payload) != declared_length:
-            raise GuardianGateway._failure()
-        if len(payload) == _MAX_RESPONSE_BYTES and not response.isclosed():
-            raise GuardianGateway._failure()
-        return payload
+        return GatewayTransport(
+            self._settings.guardian_gateway_url,
+            self._settings.guardian_gateway_token,
+            failure=self._failure,
+            denied=self._denied,
+        ).post(operation, query, model, verify=operation in ("verify", "consents/verify"))
 
     @staticmethod
     def _unavailable(reason: str) -> OnboardingContext:
