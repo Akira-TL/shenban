@@ -1,5 +1,5 @@
 import type { InputSource } from "./state.ts";
-import { fetchChild } from "./child-context/contracts.ts";
+import { resolveExpressionContext } from "./child-context/resolve.ts";
 import type { ChildContextState, ExpressionCapability } from "./child-context/contracts.ts";
 import { renderChildContext, retryContext, sourceCapability } from "./child-context/view.ts";
 import { parseChildSelection, selectionPath, validChildId } from "./child-context/selection.ts";
@@ -10,6 +10,8 @@ export class ChildContext {
   private active = false;
   private generation = 0;
   private request: AbortController | null = null;
+  private expires = Number.POSITIVE_INFINITY;
+  private expiryTimer: number | undefined;
   private readonly channel: BroadcastChannel | null;
 
   constructor(private readonly changed: () => void) {
@@ -40,7 +42,12 @@ export class ChildContext {
   }
 
   allows(capability: ExpressionCapability): boolean {
-    if (!this.active || document.visibilityState === "hidden" || !this.matchesLocation())
+    if (
+      !this.active ||
+      document.visibilityState === "hidden" ||
+      !this.matchesLocation() ||
+      performance.now() >= this.expires
+    )
       return false;
     return (
       this.state.kind === "research" ||
@@ -61,7 +68,7 @@ export class ChildContext {
     const query = new URLSearchParams(location.search);
     renderChildContext(
       state,
-      query.has("childId") || query.has("context"),
+      query.has("childId") || query.has("context") || ["error", "empty"].includes(state.kind),
       (capability) => this.allows(capability),
       mode,
       source,
@@ -82,6 +89,8 @@ export class ChildContext {
   }
 
   private cancel(): void {
+    window.clearTimeout(this.expiryTimer);
+    this.expires = Number.POSITIVE_INFINITY;
     this.generation += 1;
     this.request?.abort();
     this.request = null;
@@ -113,18 +122,16 @@ export class ChildContext {
     const ids = query.getAll("childId");
     const contexts = query.getAll("context");
     const childId = ids[0];
-    if (!ids.length && !contexts.length) {
-      this.state = { kind: "research" };
-      this.changed();
-      return;
-    }
     const childrenContext = contexts.length === 1 && contexts[0] === "children";
     if (!ids.length && childrenContext) {
       this.state = { kind: "empty" };
       this.changed();
       return;
     }
-    if (ids.length !== 1 || !validChildId(childId) || (contexts.length > 0 && !childrenContext)) {
+    if (
+      (ids.length > 0 && (ids.length !== 1 || !validChildId(childId))) ||
+      (contexts.length > 0 && !childrenContext)
+    ) {
       this.state = { kind: "error", message: "儿童链接无效，请由监护人重新打开对应儿童。" };
       this.changed();
       return;
@@ -139,9 +146,26 @@ export class ChildContext {
       this.changed();
     }, 15_000);
     try {
-      const child = await fetchChild(childId, controller.signal);
+      const result = await resolveExpressionContext(childId, controller.signal);
       if (!this.current(generation, controller)) return;
-      this.state = { kind: "ready", child };
+      if (result.boundChildId && !childId) {
+        const destination = new URL(location.href);
+        destination.searchParams.set("childId", result.boundChildId);
+        history.replaceState(
+          null,
+          "",
+          destination.pathname + destination.search + destination.hash,
+        );
+        this.selection = location.search;
+      }
+      this.state = result.state;
+      if (result.remainingMs !== null) {
+        this.expires = performance.now() + result.remainingMs;
+        this.expiryTimer = window.setTimeout(
+          () => void this.load(),
+          Math.min(result.remainingMs, 2147483647),
+        );
+      }
       this.changed();
     } catch (error) {
       if (!this.current(generation, controller)) return;

@@ -9,7 +9,30 @@
   </head>
   <body class="children-page">
     <div id="children-app"></div>
+    <dialog
+      id="child-mode-dialog"
+      class="ch-dialog"
+      aria-labelledby="child-mode-heading"
+      aria-describedby="child-mode-info"
+    >
+      <h2 id="child-mode-heading" tabindex="-1">进入儿童模式</h2>
+      <p id="child-mode-info" class="ch-dialog-intro"></p>
+      <p id="child-mode-feedback" role="status"></p>
+      <div class="ch-detail-actions">
+        <button type="button" class="ch-secondary" id="child-mode-cancel">取消</button>
+        <button type="button" class="ch-primary" id="child-mode-confirm" disabled>
+          确认交给孩子
+        </button>
+        <button type="button" class="ch-secondary" id="child-mode-recover" hidden>
+          核对当前模式
+        </button>
+        <a class="ch-secondary" href="/account?next=%2Fchildren" id="child-mode-account" hidden
+          >前往账号</a
+        >
+      </div>
+    </dialog>
     <noscript>请启用 JavaScript 后使用孩子管理。</noscript>
     <script type="module" src="/src/children/main.ts"></script>
+    <script type="module" src="/src/child-workspace/handoff.ts"></script>
   </body>
 </html>

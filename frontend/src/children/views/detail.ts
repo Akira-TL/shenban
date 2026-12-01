@@ -33,6 +33,11 @@ export function childDetail(state: ChildrenState): string {
   const age = displayAge(child, state.serverTime, timezone);
   const gender = { boy: "男孩", girl: "女孩", undisclosed: "不透露" }[child.gender];
   const editable = canEdit(state) && !busy(state);
+  const canHandOff =
+    !busy(state) &&
+    !state.pending &&
+    state.online &&
+    child.capabilities.includes("expression.text");
   return `<div class="ch-detail-ready"><div class="ch-detail-heading"><span class="ch-kicker">当前儿童档案</span>
       <span class="ch-active-label">${icon("check-circle")}已核对</span></div>
     <div class="ch-profile-hero">${avatar(child, "ch-profile-avatar")}<h2 id="ch-detail-title" tabindex="-1">
@@ -61,6 +66,9 @@ export function childDetail(state: ChildrenState): string {
     <a class="ch-primary ch-expression" data-leave href="/?childId=${encodeURIComponent(child.childId)}"
       ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
       ${icon("chat-circle-dots")}为这位孩子继续表达${icon("arrow-right")}</a>
+    <button class="ch-secondary" type="button" data-child-mode="${escape(child.childId)}"
+      ${canHandOff ? "" : "disabled"}>
+      ${icon("user-circle")}交给孩子使用</button>
     <p class="ch-help">下一页会再次核对这位孩子的权限。归档只影响你本人的关联，不会删除儿童资料。</p></div>`;
 }
 

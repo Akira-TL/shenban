@@ -24,7 +24,10 @@ export type ChildContextState =
   | { readonly kind: "empty" }
   | { readonly kind: "loading" }
   | { readonly kind: "error"; readonly message: string }
-  | { readonly kind: "ready"; readonly child: Child };
+  | {
+      readonly kind: "ready";
+      readonly child: Pick<Child, "childId" | "nickname" | "capabilities" | "dataOrigin">;
+    };
 
 function nonempty(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
