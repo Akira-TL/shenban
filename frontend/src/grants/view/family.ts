@@ -1,13 +1,7 @@
 import type { FamilyPageState } from "./contracts.ts";
 import { actionButton, avatar, element, icon } from "./dom.ts";
 import { familyDate } from "./presentation.ts";
-
-const invitationLabels = {
-  pending: "待接受",
-  accepted: "已接受",
-  expired: "已失效",
-  revoked: "已撤销",
-} as const;
+import { invitationLabels } from "../family-invitations/presentation.ts";
 
 export function renderFamilySection(state: FamilyPageState, canManage: boolean): HTMLElement {
   const section = element("section", "family-members");
@@ -40,7 +34,7 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
     "family-icon-button",
     "arrows-clockwise",
   );
-  refresh.setAttribute("aria-label", "重新读取家庭成员");
+  refresh.setAttribute("aria-label", "重新读取家庭成员和邀请");
   const actions = element("div", "family-member-heading-actions");
   actions.append(refresh, invite);
   heading.append(title, actions);
@@ -109,15 +103,17 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
     );
   if (!verified)
     section.append(element("p", "family-muted", "主监护关系尚未核对，请重新读取家庭资料。"));
-  if (matching && state.family.invitations !== null) {
+  const page = state.family.invitations;
+  if (matching && page.items.length) {
+    section.append(element("h3", "family-invitations-title", "家庭邀请记录"));
     const invitations = element("ul", "family-invitation-list");
-    for (const value of state.family.invitations) {
+    for (const value of page.items) {
       const item = element("li");
       const row = actionButton("", "family-invitation", state.busy, "family-invitation-row");
       row.dataset.invitationId = value.invitationId;
       row.append(icon("user-plus"));
       const detail = element("span");
-      detail.append(element("strong", "", `${value.displayName} · ${value.roleLabel}`));
+      detail.append(element("strong", "", value.name + " · 共同监护人"));
       detail.append(
         element(
           "span",
@@ -127,7 +123,7 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
       );
       row.append(
         detail,
-        element("span", "family-badge", invitationLabels[value.status]),
+        element("span", "family-badge", invitationLabels[value.effectiveStatus]),
         icon("caret-right"),
       );
       item.append(row);
@@ -135,6 +131,19 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
     }
     section.append(invitations);
   }
+  if (matching && page.error)
+    section.append(
+      element("p", "family-inline-warning", page.error),
+      actionButton("重试邀请列表", "family-invitations-refresh", state.busy),
+    );
+  if (matching && page.hasMore)
+    section.append(
+      actionButton(
+        page.loadingMore ? "正在读取…" : "更多家庭邀请",
+        "family-invitations-more",
+        state.busy || page.loadingMore,
+      ),
+    );
   const help = element("p", "family-invitation-help");
   help.id = "family-invitation-help";
   help.append(icon("info"));

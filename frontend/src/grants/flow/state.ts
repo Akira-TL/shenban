@@ -3,6 +3,7 @@ import { ChildrenError } from "../../children/api.ts";
 import { isUuid } from "../../children/contracts.ts";
 import { ConsentError } from "../../consents/api.ts";
 import { GrantError } from "../api/index.ts";
+import { MemberInvitationError } from "../../member-invitations/http.ts";
 import type {
   AvatarPreview,
   Child,
@@ -73,9 +74,9 @@ export function initialState(): FamilyPageState {
       childId: null,
       primaryGuardian: null,
       members: collection<FamilyMember>("stale"),
-      invitations: null,
+      invitations: collection("stale"),
       canInvite: false,
-      invitationUnavailableReason: "家庭邀请验证尚未就绪，暂时无法发送。",
+      invitationUnavailableReason: "正在核对邀请资格…",
     },
     consentActions: {
       currentConsentIds: [],
@@ -105,6 +106,7 @@ export function failureMessage(error: unknown): string {
 
 export function failureStatus(error: unknown): number {
   return error instanceof AccountError ||
+    error instanceof MemberInvitationError ||
     error instanceof ChildrenError ||
     error instanceof ConsentError ||
     error instanceof GrantError

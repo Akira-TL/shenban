@@ -166,7 +166,8 @@
   font-size: 0.875rem;
 }
 
-.family-date-field input {
+.family-date-field input,
+.family-date-field select {
   width: 100%;
   min-width: 0;
   min-height: 48px;
@@ -175,6 +176,21 @@
   border-radius: 10px;
   color: var(--family-ink);
   background: #fff;
+}
+
+.family-invitation-fields {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.family-invitations-title {
+  margin: 16px 0 8px;
+  font-size: 0.875rem;
+  font-weight: 650;
 }
 
 .family-confirm-summary {

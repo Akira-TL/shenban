@@ -3,6 +3,7 @@ import type { AvatarSelection } from "../../avatars/types.ts";
 import type { Child } from "../../children/contracts.ts";
 import type { Consent, ConsentPolicySnapshot } from "../../consents/contracts.ts";
 import type { FamilyMember as FamilyMemberRecord } from "../family-members/contracts.ts";
+import type { FamilyInvitation } from "../family-invitations/contracts.ts";
 import type {
   ConsentPurpose,
   GrantConfiguration,
@@ -13,6 +14,7 @@ import type {
 } from "../api/contracts.ts";
 
 export type { Child, Consent, ConsentPurpose, GrantContext, GrantScope, GrantView };
+export type { FamilyInvitation };
 export type AvatarPreview = Pick<AvatarSelection, "label" | "previewUrl">;
 export type ViewNotice = Pick<Notice, "tone" | "message">;
 export type CollectionPhase = "loading" | "ready" | "empty" | "error" | "stale" | "forbidden";
@@ -39,19 +41,11 @@ export interface PrimaryGuardian {
 
 export type FamilyMember = FamilyMemberRecord;
 
-export interface FamilyInvitation {
-  readonly invitationId: string;
-  readonly displayName: string;
-  readonly roleLabel: string;
-  readonly expiresAt: string;
-  readonly status: "pending" | "accepted" | "expired" | "revoked";
-}
-
 export interface FamilyState {
   readonly childId: string | null;
   readonly primaryGuardian: PrimaryGuardian | null;
   readonly members: CollectionState<FamilyMember>;
-  readonly invitations: readonly FamilyInvitation[] | null;
+  readonly invitations: CollectionState<FamilyInvitation>;
   readonly canInvite: boolean;
   readonly invitationUnavailableReason: string | null;
 }
@@ -164,6 +158,11 @@ export type FamilyAction =
   | "children-more"
   | "family-invite"
   | "family-invitation"
+  | "family-invitations-more"
+  | "family-invitations-refresh"
+  | "family-invitation-recover"
+  | "family-invitation-forget"
+  | "family-invitation-copy"
   | "family-members-refresh"
   | "family-members-more"
   | "grants-refresh"

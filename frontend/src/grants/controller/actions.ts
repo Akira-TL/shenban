@@ -5,6 +5,8 @@ import type { FamilyReadDialogs } from "./read-dialogs.ts";
 import type { GrantRequests } from "./requests.ts";
 import type { FamilyConsentEditor } from "./consents/index.ts";
 import type { FamilyMembersFlow } from "../family-members/flow.ts";
+import type { FamilyInvitationList } from "../family-invitations/list.ts";
+import type { FamilyInvitationEditor } from "../family-invitations/editor.ts";
 import { familyReturn } from "./navigation.ts";
 
 interface Host {
@@ -14,6 +16,8 @@ interface Host {
   readonly requests: GrantRequests;
   readonly consents: FamilyConsentEditor;
   readonly familyMembers: FamilyMembersFlow;
+  readonly invitations: FamilyInvitationList;
+  readonly inviteEditor: FamilyInvitationEditor;
   prepare(destination: string): Promise<boolean>;
   closeEditors(): void;
   boot(): Promise<void>;
@@ -39,7 +43,8 @@ export class FamilyActions {
     const action = button.dataset.action;
     const { workspace, editor, reads, requests, consents } = this.host;
     if (action === "dialog-close" || action === "consent-write-close") {
-      if (consents.active) consents.close();
+      if (this.host.inviteEditor.active) this.host.inviteEditor.close();
+      else if (consents.active) consents.close();
       else if (editor.active) editor.cancel();
       else reads.close();
       return;
@@ -99,7 +104,10 @@ export class FamilyActions {
     }
     if (action === "family-members-refresh" || action === "family-members-more") {
       const scope = workspace.scope();
-      await this.host.familyMembers.read(action === "family-members-more");
+      await Promise.all([
+        this.host.familyMembers.read(action === "family-members-more"),
+        action === "family-members-refresh" && this.host.invitations.read(),
+      ]);
       if (
         scope &&
         workspace.matches(scope) &&
@@ -111,6 +119,36 @@ export class FamilyActions {
           document.querySelector<HTMLElement>('button[data-action="family-members-refresh"]');
         if (target && !target.matches(":disabled")) target.focus({ preventScroll: true });
       }
+      return;
+    }
+    if (action === "family-invitations-refresh" || action === "family-invitations-more") {
+      await this.host.invitations.read(action === "family-invitations-more");
+      return;
+    }
+    if (action === "family-invite") {
+      if (workspace.state.family.canInvite && (await this.host.prepare("邀请家人")))
+        await this.host.inviteEditor.openCreate();
+      return;
+    }
+    if (action === "family-invitation") {
+      const row = workspace.state.family.invitations.items.find(
+        (item) => item.invitationId === button.dataset.invitationId,
+      );
+      if (row && (await this.host.prepare("查看家庭邀请")))
+        await this.host.inviteEditor.openDetail(row);
+      return;
+    }
+    if (action === "family-invitation-recover") {
+      if (this.host.inviteEditor.active || (await this.host.prepare("查询上次家庭邀请")))
+        await this.host.inviteEditor.recover();
+      return;
+    }
+    if (action === "family-invitation-copy") {
+      await this.host.inviteEditor.copy();
+      return;
+    }
+    if (action === "family-invitation-forget") {
+      this.host.inviteEditor.forget();
       return;
     }
     if (action === "pending-query") {

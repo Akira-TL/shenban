@@ -13,6 +13,8 @@ import { FamilyActions } from "./actions.ts";
 import { childFromLocation, FamilySwitchGuard, incomingRecipient } from "./navigation.ts";
 import { renderFamilyRecovery } from "./recovery-view.ts";
 import { FamilyMembersFlow } from "../family-members/flow.ts";
+import { FamilyInvitationList } from "../family-invitations/list.ts";
+import { FamilyInvitationEditor } from "../family-invitations/editor.ts";
 
 export class FamilyPage {
   readonly workspace: FamilyWorkspace;
@@ -22,6 +24,8 @@ export class FamilyPage {
   readonly reads: FamilyReadDialogs;
   readonly consents: FamilyConsentEditor;
   readonly familyMembers: FamilyMembersFlow;
+  readonly invitations: FamilyInvitationList;
+  readonly inviteEditor: FamilyInvitationEditor;
   private readonly root: HTMLElement;
   private readonly switcher: FamilySwitchGuard;
   private readonly actions: FamilyActions;
@@ -42,6 +46,13 @@ export class FamilyPage {
       (childId) => this.channel?.postMessage({ type: "child-selection", childId }),
     );
     this.familyMembers = new FamilyMembersFlow(this.workspace);
+    this.invitations = new FamilyInvitationList(this.workspace);
+    this.inviteEditor = new FamilyInvitationEditor(
+      this.workspace,
+      this.dialog,
+      this.invitations,
+      () => this.render(),
+    );
     this.requests = new GrantRequests(this.workspace, () => this.render());
     this.editor = new GrantEditor(this.workspace, this.dialog, this.requests);
     this.reads = new FamilyReadDialogs(this.workspace, this.dialog, this.editor);
@@ -53,6 +64,8 @@ export class FamilyPage {
       consents: this.consents,
       requests: this.requests,
       familyMembers: this.familyMembers,
+      invitations: this.invitations,
+      inviteEditor: this.inviteEditor,
       prepare: (destination) => this.prepare(destination),
       closeEditors: () => this.closeEditors(),
       boot: () => this.boot(),
@@ -69,7 +82,8 @@ export class FamilyPage {
         this.dirty ||
         this.writing ||
         Boolean(this.requests.currentPending()) ||
-        this.consents.hasPending,
+        this.consents.hasPending ||
+        Boolean(this.inviteEditor.pending),
       locationChanged: () => void this.changeLocation(),
     });
     try {
@@ -97,11 +111,15 @@ export class FamilyPage {
   }
 
   private get dirty(): boolean {
-    return this.editor.dirty || this.consents.dirty;
+    return this.editor.dirty || this.consents.dirty || this.inviteEditor.dirty;
   }
 
   private get writing(): boolean {
-    return this.requests.active || (this.consents.busy && this.consents.hasPending);
+    return (
+      this.requests.active ||
+      (this.consents.busy && this.consents.hasPending) ||
+      (this.inviteEditor.busy && Boolean(this.inviteEditor.pending))
+    );
   }
 
   private closeEditors(): void {
@@ -111,6 +129,7 @@ export class FamilyPage {
       this.reads.close(false);
       this.editor.close(false);
       this.consents.close(false);
+      this.inviteEditor.close(false);
     } finally {
       this.clearing = false;
     }
@@ -132,6 +151,8 @@ export class FamilyPage {
       this.consents?.suspend();
       this.requests?.suspend();
       this.familyMembers?.suspend();
+      this.inviteEditor?.close(false);
+      this.invitations?.suspend();
     } finally {
       this.clearing = false;
     }
@@ -147,7 +168,7 @@ export class FamilyPage {
       if (!this.workspace.scope()) return;
       const incoming = incomingRecipient();
       if (!incoming || incoming === this.incomingConsumed) return;
-      if (this.requests.currentPending() || this.consents.hasPending) {
+      if (this.requests.currentPending() || this.consents.hasPending || this.inviteEditor.pending) {
         this.workspace.patch({
           notice: { tone: "info", message: "收到协同链接；请先核对原提交，再打开新增对象。" },
         });
@@ -174,16 +195,25 @@ export class FamilyPage {
     this.reads.input(event.target);
     this.editor.input(event.target);
     this.consents.input(event.target);
+    this.inviteEditor.input(event.target);
   }
 
   private submit(event: SubmitEvent): void {
     if (!(event.target instanceof HTMLFormElement)) return;
     const id = event.target.id;
-    if (!["family-range-form", "family-recipient-form", "family-consent-write-form"].includes(id))
+    if (
+      ![
+        "family-range-form",
+        "family-recipient-form",
+        "family-consent-write-form",
+        "family-invitation-create-form",
+      ].includes(id)
+    )
       return;
     event.preventDefault();
     void this.perform(async () => {
       if (id === "family-consent-write-form") await this.consents.submit();
+      else if (id === "family-invitation-create-form") await this.inviteEditor.submit();
       else if (id === "family-range-form" && !this.consents.busy) await this.editor.submit();
       else if (id === "family-recipient-form") await this.reads.lookup();
     });
@@ -236,7 +266,10 @@ export class FamilyPage {
     this.root.replaceChildren(
       buildFamilyPage({
         ...this.workspace.state,
-        busy: this.workspace.state.busy || Boolean(this.consents?.busy),
+        busy:
+          this.workspace.state.busy ||
+          Boolean(this.consents?.busy) ||
+          Boolean(this.inviteEditor?.busy),
       }),
     );
     const main = this.root.querySelector<HTMLElement>(".family-main");
@@ -246,6 +279,20 @@ export class FamilyPage {
     this.reads?.render();
     this.editor?.render();
     this.consents?.render();
+    this.inviteEditor?.render();
+    if (this.inviteEditor?.pending) {
+      const panel = document.createElement("aside");
+      panel.className = "family-feedback";
+      panel.setAttribute("role", "status");
+      const query = document.createElement("button");
+      query.className = "family-button family-button-quiet";
+      query.type = "button";
+      query.dataset.action = "family-invitation-recover";
+      query.disabled = this.inviteEditor.busy;
+      query.textContent = "核对上次创建的家庭邀请";
+      panel.append(query);
+      main?.prepend(panel);
+    }
     if (point && !this.dialog.element?.open) {
       const candidates = point.id
         ? this.root.querySelectorAll<HTMLElement>(`#${CSS.escape(point.id)}`)
@@ -260,5 +307,6 @@ export class FamilyPage {
       if (target && !target.matches(":disabled")) target.focus({ preventScroll: true });
     }
     this.familyMembers?.ensure();
+    this.invitations?.ensure();
   }
 }
