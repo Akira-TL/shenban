@@ -1,5 +1,5 @@
 import "@fontsource-variable/noto-sans-sc";
-import "@phosphor-icons/web/src/regular/style.css";
+import "@phosphor-icons/web/regular/style.css";
 import "./page.css";
 import "./components.css";
 import "./dialogs.css";

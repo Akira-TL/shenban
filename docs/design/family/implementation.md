@@ -140,3 +140,5 @@ node --test --test-isolation=none --test-reporter=spec src/grants/view/presentat
 类型检查只以新增 `view/index.ts` 和 `view/presentation.test.ts` 为入口，使用项目的严格编译选项及实际依赖契约；没有运行或修补其他协作者未完成模块的全项目检查。CodeGraph已自动索引新增视图，实际查询返回了本次导出及调用关系。
 
 没有启动服务、浏览器、Git或独立验收 Agent。父控制器挂载后仍需构建并实际核对320/390/430/698、1280/1440/1920视口、200%文字、键盘操作、弹层焦点和真实接口交互。没有把本次静态检查写成这些条件已经通过。
+
+控制器实际进入构建后发现图标包的内部`src`导入不在公开导出路径内。已按本机安装包的`exports`改为`@phosphor-icons/web/regular/style.css`；`logs/family-page-build.log`记录完整构建通过。此修复不把未执行的浏览器交互记为通过。
