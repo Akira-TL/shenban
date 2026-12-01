@@ -80,7 +80,7 @@
 数据契约,ENTITY-AuditEvent,,auditId:ID; actorId:ID; orgId:ID?; childId:ID?; resourceType:string; resourceId:ID; action:string; diff:object; purpose:string?; requestId:ID; serverTime:timestamp; result:string；追加式；diff默认只存字段名、版本和安全摘要，敏感正文独立加密历史而不进入通用日志,61,未实现或未验收,
 数据契约,ENTITY-Metric,,"key:string; value:number?; unit:string; sampleCount:int; period:{start,end,timezone}; calculationVersion:string; updatedAt:timestamp; reason:string?；样本不足或未知value=null；不得回填示例分",37,未实现或未验收,
 数据契约,ENTITY-ExportRequest,,"exportId:ID; requesterId:ID; childId:ID?; resourceType:string; filterSnapshot:object; format:json\|pdf; purpose:string[1,200]; status:enum; expiresAt:timestamp; fileRef:ID?；生成前和下载时双验权；导出包含版本、范围及时间；原音不随普通记录导出",13,未实现或未验收,
-数据契约,ENTITY-Invitation,,invitationId:ID; inviterId:ID; inviteeIdentityHash:string; targetType:family\|organization; targetId:ID; role:enum; scopes:string[]; expiresAt:timestamp; acceptedBy:ID?; status:invited\|accepted\|expired\|revoked；一次性令牌只存哈希；接受者身份匹配；邀请不自动授予儿童原音范围,06,未实现或未验收,
+数据契约,ENTITY-Invitation,,invitationId:ID; inviterId:ID; inviteeIdentityHash:string; targetType:family\|organization; targetId:ID; role:enum; scopes:string[]; expiresAt:timestamp; acceptedBy:ID?; status:invited\|accepted\|expired\|revoked；一次性令牌只存哈希；接受者身份匹配；邀请不自动授予儿童原音范围,06,两类真实存储与受控身份接受已验，正式身份待65,docs/reviews/family-invitation-flow.md；docs/reviews/member-invitation-flow.md
 数据契约,ENTITY-Alert,,alertId:ID; ruleVersionId:ID; resourceId:ID; environment:string; severity:critical\|high\|medium\|low; state:enum; firedAt:timestamp; acknowledgedAt:timestamp?; resolvedAt:timestamp?; ownerId:ID?; revision:int；去重规则+资源+窗口；恢复时间仅由监控结果写入，接单不能自动恢复,56,未实现或未验收,
 数据契约,ENTITY-Entitlement,,entitlementId:ID; childId:ID; itemId:ID; sourceEventId:ID; acquiredAt:timestamp; slot:string?；childId+itemId唯一；兑换扣款与获取同事务；装备引用有效拥有记录,35,未实现或未验收,
 数据契约,ENTITY-BadgeUnlock,,unlockId:ID; childId:ID; badgeId:ID; ruleVersionId:ID; conditionProgress:object; unlockedAt:timestamp?; celebrationSeenAt:timestamp?；childId+badgeId+ruleVersionId唯一；所有条件满足才解锁，查看不再发奖励,36,未实现或未验收,
@@ -95,8 +95,8 @@
 接口,API-07,,"GET/POST /children/{childId}/consents；POST purpose,policyVersion,evidenceRef,expiresAt?；Consent或Consent[]；监护验证；拒绝可选目的不拒基础服务；A04 G01 H09",05,新增续签、历史全文、恢复及分页接口已验证；正式渠道与页面未验收,docs/reviews/consent-issuance-flow.md、docs/reviews/consent-pagination-flow.md；9f024dc、4649168、e8031f6、1718a32、f8fab43
 接口,API-08,,"POST /consents/{consentId}/revoke；reason,expectedRevision；Consent+impactJobId；即时阻断新处理并生成衍生物处置任务；A04 H09 G01",05,撤回即时拒绝及旧证据失效已验证；原音和真实处置未验收,docs/reviews/consent-issuance-flow.md；e6e92c1、9f024dc
 接口,API-09,,"GET/PUT /children/{childId}/grants/{subjectId}；PUT subjectType,scopes,purposes,expiresAt,status,consentId,expectedRevision；Grant；配置与启用分开；expiry必须未来；跨对象不修改；H09",05,未实现或未验收,
-接口,API-10,,"POST /family-invitations；childId,inviteeContact,role,expiresAt；201 invitationId,status=invited；邀请令牌一次性且限时；账号绑定后验证接受，日志不含令牌；H09",06,未实现或未验收,
-接口,API-11,,"POST /invitations/{invitationId}/accept；token,identityProofRef；relationshipId或membershipId,status；接受者身份匹配；重复同人幂等；过期410；H09 M08",06,机构分支本机事务与实际HTTP已验证；家庭分支、正式渠道与页面未验收,docs/reviews/member-invitation-flow.md；6b104cc、54119f9、f6f0028
+接口,API-10,,"POST /family-invitations；childId,inviteeContact,role,expiresAt；201 invitationId,status=invited；邀请令牌一次性且限时；账号绑定后验证接受，日志不含令牌；H09",06,本机双账号创建与期限已验证，真实投递和渠道待65,docs/reviews/family-invitation-flow.md；5a75660、948cc98
+接口,API-11,,"POST /invitations/{invitationId}/accept；token,identityProofRef；relationshipId或membershipId,status；接受者身份匹配；重复同人幂等；过期410；H09 M08",06,家庭及机构接受与幂等已验证，正式资格待65,docs/reviews/family-invitation-flow.md；docs/reviews/member-invitation-flow.md；0ac353c、f9b7511
 接口,API-12,,"GET /children/{childId}/overview；query start,end,timezone；metrics:Metric[],activePlan,recentReportId；统一真实口径，未采集返回null；H01 T01",37,未实现或未验收,
 接口,API-13,,"GET /children/{childId}/analysis；query start,end,analysisVersion?；phonemes,errors,sampleCount,confidence,algorithmVersion,examples；原音单独验权，分数来源明确；H03",38,未实现或未验收,
 接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,未实现或未验收,
@@ -197,7 +197,7 @@
 非功能,NFR-12,,硬件停录/播放/音量与OTA实际ACK验收；服务器连接在线不证明物理采音或出声；无停录确认须明确状态未知，不能宣传物理断麦,72,未实现或未验收,
 跨端验收,AT-01,,P0；A02 A04 H09；未认证用户选择康复师；直接请求别家childId；角色选择不提权；请求403/404且无敏感响应,77,未实现或未验收,
 跨端验收,AT-02,,P0；A04 H09 G01；仅同意必要服务；拒绝模型改进与声线；基础文字/预设声音可用，训练用途和声线任务被拒,77,未实现或未验收,
-跨端验收,AT-03,,P0；H09 T05 M03；撤销audio.read及model_improvement，再取流/新建训练；新访问立即被拒；链接不能继续取得新字节；训练任务重新验权,77,用途独立、续签不回退及照片拒绝有证据；原音和实际任务执行未验收,docs/reviews/consent-issuance-flow.md
+跨端验收,AT-03,,P0；H09 T05 M03；撤销audio.read及model_improvement，再取流/新建训练；新访问立即被拒；链接不能继续取得新字节；训练任务重新验权,77,受控原音撤回后新访问和在途取流已验证，真实训练任务待验,docs/product/recording-media-live.md；docs/reviews/family-invitation-flow.md
 跨端验收,AT-04,,P0；全端儿童上下文；快速切换两个儿童，并让第一个请求迟到；不闪现旧儿童数据，迟到响应被丢弃；写入绑定原资源ID,77,H02与表达页延迟切换已有证据；全端矩阵未验收,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11
 跨端验收,AT-05,,P0；A03 H02；昵称空白、12/13码点；17/18岁；5MiB边界和伪装PNG；按INT-01至03统一校验；原图EXIF不出现在产物；非法文件拒绝,77,未实现或未验收,
 跨端验收,AT-06,,P0；C01至C06；快捷短语、低/高置信识别及修改后分别操作；均停C04确认；未经确认无TTS播放请求；取消修改恢复原值,77,未实现或未验收,
@@ -571,7 +571,7 @@
 来源追溯,REQ-H08/states,H08,分类选中、列表无匹配、试听中/停止、编辑、删除确认、保存。原型空列表只显示导出按钮，生产版需提供清晰空态说明。,12,原型来源，按统一规则取舍,
 来源追溯,REQ-H08/accept,H08,改分类后对应筛选结果更新；删除取消不影响列表，确认后移除；切换儿童不见上一儿童记录；原识别保持原值。,12,原型来源，按统一规则取舍,
 来源追溯,REQ-H08/gap,H08,没有原始音频，当前为系统语音合成。服务端分页、搜索、媒体鉴权、时长真实性、空白文本校验、跨设备同步及删除审计需接入。,12,原型来源，按统一规则取舍,
-页面,REQ-H09,H09,家庭与授权,05,未实现或未验收,
+页面,REQ-H09,H09,家庭与授权,05,对象授权与家庭邀请已联动，HME入口、剩余资源和正式条件待验,docs/product/family-authorization-page.md；docs/reviews/family-invitation-flow.md
 来源追溯,REQ-H09/rules,H09,范围包含评估报告、训练计划、训练进度、原始音频，至少选一项；否则提示返回关闭授权。原始音频、模型改进默认不选；模型改进为独立用途，不是底部统一授权。保存范围不自动启用对象。,05,原型来源，按统一规则取舍,
 来源追溯,REQ-H09/states,H09,未授权、已授权、范围编辑、空范围错误、启用/撤销确认、邀请待接受。开关圆点位移22px、280ms，在确认保存后才变化。,05,原型来源，按统一规则取舍,
 来源追溯,REQ-H09/accept,H09,改康复师范围不能改变教师；每个对象后均有修改按钮；无底部统一模型授权按钮；撤销取消保持原状态，确认才关闭。,05,原型来源，按统一规则取舍,
@@ -1307,8 +1307,8 @@
 原包页面交互,REQ-H07/flow,H07,补充采集 → 权限申请 → 录音 → 手动停止或60秒停止 → 试听/重录；更新适配 → 确认用途 → 保存待处理请求；停用/恢复 → 确认 → 更改本机状态。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/6/flow（id=H07）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,19,未实现或未验收,
 原包页面交互,REQ-H08/modules,H08,全部/日常表达/训练表达/自定义；记录文本、日期、秒数、试听、详情；导出当前儿童记录。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/7/modules（id=H08）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,12,未实现或未验收,
 原包页面交互,REQ-H08/flow,H08,分类 → 当前孩子列表过滤；试听 → 合成音 → 停止；更多 → 原识别/确认文本/分类 → 保存；删除 → 二次确认；导出 → 当前孩子全部记录 JSON。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/7/flow（id=H08）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,12,未实现或未验收,
-原包页面交互,REQ-H09/modules,H09,家庭成员、邀请；康复师/学校教师/机构行；各自行内“授权范围 · 修改”；到期日；独立开关。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/8/modules（id=H09）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,05,未实现或未验收,
-原包页面交互,REQ-H09/flow,H09,对象行修改 → 选择范围/到期日/可选用途 → 保存；开关 → 确认当前对象、范围和日期 → 启用或撤销；邀请 → 称呼/角色/有效期 → 本机待接受。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/8/flow（id=H09）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,05,未实现或未验收,
+原包页面交互,REQ-H09/modules,H09,家庭成员、邀请；康复师/学校教师/机构行；各自行内“授权范围 · 修改”；到期日；独立开关。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/8/modules（id=H09）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,05,家庭、授权对象与用途界面已有真实读取及写入证据,docs/product/family-authorization-page.md；docs/reviews/family-invitation-flow.md
+原包页面交互,REQ-H09/flow,H09,对象行修改 → 选择范围/到期日/可选用途 → 保存；开关 → 确认当前对象、范围和日期 → 启用或撤销；邀请 → 称呼/角色/有效期 → 本机待接受。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/8/flow（id=H09）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,05,配置、独立启用、撤回及家庭邀请双方本机流程已验,docs/product/family-authorization-page.md；docs/reviews/family-invitation-flow.md
 原包页面交互,REQ-HMSG/modules,HMSG,消息文本、已读/未读、查看、全部标为已读。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/9/modules（id=HMSG）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,40,未实现或未验收,
 原包页面交互,REQ-HMSG/flow,HMSG,查看 → 标已读 → 进入报告或计划；全部已读 → 更新本机消息状态 → 提示。发布计划会插入一条本机消息。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/9/flow（id=HMSG）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,40,未实现或未验收,
 原包页面交互,REQ-HME/modules,HME,当前孩子家庭信息、孩子管理、语音档案、表达记录、家庭与授权、本机变更记录。；来源：outputs/requirements-20261129/声伴prd/声伴家长端PRD与交互演示_20261129/家长端PRD_20261129/需求结构.json#/screens/10/modules（id=HME）；仅来源追溯；统一规则优先；原型示例值、模拟状态及旧通过记录不作产品通过依据。,01,未实现或未验收,
