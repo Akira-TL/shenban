@@ -5,6 +5,8 @@ from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
 from shenban.product.errors import FieldError, ProductError
+from shenban.product.families.invitation_acceptance.models import FamilyInvitationAccepted
+from shenban.product.invitations.dispatch import accept_invitation, read_acceptance_operation
 from shenban.product.organizations.access import organization_selection
 from shenban.product.organizations.invitations.accept import MemberInvitationAcceptor
 from shenban.product.organizations.invitations.acceptance_reads import MemberInvitationAcceptanceReads
@@ -89,10 +91,12 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
         request: Request,
         response: Response,
         idempotency_key: Annotated[str | None, Header()] = None,
-    ) -> ApiReply[InvitationAccepted]:
+    ) -> ApiReply[InvitationAccepted | FamilyInvitationAccepted]:
         session = access.write(request)
         meta = response_meta(response, access.clock)
-        result = acceptor.accept(session, str(invitation_id), body, idempotency_key, meta.request_id)
+        result = accept_invitation(
+            access, acceptor, session, str(invitation_id), body, idempotency_key, meta.request_id
+        )
         meta.server_time = access.clock()
         meta.operation_id, meta.revision = result.operation_id, result.invitation_revision
         return ApiReply(data=result, meta=meta)
@@ -103,7 +107,7 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
         request: Request,
         response: Response,
         invitation_id: Annotated[UUID, Query(alias="invitationId")],
-    ) -> ApiReply[InvitationAccepted]:
+    ) -> ApiReply[InvitationAccepted | FamilyInvitationAccepted]:
         if len(request.query_params.getlist("invitationId")) != 1:
             raise ProductError(
                 422,
@@ -112,7 +116,7 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
                 (FieldError(field="invitationId", code="INVALID_FIELD", message="请指定唯一的邀请"),),
             )
         session = access.session(request)
-        result = acceptance_reads.operation(session, str(invitation_id), str(operation_id))
+        result = read_acceptance_operation(access, acceptance_reads, session, str(invitation_id), str(operation_id))
         meta = response_meta(response, access.clock, revision=result.invitation_revision)
         meta.operation_id = result.operation_id
         return ApiReply(data=result, meta=meta)
