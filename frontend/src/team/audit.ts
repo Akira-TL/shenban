@@ -1,172 +1,121 @@
-import type { ApiMeta } from "../member-invitations/contracts.ts";
-import { MemberInvitationError, memberInvitationRequest } from "../member-invitations/http.ts";
-import {
-  isObject,
-  isText,
-  isTimestamp,
-  isUuid,
-  onlyKeys,
-} from "../member-invitations/primitives.ts";
+import { readAuditPage } from "./audit-details/api.ts";
+import type { AuditScope, AuditView } from "./audit-details/contracts.ts";
+import { AuditDetailLoader, sameAuditScope } from "./audit-details/controller.ts";
+import { auditLabel, auditTime, element } from "./audit-details/labels.ts";
+import { auditEventSummary, renderAuditDetail } from "./audit-details/view.ts";
 import { accessFailure, failure, type TeamWorkspace } from "./workspace.ts";
-
-interface AuditEvent {
-  readonly auditId: string;
-  readonly actorId: string;
-  readonly orgId: string | null;
-  readonly childId: string | null;
-  readonly resourceType: string;
-  readonly resourceId: string;
-  readonly action: string;
-  readonly diff: { readonly fields: readonly string[]; readonly revision: number };
-  readonly purpose: string | null;
-  readonly requestId: string;
-  readonly serverTime: string;
-  readonly result: string;
-}
-
-function isEvent(value: unknown): value is AuditEvent {
-  if (typeof value !== "object" || value === null || !("diff" in value)) return false;
-  const diff = value.diff;
-  return (
-    "auditId" in value &&
-    isUuid(value.auditId) &&
-    "actorId" in value &&
-    isUuid(value.actorId) &&
-    "orgId" in value &&
-    (value.orgId === null || isUuid(value.orgId)) &&
-    "childId" in value &&
-    (value.childId === null || isUuid(value.childId)) &&
-    "resourceType" in value &&
-    isText(value.resourceType) &&
-    "resourceId" in value &&
-    isUuid(value.resourceId) &&
-    "action" in value &&
-    isText(value.action) &&
-    "purpose" in value &&
-    (value.purpose === null || isText(value.purpose)) &&
-    "requestId" in value &&
-    isText(value.requestId) &&
-    "serverTime" in value &&
-    isTimestamp(value.serverTime) &&
-    "result" in value &&
-    isText(value.result) &&
-    typeof diff === "object" &&
-    diff !== null &&
-    "fields" in diff &&
-    Array.isArray(diff.fields) &&
-    diff.fields.every(isText) &&
-    "revision" in diff &&
-    typeof diff.revision === "number" &&
-    Number.isSafeInteger(diff.revision) &&
-    diff.revision > 0
-  );
-}
-
-function isEvents(value: unknown): value is readonly AuditEvent[] {
-  return Array.isArray(value) && value.every(isEvent);
-}
-
-function isAuditMeta(value: unknown): value is ApiMeta {
-  return (
-    isObject(value) &&
-    onlyKeys(value, [
-      "requestId",
-      "serverTime",
-      "revision",
-      "operationId",
-      "nextCursor",
-      "hasMore",
-    ]) &&
-    "requestId" in value &&
-    isUuid(value.requestId) &&
-    "serverTime" in value &&
-    isTimestamp(value.serverTime) &&
-    "revision" in value &&
-    value.revision === null &&
-    "operationId" in value &&
-    value.operationId === null &&
-    "nextCursor" in value &&
-    "hasMore" in value &&
-    ((value.hasMore === true && isText(value.nextCursor) && value.nextCursor.length <= 2048) ||
-      (value.hasMore === false && value.nextCursor === null))
-  );
-}
-
-const labels: Readonly<Record<string, string>> = {
-  "organization.created": "建立机构",
-  "membership.initialized": "建立首位管理员",
-  "membership.updated": "变更成员权限",
-  "membership.accepted": "成员接受邀请",
-  "member_invitation.created": "创建成员邀请",
-  "member_invitation.revoked": "撤销成员邀请",
-  "member_invitation.accepted": "接受成员邀请",
-  role: "角色",
-  resources: "资源范围",
-  resourceIds: "资源范围",
-  actions: "可用操作",
-  expiresAt: "有效期",
-  status: "状态",
-  reason: "撤销原因",
-  acceptedBy: "接受账号",
-  membershipId: "成员标识",
-  activationRef: "启用依据",
-  name: "名称",
-  dataOrigin: "资料来源",
-  orgId: "机构标识",
-  policyVersion: "权限政策版本",
-  createdAt: "创建时间",
-  updatedAt: "更新时间",
-  createdBy: "创建账号",
-  revision: "版本",
-};
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, text: string) {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  return node;
-}
+import "./audit-details/detail.css";
 
 export class TeamAudit {
   private controller: AbortController | null = null;
-  private orgId: string | null = null;
-  private events: readonly AuditEvent[] = [];
+  private context: AuditScope | null = null;
+  private events: readonly AuditView[] = [];
   private cursor: string | null = null;
   private loading = false;
   private message: string | null = null;
   private generation = 0;
+  private readonly details: AuditDetailLoader;
 
   constructor(
     readonly workspace: TeamWorkspace,
     readonly dialog: HTMLDialogElement,
-  ) {}
+  ) {
+    this.details = new AuditDetailLoader({
+      scope: () =>
+        this.dialog.open && !document.hidden && sameAuditScope(this.context, this.scope())
+          ? this.context
+          : null,
+      changed: () => this.render(),
+      expired: (error) => {
+        this.close();
+        this.workspace.reject(error);
+      },
+      denied: (error) => {
+        this.close();
+        this.workspace.reject(error);
+      },
+    });
+  }
+
+  private scope(): AuditScope | null {
+    const { session, state } = this.workspace;
+    const orgId = state.selectedOrgId;
+    const member = session?.data.memberships.find((value) => value.orgId === orgId);
+    if (
+      !session ||
+      !orgId ||
+      !member ||
+      state.phase !== "ready" ||
+      state.actor?.userId !== session.data.userId ||
+      member.status !== "active" ||
+      Date.parse(member.expiresAt) <= this.workspace.now() ||
+      Date.parse(session.meta.sessionExpiresAt) <= this.workspace.now()
+    )
+      return null;
+    return {
+      orgId,
+      userId: session.data.userId,
+      sessionId: session.meta.sessionId,
+      identityProvider: session.data.identityProvider,
+      identitySubject: session.data.identitySubject,
+      membershipId: member.membershipId,
+      membershipRevision: member.revision,
+    };
+  }
 
   close(): void {
+    const restore = this.dialog.open;
     this.generation++;
+    const generation = this.generation;
     this.controller?.abort();
     this.controller = null;
-    this.orgId = null;
+    this.details.close(false);
+    this.context = null;
     this.events = [];
     this.cursor = null;
     this.message = null;
     this.loading = false;
     this.dialog.close();
     this.dialog.replaceChildren();
+    if (restore)
+      queueMicrotask(() => {
+        if (generation !== this.generation || this.dialog.open || !this.scope()) return;
+        const trigger = this.dialog.ownerDocument.querySelector<HTMLButtonElement>(
+          'button[data-action="audit"]',
+        );
+        if (trigger && !trigger.disabled) trigger.focus({ preventScroll: true });
+      });
   }
 
   async open(): Promise<void> {
     this.close();
-    this.orgId = this.workspace.state.selectedOrgId;
-    if (!this.orgId) return;
-    this.cursor = null;
-    const loading = this.load();
+    this.context = this.scope();
+    if (!this.context) return;
+    this.render();
     this.dialog.showModal();
+    const loading = this.load();
     this.dialog.querySelector<HTMLElement>("#team-audit-title")?.focus();
     await loading;
   }
 
+  private current(controller: AbortController, generation: number): boolean {
+    if (
+      controller.signal.aborted ||
+      generation !== this.generation ||
+      this.controller !== controller
+    )
+      return false;
+    if (!sameAuditScope(this.context, this.scope()) || document.hidden || !this.dialog.open) {
+      this.close();
+      return false;
+    }
+    return true;
+  }
+
   async load(): Promise<void> {
-    const orgId = this.orgId;
-    if (!orgId || this.loading) return;
+    const context = this.context;
+    if (!context || this.loading || !sameAuditScope(context, this.scope()) || !this.dialog.open)
+      return;
     const controller = new AbortController();
     const generation = this.generation;
     this.controller = controller;
@@ -174,95 +123,93 @@ export class TeamAudit {
     this.message = null;
     this.render();
     try {
-      const query = new URLSearchParams({ limit: "20" });
-      if (this.cursor) query.set("cursor", this.cursor);
-      const reply = await memberInvitationRequest(
-        `/audit-events?${query}`,
-        isEvents,
-        new Headers({ "X-Organization-ID": orgId }),
-        controller.signal,
-        undefined,
-        { metaGuard: isAuditMeta },
-      );
-      if (
-        controller.signal.aborted ||
-        this.orgId !== orgId ||
-        generation !== this.generation ||
-        document.hidden
-      )
-        return;
+      const reply = await readAuditPage(context.orgId, this.cursor, controller.signal);
+      if (!this.current(controller, generation)) return;
       const ids = new Set(this.events.map((value) => value.auditId));
       if (
-        reply.data.some((value) => value.orgId !== orgId || ids.has(value.auditId)) ||
+        reply.data.some((value) => ids.has(value.auditId)) ||
         (reply.meta.hasMore && (!reply.meta.nextCursor || reply.meta.nextCursor === this.cursor))
       )
-        throw new Error("审计结果范围或分页不一致");
+        throw new Error("审计结果分页不一致");
       this.events = [...this.events, ...reply.data];
       this.cursor = reply.meta.nextCursor;
     } catch (error: unknown) {
-      if (controller.signal.aborted || this.orgId !== orgId || generation !== this.generation)
-        return;
+      if (!this.current(controller, generation)) return;
       if (accessFailure(error)) {
         this.close();
         this.workspace.reject(error);
         return;
       }
-      this.message =
-        error instanceof MemberInvitationError
-          ? "变更记录未能完整读取，请重新读取。"
-          : failure(error);
+      this.message = failure(error);
     } finally {
-      if (
-        this.orgId === orgId &&
-        this.controller === controller &&
-        generation === this.generation
-      ) {
+      if (this.current(controller, generation)) {
         this.loading = false;
         this.render();
       }
     }
   }
 
+  private showDetail(event: AuditView): void {
+    if (!sameAuditScope(this.context, this.scope()) || !this.dialog.open) {
+      this.close();
+      return;
+    }
+    void this.details.open(event);
+    this.dialog.querySelector<HTMLElement>("#team-audit-detail-title")?.focus();
+  }
+
+  private closeDetail(): void {
+    const auditId = this.details.state?.event.auditId;
+    this.details.close();
+    if (auditId) this.dialog.querySelector<HTMLElement>(`#team-audit-view-${auditId}`)?.focus();
+  }
+
   private render(): void {
+    if (!this.context) return;
+    if (!sameAuditScope(this.context, this.scope())) {
+      this.close();
+      return;
+    }
     const active = this.dialog.ownerDocument.activeElement;
-    const focusedAction =
-      active instanceof HTMLElement && this.dialog.contains(active) ? active.dataset.action : null;
-    const focusedTitle = active?.id === "team-audit-title";
+    const focused =
+      active instanceof HTMLElement && this.dialog.contains(active) ? active.id : null;
+    const scrollTop = this.dialog.scrollTop;
     const expanded = new Set(
-      [...this.dialog.querySelectorAll<HTMLLIElement>("li[data-audit-id]")]
-        .filter((value) => value.querySelector("details")?.open)
-        .map((value) => value.dataset.auditId),
+      [...this.dialog.querySelectorAll<HTMLDetailsElement>("details[open]")].map(
+        (value) => value.id,
+      ),
     );
     const heading = element("h2", "成员与邀请变更记录");
     heading.id = "team-audit-title";
     heading.tabIndex = -1;
     const description = element(
       "p",
-      "每条记录来自当前机构已保存的操作。账号和资源标识可展开核对。",
+      "每条记录来自当前机构已保存的操作。选择“查看变更”可读取该次操作详情。",
     );
     description.id = "team-audit-description";
     const list = document.createElement("ol");
     list.className = "team-audit-list";
+    const state = this.details.state;
     for (const event of this.events) {
       const row = document.createElement("li");
       row.dataset.auditId = event.auditId;
-      const title = element("strong", labels[event.action] ?? "其他已记录操作");
-      title.title = event.action;
-      const time = element("time", new Date(event.serverTime).toLocaleString("zh-CN"));
-      time.dateTime = event.serverTime;
+      const title = element("strong", auditLabel(event.action));
+      title.id = `team-audit-event-${event.auditId}`;
       const details = document.createElement("details");
-      details.open = expanded.has(event.auditId);
-      details.append(
-        element("summary", `变更版本 ${event.diff.revision} · 查看标识与字段`),
-        element("p", `操作账号：${event.actorId}`),
-        element("p", `资源：${event.resourceId}`),
-        element(
-          "p",
-          `变化字段：${event.diff.fields.map((value) => labels[value] ?? value).join("、")}`,
-        ),
-        element("p", `请求标识：${event.requestId}`),
-      );
-      row.append(title, time, details);
+      details.id = `team-audit-summary-${event.auditId}`;
+      details.open = expanded.has(details.id);
+      const summary = element("summary", `变更版本 ${event.diff.revision} · 查看标识与字段`);
+      summary.id = `team-audit-summary-button-${event.auditId}`;
+      details.append(summary, auditEventSummary(event));
+      const view = element("button", "查看变更");
+      view.id = `team-audit-view-${event.auditId}`;
+      view.type = "button";
+      view.className = "team-button";
+      view.setAttribute("aria-controls", "team-audit-detail");
+      view.setAttribute("aria-expanded", String(state?.event.auditId === event.auditId));
+      view.setAttribute("aria-describedby", title.id);
+      view.addEventListener("click", () => this.showDetail(event));
+      row.append(title, auditTime(event.serverTime), view, details);
       list.append(row);
     }
     const notice = element(
@@ -273,10 +220,12 @@ export class TeamAudit {
     );
     notice.setAttribute("role", this.message ? "alert" : "status");
     const close = element("button", "关闭");
+    close.id = "team-audit-close";
     close.type = "button";
     close.dataset.action = "dialog-close";
     close.className = "team-button";
     const more = element("button", this.message ? "重试读取" : "加载更多记录");
+    more.id = "team-audit-more";
     more.type = "button";
     more.dataset.action = "audit-more";
     more.className = "team-button team-button-primary";
@@ -286,10 +235,30 @@ export class TeamAudit {
     this.dialog.setAttribute("aria-describedby", description.id);
     this.dialog.setAttribute("aria-busy", String(this.loading));
     this.dialog.className = "team-dialog team-audit";
-    this.dialog.replaceChildren(heading, description, list, notice, more, close);
-    if (focusedTitle) heading.focus({ preventScroll: true });
-    else if (focusedAction === "audit-more")
-      (more.hidden || more.disabled ? close : more).focus({ preventScroll: true });
-    else if (focusedAction === "dialog-close") close.focus({ preventScroll: true });
+    this.dialog.replaceChildren(heading, description);
+    if (state)
+      this.dialog.append(
+        renderAuditDetail(
+          state,
+          {
+            close: () => this.closeDetail(),
+            retry: () => this.showDetail(state.event),
+          },
+          this.context.orgId,
+          expanded.has("team-audit-detail-metadata"),
+        ),
+      );
+    else {
+      const placeholder = element("section", "");
+      placeholder.id = "team-audit-detail";
+      placeholder.hidden = true;
+      this.dialog.append(placeholder);
+    }
+    this.dialog.append(list, notice, more, close);
+    const previous = focused ? this.dialog.querySelector<HTMLElement>(`#${focused}`) : null;
+    if (previous && !previous.hidden && !previous.matches(":disabled"))
+      previous.focus({ preventScroll: true });
+    else if (focused) close.focus({ preventScroll: true });
+    this.dialog.scrollTop = scrollTop;
   }
 }

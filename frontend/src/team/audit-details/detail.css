@@ -1,0 +1,140 @@
+.team-dialog.team-audit {
+  display: none;
+  width: min(60rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  overscroll-behavior: contain;
+}
+
+.team-dialog.team-audit[open] {
+  display: grid;
+  gap: 1rem;
+}
+
+.team-audit .team-audit-list {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding-left: 1.75rem;
+}
+
+.team-audit .team-audit-list > li {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--team-border);
+  border-radius: 0.75rem;
+}
+
+.team-audit-list > li > :where(strong, time) {
+  display: block;
+}
+
+.team-audit-list .team-button {
+  margin-block: 0.75rem;
+}
+
+.team-audit-list details > summary {
+  min-height: 44px;
+  padding-block: 0.5rem;
+  cursor: pointer;
+}
+
+.team-audit-detail,
+.team-audit-event-summary {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+}
+
+.team-audit-detail {
+  padding: 1.25rem;
+  border: 1px solid #9dbfff;
+  border-radius: 1rem;
+  background: #f8faff;
+}
+
+.team-audit-detail [role="alert"] {
+  color: #853d2a;
+}
+
+.team-audit-detail p {
+  margin: 0;
+}
+
+.team-audit-detail-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+
+.team-audit-detail details > summary {
+  min-height: 44px;
+  padding-block: 0.5rem;
+  cursor: pointer;
+}
+
+.team-audit :where(code, time, td, th) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.team-audit code {
+  font-size: 0.875em;
+}
+
+.team-audit-comparison {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.team-audit-comparison:focus-visible {
+  outline: 3px solid #4d91ff;
+  outline-offset: 3px;
+}
+
+.team-audit-comparison table {
+  width: 100%;
+  min-width: 28rem;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.875em;
+}
+
+.team-audit-comparison caption {
+  margin-bottom: 0.75rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.team-audit-comparison :where(th, td) {
+  padding: 0.75rem;
+  border: 1px solid #d5dff3;
+  text-align: left;
+  vertical-align: top;
+}
+
+.team-audit-comparison thead,
+.team-audit-comparison tr[data-changed="true"] {
+  background: #edf4ff;
+}
+
+.team-audit-comparison ul {
+  padding-left: 1rem;
+}
+
+@media (max-width: 36rem) {
+  .team-dialog.team-audit {
+    width: calc(100% - 1rem);
+    padding: 0.75rem;
+  }
+
+  .team-audit-detail {
+    padding: 0.75rem;
+  }
+
+  .team-audit-comparison :where(th, td) {
+    padding: 0.375rem;
+  }
+}
