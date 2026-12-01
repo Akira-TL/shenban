@@ -155,5 +155,6 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
         operation = creator.create(
             session, organization_selection(request, x_organization_id), body, idempotency_key, meta.request_id
         )
+        meta.server_time = access.clock()
         meta.operation_id, meta.revision = operation.operation_id, operation.result.revision
         return ApiReply(data=operation.result, meta=meta)
