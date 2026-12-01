@@ -2,6 +2,7 @@ import type { Identity, Notice, SessionMetadata } from "../../account/contracts.
 import type { AvatarSelection } from "../../avatars/types.ts";
 import type { Child } from "../../children/contracts.ts";
 import type { Consent, ConsentPolicySnapshot } from "../../consents/contracts.ts";
+import type { FamilyMember as FamilyMemberRecord } from "../family-members/contracts.ts";
 import type {
   ConsentPurpose,
   GrantConfiguration,
@@ -36,12 +37,7 @@ export interface PrimaryGuardian {
   readonly relationshipVerified: true;
 }
 
-export interface FamilyMember {
-  readonly userId: string;
-  readonly displayName: string;
-  readonly relationship: "guardian" | "family_member";
-  readonly avatar: AvatarPreview | null;
-}
+export type FamilyMember = FamilyMemberRecord;
 
 export interface FamilyInvitation {
   readonly invitationId: string;
@@ -54,7 +50,7 @@ export interface FamilyInvitation {
 export interface FamilyState {
   readonly childId: string | null;
   readonly primaryGuardian: PrimaryGuardian | null;
-  readonly members: readonly FamilyMember[] | null;
+  readonly members: CollectionState<FamilyMember>;
   readonly invitations: readonly FamilyInvitation[] | null;
   readonly canInvite: boolean;
   readonly invitationUnavailableReason: string | null;
@@ -168,6 +164,8 @@ export type FamilyAction =
   | "children-more"
   | "family-invite"
   | "family-invitation"
+  | "family-members-refresh"
+  | "family-members-more"
   | "grants-refresh"
   | "grants-more"
   | "grant-add"

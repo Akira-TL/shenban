@@ -12,6 +12,7 @@ import { bindFamilyEvents } from "./events.ts";
 import { FamilyActions } from "./actions.ts";
 import { childFromLocation, FamilySwitchGuard, incomingRecipient } from "./navigation.ts";
 import { renderFamilyRecovery } from "./recovery-view.ts";
+import { FamilyMembersFlow } from "../family-members/flow.ts";
 
 export class FamilyPage {
   readonly workspace: FamilyWorkspace;
@@ -20,6 +21,7 @@ export class FamilyPage {
   readonly editor: GrantEditor;
   readonly reads: FamilyReadDialogs;
   readonly consents: FamilyConsentEditor;
+  readonly familyMembers: FamilyMembersFlow;
   private readonly root: HTMLElement;
   private readonly switcher: FamilySwitchGuard;
   private readonly actions: FamilyActions;
@@ -39,6 +41,7 @@ export class FamilyPage {
       childFromLocation(),
       (childId) => this.channel?.postMessage({ type: "child-selection", childId }),
     );
+    this.familyMembers = new FamilyMembersFlow(this.workspace);
     this.requests = new GrantRequests(this.workspace, () => this.render());
     this.editor = new GrantEditor(this.workspace, this.dialog, this.requests);
     this.reads = new FamilyReadDialogs(this.workspace, this.dialog, this.editor);
@@ -49,6 +52,7 @@ export class FamilyPage {
       reads: this.reads,
       consents: this.consents,
       requests: this.requests,
+      familyMembers: this.familyMembers,
       prepare: (destination) => this.prepare(destination),
       closeEditors: () => this.closeEditors(),
       boot: () => this.boot(),
@@ -127,6 +131,7 @@ export class FamilyPage {
       this.editor?.close(false);
       this.consents?.suspend();
       this.requests?.suspend();
+      this.familyMembers?.suspend();
     } finally {
       this.clearing = false;
     }
@@ -254,5 +259,6 @@ export class FamilyPage {
       );
       if (target && !target.matches(":disabled")) target.focus({ preventScroll: true });
     }
+    this.familyMembers?.ensure();
   }
 }

@@ -4,6 +4,7 @@ import type { GrantEditor } from "./editor.ts";
 import type { FamilyReadDialogs } from "./read-dialogs.ts";
 import type { GrantRequests } from "./requests.ts";
 import type { FamilyConsentEditor } from "./consents/index.ts";
+import type { FamilyMembersFlow } from "../family-members/flow.ts";
 import { familyReturn } from "./navigation.ts";
 
 interface Host {
@@ -12,6 +13,7 @@ interface Host {
   readonly reads: FamilyReadDialogs;
   readonly requests: GrantRequests;
   readonly consents: FamilyConsentEditor;
+  readonly familyMembers: FamilyMembersFlow;
   prepare(destination: string): Promise<boolean>;
   closeEditors(): void;
   boot(): Promise<void>;
@@ -93,6 +95,22 @@ export class FamilyActions {
     }
     if (action === "grants-refresh" || action === "grants-more") {
       await workspace.refreshGrants(action === "grants-more");
+      return;
+    }
+    if (action === "family-members-refresh" || action === "family-members-more") {
+      const scope = workspace.scope();
+      await this.host.familyMembers.read(action === "family-members-more");
+      if (
+        scope &&
+        workspace.matches(scope) &&
+        document.activeElement === document.body &&
+        !document.querySelector("dialog[open]")
+      ) {
+        const target =
+          document.querySelector<HTMLElement>(`button[data-action="${action}"]`) ??
+          document.querySelector<HTMLElement>('button[data-action="family-members-refresh"]');
+        if (target && !target.matches(":disabled")) target.focus({ preventScroll: true });
+      }
       return;
     }
     if (action === "pending-query") {

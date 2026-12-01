@@ -96,4 +96,6 @@ uv run --no-cache --offline --frozen --no-sync ruff format --check src/shenban/p
 uv run --no-cache --offline --frozen --no-sync mypy --strict src/shenban/product/families/members tests/product/families/test_members.py
 ```
 
-未运行全项目测试，未操作Git、服务或浏览器，未覆盖或清理家庭邀请协作者的文件。运行服务重载、真实网络HTTP及H09前端联动由父智能体继续验证。
+模块作者未运行全项目测试，未操作Git、服务或浏览器，未覆盖或清理家庭邀请协作者的文件。
+
+2026年12月1日，当前Agent统一重启运行服务后完成真实HTTP及H09浏览器读取、重新核对、焦点和布局验证。运行家庭只有一条真实主监护关系，按实际空态显示其他成员。具体账号、关系、14字段及证据见[家庭列表联动](family-members-page.md)；没有在运行资料中添加测试用共同监护关系。

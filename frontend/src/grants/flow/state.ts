@@ -8,6 +8,7 @@ import type {
   Child,
   CollectionState,
   FamilyPageState,
+  FamilyMember,
   ViewSession,
 } from "../view/contracts.ts";
 import type { IdentityResponse } from "../../account/contracts.ts";
@@ -71,7 +72,7 @@ export function initialState(): FamilyPageState {
     family: {
       childId: null,
       primaryGuardian: null,
-      members: null,
+      members: collection<FamilyMember>("stale"),
       invitations: null,
       canInvite: false,
       invitationUnavailableReason: "家庭邀请验证尚未就绪，暂时无法发送。",

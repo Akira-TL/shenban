@@ -33,8 +33,23 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
     "user-plus",
   );
   invite.setAttribute("aria-describedby", "family-invitation-help");
-  heading.append(title, invite);
+  const refresh = actionButton(
+    "",
+    "family-members-refresh",
+    state.busy || !canManage,
+    "family-icon-button",
+    "arrows-clockwise",
+  );
+  refresh.setAttribute("aria-label", "重新读取家庭成员");
+  const actions = element("div", "family-member-heading-actions");
+  actions.append(refresh, invite);
+  heading.append(title, actions);
   section.append(heading);
+  const collection = state.family.members;
+  section.setAttribute(
+    "aria-busy",
+    String(collection.phase === "loading" || collection.loadingMore),
+  );
   const members = element("ul", "family-member-list");
   if (verified) {
     const member = element("li", "family-member");
@@ -47,20 +62,51 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
     member.append(avatar(null, "shield-check"), detail);
     members.append(member);
   }
-  if (matching && state.family.members !== null) {
-    for (const value of state.family.members) {
-      if (value.userId === primary?.identity.userId) continue;
+  if (matching) {
+    for (const value of collection.items) {
+      if (value.guardianId.toLowerCase() === primary?.identity.userId.toLowerCase()) continue;
       const member = element("li", "family-member");
       const detail = element("div");
       detail.append(element("strong", "", value.displayName));
       detail.append(
-        element("span", "family-muted", value.relationship === "guardian" ? "监护人" : "家庭成员"),
+        element(
+          "span",
+          "family-muted",
+          (value.role === "co_guardian" ? "共同监护人" : "主监护人") +
+            (value.accountStatus === "suspended" ? " · 账号已停用" : ""),
+        ),
       );
-      member.append(avatar(value.avatar), detail);
+      member.append(avatar(null, "user"), detail);
       members.append(member);
     }
   }
   section.append(members);
+  if (matching && collection.phase === "loading") {
+    const loading = element("p", "family-muted", "正在读取家庭成员…");
+    loading.setAttribute("role", "status");
+    section.append(loading);
+  }
+  if (matching && collection.error) {
+    const error = element("p", "family-inline-warning", collection.error);
+    error.setAttribute("role", "status");
+    section.append(error);
+  }
+  if (
+    matching &&
+    !collection.error &&
+    !collection.hasMore &&
+    (collection.phase === "ready" || collection.phase === "empty") &&
+    members.childElementCount <= 1
+  )
+    section.append(element("p", "family-muted", "暂无其他已验证的家庭成员。"));
+  if (matching && collection.hasMore)
+    section.append(
+      actionButton(
+        collection.loadingMore ? "正在读取…" : "加载更多家庭成员",
+        "family-members-more",
+        state.busy || !canManage,
+      ),
+    );
   if (!verified)
     section.append(element("p", "family-muted", "主监护关系尚未核对，请重新读取家庭资料。"));
   if (matching && state.family.invitations !== null) {
