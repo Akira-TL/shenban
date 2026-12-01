@@ -81,6 +81,17 @@ export interface GrantContext {
   readonly currentGrant: GrantView | null;
 }
 
+export interface GrantManagementContext {
+  readonly childId: string;
+  readonly guardianId: string;
+  readonly relationshipId: string;
+  readonly relationshipRevision: number;
+  readonly relationshipRole: "primary";
+  readonly relationshipVerified: true;
+  readonly timezone: string;
+  readonly dataOrigin: DataOrigin;
+}
+
 export interface GrantOperation {
   readonly operationId: string;
   readonly childId: string;
@@ -169,6 +180,7 @@ export interface GrantReply<T, M extends ApiMeta = EmptyGrantMeta> {
 }
 
 export type GrantContextReply = GrantReply<GrantContext>;
+export type GrantManagementContextReply = GrantReply<GrantManagementContext>;
 export type GrantPageReply = GrantReply<readonly GrantView[], GrantPageMeta>;
 export type GrantReadReply = GrantReply<GrantView, GrantReadMeta>;
 export type GrantWriteReply = GrantReply<GrantView, GrantWriteMeta>;

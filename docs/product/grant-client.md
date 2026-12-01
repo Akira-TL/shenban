@@ -4,14 +4,15 @@
 
 ## 调用入口
 
-| 函数                          | 参数和返回                                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------ |
-| `readGrantContext(options)`   | 儿童、对象类型、对象标识、可选机构；返回政策和可空的当前授权                                     |
-| `readGrant(options)`          | 读取同一儿童、类型及对象的当前授权；可传 `minimumRevision` 阻止已见版本回退                      |
-| `readGrantPage(options)`      | 默认20条、允许1至100条；保留 `hasMore` 与 `nextCursor`，返回一个分页                             |
-| `listGrants(options)`         | 从首个分页连续读取，直到 `hasMore=false` 才返回完整集合；重复游标或授权标识使整次读取失败        |
-| `saveGrant(options)`          | 提交 `SaveGrant`、原 UUID 提交键和当前会话的真实 `csrfToken`，返回已核对的写入回执               |
-| `readGrantOperation(options)` | 按原儿童、对象类型、对象标识及提交 UUID 查询本人历史；可传原 `expectedRevision` 核对相邻结果版本 |
+| 函数                                                       | 参数和返回                                                                                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `readGrantContext(options)`                                | 儿童、对象类型、对象标识、可选机构；返回政策和可空的当前授权                                     |
+| `readGrantManagementContext(childId, guardianId, signal?)` | 单独读取当前儿童的主监护关联事实；严格绑定当前账号与儿童，不由其他字段推断主监护                 |
+| `readGrant(options)`                                       | 读取同一儿童、类型及对象的当前授权；可传 `minimumRevision` 阻止已见版本回退                      |
+| `readGrantPage(options)`                                   | 默认20条、允许1至100条；保留 `hasMore` 与 `nextCursor`，返回一个分页                             |
+| `listGrants(options)`                                      | 从首个分页连续读取，直到 `hasMore=false` 才返回完整集合；重复游标或授权标识使整次读取失败        |
+| `saveGrant(options)`                                       | 提交 `SaveGrant`、原 UUID 提交键和当前会话的真实 `csrfToken`，返回已核对的写入回执               |
+| `readGrantOperation(options)`                              | 按原儿童、对象类型、对象标识及提交 UUID 查询本人历史；可传原 `expectedRevision` 核对相邻结果版本 |
 
 对象接口使用 `GrantTarget`：`childId`、`subjectType`、`subjectId`、可空的 `orgId`、可选的 `expectedGuardianId` 和 `signal`。H09 应从本次会话传入 `expectedGuardianId`，并在切换账号、儿童或机构时取消原请求、丢弃原上下文。客户端不保存全局对象或只按操作 UUID 建立缓存，同一 UUID 在不同对象下仍分别查询。
 
@@ -26,6 +27,8 @@
 每种用途保留独立的 `PurposeConsent`，包括自己的同意标识及政策版本。响应要求用途与绑定逐项对应、同意标识不被多种用途共用，基础服务绑定与顶层 `consentId` 相同。已确认范围、用途和期限不得超出保存配置；有效范围和用途不得超出已确认上限。确认标记与这两层配置的关系必须一致。
 
 政策直接位于 `GrantContext.policy`，角色规则各自保留允许范围；不把 `VerifiedGrantPolicy` 或内部网关绑定添加到网页契约。上下文中尚无授权时没有可供核对的儿童字段，儿童政策绑定仍由服务端及其内部核验负责；客户端通过所选儿童路径发起请求，不补造该字段。
+
+新增管理上下文调用 `GET /children/{childId}/grant-management-context`。响应必须包含真实关联标识、正整数版本、`relationshipRole="primary"`、`relationshipVerified=true`、有效IANA时区名称及严格的资料来源枚举；只接受无分页、无写入版本或操作标识的元数据。该函数只读取此服务端事实，不读取或拼造 `createdBy`、`guardianChildIds` 或关联标识。
 
 ## 响应与恢复
 
@@ -58,7 +61,7 @@ npm run build --prefix frontend
 
 确定性用例在网络边界返回受控响应，覆盖儿童、对象、机构及监护账号绑定，独立用途同意，待确认配置，相邻确认，私有历史操作，严格元数据，分页循环与重复，取消及结果未确认语义。测试文件放在授权客户端子目录，现有 `npm test` 的根目录匹配不会自动包含它们。
 
-父Agent报告的两处类型收窄错误已修正，没有用断言跳过校验。70项确定性用例、类型检查、格式和构建通过；受控网络响应测试与下文真实HTTP自测分别记录。
+父 Agent 报告的 `configuration.ts` 与 `guards.ts` 两处类型收窄错误已修正，使用验证后的局部值和分层类型守卫，没有用断言跳过校验。原70项确定性用例仍属于受控网络响应测试；本次只为新增管理上下文执行6项边界测试，没有把受控用例改记为真实业务通过。作者自测时新增端点尚未部署，未将该读取计为真实通过；后续部署联动另记。
 
 ## 本人执行的真实本机HTTP自测
 
@@ -104,4 +107,4 @@ node --import ./outputs/product/invitation-client-times-loader.ts ./outputs/prod
 
 首轮执行 `2c5c2cf0-e13f-4118-a055-8471d42a35b7` 在该时间核对处停止，保留其失败记录。首轮退出实际已返回204；脚本此前过严地要求204响应携带请求标识，造成清理标记误报，已经修正。后续完整轮次使用另外一组全新夹具，没有重放或覆盖首轮写入。
 
-本轮未等待自然到期、未改变系统时钟，也未运行浏览器、麦克风、模型效果或真实个人授权验证。全部资料为 `synthetic`，政策仍为暂定测试政策；H09界面、媒体接线及正式条件继续由父 Agent 集成。既有审计文件、Git、服务启停和其他模块均未修改。
+本轮未等待自然到期、未改变系统时钟，也未运行浏览器、麦克风、模型效果或真实个人授权验证。全部资料为 `synthetic`，政策仍为暂定测试政策；H09界面、媒体接线、新增管理上下文真实读取及正式条件继续由父 Agent 集成。既有审计文件、Git、服务启停和其他模块均未修改。

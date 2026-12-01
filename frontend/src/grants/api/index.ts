@@ -13,6 +13,8 @@ export type {
   GrantConfiguration,
   GrantView,
   GrantContext,
+  GrantManagementContext,
+  GrantManagementContextReply,
   GrantOperation,
   SaveGrant,
   GrantRequest,
@@ -38,6 +40,7 @@ export type {
   GrantFieldError,
 } from "./contracts.ts";
 export { GrantError } from "./errors.ts";
+export { readGrantManagementContext } from "./management.ts";
 export {
   readGrantContext,
   readGrantPage,
