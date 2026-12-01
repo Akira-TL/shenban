@@ -1,0 +1,54 @@
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+
+from shenban.product.database import ProductSettings
+from shenban.product.errors import ProductError
+from shenban.product.grants.models import DataOrigin, GrantRecord
+from shenban.product.identity.models import ActiveSession, IdentityView, Role
+from shenban.product.identity.store import IdentityStore
+
+
+@dataclass(frozen=True)
+class GrantOwner:
+    identity: IdentityView
+    child_id: str
+    relationship_id: str
+    relationship_revision: int
+    data_origin: DataOrigin
+
+
+def require_record_owner(owner: GrantOwner, record: GrantRecord) -> None:
+    if (record.guardian_id, record.relationship_id, record.child_id, record.data_origin) != (
+        owner.identity.user_id,
+        owner.relationship_id,
+        owner.child_id,
+        owner.data_origin,
+    ):
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前监护人可管理的对象授权")
+
+
+def require_owner(
+    connection: sqlite3.Connection,
+    settings: ProductSettings,
+    identities: IdentityStore,
+    session: ActiveSession,
+    child_id: str,
+    now: datetime,
+) -> GrantOwner:
+    identity = identities.current_identity(connection, session, now)
+    if Role.GUARDIAN not in identity.roles:
+        raise ProductError(403, "GRANT_DENIED", "当前身份没有监护授权管理权限")
+    row = connection.execute(
+        "SELECT g.relationship_id, g.revision, c.data_origin FROM product_children c "
+        "JOIN product_families f ON f.family_id = c.owner_family_id "
+        "JOIN guardian_children g ON g.child_id = c.child_id AND g.guardian_id = f.primary_guardian_id "
+        "WHERE c.child_id = ? AND f.primary_guardian_id = ? AND c.status = 'active' "
+        "AND g.role = 'primary' AND g.status = 'verified' AND g.archived_at IS NULL "
+        "AND g.verified_at IS NOT NULL AND g.verified_at <= ? AND (? OR c.data_origin = 'real')",
+        (child_id, identity.user_id, now.timestamp(), settings.allow_synthetic_data),
+    ).fetchone()
+    if row is None:
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前监护人可管理的儿童授权")
+    origin: DataOrigin = "synthetic" if row[2] == "synthetic" else "real"
+    return GrantOwner(identity, child_id, str(row[0]), int(row[1]), origin)
