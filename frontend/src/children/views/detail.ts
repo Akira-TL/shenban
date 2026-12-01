@@ -54,7 +54,10 @@ export function childDetail(state: ChildrenState): string {
       !editable,
       "ch-quiet",
       child.childId,
-    )}</div>
+    )}<a class="ch-secondary" data-leave
+      href="/family?childId=${encodeURIComponent(child.childId)}"
+      ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
+      ${icon("users")}家庭与授权</a></div>
     <a class="ch-primary ch-expression" data-leave href="/?childId=${encodeURIComponent(child.childId)}"
       ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
       ${icon("chat-circle-dots")}为这位孩子继续表达${icon("arrow-right")}</a>
