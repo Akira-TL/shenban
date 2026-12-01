@@ -22,6 +22,28 @@ export interface CreateMemberInvitationBody {
   readonly expiresAt: string;
 }
 
+export interface RevokeMemberInvitationBody {
+  readonly reason: string;
+  readonly expectedRevision: number;
+}
+
+export interface AcceptMemberInvitationBody {
+  readonly token: string;
+  readonly identityProofRef: string;
+}
+
+export type MemberInvitationRequestBody =
+  CreateMemberInvitationBody | RevokeMemberInvitationBody | AcceptMemberInvitationBody;
+
+export interface MemberInvitationPageOptions {
+  readonly orgId: string;
+  readonly q?: string;
+  readonly role?: MemberRole;
+  readonly status?: InvitationStatus;
+  readonly limit?: number;
+  readonly cursor?: string;
+}
+
 export interface AssignmentRule {
   readonly role: MemberRole;
   readonly actions: readonly string[];
@@ -87,6 +109,19 @@ export interface MemberInvitationOperation {
   readonly result: MemberInvitation;
 }
 
+export interface InvitationAccepted {
+  readonly invitationId: string;
+  readonly membershipId: string;
+  readonly targetType: "organization";
+  readonly targetId: string;
+  readonly acceptedBy: string;
+  readonly status: "accepted";
+  readonly acceptedAt: string;
+  readonly operationId: string;
+  readonly invitationRevision: number;
+  readonly dataOrigin: DataOrigin;
+}
+
 export interface ApiMeta {
   readonly requestId: string;
   readonly serverTime: string;
@@ -99,6 +134,33 @@ export interface ApiMeta {
 export interface ApiResponse<T> {
   readonly data: T;
   readonly meta: ApiMeta;
+}
+
+export type MemberInvitationPageMeta = ApiMeta & {
+  readonly revision: null;
+  readonly operationId: null;
+} & (
+    | { readonly hasMore: true; readonly nextCursor: string }
+    | { readonly hasMore: false; readonly nextCursor: null }
+  );
+
+export interface MemberInvitationPageResponse extends ApiResponse<readonly MemberInvitation[]> {
+  readonly meta: MemberInvitationPageMeta;
+}
+
+export interface MemberInvitationMutationMeta extends ApiMeta {
+  readonly operationId: string;
+  readonly revision: number;
+  readonly nextCursor: null;
+  readonly hasMore: false;
+}
+
+export interface RevokedMemberInvitationResponse extends ApiResponse<MemberInvitation> {
+  readonly meta: MemberInvitationMutationMeta;
+}
+
+export interface InvitationAcceptedResponse extends ApiResponse<InvitationAccepted> {
+  readonly meta: MemberInvitationMutationMeta;
 }
 
 export interface CreatedMemberInvitationResponse extends ApiResponse<CreatedMemberInvitation> {

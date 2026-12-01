@@ -1,8 +1,9 @@
 import type {
+  ApiMeta,
   ApiResponse,
-  CreateMemberInvitationBody,
   MemberInvitationErrorDetails,
   MemberInvitationFailureKind,
+  MemberInvitationRequestBody,
 } from "./contracts.ts";
 import {
   isMemberInvitationApiResponse,
@@ -40,7 +41,14 @@ export class MemberInvitationError extends Error {
   }
 }
 
-const unknownOutcome = "提交结果尚未确认，请在原机构查询原操作，或使用原提交标识和相同内容重试。";
+const unknownOutcome =
+  "提交结果尚未确认，请保留原提交标识和相同内容重试，或在有权范围重新读取当前状态。";
+
+interface MemberInvitationRequestOptions {
+  readonly method?: "GET" | "POST";
+  readonly expectedStatus?: 200 | 201;
+  readonly metaGuard?: (meta: unknown) => meta is ApiMeta;
+}
 
 function interrupted(
   caller: AbortSignal,
@@ -83,7 +91,8 @@ export async function memberInvitationRequest<T>(
   guard: (data: unknown) => data is T,
   headers: Headers,
   signal?: AbortSignal,
-  body?: CreateMemberInvitationBody,
+  body?: MemberInvitationRequestBody,
+  options: MemberInvitationRequestOptions = {},
 ): Promise<ApiResponse<T>> {
   const write = body !== undefined;
   const caller = signal ?? new AbortController().signal;
@@ -94,7 +103,7 @@ export async function memberInvitationRequest<T>(
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
-      method: write ? "POST" : "GET",
+      method: options.method ?? (write ? "POST" : "GET"),
       headers,
       ...(write ? { body: JSON.stringify(body) } : {}),
       mode: "same-origin",
@@ -146,10 +155,10 @@ export async function memberInvitationRequest<T>(
     );
   }
   if (
-    response.status !== (write ? 201 : 200) ||
+    response.status !== (options.expectedStatus ?? (write ? 201 : 200)) ||
     !json ||
     response.redirected ||
-    !isMemberInvitationApiResponse(value, guard) ||
+    !isMemberInvitationApiResponse(value, guard, options.metaGuard) ||
     (headerId !== null && value.meta.requestId !== requestId)
   )
     throw new MemberInvitationError(

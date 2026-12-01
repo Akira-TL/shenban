@@ -4,8 +4,11 @@ export {
   readMemberInvitation,
   readMemberInvitationOperation,
 } from "./api.ts";
+export { acceptMemberInvitation, revokeMemberInvitation } from "./lifecycle.ts";
+export { readMemberInvitationPage } from "./listing.ts";
 export { MemberInvitationError } from "./http.ts";
 export type {
+  AcceptMemberInvitationBody,
   ApiMeta,
   ApiResponse,
   AssignmentRule,
@@ -13,6 +16,8 @@ export type {
   CreatedMemberInvitationResponse,
   CreateMemberInvitationBody,
   DataOrigin,
+  InvitationAccepted,
+  InvitationAcceptedResponse,
   InvitationDeliveryStatus,
   InvitationStatus,
   MemberInvitation,
@@ -22,7 +27,13 @@ export type {
   MemberInvitationFailureKind,
   MemberInvitationFieldError,
   MemberInvitationOperation,
+  MemberInvitationMutationMeta,
+  MemberInvitationPageMeta,
+  MemberInvitationPageOptions,
+  MemberInvitationPageResponse,
   MemberInvitationResponse,
   MemberPolicy,
   MemberRole,
+  RevokeMemberInvitationBody,
+  RevokedMemberInvitationResponse,
 } from "./contracts.ts";
