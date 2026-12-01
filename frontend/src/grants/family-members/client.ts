@@ -58,10 +58,10 @@ export async function readFamilyMembersPage(
         !sameId(item.childId, query.childId) ||
         item.dataOrigin !== query.dataOrigin ||
         !noLaterThan(item.updatedAt, reply.meta.serverTime) ||
-        (item.verifiedAt !== null && !noLaterThan(item.verifiedAt, reply.meta.serverTime)) ||
         (!history &&
           (item.relationshipStatus !== "verified" ||
             item.verifiedAt === null ||
+            !noLaterThan(item.verifiedAt, reply.meta.serverTime) ||
             item.archivedAt !== null))
       )
         return true;

@@ -110,6 +110,12 @@ test("当前页拒绝未验证、已归档或未来核验关系，历史页单�
     primary,
     pending,
   ]);
+  const future: FamilyMember = { ...co, verifiedAt: "2027-01-01T00:00:00Z" };
+  fetch.mock.mockImplementation(async () => reply([primary, future]));
+  assert.deepEqual((await readFamilyMembersPage({ ...query, includeHistory: true })).data, [
+    primary,
+    future,
+  ]);
 });
 
 test("分页保留游标并拒绝空后续页、重复游标和超出请求数量", async (t) => {

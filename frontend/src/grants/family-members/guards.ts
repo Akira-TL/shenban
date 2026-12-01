@@ -67,10 +67,6 @@ export function isFamilyMember(value: unknown): value is FamilyMember {
     "updatedAt" in value &&
     isTimestamp(value.updatedAt) &&
     noLaterThan(value.createdAt, value.updatedAt) &&
-    (value.verifiedAt === null || noLaterThan(value.verifiedAt, value.updatedAt)) &&
-    (value.archivedAt === null ||
-      (noLaterThan(value.createdAt, value.archivedAt) &&
-        noLaterThan(value.archivedAt, value.updatedAt))) &&
     "createdBy" in value &&
     isUuid(value.createdBy) &&
     "dataOrigin" in value &&
