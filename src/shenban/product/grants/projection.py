@@ -3,9 +3,35 @@ from datetime import datetime
 
 from shenban.product.errors import ProductError
 from shenban.product.grants.consents import current_consents, effective_purposes
-from shenban.product.grants.models import EffectiveGrantStatus, GrantRecord, GrantScope, GrantView
+from shenban.product.grants.models import EffectiveGrantStatus, GrantPolicy, GrantRecord, GrantScope, GrantView
 from shenban.product.grants.ownership import GrantOwner, require_record_owner
 from shenban.product.grants.policy import GrantAuthority
+from shenban.product.organizations.mutations.store import read_member
+
+
+def policy_scopes(
+    connection: sqlite3.Connection,
+    policy: GrantPolicy,
+    child_id: str,
+    now: datetime,
+) -> set[GrantScope]:
+    allowed = set(policy.scopes)
+    if policy.subject.role is None:
+        return allowed
+    rule = next((item for item in policy.roles if item.role == policy.subject.role), None)
+    if rule is None or policy.subject.membership_id is None:
+        return set()
+    stored = read_member(connection, policy.subject.org_id, policy.subject.membership_id, now)
+    member = stored.view
+    if (
+        member.status != "active"
+        or member.expires_at <= now
+        or member.role != policy.subject.role
+        or stored.data_origin != policy.data_origin
+        or not {policy.subject.org_id, child_id}.intersection(member.resources)
+    ):
+        return set()
+    return allowed & set(rule.scopes) & set(member.actions)
 
 
 def project(
@@ -21,18 +47,17 @@ def project(
         authorization, current_consents(connection, record.guardian_id, record.child_id, record.data_origin, now)
     )
     scopes: tuple[GrantScope, ...] = ()
+    subject = record.subject
     if record.status == "active" and authorization is not None and authorization.expires_at > now and purposes:
         try:
             policy = authority.context(connection, owner, record.subject_type, record.subject_id, authorization.org_id)
+            subject = policy.subject
+            allowed = policy_scopes(connection, policy, record.child_id, authority.clock())
         except ProductError as error:
             if error.status not in (401, 403, 404, 409, 503):
                 raise
         else:
             if policy.policy_version == record.policy.policy_version:
-                allowed = set(policy.scopes)
-                if policy.subject.role is not None:
-                    rule = next((item for item in policy.roles if item.role == policy.subject.role), None)
-                    allowed &= set(rule.scopes) if rule is not None else set()
                 scopes = tuple(scope for scope in authorization.scopes if scope in allowed)
                 purposes = tuple(purpose for purpose in purposes if purpose in policy.purposes)
     effective_status: EffectiveGrantStatus = record.status
@@ -46,7 +71,7 @@ def project(
         guardian_id=record.guardian_id,
         subject_type=record.subject_type,
         subject_id=record.subject_id,
-        subject=record.subject,
+        subject=subject,
         authorization=authorization,
         status=record.status,
         effective_status=effective_status,
