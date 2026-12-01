@@ -164,6 +164,17 @@ class GrantContext(ApiModel):
     current_grant: GrantView | None = None
 
 
+class GrantManagementContext(ApiModel):
+    child_id: str
+    guardian_id: str
+    relationship_id: str
+    relationship_revision: Annotated[StrictInt, Field(ge=1)]
+    relationship_role: Literal["primary"]
+    relationship_verified: Literal[True]
+    timezone: str
+    data_origin: DataOrigin
+
+
 class GrantOperation(ApiModel):
     operation_id: str
     child_id: str

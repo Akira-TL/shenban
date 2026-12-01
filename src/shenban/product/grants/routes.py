@@ -4,13 +4,25 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
-from shenban.product.grants.models import GrantContext, GrantOperation, GrantView, SaveGrant, SubjectType
+from shenban.product.grants.models import (
+    GrantContext,
+    GrantManagementContext,
+    GrantOperation,
+    GrantView,
+    SaveGrant,
+    SubjectType,
+)
 from shenban.product.grants.service import GrantService
 from shenban.product.responses import ApiReply, response_meta
 
 
 def mount_grants(router: APIRouter, access: ProductAccess) -> None:
     service = GrantService(access.settings, access.clock)
+
+    @router.get("/children/{child_id}/grant-management-context")
+    def management_context(child_id: UUID, request: Request, response: Response) -> ApiReply[GrantManagementContext]:
+        data = service.management_context(access.session(request), str(child_id))
+        return ApiReply(data=data, meta=response_meta(response, access.clock))
 
     @router.get("/children/{child_id}/grant-context")
     def context(

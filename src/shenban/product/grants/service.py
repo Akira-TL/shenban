@@ -2,6 +2,7 @@ import hashlib
 import sqlite3
 from datetime import datetime
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from shenban.product.database import Clock, ProductSettings, connect
 from shenban.product.errors import FieldError, ProductError
@@ -9,6 +10,7 @@ from shenban.product.grants.consents import bind_consents, current_consents
 from shenban.product.grants.models import (
     GrantConfiguration,
     GrantContext,
+    GrantManagementContext,
     GrantOperation,
     GrantRecord,
     GrantView,
@@ -52,6 +54,33 @@ class GrantService:
 
     def owner(self, connection: sqlite3.Connection, session: ActiveSession, child_id: str) -> GrantOwner:
         return require_owner(connection, self.settings, self.identities, session, child_id, self.clock())
+
+    def management_context(self, session: ActiveSession, child_id: str) -> GrantManagementContext:
+        with connect(self.settings) as connection:
+            connection.execute("BEGIN")
+            owner = self.owner(connection, session, child_id)
+            family = connection.execute(
+                "SELECT f.timezone FROM product_families f "
+                "JOIN product_children c ON c.owner_family_id = f.family_id WHERE c.child_id = ?",
+                (owner.child_id,),
+            ).fetchone()
+            timezone: object = family[0] if family is not None else None
+            if not isinstance(timezone, str):
+                raise ProductError(503, "SERVICE_UNAVAILABLE", "家庭时区尚未就绪，请先核对家庭资料")
+            try:
+                ZoneInfo(timezone)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise ProductError(503, "SERVICE_UNAVAILABLE", "家庭时区尚未就绪，请先核对家庭资料") from None
+            return GrantManagementContext(
+                child_id=owner.child_id,
+                guardian_id=owner.identity.user_id,
+                relationship_id=owner.relationship_id,
+                relationship_revision=owner.relationship_revision,
+                relationship_role="primary",
+                relationship_verified=True,
+                timezone=timezone,
+                data_origin=owner.data_origin,
+            )
 
     def context(
         self,
