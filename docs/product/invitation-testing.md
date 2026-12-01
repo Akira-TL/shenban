@@ -18,7 +18,7 @@ bash scripts/product/invitation-proof.sh \
   --output outputs/product/private-invitation-proof.json
 ```
 
-也可通过项目环境执行 `python -m shenban.product.organizations.invitations`，四个参数全部必填。脚本定位项目根目录，以 `uv run --no-cache --offline --frozen --no-sync python -m` 执行，不启停服务，不安装依赖或运行外部投递。从其他目录调用脚本时使用脚本绝对路径；相对数据库与输出路径均按项目根目录解释。
+也可通过项目环境执行`uv run --no-cache --offline --frozen --no-sync python -m shenban.product.organizations.invitations`，四个参数全部必填。脚本定位项目根目录，不启停服务、不安装依赖或运行外部投递。从其他目录调用脚本时使用脚本绝对路径；相对数据库与输出路径均按项目根目录解释。
 
 ## 私有文件与消费
 
