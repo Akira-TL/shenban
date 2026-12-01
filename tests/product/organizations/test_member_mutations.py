@@ -475,6 +475,21 @@ class MemberMutationTests(OrganizationInvitationTestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(self.sender.get("/api/v1/me").status_code, 200)
 
+    def test_controlled_invalid_activation_cannot_count_as_the_remaining_administrator(self) -> None:
+        member = self.accepted_admin()
+        with connect(self.settings) as connection:
+            connection.execute(
+                "UPDATE product_memberships SET activation_ref = ? WHERE membership_id = ?",
+                (str(uuid4()), member.membership_id),
+            )
+        response = self.sender.patch(
+            f"/api/v1/ops/members/{self.seeded.membership.membership_id}",
+            json={"expectedRevision": 1, "status": "suspended"},
+            headers={**self.headers, "Idempotency-Key": str(uuid4())},
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(self.sender.get("/api/v1/me").status_code, 200)
+
     def test_different_concurrent_keys_cannot_overwrite_the_same_revision(self) -> None:
         member = self.accepted_admin()
         path = f"/api/v1/ops/members/{member.membership_id}"

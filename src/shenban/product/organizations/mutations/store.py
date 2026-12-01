@@ -9,6 +9,7 @@ from shenban.product.organizations.invitations.models import DataOrigin
 from shenban.product.organizations.invitations.store import audit
 from shenban.product.organizations.members.models import MemberStatus, MemberView
 from shenban.product.organizations.mutations.models import MemberMutationOperation, MemberRecord, MutationPlan
+from shenban.product.organizations.mutations.policy import require_activation
 from shenban.product.organizations.roster import STATUS_SQL, membership_from_row
 
 STORED_STATUSES: dict[str, MemberStatus] = {
@@ -106,15 +107,22 @@ def stored_operation(
 
 
 def protect_administrator(connection: sqlite3.Connection, org_id: str, now: datetime) -> None:
-    row = connection.execute(
-        "SELECT COUNT(*) FROM product_memberships m JOIN identity_users u ON u.user_id = m.user_id "
+    rows = connection.execute(
+        "SELECT m.membership_id FROM product_memberships m JOIN identity_users u ON u.user_id = m.user_id "
         "WHERE m.org_id = ? AND u.status = 'active' AND m.status = 'active' AND m.expires_at > ? "
         "AND m.role = 'admin' AND EXISTS (SELECT 1 FROM json_each(m.resources_json) WHERE value = m.org_id) "
         "AND EXISTS (SELECT 1 FROM json_each(m.actions_json) WHERE value = 'members.update')",
         (org_id, now.timestamp()),
-    ).fetchone()
-    if row is None or int(row[0]) == 0:
-        raise ProductError(409, "STATE_TRANSITION_INVALID", "机构必须保留至少一名当前可管理成员的管理员")
+    ).fetchall()
+    for row in rows:
+        try:
+            require_activation(connection, read_member(connection, org_id, str(row[0]), now), now)
+        except ProductError as error:
+            if error.status != 409 or error.code != "STATE_TRANSITION_INVALID":
+                raise
+        else:
+            return
+    raise ProductError(409, "STATE_TRANSITION_INVALID", "机构必须保留至少一名当前可管理成员的管理员")
 
 
 def revoke_pending(
