@@ -22,6 +22,7 @@ from shenban.product.identity.store import csrf_token
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
+from shenban.product.reading.routes import mount_reading
 from shenban.product.recordings import mount_recording_media
 from shenban.product.scenes import mount_scenes
 
@@ -88,6 +89,7 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
     mount_child_workspace(router, access)
     mount_scenes(router, access)
     mount_contents(router, access)
+    mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)
     mount_family_invitation_revocations(router, access)
