@@ -4,8 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
+from shenban.product.errors import FieldError, ProductError
 from shenban.product.organizations.access import organization_selection
 from shenban.product.organizations.invitations.accept import MemberInvitationAcceptor
+from shenban.product.organizations.invitations.acceptance_reads import MemberInvitationAcceptanceReads
 from shenban.product.organizations.invitations.create import MemberInvitationCreator
 from shenban.product.organizations.invitations.listing.models import InvitationFilters
 from shenban.product.organizations.invitations.listing.service import MemberInvitationListing
@@ -30,6 +32,7 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
     creator = MemberInvitationCreator(access)
     reads = MemberInvitationReads(access)
     acceptor = MemberInvitationAcceptor(access)
+    acceptance_reads = MemberInvitationAcceptanceReads(access)
     revoker = MemberInvitationRevoker(access)
     listing = MemberInvitationListing(access)
 
@@ -90,6 +93,26 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         result = acceptor.accept(session, str(invitation_id), body, idempotency_key, meta.request_id)
         meta.operation_id, meta.revision = result.operation_id, result.invitation_revision
+        return ApiReply(data=result, meta=meta)
+
+    @router.get("/invitation-acceptance-operations/{operation_id}")
+    def acceptance_operation(
+        operation_id: UUID,
+        request: Request,
+        response: Response,
+        invitation_id: Annotated[UUID, Query(alias="invitationId")],
+    ) -> ApiReply[InvitationAccepted]:
+        if len(request.query_params.getlist("invitationId")) != 1:
+            raise ProductError(
+                422,
+                "VALIDATION_FAILED",
+                "一次请求只能选择一个邀请",
+                (FieldError(field="invitationId", code="INVALID_FIELD", message="请指定唯一的邀请"),),
+            )
+        session = access.session(request)
+        result = acceptance_reads.operation(session, str(invitation_id), str(operation_id))
+        meta = response_meta(response, access.clock, revision=result.invitation_revision)
+        meta.operation_id = result.operation_id
         return ApiReply(data=result, meta=meta)
 
     @router.get("/ops/member-invitations/context")
