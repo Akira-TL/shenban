@@ -5,7 +5,8 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from pydantic import AwareDatetime
 
 from shenban.product.access import ProductAccess
-from shenban.product.audits.models import AuditFilters, AuditView
+from shenban.product.audits.details import AuditDetails
+from shenban.product.audits.models import AuditDetail, AuditFilters, AuditView
 from shenban.product.audits.service import AuditService
 from shenban.product.organizations.access import organization_selection
 from shenban.product.responses import ApiReply, response_meta
@@ -13,6 +14,19 @@ from shenban.product.responses import ApiReply, response_meta
 
 def mount_audits(router: APIRouter, access: ProductAccess) -> None:
     service = AuditService(access)
+    details = AuditDetails(access)
+
+    @router.get("/audit-events/{audit_id}")
+    def audit_detail(
+        audit_id: UUID,
+        request: Request,
+        response: Response,
+        x_organization_id: Annotated[UUID, Header()],
+    ) -> ApiReply[AuditDetail]:
+        session = access.session(request)
+        selected = organization_selection(request, x_organization_id)
+        value = details.read(session, str(selected), str(audit_id))
+        return ApiReply(data=value, meta=response_meta(response, access.clock))
 
     @router.get("/audit-events")
     def audits(

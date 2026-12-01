@@ -5,6 +5,7 @@ from pydantic import AwareDatetime, field_validator
 
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.errors import ApiModel, FieldError, ProductError
+from shenban.product.organizations.mutations.models import MemberPermissions
 
 
 class AuditFilters(ApiModel):
@@ -49,3 +50,16 @@ class AuditView(ApiModel):
     request_id: str
     server_time: AwareDatetime
     result: str
+
+
+class PermissionChange(ApiModel):
+    operation_id: str
+    membership_id: str
+    before: MemberPermissions
+    after: MemberPermissions
+    policy_version: str | None
+
+
+class AuditDetail(ApiModel):
+    event: AuditView
+    permission_change: PermissionChange | None
