@@ -36,6 +36,12 @@
 uv run --no-cache --offline --frozen --no-sync --module unittest tests.product.organizations.test_acceptance_recovery > logs/acceptance-recovery-green.log 2>&1
 ```
 
-## 交接范围
+## 前端调用与真实页面验证
 
-本次只修改接受回执读取模块、邀请路由、对应接口测试及本文档，未暂存或提交，没有启动服务、浏览器或独立验收 Agent。父 Agent 继续接入接受页：秘密清除后仅保留与原账号绑定的操作及邀请标识，通过本接口恢复回执，再单独读取 `/me` 核对当前资格，并完成真实浏览器联动。正式身份渠道验证条件继续保留。
+`frontend/src/member-invitations/acceptance-recovery.ts` 提供 `readInvitationAcceptanceOperation`。调用不传令牌或身份核验引用，严格核对原邀请、原操作、邀请版本及接受时间与服务器时间，拒绝不一致响应。严格类型与格式检查通过。
+
+真实运行服务和可见浏览器已接通该调用。页面先由实际邀请链接读取资料并清除地址栏片段；确认前当前账号的机构成员数量为0，按钮保持禁用。使用实际本机核验引用并明确勾选后，给真实网络请求添加延迟，再点击停止等待；页面保留结果未知及原操作，没有显示接受成功。随后查询本接口得到200，原接受请求在浏览器记录为中断，实际账号只建立一项康复师成员关系，动作权限为空。记录见 `logs/invitation-acceptance-browser-interruption.log`、`logs/invitation-acceptance-browser-recovery.log`。
+
+再次以同一账号和同一邀请提交后中断，并真实刷新页面，新文档只从浏览器存储读取账号、邀请及操作三个标识，恢复同一成员的接受事实；没有保存或恢复令牌、核验引用。该操作标识与中断前一致，成员标识与首次接受一致，账号接口仍只有一项成员关系；成功后秘密输入和恢复标识均清空。记录见 `logs/invitation-acceptance-before-reload.log`、`logs/invitation-acceptance-browser-reload.log`。网络设置已恢复正常。
+
+以上为明确标记的本机研究测试，未伪造业务响应，没有正式身份或消息渠道的实测证据。完整页面及57号议题继续按来源规格验收，正式渠道条件保持未完成。

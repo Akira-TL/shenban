@@ -6,6 +6,7 @@ export {
 } from "./api.ts";
 export { acceptMemberInvitation, revokeMemberInvitation } from "./lifecycle.ts";
 export { readMemberInvitationPage } from "./listing.ts";
+export { readInvitationAcceptanceOperation } from "./acceptance-recovery.ts";
 export { MemberInvitationError } from "./http.ts";
 export type {
   AcceptMemberInvitationBody,
