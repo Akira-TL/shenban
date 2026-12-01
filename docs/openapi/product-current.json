@@ -2205,6 +2205,112 @@
         }
       }
     },
+    "/api/v1/invitations/{invitation_id}/accept": {
+      "post": {
+        "summary": "Accept",
+        "operationId": "accept_api_v1_invitations__invitation_id__accept_post",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invitation Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInvitation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_InvitationAccepted_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/member-invitations/context": {
       "get": {
         "summary": "Context",
@@ -2765,6 +2871,30 @@
         ],
         "title": "ASRResponse"
       },
+      "AcceptInvitation": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 32,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Token"
+          },
+          "identityProofRef": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Identityproofref"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "token",
+          "identityProofRef"
+        ],
+        "title": "AcceptInvitation"
+      },
       "ApiMeta": {
         "properties": {
           "requestId": {
@@ -2975,6 +3105,23 @@
           "meta"
         ],
         "title": "ApiReply[CreatedMemberInvitation]"
+      },
+      "ApiReply_InvitationAccepted_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/InvitationAccepted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[InvitationAccepted]"
       },
       "ApiReply_MemberInvitationContext_": {
         "properties": {
@@ -4708,6 +4855,73 @@
           "roles"
         ],
         "title": "IdentityView"
+      },
+      "InvitationAccepted": {
+        "properties": {
+          "invitationId": {
+            "type": "string",
+            "title": "Invitationid"
+          },
+          "membershipId": {
+            "type": "string",
+            "title": "Membershipid"
+          },
+          "targetType": {
+            "type": "string",
+            "const": "organization",
+            "title": "Targettype",
+            "default": "organization"
+          },
+          "targetId": {
+            "type": "string",
+            "title": "Targetid"
+          },
+          "acceptedBy": {
+            "type": "string",
+            "title": "Acceptedby"
+          },
+          "status": {
+            "type": "string",
+            "const": "accepted",
+            "title": "Status",
+            "default": "accepted"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Acceptedat"
+          },
+          "operationId": {
+            "type": "string",
+            "title": "Operationid"
+          },
+          "invitationRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Invitationrevision"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "real"
+            ],
+            "title": "Dataorigin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invitationId",
+          "membershipId",
+          "targetId",
+          "acceptedBy",
+          "acceptedAt",
+          "operationId",
+          "invitationRevision",
+          "dataOrigin"
+        ],
+        "title": "InvitationAccepted"
       },
       "LoginRequest": {
         "properties": {
