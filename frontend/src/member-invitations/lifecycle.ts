@@ -109,7 +109,8 @@ export async function acceptMemberInvitation(
     accepted.invitationId.toLowerCase() !== id ||
     accepted.operationId.toLowerCase() !== key.toLowerCase() ||
     reply.meta.operationId.toLowerCase() !== accepted.operationId.toLowerCase() ||
-    reply.meta.revision !== accepted.invitationRevision
+    reply.meta.revision !== accepted.invitationRevision ||
+    !noLaterThan(accepted.acceptedAt, reply.meta.serverTime)
   )
     throw invalidMemberInvitationResponse(reply, true);
   return { data: accepted, meta: reply.meta };
