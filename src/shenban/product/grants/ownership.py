@@ -37,6 +37,16 @@ def require_owner(
     now: datetime,
 ) -> GrantOwner:
     identity = identities.current_identity(connection, session, now)
+    return owner_scope(connection, settings, identity, child_id, now)
+
+
+def owner_scope(
+    connection: sqlite3.Connection,
+    settings: ProductSettings,
+    identity: IdentityView,
+    child_id: str,
+    now: datetime,
+) -> GrantOwner:
     if Role.GUARDIAN not in identity.roles:
         raise ProductError(403, "GRANT_DENIED", "当前身份没有监护授权管理权限")
     row = connection.execute(
