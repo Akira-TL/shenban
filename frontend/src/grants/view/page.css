@@ -1,3 +1,15 @@
+html:has(#family-app),
+body:has(#family-app) {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+#family-app {
+  height: 100%;
+  min-width: 0;
+}
+
 .family-view {
   --family-ink: #17284a;
   --family-muted: #546580;

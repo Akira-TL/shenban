@@ -100,11 +100,7 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
         ? canInvite
           ? "邀请须由对方验证身份并接受后生效。"
           : "请由当前孩子的主监护人发起家庭邀请。"
-        : `家庭邀请验证尚未就绪，暂时无法发送${
-            state.family.invitationUnavailableReason
-              ? `。${state.family.invitationUnavailableReason}`
-              : ""
-          }`,
+        : (state.family.invitationUnavailableReason ?? "家庭邀请验证尚未就绪，暂时无法发送。"),
     ),
   );
   section.append(help);

@@ -142,3 +142,5 @@ node --test --test-isolation=none --test-reporter=spec src/grants/view/presentat
 没有启动服务、浏览器、Git或独立验收 Agent。父控制器挂载后仍需构建并实际核对320/390/430/698、1280/1440/1920视口、200%文字、键盘操作、弹层焦点和真实接口交互。没有把本次静态检查写成这些条件已经通过。
 
 控制器实际进入构建后发现图标包的内部`src`导入不在公开导出路径内。已按本机安装包的`exports`改为`@phosphor-icons/web/regular/style.css`；`logs/family-page-build.log`记录完整构建通过。此修复不把未执行的浏览器交互记为通过。
+
+首轮真实数据首屏观察发现浏览器默认正文边距导致双重滚动，邀请不可用原因也被重复拼接。已限定家庭页面清除默认边距并使内容区内部滚动，说明只显示一次。`logs/family-layout-first.log`记录320/390/430/698/1280/1440/1920宽的页面尺寸均无横向或整页纵向外溢；实际390与1440截图已查看，分别位于`outputs/product/family-390-layout.png`、`family-1440-layout.png`。这只证明本次首屏和滚动修整，完整交互仍继续验证。
