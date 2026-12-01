@@ -14,11 +14,11 @@
 
 账号页面为`/account`。它提供凭证输入、读取当前账号及服务端可用身份、退出和返回表达的真实操作，不承担监护建档。初始角色由受控签发入口绑定，页面不默认选择或添加角色。
 
-| 请求 | 结果 |
-| --- | --- |
-| `POST /api/v1/session/login`，正文仅`credential` | 交换有效且未使用的凭证，设置Cookie，返回当前身份及会话元数据；错误不回显凭证 |
-| `GET /api/v1/me` | 返回真实当前账号、角色、能力、成员关系和监护儿童标识；没有会话返回401 |
-| `POST /api/v1/session/logout`，正文`sessionId`，请求头`X-CSRF-Token` | 只撤销当前会话并删除Cookie；旧会话再次读取身份被拒绝 |
+| 请求                                                                 | 结果                                                                         |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `POST /api/v1/session/login`，正文仅`credential`                     | 交换有效且未使用的凭证，设置Cookie，返回当前身份及会话元数据；错误不回显凭证 |
+| `GET /api/v1/me`                                                     | 返回真实当前账号、角色、能力、成员关系和监护儿童标识；没有会话返回401        |
+| `POST /api/v1/session/logout`，正文`sessionId`，请求头`X-CSRF-Token` | 只撤销当前会话并删除Cookie；旧会话再次读取身份被拒绝                         |
 
 成功响应为`data`与`meta`。身份数据字段为`userId`、`identityProvider`、`identitySubject`、`displayName`、`status`、`verifiedAt`、`roles`、`memberships`、`guardianChildIds`、`capabilities`。供应方与主体的组合唯一，本机受控主体稳定关联原账号，不以显示名称合并身份。会话元数据包含`requestId`、`serverTime`、`sessionId`、`sessionExpiresAt`、`csrfToken`。账号角色并不自动产生监护关系、机构资格或儿童数据权限；未建立的关系列表确实为空。
 
@@ -57,4 +57,4 @@ bash scripts/product/identity.sh --name '本机研究账号' --role guardian \
 
 用户已于2026年11月30日明确允许Agent仅为本机声伴测试自动输入自己签发的临时凭证。该授权不包含个人密码、其他网站、真实监护验证或扩大浏览器范围。
 
-当前实际接口说明见 [运行中接口结构](../openapi/product-current.json)。其中是已经实现的身份接口与保留的研究接口，不是目标97组接口的完成声明。
+当前实际接口说明见 [运行中接口结构](../openapi/product-current.json)。2026年12月1日从本机运行服务的 `/openapi.json` 更新，包含40条路径、106个结构定义，覆盖已实现的身份、儿童、同意、授权、机构成员、审计和受控录音接口，以及保留的研究接口。数量按运行接口路径统计，不等同于需求书97组目标接口的完成度。受控录音读取也不代表公开录音上传、删除和训练任务接口已经完成。研究识别接口原有快照继续单独保存在 `docs/openapi/asr.json`。

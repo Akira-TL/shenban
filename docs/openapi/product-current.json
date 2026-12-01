@@ -1918,6 +1918,822 @@
         }
       }
     },
+    "/api/v1/children/{child_id}/grant-management-context": {
+      "get": {
+        "summary": "Management Context",
+        "operationId": "management_context_api_v1_children__child_id__grant_management_context_get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_GrantManagementContext_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/children/{child_id}/grant-context": {
+      "get": {
+        "summary": "Context",
+        "operationId": "context_api_v1_children__child_id__grant_context_get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "subjectType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": ["person", "organization"],
+              "type": "string",
+              "title": "Subjecttype"
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Subjectid"
+            }
+          },
+          {
+            "name": "orgId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Orgid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_GrantContext_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/children/{child_id}/grants": {
+      "get": {
+        "summary": "Grants",
+        "operationId": "grants_api_v1_children__child_id__grants_get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_tuple_GrantView__________"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/children/{child_id}/grants/{subject_id}": {
+      "get": {
+        "summary": "Grant",
+        "operationId": "grant_api_v1_children__child_id__grants__subject_id__get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "subject_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "name": "subjectType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": ["person", "organization"],
+              "type": "string",
+              "title": "Subjecttype"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_GrantView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Save Grant",
+        "operationId": "save_grant_api_v1_children__child_id__grants__subject_id__put",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "subject_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Subject Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveGrant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_GrantView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/children/{child_id}/grant-operations/{operation_id}": {
+      "get": {
+        "summary": "Grant Operation",
+        "operationId": "grant_operation_api_v1_children__child_id__grant_operations__operation_id__get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Operation Id"
+            }
+          },
+          {
+            "name": "subjectType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": ["person", "organization"],
+              "type": "string",
+              "title": "Subjecttype"
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Subjectid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_GrantOperation_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/member-organizations": {
+      "get": {
+        "summary": "Organizations",
+        "operationId": "organizations_api_v1_ops_member_organizations_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_tuple_OrganizationChoice__________"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/members/summary": {
+      "get": {
+        "summary": "Summary",
+        "operationId": "summary_api_v1_ops_members_summary_get",
+        "parameters": [
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_MemberSummary_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ops/members": {
       "get": {
         "summary": "Members",
@@ -1968,12 +2784,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "invited",
-                    "active",
-                    "suspended",
-                    "expired"
-                  ],
+                  "enum": ["invited", "active", "suspended", "expired"],
                   "type": "string"
                 },
                 {
@@ -2205,6 +3016,300 @@
         }
       }
     },
+    "/api/v1/ops/member-invitations": {
+      "get": {
+        "summary": "Invitations",
+        "operationId": "invitations_api_v1_ops_member_invitations_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "therapist",
+                    "collaborator",
+                    "teacher",
+                    "algorithm",
+                    "annotator",
+                    "support",
+                    "reviewer",
+                    "release_executor",
+                    "admin"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": ["invited", "accepted", "expired", "revoked"],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_tuple_MemberInvitation__________"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ops/member-invitations/{invitation_id}/revoke": {
+      "post": {
+        "summary": "Revoke",
+        "operationId": "revoke_api_v1_ops_member_invitations__invitation_id__revoke_post",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invitation Id"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeInvitation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_MemberInvitation_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/invitations/{invitation_id}/accept": {
       "post": {
         "summary": "Accept",
@@ -2247,6 +3352,96 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_InvitationAccepted_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invitation-acceptance-operations/{operation_id}": {
+      "get": {
+        "summary": "Acceptance Operation",
+        "operationId": "acceptance_operation_api_v1_invitation_acceptance_operations__operation_id__get",
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Operation Id"
+            }
+          },
+          {
+            "name": "invitationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invitationid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2585,6 +3780,406 @@
         }
       }
     },
+    "/api/v1/ops/members/{membership_id}": {
+      "get": {
+        "summary": "Member",
+        "operationId": "member_api_v1_ops_members__membership_id__get",
+        "parameters": [
+          {
+            "name": "membership_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Membership Id"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_MemberView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Change",
+        "operationId": "change_api_v1_ops_members__membership_id__patch",
+        "parameters": [
+          {
+            "name": "membership_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Membership Id"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Organization-Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchMember"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_MemberView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/member-operations/{operation_id}": {
+      "get": {
+        "summary": "Operation",
+        "operationId": "operation_api_v1_member_operations__operation_id__get",
+        "parameters": [
+          {
+            "name": "operation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Operation Id"
+            }
+          },
+          {
+            "name": "orgId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Orgid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_MemberMutationOperation_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit-events/{audit_id}": {
+      "get": {
+        "summary": "Audit Detail",
+        "operationId": "audit_detail_api_v1_audit_events__audit_id__get",
+        "parameters": [
+          {
+            "name": "audit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Audit Id"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_AuditDetail_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/audit-events": {
       "get": {
         "summary": "Audits",
@@ -2768,6 +4363,229 @@
           }
         }
       }
+    },
+    "/api/v1/recordings/{recording_id}": {
+      "get": {
+        "summary": "Recording",
+        "operationId": "recording_api_v1_recordings__recording_id__get",
+        "parameters": [
+          {
+            "name": "recording_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Recording Id"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_RecordingView_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recordings/{recording_id}/media": {
+      "get": {
+        "summary": "Media",
+        "operationId": "media_api_v1_recordings__recording_id__media_get",
+        "parameters": [
+          {
+            "name": "recording_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Recording Id"
+            }
+          },
+          {
+            "name": "purpose",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "service",
+                "recognition_adaptation",
+                "voice_synthesis",
+                "model_improvement"
+              ],
+              "type": "string",
+              "title": "Purpose"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Range"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2815,19 +4633,13 @@
           },
           "score_type": {
             "type": "string",
-            "enum": [
-              "unavailable",
-              "uncalibrated_model_score"
-            ],
+            "enum": ["unavailable", "uncalibrated_model_score"],
             "title": "Score Type",
             "default": "unavailable"
           },
           "decision": {
             "type": "string",
-            "enum": [
-              "needs_confirmation",
-              "unavailable"
-            ],
+            "enum": ["needs_confirmation", "unavailable"],
             "title": "Decision",
             "default": "needs_confirmation"
           },
@@ -2865,10 +4677,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "model_version",
-          "latency_ms"
-        ],
+        "required": ["model_version", "latency_ms"],
         "title": "ASRResponse"
       },
       "AcceptInvitation": {
@@ -2889,10 +4698,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "token",
-          "identityProofRef"
-        ],
+        "required": ["token", "identityProofRef"],
         "title": "AcceptInvitation"
       },
       "ApiMeta": {
@@ -2947,11 +4753,22 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "requestId",
-          "serverTime"
-        ],
+        "required": ["requestId", "serverTime"],
         "title": "ApiMeta"
+      },
+      "ApiReply_AuditDetail_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AuditDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[AuditDetail]"
       },
       "ApiReply_AvatarView_": {
         "properties": {
@@ -2964,10 +4781,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[AvatarView]"
       },
       "ApiReply_ChildOperation_": {
@@ -2981,10 +4795,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[ChildOperation]"
       },
       "ApiReply_ChildView_": {
@@ -2998,10 +4809,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[ChildView]"
       },
       "ApiReply_ConsentContext_": {
@@ -3015,10 +4823,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[ConsentContext]"
       },
       "ApiReply_ConsentImpactJob_": {
@@ -3032,10 +4837,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[ConsentImpactJob]"
       },
       "ApiReply_ConsentOperation_": {
@@ -3049,10 +4851,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[ConsentOperation]"
       },
       "ApiReply_ConsentPolicySnapshot_": {
@@ -3066,10 +4865,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[ConsentPolicySnapshot]"
       },
       "ApiReply_ConsentView_": {
@@ -3083,10 +4879,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[ConsentView]"
       },
       "ApiReply_CreatedMemberInvitation_": {
@@ -3100,11 +4893,64 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[CreatedMemberInvitation]"
+      },
+      "ApiReply_GrantContext_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GrantContext"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[GrantContext]"
+      },
+      "ApiReply_GrantManagementContext_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GrantManagementContext"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[GrantManagementContext]"
+      },
+      "ApiReply_GrantOperation_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GrantOperation"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[GrantOperation]"
+      },
+      "ApiReply_GrantView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/GrantView"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[GrantView]"
       },
       "ApiReply_InvitationAccepted_": {
         "properties": {
@@ -3117,10 +4963,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[InvitationAccepted]"
       },
       "ApiReply_MemberInvitationContext_": {
@@ -3134,10 +4977,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[MemberInvitationContext]"
       },
       "ApiReply_MemberInvitationOperation_": {
@@ -3151,10 +4991,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[MemberInvitationOperation]"
       },
       "ApiReply_MemberInvitation_": {
@@ -3168,11 +5005,50 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[MemberInvitation]"
+      },
+      "ApiReply_MemberMutationOperation_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MemberMutationOperation"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[MemberMutationOperation]"
+      },
+      "ApiReply_MemberSummary_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MemberSummary"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[MemberSummary]"
+      },
+      "ApiReply_MemberView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MemberView"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[MemberView]"
       },
       "ApiReply_OnboardingContext_": {
         "properties": {
@@ -3185,10 +5061,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[OnboardingContext]"
       },
       "ApiReply_OnboardingOperation_": {
@@ -3202,10 +5075,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[OnboardingOperation]"
       },
       "ApiReply_PreparedConsentView_": {
@@ -3219,11 +5089,22 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[PreparedConsentView]"
+      },
+      "ApiReply_RecordingView_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RecordingView"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[RecordingView]"
       },
       "ApiReply_RevokedConsent_": {
         "properties": {
@@ -3236,10 +5117,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[RevokedConsent]"
       },
       "ApiReply_tuple_AuditView__________": {
@@ -3257,10 +5135,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[tuple[AuditView, ...]]"
       },
       "ApiReply_tuple_ChildView__________": {
@@ -3278,10 +5153,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[tuple[ChildView, ...]]"
       },
       "ApiReply_tuple_ConsentView__________": {
@@ -3299,11 +5171,44 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[tuple[ConsentView, ...]]"
+      },
+      "ApiReply_tuple_GrantView__________": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/GrantView"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[tuple[GrantView, ...]]"
+      },
+      "ApiReply_tuple_MemberInvitation__________": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MemberInvitation"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[tuple[MemberInvitation, ...]]"
       },
       "ApiReply_tuple_MemberView__________": {
         "properties": {
@@ -3320,11 +5225,26 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "ApiReply[tuple[MemberView, ...]]"
+      },
+      "ApiReply_tuple_OrganizationChoice__________": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizationChoice"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["data", "meta"],
+        "title": "ApiReply[tuple[OrganizationChoice, ...]]"
       },
       "ArchiveChild": {
         "properties": {
@@ -3342,10 +5262,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "reason",
-          "expectedRevision"
-        ],
+        "required": ["reason", "expectedRevision"],
         "title": "ArchiveChild"
       },
       "AssignmentRule": {
@@ -3387,12 +5304,29 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "role",
-          "actions",
-          "maximumDurationSeconds"
-        ],
+        "required": ["role", "actions", "maximumDurationSeconds"],
         "title": "AssignmentRule"
+      },
+      "AuditDetail": {
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/AuditView"
+          },
+          "permissionChange": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PermissionChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["event", "permissionChange"],
+        "title": "AuditDetail"
       },
       "AuditDiff": {
         "properties": {
@@ -3410,10 +5344,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "fields",
-          "revision"
-        ],
+        "required": ["fields", "revision"],
         "title": "AuditDiff"
       },
       "AuditView": {
@@ -3567,18 +5498,13 @@
           },
           "model": {
             "type": "string",
-            "enum": [
-              "adapted",
-              "baseline"
-            ],
+            "enum": ["adapted", "baseline"],
             "title": "Model",
             "default": "adapted"
           }
         },
         "type": "object",
-        "required": [
-          "audio"
-        ],
+        "required": ["audio"],
         "title": "Body_transcribe_v1_asr_dysarthria_transcribe_post"
       },
       "Candidate": {
@@ -3602,9 +5528,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "text"
-        ],
+        "required": ["text"],
         "title": "Candidate"
       },
       "ChildOperation": {
@@ -3619,10 +5543,7 @@
           },
           "action": {
             "type": "string",
-            "enum": [
-              "update",
-              "archive"
-            ],
+            "enum": ["update", "archive"],
             "title": "Action"
           },
           "status": {
@@ -3637,12 +5558,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "operationId",
-          "childId",
-          "action",
-          "result"
-        ],
+        "required": ["operationId", "childId", "action", "result"],
         "title": "ChildOperation"
       },
       "ChildProfile": {
@@ -3692,9 +5608,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "nickname"
-        ],
+        "required": ["nickname"],
         "title": "ChildProfile"
       },
       "ChildView": {
@@ -3750,10 +5664,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "active",
-              "archived"
-            ],
+            "enum": ["active", "archived"],
             "title": "Status"
           },
           "revision": {
@@ -3776,10 +5687,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           },
           "capabilities": {
@@ -3828,10 +5736,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           },
           "policyVersion": {
@@ -3952,11 +5857,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "consentId",
-          "purpose",
-          "revokedAt"
-        ],
+        "required": ["consentId", "purpose", "revokedAt"],
         "title": "ConsentImpactInput"
       },
       "ConsentImpactJob": {
@@ -3980,12 +5881,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "queued",
-              "running",
-              "succeeded",
-              "failed"
-            ],
+            "enum": ["queued", "running", "succeeded", "failed"],
             "title": "Status"
           },
           "progress": {
@@ -4089,11 +5985,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "operationId",
-          "childId",
-          "result"
-        ],
+        "required": ["operationId", "childId", "result"],
         "title": "ConsentOperation"
       },
       "ConsentPolicySnapshot": {
@@ -4114,10 +6006,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           },
           "policyVersion": {
@@ -4279,10 +6168,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           }
         },
@@ -4359,11 +6245,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "nickname",
-          "verificationRef",
-          "consentId"
-        ],
+        "required": ["nickname", "verificationRef", "consentId"],
         "title": "CreateChildRequest"
       },
       "CreateConsent": {
@@ -4401,11 +6283,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "purpose",
-          "policyVersion",
-          "evidenceRef"
-        ],
+        "required": ["purpose", "policyVersion", "evidenceRef"],
         "title": "CreateConsent"
       },
       "CreateMemberInvitation": {
@@ -4562,12 +6440,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "invited",
-              "accepted",
-              "expired",
-              "revoked"
-            ],
+            "enum": ["invited", "accepted", "expired", "revoked"],
             "title": "Status"
           },
           "revision": {
@@ -4591,10 +6464,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           },
           "acceptancePath": {
@@ -4610,11 +6480,7 @@
           },
           "deliveryStatus": {
             "type": "string",
-            "enum": [
-              "not_sent",
-              "delivered",
-              "unknown"
-            ],
+            "enum": ["not_sent", "delivered", "unknown"],
             "title": "Deliverystatus",
             "default": "not_sent"
           }
@@ -4643,10 +6509,7 @@
       },
       "DataOrigin": {
         "type": "string",
-        "enum": [
-          "real",
-          "synthetic"
-        ]
+        "enum": ["real", "synthetic"]
       },
       "ErrorInfo": {
         "properties": {
@@ -4689,11 +6552,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "code",
-          "message",
-          "requestId"
-        ],
+        "required": ["code", "message", "requestId"],
         "title": "ErrorInfo"
       },
       "ErrorResponse": {
@@ -4704,9 +6563,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "title": "ErrorResponse"
       },
       "FieldError": {
@@ -4726,21 +6583,581 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "field",
-          "code",
-          "message"
-        ],
+        "required": ["field", "code", "message"],
         "title": "FieldError"
       },
       "Gender": {
         "type": "string",
-        "enum": [
-          "boy",
-          "girl",
-          "undisclosed"
-        ],
+        "enum": ["boy", "girl", "undisclosed"],
         "title": "Gender"
+      },
+      "GrantConfiguration": {
+        "properties": {
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "report.read",
+                "plan.read",
+                "plan.write",
+                "progress.read",
+                "audio.read"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "service",
+                "recognition_adaptation",
+                "voice_synthesis",
+                "model_improvement"
+              ]
+            },
+            "type": "array",
+            "title": "Purposes"
+          },
+          "consentId": {
+            "type": "string",
+            "title": "Consentid"
+          },
+          "purposeConsents": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeConsent"
+            },
+            "type": "array",
+            "title": "Purposeconsents"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          },
+          "orgId": {
+            "type": "string",
+            "title": "Orgid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scopes",
+          "purposes",
+          "consentId",
+          "purposeConsents",
+          "expiresAt",
+          "orgId"
+        ],
+        "title": "GrantConfiguration"
+      },
+      "GrantContext": {
+        "properties": {
+          "policy": {
+            "$ref": "#/components/schemas/GrantPolicy"
+          },
+          "currentGrant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrantView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["policy"],
+        "title": "GrantContext"
+      },
+      "GrantManagementContext": {
+        "properties": {
+          "childId": {
+            "type": "string",
+            "title": "Childid"
+          },
+          "guardianId": {
+            "type": "string",
+            "title": "Guardianid"
+          },
+          "relationshipId": {
+            "type": "string",
+            "title": "Relationshipid"
+          },
+          "relationshipRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Relationshiprevision"
+          },
+          "relationshipRole": {
+            "type": "string",
+            "const": "primary",
+            "title": "Relationshiprole"
+          },
+          "relationshipVerified": {
+            "type": "boolean",
+            "const": true,
+            "title": "Relationshipverified"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": ["synthetic", "real"],
+            "title": "Dataorigin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childId",
+          "guardianId",
+          "relationshipId",
+          "relationshipRevision",
+          "relationshipRole",
+          "relationshipVerified",
+          "timezone",
+          "dataOrigin"
+        ],
+        "title": "GrantManagementContext"
+      },
+      "GrantOperation": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "title": "Operationid"
+          },
+          "childId": {
+            "type": "string",
+            "title": "Childid"
+          },
+          "status": {
+            "type": "string",
+            "const": "completed",
+            "title": "Status",
+            "default": "completed"
+          },
+          "result": {
+            "$ref": "#/components/schemas/GrantView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["operationId", "childId", "result"],
+        "title": "GrantOperation"
+      },
+      "GrantPolicy": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/GrantSubject"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": ["synthetic", "real"],
+            "title": "Dataorigin"
+          },
+          "policyVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyversion"
+          },
+          "provisional": {
+            "type": "boolean",
+            "title": "Provisional",
+            "default": true
+          },
+          "approvalRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvalref"
+          },
+          "approvedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedat"
+          },
+          "validUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validuntil"
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "report.read",
+                "plan.read",
+                "plan.write",
+                "progress.read",
+                "audio.read"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes",
+            "default": []
+          },
+          "purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "service",
+                "recognition_adaptation",
+                "voice_synthesis",
+                "model_improvement"
+              ]
+            },
+            "type": "array",
+            "title": "Purposes",
+            "default": []
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/GrantRoleRule"
+            },
+            "type": "array",
+            "title": "Roles",
+            "default": []
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["available", "subject", "dataOrigin"],
+        "title": "GrantPolicy"
+      },
+      "GrantRoleRule": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "report.read",
+                "plan.read",
+                "plan.write",
+                "progress.read",
+                "audio.read"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["role", "scopes"],
+        "title": "GrantRoleRule"
+      },
+      "GrantSubject": {
+        "properties": {
+          "subjectType": {
+            "type": "string",
+            "enum": ["person", "organization"],
+            "title": "Subjecttype"
+          },
+          "subjectId": {
+            "type": "string",
+            "title": "Subjectid"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "orgId": {
+            "type": "string",
+            "title": "Orgid"
+          },
+          "organizationName": {
+            "type": "string",
+            "title": "Organizationname"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "membershipId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membershipid"
+          },
+          "membershipRevision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Membershiprevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subjectType",
+          "subjectId",
+          "displayName",
+          "orgId",
+          "organizationName"
+        ],
+        "title": "GrantSubject"
+      },
+      "GrantView": {
+        "properties": {
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "report.read",
+                "plan.read",
+                "plan.write",
+                "progress.read",
+                "audio.read"
+              ]
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "service",
+                "recognition_adaptation",
+                "voice_synthesis",
+                "model_improvement"
+              ]
+            },
+            "type": "array",
+            "title": "Purposes"
+          },
+          "consentId": {
+            "type": "string",
+            "title": "Consentid"
+          },
+          "purposeConsents": {
+            "items": {
+              "$ref": "#/components/schemas/PurposeConsent"
+            },
+            "type": "array",
+            "title": "Purposeconsents"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          },
+          "orgId": {
+            "type": "string",
+            "title": "Orgid"
+          },
+          "grantId": {
+            "type": "string",
+            "title": "Grantid"
+          },
+          "childId": {
+            "type": "string",
+            "title": "Childid"
+          },
+          "guardianId": {
+            "type": "string",
+            "title": "Guardianid"
+          },
+          "subjectType": {
+            "type": "string",
+            "enum": ["person", "organization"],
+            "title": "Subjecttype"
+          },
+          "subjectId": {
+            "type": "string",
+            "title": "Subjectid"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/GrantSubject"
+          },
+          "authorization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrantConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["configured", "active", "revoked", "expired"],
+            "title": "Status"
+          },
+          "effectiveStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["configured", "active", "revoked", "expired"]
+              },
+              {
+                "type": "string",
+                "const": "blocked"
+              }
+            ],
+            "title": "Effectivestatus"
+          },
+          "effectivePurposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "service",
+                "recognition_adaptation",
+                "voice_synthesis",
+                "model_improvement"
+              ]
+            },
+            "type": "array",
+            "title": "Effectivepurposes",
+            "default": []
+          },
+          "effectiveScopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "report.read",
+                "plan.read",
+                "plan.write",
+                "progress.read",
+                "audio.read"
+              ]
+            },
+            "type": "array",
+            "title": "Effectivescopes",
+            "default": []
+          },
+          "needsConfirmation": {
+            "type": "boolean",
+            "title": "Needsconfirmation"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "grantVersion": {
+            "type": "integer",
+            "title": "Grantversion"
+          },
+          "policyVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyversion"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": ["synthetic", "real"],
+            "title": "Dataorigin"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scopes",
+          "purposes",
+          "consentId",
+          "purposeConsents",
+          "expiresAt",
+          "orgId",
+          "grantId",
+          "childId",
+          "guardianId",
+          "subjectType",
+          "subjectId",
+          "subject",
+          "status",
+          "effectiveStatus",
+          "needsConfirmation",
+          "revision",
+          "grantVersion",
+          "policyVersion",
+          "createdAt",
+          "updatedAt",
+          "dataOrigin"
+        ],
+        "title": "GrantView"
       },
       "HTTPValidationError": {
         "properties": {
@@ -4766,10 +7183,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
+        "required": ["data", "meta"],
         "title": "IdentityResponse"
       },
       "IdentityView": {
@@ -4795,10 +7209,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "active",
-              "suspended"
-            ],
+            "enum": ["active", "suspended"],
             "title": "Status",
             "default": "active"
           },
@@ -4848,12 +7259,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "userId",
-          "identitySubject",
-          "displayName",
-          "roles"
-        ],
+        "required": ["userId", "identitySubject", "displayName", "roles"],
         "title": "IdentityView"
       },
       "InvitationAccepted": {
@@ -4902,10 +7308,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           }
         },
@@ -4935,9 +7338,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "credential"
-        ],
+        "required": ["credential"],
         "title": "LoginRequest"
       },
       "LogoutRequest": {
@@ -4951,9 +7352,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "sessionId"
-        ],
+        "required": ["sessionId"],
         "title": "LogoutRequest"
       },
       "MemberInvitation": {
@@ -5047,12 +7446,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "invited",
-              "accepted",
-              "expired",
-              "revoked"
-            ],
+            "enum": ["invited", "accepted", "expired", "revoked"],
             "title": "Status"
           },
           "revision": {
@@ -5076,10 +7470,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           }
         },
@@ -5137,12 +7528,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "orgId",
-          "membershipId",
-          "membershipRevision",
-          "policy"
-        ],
+        "required": ["orgId", "membershipId", "membershipRevision", "policy"],
         "title": "MemberInvitationContext"
       },
       "MemberInvitationOperation": {
@@ -5167,12 +7553,93 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "operationId",
-          "orgId",
-          "result"
-        ],
+        "required": ["operationId", "orgId", "result"],
         "title": "MemberInvitationOperation"
+      },
+      "MemberMutationOperation": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "title": "Operationid"
+          },
+          "orgId": {
+            "type": "string",
+            "title": "Orgid"
+          },
+          "status": {
+            "type": "string",
+            "const": "completed",
+            "title": "Status",
+            "default": "completed"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MemberView"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["operationId", "orgId", "result"],
+        "title": "MemberMutationOperation"
+      },
+      "MemberPermissions": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "therapist",
+              "collaborator",
+              "teacher",
+              "algorithm",
+              "annotator",
+              "support",
+              "reviewer",
+              "release_executor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "resourceIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Resourceids"
+          },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Actions"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["invited", "active", "suspended", "expired"],
+            "title": "Status"
+          },
+          "revision": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "resourceIds",
+          "actions",
+          "expiresAt",
+          "status",
+          "revision"
+        ],
+        "title": "MemberPermissions"
       },
       "MemberPolicy": {
         "properties": {
@@ -5187,10 +7654,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           },
           "policyVersion": {
@@ -5274,6 +7738,46 @@
         ],
         "title": "MemberPolicy"
       },
+      "MemberSummary": {
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "Orgid"
+          },
+          "totalMemberCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Totalmembercount"
+          },
+          "effectiveMemberCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Effectivemembercount"
+          },
+          "pendingInvitationCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Pendinginvitationcount"
+          },
+          "roleCounts": {
+            "items": {
+              "$ref": "#/components/schemas/RoleCount"
+            },
+            "type": "array",
+            "title": "Rolecounts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "orgId",
+          "totalMemberCount",
+          "effectiveMemberCount",
+          "pendingInvitationCount",
+          "roleCounts"
+        ],
+        "title": "MemberSummary"
+      },
       "MemberView": {
         "properties": {
           "membershipId": {
@@ -5309,12 +7813,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "invited",
-              "active",
-              "suspended",
-              "expired"
-            ],
+            "enum": ["invited", "active", "suspended", "expired"],
             "title": "Status"
           },
           "expiresAt": {
@@ -5400,12 +7899,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "invited",
-              "active",
-              "suspended",
-              "expired"
-            ],
+            "enum": ["invited", "active", "suspended", "expired"],
             "title": "Status"
           },
           "expiresAt": {
@@ -5440,10 +7934,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           },
           "rules": {
@@ -5510,11 +8001,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "available",
-          "dataOrigin",
-          "rules"
-        ],
+        "required": ["available", "dataOrigin", "rules"],
         "title": "OnboardingContext"
       },
       "OnboardingOperation": {
@@ -5525,11 +8012,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "prepared",
-              "completed",
-              "expired"
-            ],
+            "enum": ["prepared", "completed", "expired"],
             "title": "Status"
           },
           "childId": {
@@ -5546,11 +8029,177 @@
         },
         "additionalProperties": false,
         "type": "object",
+        "required": ["operationId", "status"],
+        "title": "OnboardingOperation"
+      },
+      "OrganizationChoice": {
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "title": "Orgid"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "dataOrigin": {
+            "type": "string",
+            "enum": ["synthetic", "real"],
+            "title": "Dataorigin"
+          },
+          "membershipId": {
+            "type": "string",
+            "title": "Membershipid"
+          },
+          "membershipRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Membershiprevision"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "orgId",
+          "name",
+          "dataOrigin",
+          "membershipId",
+          "membershipRevision",
+          "expiresAt"
+        ],
+        "title": "OrganizationChoice"
+      },
+      "PatchMember": {
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Expectedrevision"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "therapist",
+                  "collaborator",
+                  "teacher",
+                  "algorithm",
+                  "annotator",
+                  "support",
+                  "reviewer",
+                  "release_executor",
+                  "admin"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "resourceIds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resourceids"
+          },
+          "actions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actions"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["active", "suspended"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["expectedRevision"],
+        "title": "PatchMember"
+      },
+      "PermissionChange": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "title": "Operationid"
+          },
+          "membershipId": {
+            "type": "string",
+            "title": "Membershipid"
+          },
+          "before": {
+            "$ref": "#/components/schemas/MemberPermissions"
+          },
+          "after": {
+            "$ref": "#/components/schemas/MemberPermissions"
+          },
+          "policyVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policyversion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
         "required": [
           "operationId",
-          "status"
+          "membershipId",
+          "before",
+          "after",
+          "policyVersion"
         ],
-        "title": "OnboardingOperation"
+        "title": "PermissionChange"
       },
       "PolicyDocument": {
         "properties": {
@@ -5569,11 +8218,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "documentId",
-          "title",
-          "text"
-        ],
+        "required": ["documentId", "title", "text"],
         "title": "PolicyDocument"
       },
       "PrepareConsentRequest": {
@@ -5639,11 +8284,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "consentId",
-          "operationId",
-          "expiresAt"
-        ],
+        "required": ["consentId", "operationId", "expiresAt"],
         "title": "PreparedConsentView"
       },
       "ProfilePatch": {
@@ -5711,9 +8352,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "expectedRevision"
-        ],
+        "required": ["expectedRevision"],
         "title": "ProfilePatch"
       },
       "ProfileRules": {
@@ -5753,6 +8392,159 @@
         "type": "object",
         "title": "ProfileRules"
       },
+      "PurposeConsent": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "service",
+              "recognition_adaptation",
+              "voice_synthesis",
+              "model_improvement"
+            ],
+            "title": "Purpose"
+          },
+          "consentId": {
+            "type": "string",
+            "title": "Consentid"
+          },
+          "policyVersion": {
+            "type": "string",
+            "title": "Policyversion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["purpose", "consentId", "policyVersion"],
+        "title": "PurposeConsent"
+      },
+      "RecordingView": {
+        "properties": {
+          "recordingId": {
+            "type": "string",
+            "title": "Recordingid"
+          },
+          "childId": {
+            "type": "string",
+            "title": "Childid"
+          },
+          "consentIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Consentids"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "service",
+              "recognition_adaptation",
+              "voice_synthesis",
+              "model_improvement"
+            ],
+            "title": "Purpose"
+          },
+          "mime": {
+            "type": "string",
+            "const": "audio/wav",
+            "title": "Mime",
+            "default": "audio/wav"
+          },
+          "byteSize": {
+            "type": "integer",
+            "minimum": 44.0,
+            "title": "Bytesize"
+          },
+          "durationMs": {
+            "type": "integer",
+            "maximum": 30000.0,
+            "minimum": 100.0,
+            "title": "Durationms"
+          },
+          "sampleRate": {
+            "type": "integer",
+            "const": 16000,
+            "title": "Samplerate",
+            "default": 16000
+          },
+          "channels": {
+            "type": "integer",
+            "const": 1,
+            "title": "Channels",
+            "default": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256"
+          },
+          "retentionUntil": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retentionuntil"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ready", "deleted"],
+            "title": "Status",
+            "default": "ready"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision",
+            "default": 1
+          },
+          "dataOrigin": {
+            "type": "string",
+            "const": "synthetic",
+            "title": "Dataorigin",
+            "default": "synthetic"
+          },
+          "fixtureProvenance": {
+            "type": "string",
+            "const": "synthetic-square-wave-400hz-v1",
+            "title": "Fixtureprovenance",
+            "default": "synthetic-square-wave-400hz-v1"
+          },
+          "mediaPath": {
+            "type": "string",
+            "title": "Mediapath"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "createdBy": {
+            "type": "string",
+            "title": "Createdby"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recordingId",
+          "childId",
+          "consentIds",
+          "purpose",
+          "byteSize",
+          "durationMs",
+          "sha256",
+          "retentionUntil",
+          "mediaPath",
+          "createdAt",
+          "updatedAt",
+          "createdBy"
+        ],
+        "title": "RecordingView"
+      },
       "RevokeConsent": {
         "properties": {
           "reason": {
@@ -5767,11 +8559,27 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "reason",
-          "expectedRevision"
-        ],
+        "required": ["reason", "expectedRevision"],
         "title": "RevokeConsent"
+      },
+      "RevokeInvitation": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["reason", "expectedRevision"],
+        "title": "RevokeInvitation"
       },
       "RevokedConsent": {
         "properties": {
@@ -5854,10 +8662,7 @@
           },
           "dataOrigin": {
             "type": "string",
-            "enum": [
-              "synthetic",
-              "real"
-            ],
+            "enum": ["synthetic", "real"],
             "title": "Dataorigin"
           },
           "impactJobId": {
@@ -5900,6 +8705,123 @@
           "admin"
         ],
         "title": "Role"
+      },
+      "RoleCount": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "therapist",
+              "collaborator",
+              "teacher",
+              "algorithm",
+              "annotator",
+              "support",
+              "reviewer",
+              "release_executor",
+              "admin"
+            ],
+            "title": "Role"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["role", "count"],
+        "title": "RoleCount"
+      },
+      "SaveGrant": {
+        "properties": {
+          "subjectType": {
+            "type": "string",
+            "enum": ["person", "organization"],
+            "title": "Subjecttype"
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "report.read",
+                "plan.read",
+                "plan.write",
+                "progress.read",
+                "audio.read"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Scopes"
+          },
+          "purposes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "service",
+                "recognition_adaptation",
+                "voice_synthesis",
+                "model_improvement"
+              ]
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Purposes"
+          },
+          "consentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consentid"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["configured", "active", "revoked"],
+            "title": "Status"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expectedrevision"
+          },
+          "orgId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orgid"
+          },
+          "confirmPlanWrite": {
+            "type": "boolean",
+            "title": "Confirmplanwrite",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "subjectType",
+          "scopes",
+          "purposes",
+          "consentId",
+          "expiresAt",
+          "status",
+          "expectedRevision"
+        ],
+        "title": "SaveGrant"
       },
       "SessionMeta": {
         "properties": {
@@ -5957,11 +8879,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "text",
-          "start_seconds",
-          "end_seconds"
-        ],
+        "required": ["text", "start_seconds", "end_seconds"],
         "title": "SpeechSegment"
       },
       "ValidationError": {
@@ -5997,11 +8915,7 @@
           }
         },
         "type": "object",
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
+        "required": ["loc", "msg", "type"],
         "title": "ValidationError"
       }
     }
