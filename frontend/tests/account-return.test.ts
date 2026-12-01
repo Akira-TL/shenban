@@ -88,3 +88,16 @@ test("管理返回不接收额外资料或任意跳转地址", () => {
     assert.equal(onboardingReturnPath(query), null, query);
   }
 });
+
+test("成员与接受邀请仅可返回固定页面，不携带邀请或身份材料", () => {
+  assert.equal(onboardingReturnPath("?next=%2Fteam"), "/team");
+  assert.equal(onboardingReturnPath("?next=%2Finvitations%2Faccept"), "/invitations/accept");
+  for (const query of [
+    "?next=/team&orgId=private",
+    "?next=/invitations/accept&token=secret",
+    "?next=/invitations/accept&identityProofRef=secret",
+    "?next=/team&next=/team",
+    "?next=%2Finvitations%2Faccept%23token%3Dsecret",
+  ])
+    assert.equal(onboardingReturnPath(query), null, query);
+});

@@ -179,7 +179,16 @@ function setButton(id: string, icon: string, label: string, loading: boolean): v
 function showReturn(state: AccountState): void {
   const returnPath = onboardingReturnPath(window.location.search);
   const destination = returnPath ?? "/";
-  const label = destination === "/children" ? "返回孩子管理" : returnPath ? "返回引导" : "返回表达";
+  const label =
+    destination === "/children"
+      ? "返回孩子管理"
+      : destination === "/team"
+        ? "返回权限与成员"
+        : destination === "/invitations/accept"
+          ? "返回接受邀请"
+          : returnPath
+            ? "返回引导"
+            : "返回表达";
   required("account-back", HTMLAnchorElement).href = destination;
   setText("account-back-label", label);
   const unavailableBack = required("unavailable-back", HTMLAnchorElement);
