@@ -72,6 +72,7 @@ export async function revokeMemberInvitation(
     invitation.revision !== submitted.expectedRevision + 1 ||
     reply.meta.revision !== invitation.revision ||
     reply.meta.operationId.toLowerCase() !== key.toLowerCase() ||
+    !noLaterThan(invitation.updatedAt, reply.meta.serverTime) ||
     noLaterThan(invitation.expiresAt, invitation.updatedAt)
   )
     throw invalidMemberInvitationResponse(reply, true);
