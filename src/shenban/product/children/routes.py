@@ -91,6 +91,7 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         child = registration.create(session, body, idempotency_key, meta.request_id)
         meta.revision = child.revision
+        meta.server_time = access.clock()
         return ApiReply(data=child, meta=meta)
 
     @router.get("/children/{child_id}")
