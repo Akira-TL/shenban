@@ -1,9 +1,49 @@
+import { isUuid } from "../children/contracts.ts";
+
+function familyReturn(value: string): string | null {
+  const origin = "https://return.invalid";
+  const url = new URL(value, origin);
+  if (
+    url.origin !== origin ||
+    url.pathname !== "/family" ||
+    url.hash ||
+    value !== url.pathname + url.search
+  )
+    return null;
+  const keys = [...url.searchParams.keys()];
+  if (
+    new Set(keys).size !== keys.length ||
+    keys.some((key) => !["childId", "subjectType", "subjectId", "orgId"].includes(key))
+  )
+    return null;
+  const child = url.searchParams.get("childId");
+  if (child !== null && !isUuid(child)) return null;
+  const subject = url.searchParams.get("subjectId");
+  const type = url.searchParams.get("subjectType");
+  const organization = url.searchParams.get("orgId");
+  if (subject !== null || type !== null || organization !== null) {
+    if (
+      !isUuid(subject) ||
+      (type !== "person" && type !== "organization") ||
+      (organization !== null && !isUuid(organization)) ||
+      (type === "person" && organization === null) ||
+      (type === "organization" &&
+        organization !== null &&
+        organization.toLowerCase() !== subject.toLowerCase())
+    )
+      return null;
+  }
+  return value;
+}
+
 export function onboardingReturnPath(search: string): string | null {
   const parameters = new URLSearchParams(search);
   if (parameters.getAll("next").length !== 1) {
     return null;
   }
   const destination = parameters.get("next");
+  if (destination?.startsWith("/family"))
+    return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
   if (
     destination === "/children" ||
     destination === "/team" ||
