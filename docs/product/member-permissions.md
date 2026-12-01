@@ -50,6 +50,8 @@
 
 ## 验证
 
+`frontend/src/member-mutations/index.ts`提供机构分页、全机构汇总、当前成员、权限修改和私有操作恢复五个调用，严格校验机构、成员、版本、操作标识、提交字段及时间。客户端保留明确失败与结果未知的区别，不缓存失权后的成员资料。`logs/member-mutations-client-live-green.log`记录真实运行服务上的五个调用、同键及操作恢复、旧版本409、停用后有效成员减少和重新启用；实际成员版本推进至5。首次联调发现的时间契约缺陷记录在 `logs/member-mutations-client-live-red.log`，对应后端已单独修复。该验证没有替换响应，结束退出本次会话并清理已消费凭证；不代表正式机构政策或M08页面已验收。
+
 实际TypeScript客户端联调发现更新虽已提交，响应的 `serverTime` 却在提交前生成，早于成员 `updatedAt`，完整契约校验因此正确拒绝确认成功。推进时钟的真实应用测试复现同一问题（`logs/member-response-time-red.log`），接口现于服务完成后写入响应时刻，保留原请求标识及审计关联；回归见 `logs/member-response-time-green.log`。没有为通过联调放宽客户端时间一致性校验。
 
 当前Agent复查发现，最后管理员保护原先只统计状态、期限、账号和动作，未重新核对接替者的启用依据。受控损坏第二管理员的接受引用后，停用首位管理员曾错误返回200；记录见 `logs/member-administrator-activation-red.log`。现按同事务的实际成员和启用来源逐一核验候选者，损坏或不匹配的来源不能充当接替者。修复用例、动作/资源不足和合法双管理员自停用三项通过，见 `logs/member-administrator-activation-green.log`。
