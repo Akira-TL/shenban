@@ -29,7 +29,7 @@ export SHENBAN_ALLOW_SYNTHETIC_DATA="${SHENBAN_ALLOW_SYNTHETIC_DATA:-1}"
 port="${SHENBAN_API_PORT:-8765}"
 printf '本地演示：http://127.0.0.1:%s；日志：logs/inference-api.log\n' "$port"
 uv run --no-cache --frozen --no-sync python -m uvicorn shenban.api.app:create_app \
-  --factory --host 127.0.0.1 --port "$port" --workers 1 \
+  --factory --host 127.0.0.1 --port "$port" --workers 1 --no-access-log \
   --limit-concurrency 64 --timeout-graceful-shutdown 30 >> logs/inference-api.log 2>&1 &
 server_pid=$!
 wait "$server_pid"
