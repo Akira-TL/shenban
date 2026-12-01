@@ -1,11 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal, Required, TypedDict
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from shenban.api.app import create_app
+from shenban.api.service import SpeechService
 from shenban.product.audits.models import AuditView
 from shenban.product.database import connect
 from shenban.product.errors import ApiModel, ErrorResponse
@@ -18,6 +20,7 @@ from shenban.product.organizations.invitations.models import CreatedMemberInvita
 from shenban.product.organizations.members.models import MemberView
 from shenban.product.responses import ApiReply
 
+from ..support import NoSpeech
 from .support import InvitationPayload, OrganizationInvitationTestCase
 
 
@@ -150,6 +153,29 @@ class MemberMutationTests(OrganizationInvitationTestCase):
         conflict = self.sender.patch(path, json=body, headers={**headers, "Idempotency-Key": str(uuid4())})
         self.assertEqual(conflict.status_code, 409)
         self.assertEqual(ErrorResponse.model_validate_json(conflict.content).error.current_revision, 2)
+
+    def test_response_time_is_not_earlier_than_the_committed_member_update(self) -> None:
+        member = self.accepted_admin()
+
+        def advancing_clock() -> datetime:
+            self.now += timedelta(milliseconds=1)
+            return self.now
+
+        app = create_app(
+            SpeechService(NoSpeech(), self.root / "audio"),
+            product_settings=self.settings,
+            product_clock=advancing_clock,
+        )
+        with TestClient(app, base_url="https://testserver") as client:
+            client.cookies.update(self.sender.cookies)
+            response = client.patch(
+                f"/api/v1/ops/members/{member.membership_id}",
+                json={"expectedRevision": 1, "actions": ["members.read"]},
+                headers=self.headers,
+            )
+            self.assertEqual(response.status_code, 200)
+            reply = ApiReply[MemberView].model_validate_json(response.content)
+            self.assertGreaterEqual(reply.meta.server_time, reply.data.updated_at)
 
     def test_suspension_revokes_cookies_credentials_and_pending_invitations_without_changing_other_org(self) -> None:
         member = self.accepted_admin()

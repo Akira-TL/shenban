@@ -65,5 +65,6 @@ def mount_member_mutations(router: APIRouter, access: ProductAccess) -> None:
             )
         meta = response_meta(response, access.clock)
         value = service.mutate(session, str(org_id), str(membership_id), body, idempotency_key, meta.request_id)
+        meta.server_time = access.clock()
         meta.operation_id, meta.revision = value.operation_id, value.result.revision
         return ApiReply(data=value.result, meta=meta)

@@ -50,6 +50,8 @@
 
 ## 验证
 
+实际TypeScript客户端联调发现更新虽已提交，响应的 `serverTime` 却在提交前生成，早于成员 `updatedAt`，完整契约校验因此正确拒绝确认成功。推进时钟的真实应用测试复现同一问题（`logs/member-response-time-red.log`），接口现于服务完成后写入响应时刻，保留原请求标识及审计关联；回归见 `logs/member-response-time-green.log`。没有为通过联调放宽客户端时间一致性校验。
+
 当前Agent复查发现，最后管理员保护原先只统计状态、期限、账号和动作，未重新核对接替者的启用依据。受控损坏第二管理员的接受引用后，停用首位管理员曾错误返回200；记录见 `logs/member-administrator-activation-red.log`。现按同事务的实际成员和启用来源逐一核验候选者，损坏或不匹配的来源不能充当接替者。修复用例、动作/资源不足和合法双管理员自停用三项通过，见 `logs/member-administrator-activation-green.log`。
 
 测试边界为真实应用公开接口，使用临时SQLite和真实Cookie会话。第二位管理员通过实际创建邀请、本机身份匹配证据和API-11接受形成。身份替换、缺少启用来源、存储缺失和提交故障使用明确标记的受控故障或存量资料，不把直接构造有效成员当作接口证据。
