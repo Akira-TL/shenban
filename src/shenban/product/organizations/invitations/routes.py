@@ -15,8 +15,10 @@ from shenban.product.organizations.invitations.models import (
     MemberInvitation,
     MemberInvitationContext,
     MemberInvitationOperation,
+    RevokeInvitation,
 )
 from shenban.product.organizations.invitations.reads import MemberInvitationReads
+from shenban.product.organizations.invitations.revoke import MemberInvitationRevoker
 from shenban.product.responses import ApiReply, response_meta
 
 
@@ -24,6 +26,29 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
     creator = MemberInvitationCreator(access)
     reads = MemberInvitationReads(access)
     acceptor = MemberInvitationAcceptor(access)
+    revoker = MemberInvitationRevoker(access)
+
+    @router.post("/ops/member-invitations/{invitation_id}/revoke")
+    def revoke(
+        invitation_id: UUID,
+        body: RevokeInvitation,
+        request: Request,
+        response: Response,
+        x_organization_id: Annotated[UUID | None, Header()] = None,
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> ApiReply[MemberInvitation]:
+        session = access.write(request)
+        meta = response_meta(response, access.clock)
+        result = revoker.revoke(
+            session,
+            organization_selection(request, x_organization_id),
+            str(invitation_id),
+            body,
+            idempotency_key,
+            meta.request_id,
+        )
+        meta.operation_id, meta.revision = result.operation_id, result.result.revision
+        return ApiReply(data=result.result, meta=meta)
 
     @router.post("/invitations/{invitation_id}/accept")
     def accept(

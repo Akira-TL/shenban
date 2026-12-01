@@ -69,6 +69,13 @@ CREATE TABLE IF NOT EXISTS product_invitation_acceptance_evidence (
     evidence_json TEXT NOT NULL,
     accepted_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS product_member_invitation_revocations (
+    invitation_id TEXT PRIMARY KEY REFERENCES product_member_invitations(invitation_id),
+    actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    operation_id TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    revoked_at REAL NOT NULL
+);
 CREATE TRIGGER IF NOT EXISTS product_member_invitation_immutable
 BEFORE UPDATE OF org_id, inviter_id, inviter_provider, inviter_subject, inviter_membership_id,
 inviter_membership_revision, invitee_identity_hash, recipient_ref, name, role, resources_json,
