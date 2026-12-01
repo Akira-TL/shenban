@@ -1,0 +1,161 @@
+import type { ConsentPurpose } from "../../consents/contracts.ts";
+import type { FamilyWorkspace } from "../flow/workspace.ts";
+import type { GrantEditor } from "./editor.ts";
+import type { FamilyReadDialogs } from "./read-dialogs.ts";
+import type { GrantRequests } from "./requests.ts";
+import type { FamilyConsentEditor } from "./consents/index.ts";
+import { familyReturn } from "./navigation.ts";
+
+interface Host {
+  readonly workspace: FamilyWorkspace;
+  readonly editor: GrantEditor;
+  readonly reads: FamilyReadDialogs;
+  readonly requests: GrantRequests;
+  readonly consents: FamilyConsentEditor;
+  prepare(destination: string): Promise<boolean>;
+  closeEditors(): void;
+  boot(): Promise<void>;
+  recipientLink(): string | null;
+}
+
+function purpose(value: string | undefined): ConsentPurpose | null {
+  return value === "service" ||
+    value === "recognition_adaptation" ||
+    value === "voice_synthesis" ||
+    value === "model_improvement"
+    ? value
+    : null;
+}
+
+export class FamilyActions {
+  private readonly host: Host;
+  constructor(host: Host) {
+    this.host = host;
+  }
+
+  async handle(button: HTMLElement): Promise<void> {
+    const action = button.dataset.action;
+    const { workspace, editor, reads, requests, consents } = this.host;
+    if (action === "dialog-close" || action === "consent-write-close") {
+      if (consents.active) consents.close();
+      else if (editor.active) editor.cancel();
+      else reads.close();
+      return;
+    }
+    if (action === "consent-write-query") {
+      await consents.queryPending();
+      return;
+    }
+    if (action === "consent-pending-query") {
+      const selected = purpose(button.dataset.purpose);
+      if (!selected || !(await this.host.prepare("核对原用途提交"))) return;
+      await consents.openCreate(selected);
+      if (consents.pending?.operationId === button.dataset.operationId)
+        await consents.queryPending();
+      return;
+    }
+    if (
+      action === "account" ||
+      (action === "navigate" && button.dataset.destination === "profile")
+    ) {
+      if (await this.host.prepare("进入账号页面"))
+        location.assign(`/account?next=${encodeURIComponent(familyReturn(workspace.selectedId))}`);
+      return;
+    }
+    if (action === "back") {
+      if (await this.host.prepare("返回儿童档案"))
+        location.assign(
+          `/children${workspace.selectedId ? `?childId=${encodeURIComponent(workspace.selectedId)}` : ""}`,
+        );
+      return;
+    }
+    if (action === "page-retry") {
+      if (await this.host.prepare("重新读取本页")) await this.host.boot();
+      return;
+    }
+    if (action === "notice-dismiss") {
+      workspace.patch({ notice: null });
+      return;
+    }
+    if (action === "children-open") {
+      if (await this.host.prepare("选择另一位儿童")) reads.open("children", action);
+      return;
+    }
+    if (action === "children-retry" || action === "children-more") {
+      await workspace.loadChildren(action === "children-more");
+      return;
+    }
+    if (action === "children-select" && button.dataset.childId) {
+      if (!(await this.host.prepare("切换当前儿童"))) return;
+      await workspace.selectChild(button.dataset.childId, true);
+      requests.restore();
+      return;
+    }
+    if (action === "grants-refresh" || action === "grants-more") {
+      await workspace.refreshGrants(action === "grants-more");
+      return;
+    }
+    if (action === "pending-query") {
+      const pending = requests.currentPending();
+      if (pending) await requests.query(pending);
+      return;
+    }
+    if (action === "pending-finish") {
+      requests.finishReview();
+      return;
+    }
+    if (action === "grant-add") {
+      if (workspace.state.newGrantEntry.enabled && (await this.host.prepare("新增协同对象配置")))
+        reads.open("recipient", action, this.host.recipientLink() ?? "");
+      return;
+    }
+    if (action === "grant-refresh-context") {
+      await editor.reload();
+      return;
+    }
+    if (action === "grant-confirm-enable" || action === "grant-confirm-revoke") {
+      await editor.submitConfirmation();
+      return;
+    }
+    if (action === "consents-open") {
+      if ((await this.host.prepare("查看用途同意")) && (await workspace.revalidate()))
+        reads.open("consents", action);
+      return;
+    }
+    if (action === "consents-refresh" || action === "consents-more") {
+      await workspace.refreshConsents(action === "consents-more");
+      if (workspace.state.canManage) reads.open("consents", "consents-open");
+      return;
+    }
+    if (action === "consent-create") {
+      const selected = purpose(button.dataset.purpose);
+      if (selected && (await this.host.prepare("查看并确认单独用途")))
+        await consents.openCreate(selected);
+      return;
+    }
+    if (action === "consent-revoke") {
+      const consent = workspace.currentConsents.find(
+        (item) => item.consentId === button.dataset.consentId,
+      );
+      if (consent && (await this.host.prepare("核对这项用途的撤回")))
+        await consents.openRevoke(consent);
+      return;
+    }
+    if (action === "consent-document" && button.dataset.consentId) {
+      if (await this.host.prepare("阅读不可变同意全文"))
+        await reads.document(button.dataset.consentId);
+      return;
+    }
+    if (action === "consent-document-retry" && reads.currentDocumentId) {
+      await reads.document(reads.currentDocumentId);
+      return;
+    }
+    const grant = workspace.state.grants.items.find(
+      (item) => item.grantId === button.dataset.grantId,
+    );
+    if (!grant || !["grant-edit", "grant-enable", "grant-revoke"].includes(action ?? "")) return;
+    if (!(await this.host.prepare("核对该对象授权"))) return;
+    if (action === "grant-edit") await editor.open(grant);
+    else await editor.confirm(grant, action === "grant-enable" ? "enable" : "revoke");
+  }
+}

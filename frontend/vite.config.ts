@@ -13,6 +13,7 @@ export default defineConfig({
           new URL("./invitation-acceptance.html", import.meta.url),
         ),
         team: fileURLToPath(new URL("./team.html", import.meta.url)),
+        family: fileURLToPath(new URL("./family.html", import.meta.url)),
       },
     },
   },
