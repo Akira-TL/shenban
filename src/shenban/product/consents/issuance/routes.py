@@ -32,6 +32,7 @@ def mount_consent_issuance(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         operation = service.create(session, str(child_id), body, idempotency_key, meta.request_id)
         meta.operation_id, meta.revision = operation.operation_id, operation.result.revision
+        meta.server_time = access.clock()
         return ApiReply(data=operation.result, meta=meta)
 
     @router.get("/consent-operations/{operation_id}")
