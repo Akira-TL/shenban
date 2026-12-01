@@ -12,6 +12,7 @@ from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
 from shenban.product.identity.models import ActiveSession, IdentityResponse, LoginRequest, LogoutRequest, SessionMeta
 from shenban.product.identity.store import csrf_token
+from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 
 
@@ -74,5 +75,6 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
     mount_avatars(router, access)
     mount_consents(router, access)
     mount_members(router, access)
+    mount_member_invitations(router, access)
     mount_audits(router, access)
     app.include_router(router)

@@ -112,10 +112,17 @@ async def handle_product_validation(request: Request, error: Exception) -> JSONR
         "actorId",
         "start",
         "end",
+        "orgId",
+        "inviteeContact",
+        "name",
+        "resourceIds",
+        "actions",
+        "token",
+        "identityProofRef",
     )
     fields = tuple(
         FieldError(
-            field=str(item["loc"][-1]) if item["loc"][-1] in allowed_fields else "request",
+            field=next((str(part) for part in reversed(item["loc"]) if part in allowed_fields), "request"),
             code="INVALID_FIELD",
             message="请检查此项输入",
         )

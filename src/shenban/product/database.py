@@ -24,6 +24,9 @@ class ProductSettings:
     allow_synthetic_data: bool = False
     guardian_gateway_url: str | None = None
     guardian_gateway_token: str | None = field(default=None, repr=False)
+    member_gateway_url: str | None = None
+    member_gateway_token: str | None = field(default=None, repr=False)
+    invitation_signing_key: str | None = field(default=None, repr=False)
 
     @classmethod
     def from_environment(cls) -> Self:
@@ -33,6 +36,9 @@ class ProductSettings:
             allow_synthetic_data=os.environ.get("SHENBAN_ALLOW_SYNTHETIC_DATA") == "1",
             guardian_gateway_url=os.environ.get("SHENBAN_GUARDIAN_GATEWAY_URL"),
             guardian_gateway_token=os.environ.get("SHENBAN_GUARDIAN_GATEWAY_TOKEN"),
+            member_gateway_url=os.environ.get("SHENBAN_MEMBER_GATEWAY_URL"),
+            member_gateway_token=os.environ.get("SHENBAN_MEMBER_GATEWAY_TOKEN"),
+            invitation_signing_key=os.environ.get("SHENBAN_INVITATION_SIGNING_KEY"),
         )
 
     @property
