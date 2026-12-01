@@ -323,7 +323,10 @@ function phaseMessage(state: TeamDialogState): string {
 }
 
 function invalidTarget(state: TeamDialogState): boolean {
-  if (state.kind === "edit") return state.member?.orgId !== state.orgId;
+  if (state.kind === "edit")
+    return (
+      state.member?.orgId !== state.orgId || !["active", "suspended"].includes(state.member.status)
+    );
   if (state.kind === "toggle") {
     return (
       state.member?.orgId !== state.orgId || !["active", "suspended"].includes(state.member.status)

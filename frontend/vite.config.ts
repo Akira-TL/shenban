@@ -12,6 +12,7 @@ export default defineConfig({
         invitationAcceptance: fileURLToPath(
           new URL("./invitation-acceptance.html", import.meta.url),
         ),
+        team: fileURLToPath(new URL("./team.html", import.meta.url)),
       },
     },
   },
