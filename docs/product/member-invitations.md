@@ -69,6 +69,14 @@
 
 `logs/invitation-revocation-red.log`先观察到接口404，随后4项撤销接口用例通过，记录为`logs/invitation-revocation-checked.log`；已接受邀请拒绝撤销且成员仍有效的用例另见`logs/invitation-revocation-accepted.log`。验证含四路并发一次事件、跨应用恢复、原令牌失效、密钥不可用、输入和范围拒绝，不代表正式投递或页面验收。
 
+## 邀请清单
+
+`GET /ops/member-invitations`与成员清单分开，返回本机构真实邀请。支持名称或角色搜索`q`、`role`、`status`、`limit`、`cursor`，默认20条、最多100条，按创建时刻和邀请标识降序。默认显示全部状态，传`status=invited`只看当前待接受项；达到截止时刻立即按`expired`筛选，已接受或已撤销状态不被过期覆盖。
+
+每页重查有效机构成员及`members.read`、资源与来源，游标绑定原账号、机构和规范化筛选。新增较新记录通过刷新取得，切换机构或筛选重新从首个位置读取。清单不返回测试令牌、分享路径或联系方式，不为展示补写邀请。普通读取与列表复用同一行转换，单页不逐条额外查询。
+
+`logs/invitation-listing-red.log`先观察到404；随后3项清单接口用例通过，记录为`logs/invitation-listing-final.log`，包括实际创建25份邀请的20/5分页、相同时刻稳定顺序、撤销/到期筛选、搜索空态、游标机构和条件绑定及输入边界。共享读取抽取后的原创建恢复与撤销2项回归见`logs/invitation-listing-read-regression.log`；这些证据不替代M08页面或正式渠道验收。
+
 ## 前端调用与实际网络验证
 
 前端入口为`frontend/src/member-invitations/index.ts`，提供当前邀请上下文、创建、当前邀请读取及原操作恢复四个函数。请求使用实际同源会话与会话防跨站请求令牌，不缓存或持久保存敏感材料。客户端检查原机构、邀请、操作标识、角色、动作、资源及期限；测试分享材料须为严格同源相对路径，不能含外部主机、查询参数或重复片段键。写入取消、超时、网络、5xx或响应不明均保留`outcomeUnknown`，页面用原机构与原键恢复，不显示取消已经回滚。

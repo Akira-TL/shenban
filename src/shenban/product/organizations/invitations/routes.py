@@ -7,11 +7,14 @@ from shenban.product.access import ProductAccess
 from shenban.product.organizations.access import organization_selection
 from shenban.product.organizations.invitations.accept import MemberInvitationAcceptor
 from shenban.product.organizations.invitations.create import MemberInvitationCreator
+from shenban.product.organizations.invitations.listing.models import InvitationFilters
+from shenban.product.organizations.invitations.listing.service import MemberInvitationListing
 from shenban.product.organizations.invitations.models import (
     AcceptInvitation,
     CreatedMemberInvitation,
     CreateMemberInvitation,
     InvitationAccepted,
+    InvitationStatus,
     MemberInvitation,
     MemberInvitationContext,
     MemberInvitationOperation,
@@ -19,6 +22,7 @@ from shenban.product.organizations.invitations.models import (
 )
 from shenban.product.organizations.invitations.reads import MemberInvitationReads
 from shenban.product.organizations.invitations.revoke import MemberInvitationRevoker
+from shenban.product.organizations.members.models import MemberRole
 from shenban.product.responses import ApiReply, response_meta
 
 
@@ -27,6 +31,30 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
     reads = MemberInvitationReads(access)
     acceptor = MemberInvitationAcceptor(access)
     revoker = MemberInvitationRevoker(access)
+    listing = MemberInvitationListing(access)
+
+    @router.get("/ops/member-invitations")
+    def invitations(
+        request: Request,
+        response: Response,
+        x_organization_id: Annotated[UUID | None, Header()] = None,
+        q: Annotated[str, Query(max_length=100)] = "",
+        role: MemberRole | None = None,
+        status: InvitationStatus | None = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+        cursor: Annotated[str | None, Query(max_length=2048)] = None,
+    ) -> ApiReply[tuple[MemberInvitation, ...]]:
+        session = access.session(request)
+        page = listing.list(
+            session,
+            organization_selection(request, x_organization_id),
+            InvitationFilters(q=q, role=role, status=status),
+            limit=limit,
+            cursor=cursor,
+        )
+        meta = response_meta(response, access.clock)
+        meta.next_cursor, meta.has_more = page.next_cursor, page.next_cursor is not None
+        return ApiReply(data=page.invitations, meta=meta)
 
     @router.post("/ops/member-invitations/{invitation_id}/revoke")
     def revoke(

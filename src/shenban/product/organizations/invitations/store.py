@@ -35,6 +35,10 @@ def read_invitation(
     ).fetchone()
     if row is None:
         raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可读取的机构邀请")
+    return invitation_from_row(row)
+
+
+def invitation_from_row(row: sqlite3.Row) -> InvitationRecord:
     lists = TypeAdapter(tuple[str, ...])
     view = MemberInvitation(
         invitation_id=row["invitation_id"],
