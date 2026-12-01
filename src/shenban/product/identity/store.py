@@ -232,7 +232,7 @@ class IdentityStore:
                 (now.timestamp(), session.session_id, secret_digest(session.token)),
             )
 
-    def assert_current(self, connection: sqlite3.Connection, session: ActiveSession, now: datetime, role: Role) -> None:
+    def current_identity(self, connection: sqlite3.Connection, session: ActiveSession, now: datetime) -> IdentityView:
         row = connection.execute(
             "SELECT 1 FROM identity_sessions WHERE session_id = ? AND digest = ? AND user_id = ? "
             "AND revoked_at IS NULL AND expires_at > ?",
@@ -241,10 +241,14 @@ class IdentityStore:
         if row is None:
             raise expired()
         identity = self.identity(connection, session.identity.user_id, now=now)
-        if role not in identity.roles:
-            raise ProductError(403, "GRANT_DENIED", "当前身份不再拥有此项权限")
         if (identity.identity_provider, identity.identity_subject) != (
             session.identity.identity_provider,
             session.identity.identity_subject,
         ):
             raise expired()
+        return identity
+
+    def assert_current(self, connection: sqlite3.Connection, session: ActiveSession, now: datetime, role: Role) -> None:
+        identity = self.current_identity(connection, session, now)
+        if role not in identity.roles:
+            raise ProductError(403, "GRANT_DENIED", "当前身份不再拥有此项权限")
