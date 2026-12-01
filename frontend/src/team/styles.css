@@ -1,0 +1,6 @@
+@import "@fontsource-variable/noto-sans-sc";
+@import "@phosphor-icons/web/regular";
+@import "./styles/base.css";
+@import "./styles/workspace.css";
+@import "./styles/table.css";
+@import "./styles/responsive.css";

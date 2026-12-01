@@ -1,0 +1,417 @@
+.team-dialog.team-dialog-mutation {
+  width: min(44rem, calc(100% - 2rem));
+  max-width: calc(100% - 2rem);
+  max-height: calc(100svh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--team-border, #d5dff3);
+  border-radius: 1.25rem;
+  color: var(--team-ink, #172448);
+  background: #fff;
+  box-shadow: 0 1.5rem 5rem #17244830;
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.team-dialog.team-dialog-mutation::backdrop {
+  background: #152b5666;
+}
+
+.team-dialog.team-dialog-mutation,
+.team-dialog.team-dialog-mutation * {
+  box-sizing: border-box;
+}
+
+.team-dialog .team-dialog-form,
+.team-dialog .team-dialog-body,
+.team-dialog .team-dialog-fields,
+.team-dialog .team-dialog-confirmation,
+.team-dialog .team-dialog-completion {
+  display: grid;
+  min-width: 0;
+  gap: 1.25rem;
+}
+
+.team-dialog .team-dialog-form {
+  gap: 0;
+}
+
+.team-dialog .team-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.5rem 1.75rem 1.25rem;
+  border-bottom: 1px solid #e5ebf8;
+  background: #f7faff;
+}
+
+.team-dialog .team-dialog-header > div {
+  min-width: 0;
+}
+
+.team-dialog .team-dialog-eyebrow {
+  margin: 0 0 0.25rem;
+  color: #4f669b;
+  font-size: 0.8125em;
+  font-weight: 500;
+}
+
+.team-dialog #team-dialog-title {
+  margin: 0;
+  font-size: 1.625em;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.team-dialog .team-dialog-icon-button {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #d5dff3;
+  border-radius: 0.75rem;
+  color: #4c6090;
+  background: #fff;
+  font: inherit;
+  font-size: 1.6em;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.team-dialog .team-dialog-body {
+  padding: 1.5rem 1.75rem;
+}
+
+.team-dialog .team-dialog-description,
+.team-dialog .team-dialog-hint,
+.team-dialog .team-dialog-field small {
+  margin: 0;
+  color: var(--team-muted, #5c6c96);
+  font-size: 0.875em;
+}
+
+.team-dialog .team-dialog-organization {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid #e2eafb;
+  border-radius: 0.75rem;
+  color: #53648f;
+  background: #f5f8ff;
+  font-size: 0.875em;
+}
+
+.team-dialog .team-dialog-organization span {
+  color: var(--team-ink, #172448);
+  font-size: 1.143em;
+  font-weight: 600;
+}
+
+.team-dialog .team-dialog-inputs {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.team-dialog .team-dialog-current {
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #dce5f7;
+  border-radius: 0.75rem;
+  background: #f8faff;
+  font-size: 0.875em;
+}
+
+.team-dialog .team-dialog-current summary {
+  min-height: 44px;
+  padding-block: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.team-dialog .team-dialog-current dl,
+.team-dialog .team-dialog-current dl > div {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.team-dialog .team-dialog-current dl {
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.team-dialog .team-dialog-current dd {
+  margin: 0;
+  color: #4f628e;
+}
+
+.team-dialog .team-dialog-draft-label {
+  margin: 0;
+  font-weight: 600;
+}
+
+.team-dialog .team-dialog-field {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.team-dialog .team-dialog-field :where(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid #bdcdea;
+  border-radius: 0.75rem;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+  font-weight: 400;
+}
+
+.team-dialog .team-dialog-field textarea {
+  resize: vertical;
+}
+
+.team-dialog .team-dialog-field input[readonly] {
+  color: #53648f;
+  background: #f4f7fc;
+}
+
+.team-dialog .team-dialog-field small {
+  font-weight: 400;
+}
+
+.team-dialog .team-dialog-choice-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.team-dialog .team-dialog-choice-group legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  font-weight: 500;
+}
+
+.team-dialog .team-dialog-choices {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.team-dialog .team-dialog-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.75rem;
+  border: 1px solid #dce5f7;
+  border-radius: 0.75rem;
+  background: #fbfcff;
+  cursor: pointer;
+}
+
+.team-dialog .team-dialog-choice:has(input:checked) {
+  border-color: #9dbfff;
+  background: #edf5ff;
+}
+
+.team-dialog .team-dialog-choice input {
+  flex: 0 0 auto;
+  width: 1.25em;
+  height: 1.25em;
+  margin: 0.1875em 0 0;
+  accent-color: var(--team-blue, #0670ff);
+}
+
+.team-dialog .team-dialog-choice > span {
+  min-width: 0;
+}
+
+.team-dialog .team-dialog-choice code {
+  display: block;
+  color: #556991;
+  font-size: 0.8125em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.team-dialog .team-dialog-retained {
+  display: block;
+  margin-top: 0.25rem;
+  color: #825128;
+  font-size: 0.8125em;
+}
+
+.team-dialog .team-dialog-note,
+.team-dialog .team-dialog-warning,
+.team-dialog .team-dialog-feedback:not(:empty) {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid #cddffa;
+  border-radius: 0.75rem;
+  color: #304e7f;
+  background: #eef6ff;
+  font-size: 0.875em;
+}
+
+.team-dialog .team-dialog-feedback:empty {
+  display: none;
+}
+
+.team-dialog .team-dialog-feedback p {
+  margin: 0;
+}
+
+.team-dialog .team-dialog-feedback p + p {
+  margin-top: 0.5rem;
+}
+
+.team-dialog .team-dialog-warning,
+.team-dialog .team-dialog-feedback[role="alert"] {
+  border-color: #ebc9bd;
+  color: #853d2a;
+  background: #fff5ef;
+}
+
+.team-dialog .team-dialog-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.125em;
+  font-weight: 600;
+}
+
+.team-dialog .team-dialog-role {
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.5rem;
+  color: #315b9c;
+  background: #edf4ff;
+  font-size: 0.75em;
+  font-weight: 500;
+}
+
+.team-dialog .team-dialog-result {
+  margin: 0;
+  color: #14604c;
+  font-size: 1.125em;
+  font-weight: 600;
+}
+
+.team-dialog .team-dialog-test-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: #0b5fc9;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.team-dialog .team-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 1.25rem 1.75rem;
+  border-top: 1px solid #e5ebf8;
+  background: #fbfcff;
+}
+
+.team-dialog .team-dialog-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 48px;
+  max-width: 100%;
+  padding: 0.625rem 1.125rem;
+  border: 1px solid #c9d8f3;
+  border-radius: 0.75rem;
+  color: #294475;
+  background: #fff;
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.team-dialog .team-dialog-primary {
+  border-color: #0670ff;
+  color: #fff;
+  background: var(--team-blue, #0670ff);
+  box-shadow: 0 0.1875rem 0.5rem #1868e82b;
+}
+
+.team-dialog .team-dialog-button:not(:disabled):hover,
+.team-dialog .team-dialog-icon-button:hover {
+  border-color: #739fff;
+  background: #edf4ff;
+}
+
+.team-dialog .team-dialog-primary:not(:disabled):hover {
+  color: #fff;
+  background: #005bd6;
+}
+
+.team-dialog .team-dialog-button:disabled {
+  border-color: #d9e2f2;
+  color: #63718f;
+  background: #eef2f8;
+  box-shadow: none;
+  cursor: default;
+}
+
+.team-dialog :where(button, input, select, textarea, a, summary):focus-visible {
+  outline: 3px solid #245ac9;
+  outline-offset: 3px;
+}
+
+.team-dialog .team-dialog-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 30rem) {
+  .team-dialog.team-dialog-mutation {
+    width: calc(100% - 1rem);
+    max-width: calc(100% - 1rem);
+    max-height: calc(100svh - 1rem);
+    border-radius: 1rem;
+  }
+
+  .team-dialog .team-dialog-header,
+  .team-dialog .team-dialog-body,
+  .team-dialog .team-dialog-actions {
+    padding: 1rem;
+  }
+
+  .team-dialog .team-dialog-actions > button {
+    flex: 1 1 100%;
+  }
+}
