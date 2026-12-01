@@ -11,6 +11,8 @@ from shenban.product.organizations.invitations.models import (
     AcceptInvitation,
     CreatedMemberInvitation,
     InvitationAccepted,
+    MemberInvitation,
+    RevokeInvitation,
 )
 from shenban.product.responses import ApiReply
 
@@ -67,3 +69,21 @@ class InvitationResponseTimeTests(OrganizationInvitationTestCase):
         self.assertEqual(reply.data.operation_id, key)
         self.assertEqual(reply.meta.revision, reply.data.invitation_revision)
         self.assertLessEqual(reply.data.accepted_at, reply.meta.server_time)
+
+    def test_revocation_response_time_is_not_before_saved_revocation(self) -> None:
+        invitation = self.create_invitation().data
+        key = str(uuid4())
+        body = RevokeInvitation(reason="响应时间回归验证", expected_revision=invitation.revision)
+        response = self.sender.post(
+            f"/api/v1/ops/member-invitations/{invitation.invitation_id}/revoke",
+            json=body.model_dump(mode="json", by_alias=True),
+            headers={**self.headers, "Idempotency-Key": key},
+        )
+        self.assertEqual(response.status_code, 200)
+        reply = ApiReply[MemberInvitation].model_validate(response.json())
+        self.assertEqual(response.headers["X-Request-ID"], reply.meta.request_id)
+        self.assertEqual(reply.meta.operation_id, key)
+        self.assertEqual(reply.meta.revision, reply.data.revision)
+        self.assertEqual(reply.data.status, "revoked")
+        self.assertGreater(reply.data.updated_at, invitation.updated_at)
+        self.assertLessEqual(reply.data.updated_at, reply.meta.server_time)

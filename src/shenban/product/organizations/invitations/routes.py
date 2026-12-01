@@ -78,6 +78,7 @@ def mount_member_invitations(router: APIRouter, access: ProductAccess) -> None:
             idempotency_key,
             meta.request_id,
         )
+        meta.server_time = access.clock()
         meta.operation_id, meta.revision = result.operation_id, result.result.revision
         return ApiReply(data=result.result, meta=meta)
 
