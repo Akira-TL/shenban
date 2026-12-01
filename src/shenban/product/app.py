@@ -8,6 +8,7 @@ from shenban.product.audits.routes import mount_audits
 from shenban.product.avatars.routes import mount_avatars
 from shenban.product.children.routes import mount_children
 from shenban.product.consents.routes import mount_consents
+from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
 from shenban.product.families.invitation_revocations.routes import mount_family_invitation_revocations
@@ -82,6 +83,7 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
     mount_family_members(router, access)
     mount_avatars(router, access)
     mount_consents(router, access)
+    mount_contents(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)
     mount_family_invitation_revocations(router, access)
