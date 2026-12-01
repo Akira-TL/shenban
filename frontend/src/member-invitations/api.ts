@@ -109,7 +109,8 @@ export async function createMemberInvitation(
     !sameSet(invitation.scopes, submitted.actions) ||
     !sameInstant(invitation.memberExpiresAt, submitted.expiresAt) ||
     reply.meta.revision !== invitation.revision ||
-    reply.meta.operationId?.toLowerCase() !== key.toLowerCase()
+    reply.meta.operationId?.toLowerCase() !== key.toLowerCase() ||
+    !noLaterThan(invitation.updatedAt, reply.meta.serverTime)
   )
     throw invalidMemberInvitationResponse(reply, true);
   if (reply.meta.operationId === null || reply.meta.revision === null)
