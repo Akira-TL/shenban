@@ -15,6 +15,11 @@ import { renderFamilyRecovery } from "./recovery-view.ts";
 import { FamilyMembersFlow } from "../family-members/flow.ts";
 import { FamilyInvitationList } from "../family-invitations/list.ts";
 import { FamilyInvitationEditor } from "../family-invitations/editor.ts";
+import {
+  FamilyRevocationEditor,
+  FAMILY_REVOCATION_FORM_ID,
+  FAMILY_REVOCATION_QUERY_ACTION,
+} from "../family-revocations/index.ts";
 
 export class FamilyPage {
   readonly workspace: FamilyWorkspace;
@@ -26,6 +31,7 @@ export class FamilyPage {
   readonly familyMembers: FamilyMembersFlow;
   readonly invitations: FamilyInvitationList;
   readonly inviteEditor: FamilyInvitationEditor;
+  readonly revocations: FamilyRevocationEditor;
   private readonly root: HTMLElement;
   private readonly switcher: FamilySwitchGuard;
   private readonly actions: FamilyActions;
@@ -54,6 +60,14 @@ export class FamilyPage {
       () => this.render(),
     );
     this.requests = new GrantRequests(this.workspace, () => this.render());
+    this.revocations = new FamilyRevocationEditor(
+      this.workspace,
+      this.dialog,
+      async () => {
+        await Promise.all([this.invitations.read(), this.familyMembers.read()]);
+      },
+      () => this.render(),
+    );
     this.editor = new GrantEditor(this.workspace, this.dialog, this.requests);
     this.reads = new FamilyReadDialogs(this.workspace, this.dialog, this.editor);
     this.consents = new FamilyConsentEditor(this.workspace, this.dialog, () => this.render());
@@ -66,6 +80,7 @@ export class FamilyPage {
       familyMembers: this.familyMembers,
       invitations: this.invitations,
       inviteEditor: this.inviteEditor,
+      revocations: this.revocations,
       prepare: (destination) => this.prepare(destination),
       closeEditors: () => this.closeEditors(),
       boot: () => this.boot(),
@@ -83,7 +98,8 @@ export class FamilyPage {
         this.writing ||
         Boolean(this.requests.currentPending()) ||
         this.consents.hasPending ||
-        Boolean(this.inviteEditor.pending),
+        Boolean(this.inviteEditor.pending) ||
+        Boolean(this.revocations.pending),
       locationChanged: () => void this.changeLocation(),
     });
     try {
@@ -111,14 +127,17 @@ export class FamilyPage {
   }
 
   private get dirty(): boolean {
-    return this.editor.dirty || this.consents.dirty || this.inviteEditor.dirty;
+    return (
+      this.editor.dirty || this.consents.dirty || this.inviteEditor.dirty || this.revocations.dirty
+    );
   }
 
   private get writing(): boolean {
     return (
       this.requests.active ||
       (this.consents.busy && this.consents.hasPending) ||
-      (this.inviteEditor.busy && Boolean(this.inviteEditor.pending))
+      (this.inviteEditor.busy && Boolean(this.inviteEditor.pending)) ||
+      (this.revocations.busy && Boolean(this.revocations.pending))
     );
   }
 
@@ -130,6 +149,7 @@ export class FamilyPage {
       this.editor.close(false);
       this.consents.close(false);
       this.inviteEditor.close(false);
+      this.revocations.close(false);
     } finally {
       this.clearing = false;
     }
@@ -153,6 +173,7 @@ export class FamilyPage {
       this.familyMembers?.suspend();
       this.inviteEditor?.close(false);
       this.invitations?.suspend();
+      this.revocations?.suspend();
     } finally {
       this.clearing = false;
     }
@@ -168,7 +189,12 @@ export class FamilyPage {
       if (!this.workspace.scope()) return;
       const incoming = incomingRecipient();
       if (!incoming || incoming === this.incomingConsumed) return;
-      if (this.requests.currentPending() || this.consents.hasPending || this.inviteEditor.pending) {
+      if (
+        this.requests.currentPending() ||
+        this.consents.hasPending ||
+        this.inviteEditor.pending ||
+        this.revocations.pending
+      ) {
         this.workspace.patch({
           notice: { tone: "info", message: "收到协同链接；请先核对原提交，再打开新增对象。" },
         });
@@ -196,6 +222,7 @@ export class FamilyPage {
     this.editor.input(event.target);
     this.consents.input(event.target);
     this.inviteEditor.input(event.target);
+    this.revocations.input(event.target);
   }
 
   private submit(event: SubmitEvent): void {
@@ -207,6 +234,7 @@ export class FamilyPage {
         "family-recipient-form",
         "family-consent-write-form",
         "family-invitation-create-form",
+        FAMILY_REVOCATION_FORM_ID,
       ].includes(id)
     )
       return;
@@ -214,6 +242,7 @@ export class FamilyPage {
     void this.perform(async () => {
       if (id === "family-consent-write-form") await this.consents.submit();
       else if (id === "family-invitation-create-form") await this.inviteEditor.submit();
+      else if (id === FAMILY_REVOCATION_FORM_ID) await this.revocations.submit();
       else if (id === "family-range-form" && !this.consents.busy) await this.editor.submit();
       else if (id === "family-recipient-form") await this.reads.lookup();
     });
@@ -269,7 +298,8 @@ export class FamilyPage {
         busy:
           this.workspace.state.busy ||
           Boolean(this.consents?.busy) ||
-          Boolean(this.inviteEditor?.busy),
+          Boolean(this.inviteEditor?.busy) ||
+          Boolean(this.revocations?.busy),
       }),
     );
     const main = this.root.querySelector<HTMLElement>(".family-main");
@@ -280,16 +310,32 @@ export class FamilyPage {
     this.editor?.render();
     this.consents?.render();
     this.inviteEditor?.render();
-    if (this.inviteEditor?.pending) {
+    this.revocations?.render();
+    const restores = [
+      {
+        pending: this.inviteEditor?.pending,
+        action: "family-invitation-recover",
+        label: "核对上次创建的家庭邀请",
+        busy: this.inviteEditor?.busy,
+      },
+      {
+        pending: this.revocations?.pending,
+        action: FAMILY_REVOCATION_QUERY_ACTION,
+        label: "核对上次家庭撤销操作",
+        busy: this.revocations?.busy,
+      },
+    ];
+    for (const restore of restores) {
+      if (!restore.pending) continue;
       const panel = document.createElement("aside");
       panel.className = "family-feedback";
       panel.setAttribute("role", "status");
       const query = document.createElement("button");
       query.className = "family-button family-button-quiet";
       query.type = "button";
-      query.dataset.action = "family-invitation-recover";
-      query.disabled = this.inviteEditor.busy;
-      query.textContent = "核对上次创建的家庭邀请";
+      query.dataset.action = restore.action;
+      query.disabled = Boolean(restore.busy);
+      query.textContent = restore.label;
       panel.append(query);
       main?.prepend(panel);
     }

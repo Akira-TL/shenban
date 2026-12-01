@@ -71,6 +71,18 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
         ),
       );
       member.append(avatar(null, "user"), detail);
+      if (canManage && value.role === "co_guardian" && value.relationshipStatus === "verified") {
+        const revoke = actionButton(
+          "撤销关系",
+          "family-member-revoke",
+          state.busy,
+          "family-text-button",
+        );
+        revoke.dataset.childId = value.childId;
+        revoke.dataset.relationshipId = value.relationshipId;
+        revoke.setAttribute("aria-label", "撤销" + value.displayName + "的共同监护关系");
+        member.append(revoke);
+      }
       members.append(member);
     }
   }
@@ -127,6 +139,18 @@ export function renderFamilySection(state: FamilyPageState, canManage: boolean):
         icon("caret-right"),
       );
       item.append(row);
+      if (canManage && value.status === "invited") {
+        const revoke = actionButton(
+          "撤回邀请",
+          "family-invitation-revoke",
+          state.busy,
+          "family-text-button",
+        );
+        revoke.dataset.childId = value.childId;
+        revoke.dataset.invitationId = value.invitationId;
+        revoke.setAttribute("aria-label", "撤回给" + value.name + "的家庭邀请");
+        item.append(revoke);
+      }
       invitations.append(item);
     }
     section.append(invitations);

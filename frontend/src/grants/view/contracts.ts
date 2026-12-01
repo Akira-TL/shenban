@@ -163,6 +163,8 @@ export type FamilyAction =
   | "family-invitation-recover"
   | "family-invitation-forget"
   | "family-invitation-copy"
+  | "family-invitation-revoke"
+  | "family-member-revoke"
   | "family-members-refresh"
   | "family-members-more"
   | "grants-refresh"

@@ -7,6 +7,8 @@ import type { FamilyConsentEditor } from "./consents/index.ts";
 import type { FamilyMembersFlow } from "../family-members/flow.ts";
 import type { FamilyInvitationList } from "../family-invitations/list.ts";
 import type { FamilyInvitationEditor } from "../family-invitations/editor.ts";
+import { FAMILY_REVOCATION_QUERY_ACTION } from "../family-revocations/index.ts";
+import type { FamilyRevocationEditor } from "../family-revocations/index.ts";
 import { familyReturn } from "./navigation.ts";
 
 interface Host {
@@ -18,6 +20,7 @@ interface Host {
   readonly familyMembers: FamilyMembersFlow;
   readonly invitations: FamilyInvitationList;
   readonly inviteEditor: FamilyInvitationEditor;
+  readonly revocations: FamilyRevocationEditor;
   prepare(destination: string): Promise<boolean>;
   closeEditors(): void;
   boot(): Promise<void>;
@@ -43,10 +46,32 @@ export class FamilyActions {
     const action = button.dataset.action;
     const { workspace, editor, reads, requests, consents } = this.host;
     if (action === "dialog-close" || action === "consent-write-close") {
-      if (this.host.inviteEditor.active) this.host.inviteEditor.close();
+      if (this.host.revocations.active) this.host.revocations.close();
+      else if (this.host.inviteEditor.active) this.host.inviteEditor.close();
       else if (consents.active) consents.close();
       else if (editor.active) editor.cancel();
       else reads.close();
+      return;
+    }
+    if (action === FAMILY_REVOCATION_QUERY_ACTION) {
+      if (this.host.revocations.active || (await this.host.prepare("核对家庭撤销操作")))
+        await this.host.revocations.queryPending();
+      return;
+    }
+    if (action === "family-member-revoke" || action === "family-invitation-revoke") {
+      if (!workspace.scope() || workspace.selectedId !== button.dataset.childId) return;
+      if (!(await this.host.prepare("核对撤销对象"))) return;
+      if (action === "family-member-revoke") {
+        const member = workspace.state.family.members.items.find(
+          (item) => item.relationshipId === button.dataset.relationshipId,
+        );
+        if (member) this.host.revocations.openMember(member);
+      } else {
+        const invite = workspace.state.family.invitations.items.find(
+          (item) => item.invitationId === button.dataset.invitationId,
+        );
+        if (invite) this.host.revocations.openInvitation(invite);
+      }
       return;
     }
     if (action === "consent-write-query") {
