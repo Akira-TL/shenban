@@ -167,9 +167,15 @@ class InvitationAcceptanceTests(OrganizationInvitationTestCase):
             self.assertEqual(replayed.json()["data"]["membershipId"], results[0][1])
             mismatch = restored.post(path, json={**body, "identityProofRef": "different-proof"}, headers=headers)
             self.assertEqual(mismatch.status_code, 409)
-        duplicate = self.receiver.post(path, json=body, headers={**headers, "Idempotency-Key": str(uuid4())})
+        duplicate_key = str(uuid4())
+        duplicate_headers = {**headers, "Idempotency-Key": duplicate_key}
+        duplicate = self.receiver.post(path, json=body, headers=duplicate_headers)
         self.assertEqual(duplicate.status_code, 200)
         self.assertEqual(duplicate.json()["data"]["membershipId"], results[0][1])
+        different = self.receiver.post(
+            path, json={**body, "identityProofRef": "changed-reference"}, headers=duplicate_headers
+        )
+        self.assertEqual(different.status_code, 409)
         audits = self.sender.get(
             "/api/v1/audit-events", params={"limit": 100}, headers={"X-Organization-ID": self.org_id}
         )

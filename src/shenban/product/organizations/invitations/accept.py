@@ -57,6 +57,8 @@ class MemberInvitationAcceptor:
         record: InvitationRecord,
         key_digest: str,
         request_digest: str,
+        key: str,
+        now: datetime,
     ) -> InvitationAccepted | None:
         row = connection.execute(
             "SELECT request_digest, result_json, resource_id FROM product_member_invitation_operations "
@@ -77,7 +79,25 @@ class MemberInvitationAcceptor:
             ).fetchone()
             if row is None:
                 raise ProductError(409, "STATE_TRANSITION_INVALID", "接受回执需要核对，请联系管理员")
-            return InvitationAccepted.model_validate_json(row[0])
+            original = InvitationAccepted.model_validate_json(row[0])
+            repeated = original.model_copy(update={"operation_id": operation_id(key)})
+            try:
+                connection.execute(
+                    "INSERT INTO product_member_invitation_operations VALUES (?, ?, 'accept', ?, ?, ?, ?, ?, ?)",
+                    (
+                        identity.user_id,
+                        record.view.target_id,
+                        record.view.invitation_id,
+                        repeated.operation_id,
+                        key_digest,
+                        request_digest,
+                        repeated.model_dump_json(by_alias=True),
+                        now.timestamp(),
+                    ),
+                )
+            except sqlite3.IntegrityError:
+                raise ProductError(409, "IDEMPOTENCY_MISMATCH", "原提交标识已用于其他机构操作") from None
+            return repeated
         return None
 
     def accept(
@@ -86,7 +106,7 @@ class MemberInvitationAcceptor:
         key = require_key(key)
         key_digest = hashlib.sha256(key.encode()).hexdigest()
         with connect(self.settings) as connection:
-            connection.execute("BEGIN")
+            connection.execute("BEGIN IMMEDIATE")
             now = self.clock()
             identity = self.identities.current_identity(connection, session, now)
             record = read_invitation(connection, invitation_id)
@@ -94,7 +114,7 @@ class MemberInvitationAcceptor:
             self.recipient(identity, record, now)
             keys = InvitationKeys(self.settings, data_origin=record.view.data_origin)
             request_digest = keys.request(invitation_id + "/" + body.model_dump_json(by_alias=True))
-            cached = self.cached(connection, identity, record, key_digest, request_digest)
+            cached = self.cached(connection, identity, record, key_digest, request_digest, key, now)
             if cached is not None:
                 return cached
             ready(record, now)
@@ -111,12 +131,12 @@ class MemberInvitationAcceptor:
             evidence = verify_evidence(self.settings, query, identity, record, self.clock)
         except ProductError:
             with connect(self.settings) as connection:
-                connection.execute("BEGIN")
+                connection.execute("BEGIN IMMEDIATE")
                 fresh = self.identities.current_identity(connection, session, self.clock())
                 latest = read_invitation(connection, invitation_id)
                 self.token(latest, body.token)
                 self.recipient(fresh, latest, self.clock())
-                cached = self.cached(connection, fresh, latest, key_digest, request_digest)
+                cached = self.cached(connection, fresh, latest, key_digest, request_digest, key, self.clock())
                 if cached is not None:
                     return cached
             raise
@@ -146,7 +166,7 @@ class MemberInvitationAcceptor:
                 record = read_invitation(connection, snapshot.view.invitation_id)
                 self.token(record, body.token)
                 self.recipient(fresh, record, now)
-                cached = self.cached(connection, fresh, record, key_digest, request_digest)
+                cached = self.cached(connection, fresh, record, key_digest, request_digest, key, now)
                 if cached is not None:
                     return cached
                 ready(record, now)
