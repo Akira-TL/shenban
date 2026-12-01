@@ -1,10 +1,17 @@
 from datetime import datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
 from shenban.api.app import create_app
 from shenban.api.service import SpeechService
-from shenban.product.organizations.invitations.models import CreatedMemberInvitation
+from shenban.product.organizations.invitations.evidence import issue_synthetic_invitation_evidence
+from shenban.product.organizations.invitations.models import (
+    AcceptInvitation,
+    CreatedMemberInvitation,
+    InvitationAccepted,
+)
 from shenban.product.responses import ApiReply
 
 from ..support import NoSpeech
@@ -38,3 +45,25 @@ class InvitationResponseTimeTests(OrganizationInvitationTestCase):
     def test_creation_response_time_is_not_before_saved_invitation(self) -> None:
         reply = self.create_invitation()
         self.assertLessEqual(reply.data.updated_at, reply.meta.server_time)
+
+    def test_acceptance_response_time_is_not_before_accepted_membership(self) -> None:
+        invitation = self.create_invitation().data
+        assert invitation.acceptance_path is not None
+        token = parse_qs(urlsplit(invitation.acceptance_path).fragment)["token"][0]
+        proof = issue_synthetic_invitation_evidence(
+            self.settings, self.recipient.user_id, invitation.invitation_id, clock=self.advancing_clock
+        )
+        body = AcceptInvitation(token=token, identity_proof_ref=proof.identity_proof_ref)
+        key = str(uuid4())
+        response = self.receiver.post(
+            f"/api/v1/invitations/{invitation.invitation_id}/accept",
+            json=body.model_dump(mode="json", by_alias=True),
+            headers={"X-CSRF-Token": self.receiver_csrf, "Idempotency-Key": key},
+        )
+        self.assertEqual(response.status_code, 200)
+        reply = ApiReply[InvitationAccepted].model_validate(response.json())
+        self.assertEqual(response.headers["X-Request-ID"], reply.meta.request_id)
+        self.assertEqual(reply.meta.operation_id, key)
+        self.assertEqual(reply.data.operation_id, key)
+        self.assertEqual(reply.meta.revision, reply.data.invitation_revision)
+        self.assertLessEqual(reply.data.accepted_at, reply.meta.server_time)
