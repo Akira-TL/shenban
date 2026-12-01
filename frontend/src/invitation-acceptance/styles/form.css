@@ -59,6 +59,19 @@
   font-size: 1rem;
   font-weight: 550;
 }
+.ia-permissions {
+  padding: 12px 16px;
+  border-left: 3px solid var(--ia-line);
+  color: var(--ia-muted);
+  font-size: 0.9rem;
+}
+.ia-permissions p + p {
+  margin-top: 8px;
+}
+.ia-permissions strong {
+  margin-right: 0.35em;
+  color: #18264b;
+}
 .ia-confirm input {
   accent-color: var(--ia-blue);
   width: 28px;

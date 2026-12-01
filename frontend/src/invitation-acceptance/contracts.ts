@@ -1,8 +1,6 @@
 import type { Identity, IdentityResponse } from "../account/contracts.ts";
-import type {
-  AcceptMemberInvitationBody,
-  InvitationAccepted,
-} from "../member-invitations/index.ts";
+import type { AcceptMemberInvitationBody } from "../member-invitations/contracts.ts";
+import type { AcceptanceReceipt } from "./receipt.ts";
 
 export interface AcceptanceDraft {
   invitationId: string;
@@ -35,11 +33,20 @@ export interface AcceptanceNotice {
 }
 
 export interface AcceptanceState {
-  phase: "loading" | "ready" | "submitting" | "unknown" | "accepted" | "signedOut" | "error";
+  phase:
+    | "loading"
+    | "ready"
+    | "submitting"
+    | "unknown"
+    | "retryable"
+    | "accepted"
+    | "signedOut"
+    | "restricted"
+    | "error";
   session: IdentityResponse | null;
   draft: AcceptanceDraft;
   notice: AcceptanceNotice | null;
-  result: InvitationAccepted | null;
+  result: AcceptanceReceipt | null;
   reference: AcceptanceReference | null;
   canRetry: boolean;
 }

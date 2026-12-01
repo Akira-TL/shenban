@@ -1,6 +1,9 @@
 import { roleNames } from "../account/contracts.ts";
-import type { Membership } from "../account/contracts.ts";
+import type { IdentityResponse, Membership } from "../account/contracts.ts";
+import { sameId } from "../grants/api/primitives.ts";
+import { isTimestamp, noLaterThan } from "../member-invitations/primitives.ts";
 import type { AcceptanceState } from "./contracts.ts";
+import type { AcceptanceReceipt } from "./receipt.ts";
 
 const shell = `
   <div class="ia-shell">
@@ -13,25 +16,25 @@ const shell = `
     </header>
     <main id="ia-main" tabindex="-1">
       <div class="ia-heading">
-        <h1>接受机构邀请</h1>
-        <p>请使用这份邀请指定的账号，核验后确认加入。</p>
+        <h1>接受邀请</h1>
+        <p>请核对受邀的账号，再决定是否接受。</p>
       </div>
       <div class="ia-layout">
         <aside class="ia-guide" aria-labelledby="ia-guide-title">
-          <h2 id="ia-guide-title">协作，从确认彼此的身份开始。</h2>
+          <h2 id="ia-guide-title">如何接受邀请</h2>
           <ol class="ia-steps">
             <li><span class="ia-step-icon" aria-hidden="true"><i class="ph ph-user"></i></span>
               <div><h3>核对接受账号</h3>
               <p>使用邀请指定的账号，切换账号后重新打开原链接。</p></div></li>
             <li><span class="ia-step-icon" aria-hidden="true"><i class="ph ph-shield-check"></i></span>
-              <div><h3>提供核验引用</h3>
-              <p>由受控核验渠道签发，填写准确的原始引用。</p></div></li>
+              <div><h3>完成邀请要求的核验</h3>
+              <p>取得为这份邀请签发的核验编号。家庭邀请还需核实你和孩子的监护关系。</p></div></li>
             <li><span class="ia-step-icon" aria-hidden="true"><i class="ph ph-check-circle"></i></span>
               <div><h3>明确确认，查看结果</h3>
-              <p>只在你确认后提交，接受回执与当前资格分别核对。</p></div></li>
+              <p>点击确认后，可以查看接受记录和刚核对的权限状态。</p></div></li>
           </ol>
           <p class="ia-guide-foot"><i class="ph ph-info" aria-hidden="true"></i>
-            <span>机构成员身份不会自动授予儿童原音或家庭资料的访问权。</span></p>
+            <span>链接过期或已被撤销时，请联系邀请人。请妥善保管原邀请链接。</span></p>
         </aside>
         <div class="ia-workspace" id="ia-workspace" aria-busy="true">
           <section id="ia-notice" class="ia-notice" role="status" tabindex="-1" hidden>
@@ -44,7 +47,7 @@ const shell = `
           <section id="ia-access" class="ia-card" hidden>
             <span class="ia-eyebrow">请先确认身份</span>
             <h2 id="ia-access-title">登录后继续接受邀请</h2>
-            <p>登录后请返回本页，并重新打开原邀请链接。邀请令牌和核验引用不会随登录跳转传递。</p>
+            <p>登录受邀账号后，请重新打开原邀请链接。登录时无需提供邀请令牌或核验编号。</p>
             <div class="ia-actions">
               <a class="ia-button ia-primary" data-action="account"
                 href="/account?next=%2Finvitations%2Faccept">前往账号页</a>
@@ -83,14 +86,20 @@ const shell = `
                   placeholder="由邀请链接读取，或填写邀请人提供的标识" /></div>
               <div class="ia-field"><label for="ia-token">邀请令牌</label>
                 <input id="ia-token" type="password" required minlength="32" maxlength="128"
-                  pattern="[A-Za-z0-9_-]{32,128}" autocomplete="off" autocapitalize="off"
+                  pattern="(?:[A-Za-z0-9_]|-){32,128}" autocomplete="off" autocapitalize="off"
                   spellcheck="false" placeholder="由原邀请链接读取，或粘贴准确令牌" /></div>
-              <div class="ia-field"><label id="ia-proof-label" for="ia-proof">身份核验引用</label>
+              <div class="ia-field"><label id="ia-proof-label" for="ia-proof">核验编号</label>
                 <input id="ia-proof" type="password" required maxlength="256" autocomplete="off"
-                  autocapitalize="off" spellcheck="false" placeholder="填写核验渠道签发的准确引用"
+                  autocapitalize="off" spellcheck="false" placeholder="填写为这份邀请签发的编号"
                   aria-describedby="ia-proof-hint" />
                 <p id="ia-proof-hint" class="ia-hint"></p></div>
-              <label class="ia-confirm" for="ia-confirm"><input id="ia-confirm" type="checkbox" required />
+              <div id="ia-permissions" class="ia-permissions">
+                <p><strong>家庭邀请</strong>需验证你和孩子的监护关系。接受后，你将成为共同监护人，可在获准范围内查看孩子档案。</p>
+                <p><strong>机构邀请</strong>让你加入机构，只能使用分配给你的资源和功能。访问孩子的资料还需监护授权。</p>
+                <p>两类邀请都不会自动开放孩子的原始录音或同意将资料用于模型改进。</p>
+              </div>
+              <label class="ia-confirm" for="ia-confirm"><input id="ia-confirm" type="checkbox" required
+                aria-describedby="ia-permissions" />
                 <span>确认使用当前账号接受邀请</span></label>
               <div class="ia-actions">
                 <button id="ia-submit" class="ia-button ia-primary" type="submit">确认接受邀请</button>
@@ -105,21 +114,22 @@ const shell = `
           <section id="ia-result" class="ia-card" aria-labelledby="ia-result-title" hidden>
             <span class="ia-success-label">已收到接受回执</span>
             <h2 id="ia-result-title" tabindex="-1">这份邀请已被接受</h2>
-            <p>这是服务端保存的接受事实；当前能否访问机构资源，以下方重新读取的成员资格为准。</p>
+            <p>这是当时的接受记录。下面列出了刚从账号查到的资格。</p>
             <dl class="ia-details">
-              <div><dt>成员标识</dt><dd id="ia-member-id" class="ia-reference"></dd></div>
-              <div><dt>机构标识</dt><dd id="ia-target-id" class="ia-reference"></dd></div>
+              <div><dt id="ia-record-label"></dt><dd id="ia-member-id" class="ia-reference"></dd></div>
+              <div id="ia-target-row" hidden><dt>机构标识</dt><dd id="ia-target-id" class="ia-reference"></dd></div>
+              <div><dt>邀请标识</dt><dd id="ia-result-invitation" class="ia-reference"></dd></div>
               <div><dt>接受时间</dt><dd id="ia-accepted-at"></dd></div>
               <div><dt>操作标识</dt><dd id="ia-result-operation" class="ia-reference"></dd></div>
             </dl>
-            <div class="ia-membership"><h3>最近核对的机构资格</h3>
+            <div class="ia-membership"><h3 id="ia-current-title"></h3>
               <p id="ia-membership-status"></p><p id="ia-membership-scope"></p>
               <p id="ia-membership-time" class="ia-hint"></p></div>
           </section>
           <button id="ia-refresh" class="ia-button ia-refresh" type="button" data-action="refresh" hidden>
             重新核对账号与当前资格</button>
           <p class="ia-privacy-note"><i class="ph ph-info" aria-hidden="true"></i>
-            <span>隐藏或离开页面会清除令牌和核验引用；停止等待不会撤回服务端操作。</span></p>
+            <span>隐藏或离开页面会清除令牌和核验编号。停止等待后，可以回来查询提交结果。</span></p>
         </div>
       </div>
     </main>
@@ -149,7 +159,7 @@ function time(value: string): string {
 
 function memberStatus(member: Membership, serverTime: string): string {
   const status =
-    member.status === "active" && Date.parse(member.expiresAt) <= Date.parse(serverTime)
+    member.status === "active" && noLaterThan(member.expiresAt, serverTime)
       ? "expired"
       : member.status;
   const label =
@@ -179,61 +189,99 @@ function renderIdentity(root: HTMLElement, state: AcceptanceState): void {
     session?.data.verifiedAt ? time(session.data.verifiedAt) : "尚无账号核验时间",
   );
   show(root, "ia-local", local);
-  text(root, "ia-proof-label", local ? "本机测试核验引用" : "身份核验引用");
+  text(root, "ia-proof-label", local ? "本机测试核验编号" : "核验编号");
   text(
     root,
     "ia-proof-hint",
     local
-      ? "请填写本机核验工具为当前账号和邀请签发的准确引用，仅用于本机研究测试。"
-      : "请填写已验证身份渠道为本次邀请签发的准确引用，不填写密码或个人证件资料。",
+      ? "请填写本次测试签发的核验编号。测试使用合成资料。"
+      : "请填写核验完成后收到的编号。请勿填写密码或证件号码。",
   );
   text(
     root,
     "ia-channel-hint",
     local
-      ? "当前为本机研究测试。需先由受控命令签发匹配此邀请及当前账号的核验引用，再确认接受。"
-      : "请先完成邀请指定的身份核验，再填写该渠道为本次邀请签发的准确引用。",
+      ? "当前使用本机研究账号。测试编号只用于合成资料，实际身份和监护关系需由正式渠道核验。"
+      : "请先按邀请人的指引完成核验，再填写邀请资料。",
   );
 }
 
-function renderResult(root: HTMLElement, state: AcceptanceState): void {
-  const result = state.result;
-  const session = state.session;
-  const allowed = result !== null && session?.data.userId === result.acceptedBy;
-  show(root, "ia-result", allowed);
-  text(root, "ia-member-id", allowed ? result.membershipId : "");
-  text(root, "ia-target-id", allowed ? result.targetId : "");
-  text(root, "ia-accepted-at", allowed ? time(result.acceptedAt) : "");
-  text(root, "ia-result-operation", allowed ? result.operationId : "");
-  const member = allowed
-    ? session.data.memberships.find(
-        (item) =>
-          item.membershipId === result.membershipId &&
-          item.orgId === result.targetId &&
-          item.userId === session.data.userId,
-      )
-    : null;
-  text(
-    root,
-    "ia-membership-status",
-    !allowed
-      ? ""
+export function acceptanceResult(
+  receipt: AcceptanceReceipt | null,
+  session: IdentityResponse | null,
+) {
+  if (!receipt || !session || !sameId(receipt.acceptedBy, session.data.userId)) return null;
+  const current =
+    session.data.status === "active" &&
+    noLaterThan(receipt.acceptedAt, session.meta.serverTime) &&
+    isTimestamp(session.meta.sessionExpiresAt) &&
+    !noLaterThan(session.meta.sessionExpiresAt, session.meta.serverTime);
+  const facts = {
+    invitationId: receipt.invitationId,
+    operationId: receipt.operationId,
+    acceptedAt: time(receipt.acceptedAt),
+    checkedAt: `核对时间 ${time(session.meta.serverTime)}（本地时间）`,
+  };
+  const unavailable = "当前资格暂时无法确认，请重新核对账号。";
+  if (receipt.targetType === "family") {
+    const linked =
+      session.data.roles.includes("guardian") &&
+      session.data.guardianChildIds.some((id) => sameId(id, receipt.childId));
+    return {
+      ...facts,
+      title: "家庭邀请已接受",
+      recordLabel: "监护关系标识",
+      recordId: receipt.relationshipId,
+      organizationId: null,
+      currentTitle: "当前家庭关系",
+      status: !current
+        ? unavailable
+        : linked
+          ? "当前账号仍有这份邀请对应的监护关联。"
+          : "当前账号查不到这份邀请对应的有效监护关联。",
+      scope: current && linked ? "查看孩子资料时，系统会核对相应权限。原始录音需单独授权。" : "",
+    };
+  }
+  const member = session.data.memberships.find(
+    (item) =>
+      sameId(item.membershipId, receipt.membershipId) &&
+      sameId(item.orgId, receipt.targetId) &&
+      sameId(item.userId, session.data.userId),
+  );
+  return {
+    ...facts,
+    title: "机构邀请已接受",
+    recordLabel: "成员标识",
+    recordId: receipt.membershipId,
+    organizationId: receipt.targetId,
+    currentTitle: "当前机构资格",
+    status: !current
+      ? unavailable
       : member
         ? memberStatus(member, session.meta.serverTime)
-        : "当前账号接口未返回这项成员资格，请向邀请人核对当前状态。",
-  );
-  text(
-    root,
-    "ia-membership-scope",
-    member
-      ? `已分配 ${member.resources.length} 项资源、${member.actions.length} 项动作；实际访问仍逐次核验。`
-      : "",
-  );
-  text(
-    root,
-    "ia-membership-time",
-    allowed ? `核对时间：${time(session.meta.serverTime)}（本地时间）` : "",
-  );
+        : "当前账号查不到这项机构成员资格，请向邀请人核对。",
+    scope:
+      current && member
+        ? `已分配 ${member.resources.length} 项资源、${member.actions.length} 项动作。实际访问时会再次核验。`
+        : "",
+  };
+}
+
+function renderResult(root: HTMLElement, state: AcceptanceState): void {
+  const result = acceptanceResult(state.result, state.session);
+  show(root, "ia-result", result !== null);
+  text(root, "ia-result-title", result?.title ?? "");
+  text(root, "ia-record-label", result?.recordLabel ?? "");
+  text(root, "ia-member-id", result?.recordId ?? "");
+  show(root, "ia-target-row", !!result?.organizationId);
+  text(root, "ia-target-id", result?.organizationId ?? "");
+  text(root, "ia-result-invitation", result?.invitationId ?? "");
+  text(root, "ia-accepted-at", result?.acceptedAt ?? "");
+  text(root, "ia-result-operation", result?.operationId ?? "");
+  text(root, "ia-current-title", result?.currentTitle ?? "");
+  text(root, "ia-membership-status", result?.status ?? "");
+  text(root, "ia-membership-scope", result?.scope ?? "");
+  text(root, "ia-membership-time", result?.checkedAt ?? "");
 }
 
 export function renderAcceptance(root: HTMLElement, state: AcceptanceState, focus = false): void {
@@ -243,14 +291,26 @@ export function renderAcceptance(root: HTMLElement, state: AcceptanceState, focu
   const locked = state.phase !== "ready" || state.reference !== null;
   element(root, "ia-workspace", HTMLElement).setAttribute("aria-busy", String(busy));
   show(root, "ia-loading", state.phase === "loading");
-  show(root, "ia-access", state.phase === "signedOut" || state.phase === "error");
+  show(root, "ia-access", ["signedOut", "error", "restricted"].includes(state.phase));
   text(
     root,
     "ia-access-title",
-    state.phase === "error" ? "暂时无法确认账号状态" : "登录后继续接受邀请",
+    state.phase === "restricted"
+      ? "请更换为受邀的成人账号"
+      : state.phase === "error"
+        ? "暂时无法确认账号状态"
+        : "登录后继续接受邀请",
   );
   show(root, "ia-identity", signedIn);
-  show(root, "ia-form-panel", signedIn && !state.result && state.phase !== "loading");
+  show(
+    root,
+    "ia-form-panel",
+    signedIn &&
+      !state.result &&
+      state.phase !== "loading" &&
+      state.phase !== "restricted" &&
+      (!state.reference || state.canRetry || state.phase === "submitting"),
+  );
   show(root, "ia-refresh", signedIn && !busy && state.result !== null);
   show(root, "ia-notice", state.notice !== null);
   text(root, "ia-notice-text", state.notice?.message ?? "");
@@ -281,9 +341,9 @@ export function renderAcceptance(root: HTMLElement, state: AcceptanceState, focu
   const confirm = element(root, "ia-confirm", HTMLInputElement);
   confirm.checked = state.draft.confirmed;
   confirm.disabled = locked;
-  show(root, "ia-submit", state.phase !== "unknown" && !state.reference);
+  show(root, "ia-submit", state.phase !== "unknown" && !state.canRetry && !state.reference);
   element(root, "ia-submit", HTMLButtonElement).disabled = locked || !state.draft.confirmed;
-  show(root, "ia-retry", state.phase === "unknown" && state.canRetry);
+  show(root, "ia-retry", state.canRetry);
   element(root, "ia-retry", HTMLButtonElement).disabled = busy || !state.canRetry;
   show(root, "ia-cancel", !busy && !state.reference);
   show(root, "ia-stop", state.phase === "submitting");
