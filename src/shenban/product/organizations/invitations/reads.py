@@ -70,16 +70,24 @@ class MemberInvitationReads:
             connection.execute("BEGIN")
             member = self.authority.require(connection, session, self.clock(), "members.read", org_id)
             row = connection.execute(
-                "SELECT result_json FROM product_member_invitation_operations "
-                "WHERE actor_id = ? AND org_id = ? AND kind = 'create' AND operation_id = ?",
+                "SELECT resource_id, result_json FROM product_member_invitation_operations "
+                "WHERE actor_id = ? AND org_id = ? AND kind IN ('create', 'revoke') AND operation_id = ?",
                 (session.identity.user_id, member.org_id, operation_id),
             ).fetchone()
             if row is None:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可读取的邀请操作")
-            snapshot = MemberInvitation.model_validate_json(row[0])
+            snapshot = MemberInvitation.model_validate_json(row[1])
+            record = read_invitation(connection, str(row[0]), org_id=member.org_id)
             origin = connection.execute(
                 "SELECT data_origin FROM product_organizations WHERE org_id = ?", (member.org_id,)
             ).fetchone()
-            if origin is None or origin[0] != snapshot.data_origin:
+            if (
+                origin is None
+                or origin[0] != snapshot.data_origin
+                or record.view.data_origin != snapshot.data_origin
+                or record.view.invitation_id != snapshot.invitation_id
+                or snapshot.target_id != member.org_id
+                or (snapshot.data_origin == "synthetic" and not self.settings.allow_synthetic_data)
+            ):
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可读取的邀请操作")
             return MemberInvitationOperation(operation_id=operation_id, org_id=member.org_id, result=snapshot)
