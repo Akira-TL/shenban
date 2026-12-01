@@ -27,6 +27,7 @@ def mount_consents(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         value = service.revoke(session, str(consent_id), body, idempotency_key, meta.request_id)
         meta.revision = value.revision
+        meta.server_time = access.clock()
         return ApiReply(data=value, meta=meta)
 
     @router.get("/jobs/{job_id}")
