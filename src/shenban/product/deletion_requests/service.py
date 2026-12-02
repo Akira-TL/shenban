@@ -104,14 +104,14 @@ def submit(
             adaptations.restrict(connection, job_id, child_id, now)
         expired = invalidate_deletion_exports(connection, scope.child_id, job_id, now)
         connection.execute(
-            "UPDATE product_data_deletion_jobs SET invalidated_exports=? WHERE job_id=?", (expired, job_id)
+            "UPDATE product_data_deletion_jobs SET invalidated_exports=? WHERE job_id=?", (len(expired), job_id)
         )
         saved = repository.by_id(connection, job_id)
         if saved is None:
             raise repository.missing()
         result = repository.receipt(connection, saved)
         repository.audit(connection, result.job, actor, request_id, "queued")
-        remember(connection, job_id)
+        remember(connection, job_id, expired)
         return result
 
 

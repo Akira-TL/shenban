@@ -1,5 +1,6 @@
 import logging
 import sqlite3
+from datetime import datetime
 from threading import Event
 from uuid import uuid4
 
@@ -39,59 +40,68 @@ def advance(access: ProductAccess, identifier: str) -> bool:
         repository.require_request_owner(row, owner)
         if not local_disposal(access, owner):
             raise ProductError(503, "SERVICE_UNAVAILABLE", "当前处置环境已变化")
-        scope = PreviewRequest.model_validate_json(row["scope_json"])
-        raw_audio = scope.includes_recordings
-        child_id = str(scope.child_id)
-        step = (
-            adaptations.dispose_next(connection, access.settings, identifier, child_id, now)
-            if scope.includes_models
-            else "idle"
-        )
-        if step == "waiting":
-            return False
-        if (
-            step == "completed"
-            or (raw_audio and dispose_next(connection, access, identifier, child_id))
-            or (scope.whole_child and whole_child.dispose_avatar(connection, access.settings, identifier, now))
-        ):
-            connection.execute(
-                "UPDATE product_data_deletion_jobs SET revision=revision+1,updated_at=? WHERE job_id=?",
-                (access.clock().timestamp(), identifier),
-            )
-            return True
+        return erase_step(connection, access, row, now)
 
-        connection.execute("UPDATE product_data_deletion_jobs SET status='running' WHERE job_id=?", (identifier,))
-        expressions = erase_expressions(connection, identifier, row["invalidated_exports"])
-        if scope.includes_models:
-            files = disposition(connection, identifier)
-            adapted, versions = adaptations.erase_rows(connection, identifier, child_id)
-            samples = erase_samples(connection, identifier, child_id, now)
-            erased = whole_child.erase(connection, child_id, identifier, now) if scope.whole_child else 0
-            result = DeletionResult(
-                expression_records=expressions.expression_records,
-                expression_sessions=expressions.expression_sessions,
-                expression_exports=expressions.expression_exports,
-                recordings=files.recordings_disposed,
-                recording_uploads=files.uploads_disposed,
-                collection_samples=samples,
-                adaptation_jobs=adapted,
-                profile_versions=versions,
-                child_profiles=erased,
-            )
-        else:
-            result = expressions
-        connection.execute(
-            "UPDATE product_data_deletion_jobs SET status='succeeded',revision=revision+1,"
-            "result_json=?,updated_at=? WHERE job_id=?",
-            (result.model_dump_json(), access.clock().timestamp(), identifier),
-        )
-        done = repository.by_id(connection, identifier)
-        if done is None:
-            raise repository.missing()
-        repository.audit(
-            connection, repository.receipt(connection, done).job, identity.user_id, str(uuid4()), "succeeded"
-        )
+
+def erase_step(
+    connection: sqlite3.Connection,
+    access: ProductAccess,
+    row: sqlite3.Row,
+    now: datetime,
+    *,
+    restoring: bool = False,
+) -> bool:
+    identifier = str(row["job_id"])
+    scope = PreviewRequest.model_validate_json(row["scope_json"])
+    child_id = str(scope.child_id)
+    step = (
+        adaptations.dispose_next(connection, access.settings, identifier, child_id, now, restoring=restoring)
+        if scope.includes_models
+        else "idle"
+    )
+    if step == "waiting":
         return False
+    if (
+        step == "completed"
+        or (scope.includes_recordings and dispose_next(connection, access, identifier, child_id))
+        or (scope.whole_child and whole_child.dispose_avatar(connection, access.settings, identifier, now))
+    ):
+        connection.execute(
+            "UPDATE product_data_deletion_jobs SET revision=revision+1,updated_at=? WHERE job_id=?",
+            (access.clock().timestamp(), identifier),
+        )
+        return True
+
+    connection.execute("UPDATE product_data_deletion_jobs SET status='running' WHERE job_id=?", (identifier,))
+    expressions = erase_expressions(connection, identifier, row["invalidated_exports"])
+    result = expressions
+    if scope.includes_models:
+        files = disposition(connection, identifier)
+        adapted, versions = adaptations.erase_rows(connection, identifier, child_id)
+        samples = erase_samples(connection, identifier, child_id, now)
+        erased = whole_child.erase(connection, child_id, identifier, now) if scope.whole_child else 0
+        result = DeletionResult(
+            expression_records=expressions.expression_records,
+            expression_sessions=expressions.expression_sessions,
+            expression_exports=expressions.expression_exports,
+            recordings=files.recordings_disposed,
+            recording_uploads=files.uploads_disposed,
+            collection_samples=samples,
+            adaptation_jobs=adapted,
+            profile_versions=versions,
+            child_profiles=erased,
+        )
+    connection.execute(
+        "UPDATE product_data_deletion_jobs SET status='succeeded',revision=revision+1,"
+        "result_json=?,updated_at=? WHERE job_id=?",
+        (result.model_dump_json(), access.clock().timestamp(), identifier),
+    )
+    done = repository.by_id(connection, identifier)
+    if done is None:
+        raise repository.missing()
+    state = "restore_succeeded" if restoring else "succeeded"
+    repository.audit(connection, repository.receipt(connection, done).job, row["actor_id"], str(uuid4()), state)
+    return False
 
 
 def failed(access: ProductAccess, identifier: str, code: str) -> None:

@@ -33,6 +33,7 @@ class ErasureTargets(FrozenModel):
     samples: tuple[UUID, ...]
     adaptations: tuple[UUID, ...]
     avatars: tuple[AvatarTarget, ...]
+    exports: tuple[UUID, ...] = ()
 
 
 class AcceptedErasure(FrozenModel):
@@ -54,7 +55,7 @@ def ids(connection: sqlite3.Connection, table: str, key: str, job_id: str) -> tu
     )
 
 
-def capture(connection: sqlite3.Connection, job_id: str) -> AcceptedErasure:
+def capture(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID, ...]) -> AcceptedErasure:
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
     job = cursor.execute(
@@ -71,6 +72,12 @@ def capture(connection: sqlite3.Connection, job_id: str) -> AcceptedErasure:
     avatars = connection.execute(
         "SELECT asset_id,byte_size FROM product_data_deletion_avatars WHERE job_id=? ORDER BY asset_id", (job_id,)
     )
+    uploads = connection.execute(
+        "SELECT upload_id FROM product_data_deletion_uploads WHERE job_id=? UNION "
+        "SELECT p.upload_id FROM recording_processing_jobs p JOIN product_data_deletion_recordings r "
+        "USING(recording_id) WHERE r.job_id=? ORDER BY upload_id",
+        (job_id, job_id),
+    )
     return AcceptedErasure(
         job_id=UUID(job_id),
         owner=AcceptedOwner(
@@ -86,10 +93,11 @@ def capture(connection: sqlite3.Connection, job_id: str) -> AcceptedErasure:
                 ExpressionTarget(session_id=session, record_id=record) for session, record in expressions
             ),
             recordings=ids(connection, "product_data_deletion_recordings", "recording_id", job_id),
-            uploads=ids(connection, "product_data_deletion_uploads", "upload_id", job_id),
+            uploads=tuple(UUID(upload_id) for (upload_id,) in uploads),
             samples=ids(connection, "product_data_deletion_samples", "sample_id", job_id),
             adaptations=ids(connection, "product_data_deletion_adaptations", "adaptation_id", job_id),
             avatars=tuple(AvatarTarget(asset_id=asset, byte_size=size) for asset, size in avatars),
+            exports=export_ids,
         ),
         operation_id=job["operation_id"],
         request_digest=job["request_digest"],

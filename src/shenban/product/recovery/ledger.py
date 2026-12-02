@@ -4,7 +4,7 @@ import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
@@ -75,13 +75,22 @@ def ledger_state(connection: sqlite3.Connection) -> tuple[str, int]:
     return str(row[0]), int(row[1])
 
 
-def require_current(connection: sqlite3.Connection) -> None:
+def matching_sequences(connection: sqlite3.Connection) -> tuple[int, int]:
     product = binding(connection)
     lineage, latest = ledger_state(connection)
     if product is None or product[0] != lineage or product[1] > latest:
         raise RecoveryError("资料库与删除清单不匹配")
-    if product[1] < latest:
+    return product[1], latest
+
+
+def require_current(connection: sqlite3.Connection) -> None:
+    applied, latest = matching_sequences(connection)
+    if applied < latest:
         raise RecoveryError("资料库来自旧备份，需先重放删除清单")
+    if connection.execute(
+        "SELECT 1 FROM main.sqlite_master WHERE type='table' AND name='product_erasure_restore'"
+    ).fetchone():
+        raise RecoveryError("恢复副本中的删除清单重放还未完成")
 
 
 def acknowledge(connection: sqlite3.Connection, sequence: int) -> None:
@@ -93,10 +102,10 @@ def acknowledge(connection: sqlite3.Connection, sequence: int) -> None:
         raise RecoveryError("删除清单的顺序无法核对")
 
 
-def remember(connection: sqlite3.Connection, job_id: str) -> None:
+def remember(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID, ...] = ()) -> None:
     if binding(connection) is None:
         return
-    command = capture(connection, job_id)
+    command = capture(connection, job_id, export_ids)
     inserted = connection.execute(
         "INSERT INTO erasure.erasure_events (event_id,command_json) VALUES (?,?) RETURNING seq",
         (job_id, command.model_dump_json()),

@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -255,18 +256,27 @@ def invalidate_record_exports(connection: sqlite3.Connection, child: UUID, recor
     return len(affected)
 
 
-def invalidate_deletion_exports(connection: sqlite3.Connection, child: UUID, job_id: str, now: datetime) -> int:
+def invalidate_deletion_exports(
+    connection: sqlite3.Connection,
+    child: UUID,
+    job_id: str,
+    now: datetime,
+    *,
+    accepted_ids: tuple[UUID, ...] | None = None,
+) -> tuple[UUID, ...]:
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
+    selected = None if accepted_ids is None else json.dumps(tuple(map(str, accepted_ids)))
     affected = cursor.execute(
         f"SELECT {JOB_COLUMNS} FROM product_expression_exports WHERE child_id=? "
-        "AND ((status IN ('queued','running') AND EXISTS ("
+        "AND status<>'expired' AND ((? IS NOT NULL AND export_id IN (SELECT value FROM json_each(?))) OR "
+        "(? IS NULL AND status IN ('queued','running') AND EXISTS ("
         "SELECT 1 FROM product_data_deletion_expressions d WHERE d.job_id=? AND d.record_id IS NOT NULL)) "
         "OR (status='completed' "
         "AND EXISTS (SELECT 1 FROM json_each(CAST(payload AS TEXT),'$.records') item "
         "JOIN product_data_deletion_expressions d ON d.record_id=json_extract(item.value,'$.recordId') "
         "WHERE d.job_id=?)))",
-        (str(child), job_id, job_id),
+        (str(child), selected, selected, selected, job_id, job_id),
     ).fetchall()
     for row in affected:
         expire(connection, row_job(row), now, now)
@@ -275,7 +285,7 @@ def invalidate_deletion_exports(connection: sqlite3.Connection, child: UUID, job
             "selection_json=json_set(selection_json,'$.q',''),purpose=? WHERE export_id=? AND status='expired'",
             ("资料删除后已清理", row["export_id"]),
         )
-    return len(affected)
+    return tuple(UUID(row["export_id"]) for row in affected)
 
 
 def includes_removed_record(connection: sqlite3.Connection, payload: bytes) -> bool:

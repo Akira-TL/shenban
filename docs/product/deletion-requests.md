@@ -71,3 +71,20 @@
 `scripts/api/start.sh` 默认在资料库旁创建 `<资料库路径>.erasure.sqlite3`。通过 `SHENBAN_ERASURE_LEDGER` 可指定运行账号拥有的独立私有文件。保存或恢复业务备份时须单独保管这份持续更新的删除清单。初次绑定会补录业务库现存的 API-74 受理任务。绑定之前的业务快照需要另行核对历史覆盖。
 
 受理 API-74 时，SQLite 在一个附加数据库事务内持久保存任务、业务封锁及独立清单。清单保存范围、目标标识和最小处置关联。凭证、证明引用、申请理由及资料正文留在原有业务边界。两个文件均采用磁盘回滚日志和 `EXTRA` 同步级别。清单写入失败时，申请、封锁和证明消费均回滚，原操作可重试。已绑定的资料库启动时须核对清单标识和序号，旧快照须先完成删除重放。[SQLite 附加数据库](https://www.sqlite.org/lang_attach.html) · [SQLite 同步级别](https://www.sqlite.org/pragma.html#pragma_synchronous)
+
+### 本机隔离恢复
+
+在独立私有目录保留待恢复的合成资料副本，并准备同一次快照的媒体目录。待恢复目录权限设为 `0700`，SQLite 文件和独立删除清单权限设为 `0600`。保留已有快照，另取副本供重放使用。运行账号须能访问原绑定且持续更新的删除清单。
+
+```bash
+SHENBAN_ALLOW_SYNTHETIC_DATA=1 \
+SHENBAN_PRODUCT_DATABASE=/path/to/staged/state.sqlite3 \
+SHENBAN_ERASURE_LEDGER=/path/to/current/erasure.sqlite3 \
+bash scripts/product/replay-deletions.sh --staged
+```
+
+脚本独占恢复目录。重放包括快照中已受理但尚未处置的任务，以及快照之后的 API-74 申请。先核对原受理的儿童与家庭归属，再按清单定位旧对象和可核实的派生关联。整档申请覆盖旧版本中同一儿童的整份档案。重放过程中副本拒绝启动。完成后再次核对清单序号及数据库外键。若失败，修复原处置故障后可对同一副本重新执行。
+
+2026-12-03 使用删除前的 SQLite 实际快照执行重放。故意阻断一次删除时，旧库持续拒绝启动，序号保留。解除故障后，旧表达链接返回 404，旧导出下载返回 410，另一位儿童的记录和附件可读。重复重放没有新增处置。验证见 `logs/erasure-replay-verification.log`。
+
+录音文件仍使用主库登记的设备号、索引节点号和修改时间核对。普通文件复制需要受控的身份重绑定。独立的单条表达删除、单条录音删除，以及生产备份加密、留存期限和外部副本恢复仍需进一步验收。[64 号议题](../../.scratch/all-end-integration/issues/64-operations-recovery.md) · [66 号议题](../../.scratch/all-end-integration/issues/66-privacy-evidence.md)

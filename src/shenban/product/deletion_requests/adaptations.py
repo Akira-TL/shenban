@@ -119,7 +119,13 @@ def erase_log(identifier: UUID) -> None:
 
 
 def dispose_next(
-    connection: sqlite3.Connection, settings: ProductSettings, job_id: str, child_id: str, now: datetime
+    connection: sqlite3.Connection,
+    settings: ProductSettings,
+    job_id: str,
+    child_id: str,
+    now: datetime,
+    *,
+    restoring: bool = False,
 ) -> Procedure:
     target = connection.execute(
         "SELECT d.adaptation_id,d.profile_id,j.child_id,j.status,c.profile_id,c.artifact "
@@ -133,13 +139,19 @@ def dispose_next(
     identifier, profile, owned, status, current_profile, artifact = target
     if owned != child_id or profile != current_profile:
         raise invalid_target()
-    if status in ("queued", "running", "cancelling"):
+    if status in ("queued", "running") or (status == "cancelling" and not restoring):
         return "waiting"
     job = UUID(identifier)
     for run in run_folders(process.storage_root(settings), job, artifact):
         if not process.purge_run(run):
             return "waiting"
-    erase_log(job)
+    if status == "cancelling":
+        stored = repository.lookup(connection, job)
+        if stored is None:
+            raise invalid_target()
+        repository.transition(connection, stored, "cancelled", now)
+    if not restoring:
+        erase_log(job)
     connection.execute(
         "UPDATE product_data_deletion_adaptations SET disposed_at=? WHERE adaptation_id=?",
         (now.timestamp(), identifier),

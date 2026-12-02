@@ -1,0 +1,134 @@
+import sqlite3
+from itertools import chain
+from pathlib import Path
+
+from shenban.product.access import ProductAccess
+from shenban.product.adaptation.process import storage_root as adaptation_root
+from shenban.product.database import Clock, ProductSettings, connect, utc_now
+from shenban.product.deletion_requests import repository
+from shenban.product.deletion_requests.adaptations import run_folders
+from shenban.product.deletion_requests.worker import erase_step
+from shenban.product.recordings.files import storage_root as recording_root
+from shenban.product.recovery.events import AcceptedErasure
+from shenban.product.recovery.lease import store_lease
+from shenban.product.recovery.ledger import RecoveryError, acknowledge, attach, matching_sequences, require_current
+from shenban.product.recovery.targets import register, require_scope
+
+
+def event_at(connection: sqlite3.Connection, sequence: int) -> AcceptedErasure:
+    row = connection.execute(
+        "SELECT event_id,command_json FROM erasure.erasure_events WHERE seq=?", (sequence,)
+    ).fetchone()
+    if row is None:
+        raise RecoveryError("删除清单的序号有缺口")
+    command = AcceptedErasure.model_validate_json(row[1])
+    if str(command.job_id) != row[0]:
+        raise RecoveryError("删除清单的申请编号不一致")
+    return command
+
+
+def require_removed(settings: ProductSettings, event: AcceptedErasure) -> None:
+    raw = recording_root(settings)
+    avatars = settings.database_path.parent / "avatars"
+    paths: tuple[Path, ...] = (
+        *(raw / f"{target}.wav" for target in event.targets.recordings),
+        *(avatars / f"{target.asset_id}.webp" for target in event.targets.avatars),
+    )
+    for path in paths:
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        else:
+            raise RecoveryError("恢复副本仍包含清单中的文件")
+    for target in event.targets.adaptations:
+        if run_folders(adaptation_root(settings), target, None):
+            raise RecoveryError("恢复副本仍包含清单中的个人模型")
+
+
+def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
+    identifier = str(event.job_id)
+    with connect(access.settings) as connection:
+        connection.execute("PRAGMA secure_delete=ON")
+        connection.execute("BEGIN IMMEDIATE")
+        if not require_scope(connection, event):
+            return False
+        row = repository.by_id(connection, identifier)
+        if row is None:
+            register(connection, event, access.clock())
+            return True
+        if (
+            row["child_id"] != str(event.scope.child_id)
+            or row["actor_id"] != str(event.owner.actor_id)
+            or row["operation_id"] != str(event.operation_id)
+            or row["request_digest"] != event.request_digest
+            or row["scope_json"] != event.scope.model_dump_json()
+        ):
+            raise RecoveryError("旧快照里的删除申请与独立清单不一致")
+        if row["status"] == "failed":
+            connection.execute(
+                "UPDATE product_data_deletion_jobs SET status='queued',error_code=NULL,revision=revision+1,"
+                "updated_at=? WHERE job_id=?",
+                (access.clock().timestamp(), identifier),
+            )
+        return str(row["status"]) != "succeeded"
+
+
+def apply_event(access: ProductAccess, event: AcceptedErasure) -> None:
+    if prepare(access, event):
+        while True:
+            with connect(access.settings) as connection:
+                connection.execute("PRAGMA secure_delete=ON")
+                connection.execute("BEGIN IMMEDIATE")
+                row = repository.by_id(connection, str(event.job_id))
+                if row is None or row["status"] != "queued":
+                    raise RecoveryError("恢复中的删除申请缺少可核对的处置状态")
+                if erase_step(connection, access, row, access.clock(), restoring=True):
+                    continue
+                done = repository.by_id(connection, str(event.job_id))
+                if done is None or done["status"] != "succeeded":
+                    raise RecoveryError("恢复副本还有未结束的文件或模型处置")
+                break
+    require_removed(access.settings, event)
+
+
+def begin_replay(settings: ProductSettings) -> tuple[int, int, tuple[int, ...]]:
+    with connect(settings) as connection:
+        attach(connection, settings)
+        connection.execute("BEGIN IMMEDIATE")
+        applied, latest = matching_sequences(connection)
+        connection.execute("CREATE TABLE IF NOT EXISTS main.product_erasure_restore (active INTEGER NOT NULL)")
+        pending = connection.execute(
+            "SELECT e.seq FROM product_data_deletion_jobs j LEFT JOIN erasure.erasure_events e ON j.job_id=e.event_id "
+            "WHERE j.status!='succeeded' ORDER BY e.seq"
+        ).fetchall()
+    if any(sequence is None for (sequence,) in pending):
+        raise RecoveryError("旧快照含有无法核对的未结束删除申请")
+    return applied, latest, tuple(int(sequence) for (sequence,) in pending if sequence <= applied)
+
+
+def replay(settings: ProductSettings, clock: Clock = utc_now) -> int:
+    if not settings.allow_synthetic_data:
+        raise RecoveryError("本地重放只接受已明确启用的合成资料环境")
+    with store_lease(settings, offline=True):
+        applied, latest, pending = begin_replay(settings)
+        access = ProductAccess(settings, clock)
+        for sequence in chain(pending, range(applied + 1, latest + 1)):
+            with connect(settings) as connection:
+                attach(connection, settings)
+                connection.execute("BEGIN")
+                matching_sequences(connection)
+                event = event_at(connection, sequence)
+            apply_event(access, event)
+            if sequence > applied:
+                with connect(settings) as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    acknowledge(connection, sequence)
+        with connect(settings) as connection:
+            attach(connection, settings)
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute("DROP TABLE main.product_erasure_restore")
+            require_current(connection)
+            if connection.execute("PRAGMA main.foreign_key_check").fetchone():
+                raise RecoveryError("恢复后的关联校验失败")
+        return latest - applied + len(pending)

@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import APIRouter, FastAPI, Request, Response
@@ -40,6 +42,7 @@ from shenban.product.recognition_profiles.service import Profiles
 from shenban.product.recording_uploads import mount_recording_uploads
 from shenban.product.recording_uploads.service import UploadService
 from shenban.product.recordings import mount_recording_media
+from shenban.product.recovery.lease import store_lease
 from shenban.product.recovery.ledger import initialize
 from shenban.product.scenes import mount_scenes
 
@@ -52,8 +55,18 @@ def mount_product(
     engine: InferenceEngine | None = None,
     personal_engine: PersonalEngine | None = None,
 ) -> None:
+    @asynccontextmanager
+    async def storage_lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if settings.erasure_ledger_path is None:
+            yield
+        else:
+            with store_lease(settings):
+                initialize(settings)
+                yield
+
     router = APIRouter(
         prefix="/api/v1",
+        lifespan=storage_lifespan,
         responses={
             401: {"model": ErrorResponse, "description": "身份凭证或会话不可用"},
             403: {"model": ErrorResponse, "description": "请求来源或会话验证失败"},
