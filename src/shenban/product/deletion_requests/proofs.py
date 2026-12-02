@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from shenban.product.access import ProductAccess
 from shenban.product.deletion_requests.models import PreviewRequest, ResourceType, VerifiedDeletion, VerifyDeletion
 from shenban.product.deletion_requests.targets import fingerprint
+from shenban.product.deletion_requests.whole_child import require_open
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.expression_sessions.repository import transaction
@@ -41,7 +42,11 @@ def binding(connection: sqlite3.Connection, owner: GrantOwner, session: ActiveSe
 
 
 def available_types(access: ProductAccess, owner: GrantOwner) -> tuple[ResourceType, ...]:
-    return ("expression_records", "recordings", "recognition_profiles") if local_disposal(access, owner) else ()
+    return (
+        ("expression_records", "recordings", "recognition_profiles", "child_profile")
+        if local_disposal(access, owner)
+        else ()
+    )
 
 
 def local_disposal(access: ProductAccess, owner: GrantOwner) -> bool:
@@ -72,6 +77,7 @@ def verify(access: ProductAccess, session: ActiveSession, request: VerifyDeletio
         owner = require_owner(
             connection, access.settings, access.identities, session, str(scope.child_id), now, include_archived=True
         )
+        require_open(connection, str(scope.child_id))
         verify_scope(access, owner, scope)
         if consume_credential(connection, request.credential, now, user_id=owner.identity.user_id) is None:
             raise ProductError(403, "DELETION_PROOF_INVALID", "再次核验凭证无效、已使用或已过期")

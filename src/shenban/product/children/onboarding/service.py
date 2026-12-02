@@ -127,7 +127,19 @@ class RegistrationService:
             row = connection.execute(
                 "SELECT * FROM onboarding_preparations WHERE actor_id = ? AND idempotency_key = ?", (actor_id, key)
             ).fetchone()
+            if row is not None:
+                self.require_completed_visible(connection, row["child_id"])
             return Preparation.model_validate(dict(row)) if row else None
+
+    @staticmethod
+    def require_completed_visible(connection: sqlite3.Connection, child_id: str | None) -> None:
+        if (
+            child_id is not None
+            and not connection.execute(
+                "SELECT 1 FROM product_children WHERE child_id=? AND status='active'", (child_id,)
+            ).fetchone()
+        ):
+            raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的建档操作")
 
     def view(self, record: Preparation) -> PreparedConsentView:
         if record.child_id is None and record.expires_at <= self.clock():
@@ -175,6 +187,7 @@ class RegistrationService:
                     (identity.user_id, key),
                 ).fetchone()
                 if row is not None:
+                    self.require_completed_visible(connection, row[4])
                     if row[1] != request_hash:
                         raise conflict()
                     if row[4] is None and row[3] <= now.timestamp():
@@ -211,6 +224,8 @@ class RegistrationService:
                 "SELECT child_id, expires_at FROM onboarding_preparations WHERE actor_id = ? AND operation_id = ?",
                 (actor_id, operation_id),
             ).fetchone()
+            if row is not None:
+                self.require_completed_visible(connection, row[0])
         if row is None:
             raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的建档操作")
         status: Literal["prepared", "completed", "expired"] = (

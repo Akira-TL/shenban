@@ -34,6 +34,7 @@ export class DeletionApplication {
   constructor(
     private readonly ui: DeletionApplicationControls,
     private readonly clearPreview: () => void,
+    private readonly onReceipt: (job: DeletionJob) => void,
   ) {
     ui.form.addEventListener("input", () => this.render());
     ui.form.addEventListener("submit", (event) => {
@@ -93,11 +94,14 @@ export class DeletionApplication {
   private receiptText(job: DeletionJob): string {
     const media = job.mediaDisposition;
     const models = job.modelDisposition;
+    const child = job.childDisposition;
     const details: string[] = [];
     if (media?.recordings)
       details.push(`已处置录音 ${media.recordingsDisposed}/${media.recordings}`);
     if (media?.uploads) details.push(`已清理上传暂存 ${media.uploadsDisposed}/${media.uploads}`);
     if (models?.jobs) details.push(`已清理适配任务产物 ${models.jobsDisposed}/${models.jobs}`);
+    if (child?.avatarAssets)
+      details.push(`已清理头像文件 ${child.avatarAssetsDisposed}/${child.avatarAssets}`);
     const counts = details.length ? ` ${details.join("，")}。` : "";
     if (job.status === "queued") return "申请已受理，等待服务端处置。" + counts;
     if (!job.result) return "处置失败，受影响资料仍不可访问。" + counts;
@@ -113,6 +117,7 @@ export class DeletionApplication {
     if (expressionSessions) details.push(`关联会话 ${expressionSessions} 个`);
     if (collectionSamples) details.push(`样本 ${collectionSamples} 条`);
     if (profileVersions) details.push(`已清理个人识别版本 ${profileVersions} 个`);
+    if (job.result.childProfiles) details.push("儿童档案的个人资料已清除");
     if (expressionRecords) details.push(`表达记录 ${expressionRecords} 条`);
     if (expressionExports) details.push(`相关导出 ${expressionExports} 份`);
     return `处置完成。${details.join("，")}。`;
@@ -136,6 +141,7 @@ export class DeletionApplication {
       const availability = await deletionAvailability(context.childId, action.signal);
       if (!this.active(action)) return;
       this.current = current;
+      if (current) this.onReceipt(current);
       this.supported = availability.resourceTypes;
       this.pending = null;
       if (current && pending) this.clearPreview();
@@ -178,6 +184,7 @@ export class DeletionApplication {
       const job = await submitDeletion(scope, reason, proof, operationId, action.signal);
       if (!this.active(action)) return;
       this.current = job;
+      this.onReceipt(job);
       this.pending = null;
       this.clearPreview();
       this.message("");

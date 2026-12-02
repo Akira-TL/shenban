@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from shenban.product.access import ProductAccess
 from shenban.product.database import connect
-from shenban.product.deletion_requests import adaptations, repository
+from shenban.product.deletion_requests import adaptations, repository, whole_child
 from shenban.product.deletion_requests.disposal import erase_expressions
 from shenban.product.deletion_requests.media import dispose_next, disposition, erase_samples
 from shenban.product.deletion_requests.models import DeletionResult, PreviewRequest
@@ -40,7 +40,7 @@ def advance(access: ProductAccess, identifier: str) -> bool:
         if not local_disposal(access, owner):
             raise ProductError(503, "SERVICE_UNAVAILABLE", "当前处置环境已变化")
         scope = PreviewRequest.model_validate_json(row["scope_json"])
-        raw_audio = "recordings" in scope.resource_types
+        raw_audio = scope.includes_recordings
         child_id = str(scope.child_id)
         step = (
             adaptations.dispose_next(connection, access.settings, identifier, child_id, now)
@@ -49,7 +49,11 @@ def advance(access: ProductAccess, identifier: str) -> bool:
         )
         if step == "waiting":
             return False
-        if step == "completed" or (raw_audio and dispose_next(connection, access, identifier, child_id)):
+        if (
+            step == "completed"
+            or (raw_audio and dispose_next(connection, access, identifier, child_id))
+            or (scope.whole_child and whole_child.dispose_avatar(connection, access.settings, identifier, now))
+        ):
             connection.execute(
                 "UPDATE product_data_deletion_jobs SET revision=revision+1,updated_at=? WHERE job_id=?",
                 (access.clock().timestamp(), identifier),
@@ -61,15 +65,18 @@ def advance(access: ProductAccess, identifier: str) -> bool:
         if scope.includes_models:
             files = disposition(connection, identifier)
             adapted, versions = adaptations.erase_rows(connection, identifier, child_id)
+            samples = erase_samples(connection, identifier, child_id, now)
+            erased = whole_child.erase(connection, child_id, identifier, now) if scope.whole_child else 0
             result = DeletionResult(
                 expression_records=expressions.expression_records,
                 expression_sessions=expressions.expression_sessions,
                 expression_exports=expressions.expression_exports,
                 recordings=files.recordings_disposed,
                 recording_uploads=files.uploads_disposed,
-                collection_samples=erase_samples(connection, identifier, child_id, now),
+                collection_samples=samples,
                 adaptation_jobs=adapted,
                 profile_versions=versions,
+                child_profiles=erased,
             )
         else:
             result = expressions

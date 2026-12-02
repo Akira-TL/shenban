@@ -75,6 +75,18 @@ CREATE TABLE IF NOT EXISTS product_data_deletion_operations (
     kind TEXT NOT NULL CHECK(kind IN ('adaptation','sample')),
     PRIMARY KEY (actor_id,operation_id,kind)
 );
+CREATE TABLE IF NOT EXISTS product_data_deletion_children (
+    child_id TEXT PRIMARY KEY REFERENCES product_children(child_id),
+    job_id TEXT NOT NULL UNIQUE REFERENCES product_data_deletion_jobs(job_id),
+    disposed_at REAL
+);
+CREATE TABLE IF NOT EXISTS product_data_deletion_avatars (
+    asset_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    byte_size INTEGER NOT NULL,
+    disposed_at REAL
+);
+CREATE INDEX IF NOT EXISTS product_data_deletion_avatars_job ON product_data_deletion_avatars(job_id,disposed_at);
 """
 
 ERASURE_GUARD = """

@@ -16,6 +16,21 @@ UNION ALL SELECT 'expression',s.session_id,
     FROM sessions s
 UNION ALL SELECT 'sample',sample_id,revision,NULL FROM samples
 UNION ALL SELECT 'adaptation',job_id,revision,NULL FROM adaptation
+UNION ALL SELECT 'child',c.child_id,c.revision,NULL FROM product_children c JOIN requested p USING(child_id)
+    WHERE p.whole_child
+UNION ALL SELECT 'avatar',asset_id,byte_size,NULL FROM avatars
+UNION ALL SELECT 'consent',consent_id,revision,NULL FROM product_consents JOIN requested p USING(child_id)
+    WHERE p.whole_child
+UNION ALL SELECT 'family',relationship_id,revision,NULL FROM guardian_children JOIN requested p USING(child_id)
+    WHERE p.whole_child
+UNION ALL SELECT 'invitation',invitation_id,revision,NULL FROM product_family_invitations
+    JOIN requested p USING(child_id)
+    WHERE p.whole_child
+UNION ALL SELECT 'grant',grant_id,revision,NULL FROM product_grants JOIN requested p USING(child_id) WHERE p.whole_child
+UNION ALL SELECT 'scene',scene_id,revision,NULL FROM product_expression_scenes JOIN requested p USING(child_id)
+    WHERE p.whole_child
+UNION ALL SELECT 'reading',book_version_id,revision,NULL FROM book_reading_progress JOIN requested p USING(child_id)
+    WHERE p.whole_child
 ORDER BY 1,2
 """
 

@@ -33,7 +33,7 @@ def original(
         "AND p.invitation_id = a.invitation_id "
         "JOIN guardian_children g ON g.relationship_id = a.relationship_id AND g.guardian_id = a.actor_id "
         "JOIN product_children c ON c.child_id = g.child_id "
-        "WHERE a.invitation_id = ? AND a.actor_id = ?",
+        "WHERE a.invitation_id = ? AND a.actor_id = ? AND c.status='active'",
         (record.view.invitation_id, identity.user_id),
     ).fetchone()
     if row is None:

@@ -63,7 +63,7 @@ export interface ImpactSummary {
 export interface DeletionSubject {
   readonly childId: string;
   readonly nickname: string;
-  readonly state: "active" | "archived";
+  readonly state: "active" | "archived" | "erasing" | "erased";
 }
 
 interface DeletionPreview {
@@ -82,7 +82,10 @@ function isDeletionSubject(value: unknown): value is DeletionSubject {
     typeof value.nickname === "string" &&
     value.nickname.length > 0 &&
     "state" in value &&
-    (value.state === "active" || value.state === "archived")
+    (value.state === "active" ||
+      value.state === "archived" ||
+      value.state === "erasing" ||
+      value.state === "erased")
   );
 }
 

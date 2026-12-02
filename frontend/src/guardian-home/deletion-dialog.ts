@@ -1,4 +1,5 @@
 import { MemberInvitationError } from "../member-invitations/http.ts";
+import type { DeletionJob } from "./deletion-application-api.ts";
 import { DeletionApplication } from "./deletion-application.ts";
 import type { DeletionApplicationControls } from "./deletion-application.ts";
 import {
@@ -51,8 +52,13 @@ export class DeletionDialog {
     private readonly ui: DeletionControls,
     private readonly refreshAccess: () => void,
     application: DeletionApplicationControls,
+    private readonly retireChild: (childId: string) => void,
   ) {
-    this.application = new DeletionApplication(application, () => this.clearResult());
+    this.application = new DeletionApplication(
+      application,
+      () => this.clearResult(),
+      (job) => this.showReceipt(job),
+    );
     ui.trigger.addEventListener("click", () => void this.open());
     ui.close.addEventListener("click", () => this.close(true));
     ui.dialog.addEventListener("cancel", (event) => {
@@ -129,12 +135,25 @@ export class DeletionDialog {
       const option = this.ui.form.querySelector<HTMLInputElement>(`input[value="${scope}"]`);
       if (option) option.checked = true;
     }
-    this.ui.form.hidden = !this.context;
+    this.ui.form.hidden = !child || child.state === "erasing" || child.state === "erased";
     this.clearResult();
     if (!this.context)
       this.ui.message.textContent = this.subjects.length
         ? "请选择要核对的档案。"
         : "暂无可处置的儿童档案。";
+  }
+
+  private showReceipt(job: DeletionJob): void {
+    if (!job.childDisposition || this.context?.childId !== job.childId) return;
+    const state = job.status === "succeeded" ? "erased" : "erasing";
+    const nickname = state === "erased" ? "已删除儿童档案" : "正在处置的儿童档案";
+    this.subjects = this.subjects.map((item) =>
+      item.childId === job.childId ? { ...item, state, nickname } : item,
+    );
+    const option = Array.from(this.ui.subject.options).find((item) => item.value === job.childId);
+    if (option) option.textContent = nickname;
+    this.ui.form.hidden = true;
+    this.retireChild(job.childId);
   }
 
   private scopes() {
@@ -198,7 +217,8 @@ export class DeletionDialog {
   private async load(): Promise<void> {
     const context = this.context;
     const scopes = this.scopes();
-    if (!context || !scopes.length || this.reading || !this.ui.dialog.open) return;
+    if (!context || !scopes.length || this.reading || !this.ui.dialog.open || this.ui.form.hidden)
+      return;
     this.clearResult();
     const reading = new AbortController();
     this.reading = reading;

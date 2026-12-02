@@ -2,7 +2,7 @@ import json
 from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
-from shenban.product.deletion_requests import adaptations, repository, targets
+from shenban.product.deletion_requests import adaptations, repository, targets, whole_child
 from shenban.product.deletion_requests.inventory import impact_summary
 from shenban.product.deletion_requests.models import DeletionReceipt, DeletionSubject, SubmitDeletion
 from shenban.product.deletion_requests.proofs import binding, consume, scope_for, verify_scope
@@ -20,14 +20,24 @@ def subjects(access: ProductAccess, session: ActiveSession) -> tuple[DeletionSub
         identity = access.identities.current_identity(connection, session, now)
         parameters = primary_parameters(access.settings, identity, now, include_archived=True)
         rows = connection.execute(
-            "SELECT c.child_id,c.nickname,(c.status='archived' OR g.archived_at IS NOT NULL) AS archived "
+            "SELECT c.child_id,c.nickname,CASE "
+            "WHEN EXISTS (SELECT 1 FROM product_data_deletion_children d "
+            "WHERE d.child_id=c.child_id AND d.disposed_at IS NOT NULL) THEN 'erased' "
+            "WHEN EXISTS (SELECT 1 FROM product_data_deletion_children d WHERE d.child_id=c.child_id) THEN 'erasing' "
+            "WHEN c.status='archived' OR g.archived_at IS NOT NULL THEN 'archived' ELSE 'active' END AS state "
             + PRIMARY_CHILDREN
-            + " ORDER BY archived,c.created_at,c.child_id",
+            + " ORDER BY state,c.created_at,c.child_id",
             parameters,
         )
         return tuple(
-            DeletionSubject(child_id=child, nickname=nickname, state="archived" if archived else "active")
-            for child, nickname, archived in rows
+            DeletionSubject(
+                child_id=child,
+                nickname=(
+                    "正在处置的儿童档案" if state == "erasing" else "已删除儿童档案" if state == "erased" else nickname
+                ),
+                state=state,
+            )
+            for child, nickname, state in rows
         )
 
 
@@ -50,6 +60,7 @@ def submit(
                 raise ProductError(409, "IDEMPOTENCY_MISMATCH", "此操作标识已用于不同的删除申请")
             repository.require_request_owner(earlier, owner)
             return repository.receipt(connection, earlier)
+        whole_child.require_open(connection, child_id)
         verify_scope(access, owner, scope)
         consume(connection, body.guardian_proof_ref, binding(connection, owner, session, scope), now)
         pending = connection.execute(
@@ -80,7 +91,10 @@ def submit(
             ),
         )
         models = adaptations.register(connection, scope, job_id) if scope.includes_models else 0
-        if not (targets.register(connection, scope, job_id) + models):
+        registered = targets.register(connection, scope, job_id)
+        if scope.whole_child:
+            whole_child.register(connection, scope, job_id, now)
+        elif not (registered + models):
             raise ProductError(409, "DELETION_SCOPE_EMPTY", "当前范围内已没有可处置的资料")
         connection.execute("PRAGMA secure_delete=ON")
         if scope.includes_models:

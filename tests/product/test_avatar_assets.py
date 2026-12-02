@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
+from threading import Event
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -12,11 +14,15 @@ from PIL import Image, PngImagePlugin
 from shenban.api.app import create_app
 from shenban.api.models import ModelChoice, Recognition
 from shenban.api.service import SpeechService
-from shenban.product.children.models import ChildProfile, CreateChildRequest, PrepareConsentRequest
+from shenban.product.access import ProductAccess
+from shenban.product.children.models import ChildProfile, ChildView, CreateChildRequest, PrepareConsentRequest
 from shenban.product.children.onboarding.fixtures import issue_synthetic_permission
-from shenban.product.database import ProductSettings
-from shenban.product.identity import provision_identity
+from shenban.product.database import ProductSettings, connect
+from shenban.product.deletion_requests import worker as deletion_worker
+from shenban.product.identity import issue_credential, provision_identity
 from shenban.product.identity.models import Role
+from tests.product.deletion_requests.support import REQUESTS, wait_for_deletion
+from tests.product.support import ChildFixture
 
 
 class NoSpeech:
@@ -171,6 +177,80 @@ class AvatarAssetTests(unittest.TestCase):
         self.now += timedelta(minutes=11)
         self.assertEqual(fixture.client.get(f"/api/v1/children/{child_id}").json()["data"]["avatarAssetId"], asset_id)
         self.assertEqual(fixture.client.get(f"/api/v1/assets/avatar/{asset_id}").status_code, 200)
+
+    def test_whole_child_erasure_blocks_old_reads_and_removes_selected_and_unused_photos(self) -> None:
+        fixture = self.prepared_fixture()
+        photos: list[str] = []
+        for _ in range(2):
+            upload = fixture.client.post(
+                "/api/v1/assets/avatar",
+                files={"file": ("test.jpg", jpeg_with_orientation_and_metadata(), "image/jpeg")},
+                headers=fixture.headers(str(uuid4())),
+            )
+            self.assertEqual(upload.status_code, 201, upload.text)
+            photos.append(upload.json()["data"]["assetId"])
+        body = CreateChildRequest(
+            nickname=fixture.profile.nickname,
+            age_years=fixture.profile.age_years,
+            avatar_asset_id=photos[0],
+            verification_ref=fixture.verification_ref,
+            consent_id=fixture.consent_id,
+        )
+        created = fixture.client.post(
+            "/api/v1/children",
+            json=body.model_dump(mode="json", by_alias=True),
+            headers={"X-CSRF-Token": fixture.csrf_token, "Idempotency-Key": str(fixture.operation_id)},
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        child = ChildView.model_validate(created.json()["data"])
+        owner = ChildFixture(fixture.client, fixture.actor_id, fixture.csrf_token, child)
+        paths = [self.root / "avatars" / f"{asset}.webp" for asset in photos]
+        self.assertTrue(all(path.is_file() for path in paths))
+        consent = owner.client.get(f"/api/v1/children/{child.child_id}/consents").json()["data"][0]["consentId"]
+        witness = f"/api/v1/consents/{consent}/policy"
+        self.assertEqual(owner.client.get(witness).status_code, 200)
+        scope = {"childId": child.child_id, "resourceTypes": ["child_profile"]}
+        fresh = issue_credential(self.settings, owner.actor_id, clock=lambda: self.now).credential
+        confirmed = owner.client.post(
+            REQUESTS + "/verification", json={**scope, "credential": fresh}, headers=owner.headers()
+        )
+        self.assertEqual(confirmed.status_code, 201, confirmed.text)
+        proof = confirmed.json()["data"]["guardianProofRef"]
+        entered, release = Event(), Event()
+        actual = deletion_worker.process
+
+        def delayed(access: ProductAccess, identifier: str) -> None:
+            entered.set()
+            if release.wait(8):
+                actual(access, identifier)
+
+        with patch.object(deletion_worker, "process", side_effect=delayed):
+            try:
+                accepted = owner.client.post(
+                    REQUESTS,
+                    json={**scope, "reason": "合成头像及档案处置", "guardianProofRef": proof},
+                    headers=owner.headers(),
+                )
+                self.assertEqual(accepted.status_code, 202, accepted.text)
+                job_id = UUID(accepted.json()["data"]["job"]["jobId"])
+                self.assertTrue(entered.wait(5))
+                self.assertEqual(owner.client.get(f"/api/v1/children/{child.child_id}").status_code, 404)
+                self.assertEqual(owner.client.get(witness).status_code, 404)
+                self.assertEqual(
+                    owner.client.get(f"/api/v1/onboarding/operations/{fixture.operation_id}").status_code, 404
+                )
+                self.assertIn(owner.client.get(f"/api/v1/assets/avatar/{photos[0]}").status_code, (403, 404, 410))
+                self.assertTrue(all(path.is_file() for path in paths))
+            finally:
+                release.set()
+            receipt = wait_for_deletion(self, owner, job_id)
+        self.assertEqual(receipt.status, "succeeded", receipt.error_code)
+        assert receipt.child_disposition is not None
+        self.assertEqual(receipt.child_disposition.avatar_assets_disposed, 2)
+        self.assertTrue(all(not path.exists() for path in paths))
+        with connect(self.settings) as connection:
+            self.assertFalse(connection.execute("PRAGMA foreign_key_check").fetchall())
+            self.assertEqual(connection.execute("SELECT count(*) FROM product_avatar_uploads").fetchone()[0], 0)
 
     def test_retry_keeps_one_asset_and_changed_content_is_rejected(self) -> None:
         fixture = self.prepared_fixture()

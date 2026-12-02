@@ -35,6 +35,7 @@ interface DeletionResult {
   readonly collectionSamples: number;
   readonly adaptationJobs: number;
   readonly profileVersions: number;
+  readonly childProfiles: number;
 }
 
 interface MediaDisposition {
@@ -50,6 +51,12 @@ interface ModelDisposition {
   readonly profiles: number;
 }
 
+interface ChildDisposition {
+  readonly avatarAssets: number;
+  readonly avatarAssetsDisposed: number;
+  readonly profileDisposed: boolean;
+}
+
 export interface DeletionJob {
   readonly jobId: string;
   readonly childId: string;
@@ -61,6 +68,7 @@ export interface DeletionJob {
   readonly result: DeletionResult | null;
   readonly mediaDisposition: MediaDisposition | null;
   readonly modelDisposition: ModelDisposition | null;
+  readonly childDisposition: ChildDisposition | null;
   readonly errorCode: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -122,6 +130,7 @@ function isResult(value: unknown): value is DeletionResult {
     "collectionSamples",
     "adaptationJobs",
     "profileVersions",
+    "childProfiles",
   ] as const;
   return fields(value, keys) && keys.every((key) => count(value[key]));
 }
@@ -149,6 +158,16 @@ function isModelDisposition(value: unknown): value is ModelDisposition {
   );
 }
 
+function isChildDisposition(value: unknown): value is ChildDisposition {
+  return (
+    fields(value, ["avatarAssets", "avatarAssetsDisposed", "profileDisposed"]) &&
+    count(value.avatarAssets) &&
+    count(value.avatarAssetsDisposed) &&
+    value.avatarAssetsDisposed <= value.avatarAssets &&
+    typeof value.profileDisposed === "boolean"
+  );
+}
+
 function isJob(value: unknown): value is DeletionJob {
   if (
     !fields(value, [
@@ -162,6 +181,7 @@ function isJob(value: unknown): value is DeletionJob {
       "result",
       "mediaDisposition",
       "modelDisposition",
+      "childDisposition",
       "errorCode",
       "createdAt",
       "updatedAt",
@@ -175,12 +195,18 @@ function isJob(value: unknown): value is DeletionJob {
     isList(value.resourceTypes, isResourceType) &&
     value.resourceTypes.length > 0 &&
     unique(value.resourceTypes) &&
-    (value.resourceTypes.includes("recordings")
+    (value.resourceTypes.some((scope) => scope === "recordings" || scope === "child_profile")
       ? isMediaDisposition(value.mediaDisposition)
       : value.mediaDisposition === null) &&
-    (value.resourceTypes.some((scope) => scope === "recordings" || scope === "recognition_profiles")
+    (value.resourceTypes.some(
+      (scope) =>
+        scope === "recordings" || scope === "recognition_profiles" || scope === "child_profile",
+    )
       ? isModelDisposition(value.modelDisposition)
       : value.modelDisposition === null) &&
+    (value.resourceTypes.includes("child_profile")
+      ? isChildDisposition(value.childDisposition)
+      : value.childDisposition === null) &&
     count(value.revision) &&
     value.revision > 0 &&
     value.progress === null &&

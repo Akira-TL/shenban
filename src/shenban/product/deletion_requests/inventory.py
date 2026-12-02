@@ -4,6 +4,12 @@ from shenban.product.deletion_requests.models import ImpactEntry, ImpactSummary,
 
 TARGETS = """
 WITH requested(child_id, whole_child, raw_audio, expressions, recognition, voice) AS (VALUES(?,?,?,?,?,?)),
+avatars AS (
+    SELECT a.asset_id,a.byte_size FROM product_avatar_assets a JOIN requested p ON p.whole_child
+    WHERE a.scope_child_id=p.child_id OR a.committed_child_id=p.child_id OR EXISTS (
+        SELECT 1 FROM onboarding_preparations o WHERE o.consent_id=a.onboarding_consent_id AND o.child_id=p.child_id
+    )
+),
 recordings AS (
     SELECT r.recording_id,r.revision FROM product_recordings r JOIN requested p USING(child_id)
     WHERE (p.whole_child OR p.raw_audio) AND NOT EXISTS (
@@ -58,8 +64,7 @@ COUNTS = """
     SELECT 'child_profile',count(*) FROM product_children c JOIN requested p USING(child_id) WHERE p.whole_child
     UNION ALL SELECT 'guardian_relationships',count(*) FROM guardian_children g JOIN requested p USING(child_id)
         WHERE p.whole_child
-    UNION ALL SELECT 'avatar_assets',count(*) FROM product_avatar_assets a JOIN requested p
-        ON p.whole_child AND (a.scope_child_id=p.child_id OR a.committed_child_id=p.child_id)
+    UNION ALL SELECT 'avatar_assets',count(*) FROM avatars
     UNION ALL SELECT 'purpose_consents',count(*) FROM product_consents c JOIN requested p USING(child_id)
         WHERE p.whole_child
     UNION ALL SELECT 'object_grants',count(*) FROM product_grants g JOIN requested p USING(child_id) WHERE p.whole_child

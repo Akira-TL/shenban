@@ -44,7 +44,15 @@ class PreviewRequest(FrozenModel):
 
     @property
     def includes_models(self) -> bool:
-        return "recordings" in self.resource_types or "recognition_profiles" in self.resource_types
+        return self.includes_recordings or "recognition_profiles" in self.resource_types
+
+    @property
+    def includes_recordings(self) -> bool:
+        return self.whole_child or "recordings" in self.resource_types
+
+    @property
+    def whole_child(self) -> bool:
+        return "child_profile" in self.resource_types
 
     @field_validator("resource_types")
     @classmethod
@@ -88,7 +96,7 @@ class DeletionAvailability(FrozenModel):
 class DeletionSubject(FrozenModel):
     child_id: UUID
     nickname: str
-    state: Literal["active", "archived"]
+    state: Literal["active", "archived", "erasing", "erased"]
 
 
 class SubmitDeletion(PreviewRequest):
@@ -105,6 +113,13 @@ class DeletionResult(FrozenModel):
     collection_samples: Count = 0
     adaptation_jobs: Count = 0
     profile_versions: Count = 0
+    child_profiles: Count = 0
+
+
+class ChildDisposition(FrozenModel):
+    avatar_assets: Count
+    avatar_assets_disposed: Count
+    profile_disposed: bool
 
 
 class MediaDisposition(FrozenModel):
@@ -131,6 +146,7 @@ class DeletionJob(FrozenModel):
     result: DeletionResult | None = None
     media_disposition: MediaDisposition | None = None
     model_disposition: ModelDisposition | None = None
+    child_disposition: ChildDisposition | None = None
     error_code: str | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime

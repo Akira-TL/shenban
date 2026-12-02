@@ -21,6 +21,7 @@ from shenban.product.deletion_requests.models import (
     VerifyDeletion,
 )
 from shenban.product.deletion_requests.proofs import available_types, verify
+from shenban.product.deletion_requests.whole_child import is_closed, require_open
 from shenban.product.deletion_requests.worker import maintain
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.repository import transaction
@@ -65,7 +66,7 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
                 access.clock(),
                 include_archived=True,
             )
-            supported = available_types(access, owner)
+            supported = () if is_closed(connection, str(child_id)) else available_types(access, owner)
         return ApiReply(
             data=DeletionAvailability(
                 child_id=child_id,
@@ -88,6 +89,7 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
                 access.clock(),
                 include_archived=True,
             )
+            require_open(connection, str(body.child_id))
             summary = impact_summary(connection, body)
         return ApiReply(
             data=DeletionPreview(child_id=body.child_id, resource_types=body.resource_types, impact_summary=summary),

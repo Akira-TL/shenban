@@ -35,6 +35,7 @@ class ConsentService:
             "SELECT p.* FROM product_consents p JOIN guardian_children g ON g.child_id = p.child_id "
             "AND g.guardian_id = p.guardian_id JOIN product_children c ON c.child_id = p.child_id "
             "WHERE p.consent_id = ? AND p.guardian_id = ? AND g.status = 'verified' "
+            "AND c.status = 'active' "
             "AND g.verified_at IS NOT NULL AND g.verified_at <= ? "
             "AND p.data_origin = c.data_origin AND (? OR p.data_origin = 'real')",
             (consent_id, actor_id, now.timestamp(), self.settings.allow_synthetic_data),

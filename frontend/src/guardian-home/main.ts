@@ -61,6 +61,7 @@ const deletion = new DeletionDialog(
     refresh: control("deletion-refresh", HTMLButtonElement),
     message: control("deletion-application-message", HTMLParagraphElement),
   },
+  retireChild,
 );
 
 let reading: AbortController | null = null;
@@ -80,6 +81,23 @@ function openAt(childId: string | null): void {
 
 function accountPath(childId: string | null): string {
   return "/account?" + new URLSearchParams({ next: guardianHomePath(childId) });
+}
+
+function retireChild(childId: string): void {
+  const option = Array.from(childSelect.options).find((item) => item.value === childId);
+  option?.remove();
+  childLabel.hidden = childSelect.options.length < 2;
+  empty.hidden = !childLabel.hidden;
+  if (childId !== fromSearch()) return;
+  childSelect.value = "";
+  familyTitle.textContent = "家庭管理";
+  manageChild.href = link("/children", null);
+  for (const { element } of childLinks) {
+    element.hidden = true;
+    element.removeAttribute("href");
+  }
+  account.href = accountPath(null);
+  openAt(null);
 }
 
 function link(target: string, childId: string | null): string {
