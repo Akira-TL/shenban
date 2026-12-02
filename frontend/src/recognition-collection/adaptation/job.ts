@@ -5,6 +5,7 @@ import { closeDialog, controls, showDialog } from "../view.ts";
 import {
   accessLost,
   adaptationStatus,
+  readActivation,
   readAdaptationJob,
   sameScope,
   updateAdaptationJob,
@@ -29,6 +30,7 @@ export class AdaptationPanel {
   private timer: number | undefined;
   private latest: AdaptationJob | null = null;
   private job: AdaptationJob | null = null;
+  private enabled = false;
   private writing = false;
   private readMessage = "";
   private operationMessage = "";
@@ -74,12 +76,13 @@ export class AdaptationPanel {
   private offline(): void {
     this.stopRead();
     this.job = null;
+    this.enabled = false;
     this.readMessage = "网络已断开，联网后可重新核对任务状态。";
     closeDialog();
     this.render();
   }
 
-  private adopt(job: AdaptationJob): void {
+  private adopt(job: AdaptationJob, enabled = false): void {
     const previous = this.latest;
     if (previous && !sameScope(job, previous))
       throw new CollectionError("任务的儿童、批次或授权已变化。", 403);
@@ -90,6 +93,7 @@ export class AdaptationPanel {
     )
       throw new CollectionError("暂未读到最新任务版本。正在重新核对。");
     this.job = this.latest = job;
+    this.enabled = enabled;
     this.readMessage = "";
     if (this.recovery.pending?.kind === "cancel" && jobAction(job) !== "cancel") {
       this.recovery.pending = null;
@@ -110,13 +114,15 @@ export class AdaptationPanel {
     const current = () => this.current() && this.reading === request;
     try {
       const job = await readAdaptationJob(this.target, request.signal);
+      const enabled = await readActivation(job, request.signal);
       await checkSession(this.target.childId, request.signal, this.sessionId);
-      if (current()) this.adopt(job);
+      if (current()) this.adopt(job, enabled);
     } catch (error) {
       if (!current()) return;
       if (accessLost(error)) this.options.invalid(error);
       else {
         this.job = null;
+        this.enabled = false;
         this.readMessage = "暂未核对到当前任务状态，请重新读取。";
         closeDialog();
       }
@@ -221,6 +227,7 @@ export class AdaptationPanel {
   private render(): void {
     this.view.render({
       job: this.job,
+      enabled: this.enabled,
       loading: !!this.reading,
       writing: this.writing,
       readMessage: this.readMessage,

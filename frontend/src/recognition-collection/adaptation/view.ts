@@ -28,7 +28,7 @@ const dates = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: 
 const actionLabels = { cancel: "取消任务", retry: "重试适配" } as const;
 const recoveryLabels = { cancel: "重试本次取消", retry: "重试本次请求" } as const;
 
-function summary(job: AdaptationJob): readonly [string, string] {
+function summary(job: AdaptationJob, enabled: boolean): readonly [string, string] {
   switch (job.status) {
     case "queued":
       return ["适配任务已排队", "任务正在等待开始。你可以先离开，任务会继续。"];
@@ -40,6 +40,7 @@ function summary(job: AdaptationJob): readonly [string, string] {
     case "cancelling":
       return ["正在取消任务", "取消请求已记录，正在等待执行回执。"];
     case "succeeded":
+      if (enabled) return ["专属识别档案已就绪", "你可以在表达中使用它。"];
       return job.resultRef
         ? ["候选档案已核验", ""]
         : ["适配任务已完成", "候选档案回执暂不可读取。"];
@@ -99,6 +100,7 @@ function showFacts(list: HTMLElement, job: AdaptationJob): void {
 
 interface JobState {
   readonly job: AdaptationJob | null;
+  readonly enabled: boolean;
   readonly loading: boolean;
   readonly writing: boolean;
   readonly readMessage: string;
@@ -148,14 +150,15 @@ export class JobView {
   }
 
   render(state: JobState): void {
-    const { job, loading, writing, readMessage, pending } = state;
+    const { job, enabled, loading, writing, readMessage, pending } = state;
     const [title, description] = job
-      ? summary(job)
+      ? summary(job, enabled)
       : readMessage
         ? ["任务状态待核对", readMessage]
         : ["正在读取适配任务…", ""];
     updateText(this.headline, title);
     updateText(this.description, description);
+    updateText(this.leave, job && enabled ? "体验实时表达" : "返回表达首页");
     this.description.hidden = !description;
     const active =
       job?.status === "queued" || job?.status === "running" || job?.status === "cancelling";

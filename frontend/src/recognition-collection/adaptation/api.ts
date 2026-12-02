@@ -1,6 +1,7 @@
 import { WorkspaceError } from "../../child-workspace/session.ts";
 import { isGrantReadMeta, isGrantWriteMeta } from "../../grants/api/metadata.ts";
 import { sameId } from "../../grants/api/primitives.ts";
+import { isObject, isPositiveInteger, isUuid } from "../../member-invitations/primitives.ts";
 import { CollectionError, exchange } from "../api.ts";
 import { isAccepted, isJob, isPreview } from "./contracts.ts";
 import type { AdaptationJob, BuildScope, JobAction, JobTarget, Operation } from "./contracts.ts";
@@ -90,6 +91,54 @@ export async function readAdaptationJob(target: JobTarget, signal: AbortSignal) 
     throw wrongScope();
   if (meta.revision !== data.revision) throw invalid();
   return data;
+}
+
+interface ProfileActivation {
+  readonly childId: string;
+  readonly profileId: string;
+  readonly revision: number;
+  readonly status: string;
+  readonly active: boolean;
+}
+
+function isProfileActivation(value: unknown): value is ProfileActivation | null {
+  return (
+    value === null ||
+    (isObject(value) &&
+      "childId" in value &&
+      isUuid(value.childId) &&
+      "profileId" in value &&
+      isUuid(value.profileId) &&
+      "revision" in value &&
+      isPositiveInteger(value.revision) &&
+      "status" in value &&
+      typeof value.status === "string" &&
+      "active" in value &&
+      typeof value.active === "boolean")
+  );
+}
+
+export async function readActivation(job: AdaptationJob, signal: AbortSignal): Promise<boolean> {
+  if (job.status !== "succeeded" || !job.resultRef) return false;
+  try {
+    const { data, meta } = await exchange(
+      `/api/v1/children/${job.childId}/recognition-profile`,
+      200,
+      isProfileActivation,
+      isGrantReadMeta,
+      signal,
+    );
+    return (
+      !!data &&
+      data.active &&
+      data.status === "ready" &&
+      data.revision === meta.revision &&
+      sameId(data.childId, job.childId) &&
+      sameId(data.profileId, job.resultRef)
+    );
+  } catch {
+    return false;
+  }
 }
 
 export async function updateAdaptationJob(
