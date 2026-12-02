@@ -1,4 +1,7 @@
 from pathlib import Path
+from typing import Literal
+
+import torch
 
 from shenban.api.models import ModelChoice, Recognition
 from shenban.asr.config import load_model_config
@@ -12,6 +15,7 @@ class WhisperRecognizer:
     def __init__(self) -> None:
         self.config = load_model_config()
         self.training = load_training_settings()
+        self.device: Literal["cpu", "cuda"] = "cuda" if torch.cuda.is_available() else "cpu"
         self.baseline: WhisperRuntime | None = None
         self.adapted: WhisperRuntime | None = None
 
@@ -19,12 +23,12 @@ class WhisperRecognizer:
         identity = f"{self.config.repo_id}@{self.config.revision}"
         if model == "baseline":
             if self.baseline is None:
-                self.baseline = WhisperRuntime(self.config)
+                self.baseline = WhisperRuntime(self.config, device=self.device)
             runtime = self.baseline
         else:
             if self.adapted is None:
                 loaded_adapter = load_trained_adapter(self.training.output_directory / "adapter", self.config)
-                self.adapted = WhisperRuntime(self.config, adapter=loaded_adapter)
+                self.adapted = WhisperRuntime(self.config, device=self.device, adapter=loaded_adapter)
             runtime = self.adapted
             adapter = runtime.adapter
             if adapter is None or adapter.training.selected_checkpoint is None:
