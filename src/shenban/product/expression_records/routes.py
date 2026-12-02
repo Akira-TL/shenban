@@ -6,6 +6,12 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from pydantic import AwareDatetime
 
 from shenban.product.access import ProductAccess
+from shenban.product.errors import ErrorResponse, ProductError
+from shenban.product.expression_records.deletion import (
+    ExpressionRecordRemovals,
+    RecordRemovalAccepted,
+    RemoveRecord,
+)
 from shenban.product.expression_records.models import Category, ExpressionRecord, RecordFilters, RecordPatch, Search
 from shenban.product.expression_records.service import ExpressionRecords
 from shenban.product.recordings.access import RecordingMediaAccess
@@ -57,3 +63,34 @@ def mount_expression_records(
         return ApiReply(data=data, meta=meta)
 
     return records
+
+
+def mount_expression_record_removals(
+    router: APIRouter, access: ProductAccess, records: ExpressionRecords
+) -> ExpressionRecordRemovals:
+    removals = ExpressionRecordRemovals(records)
+
+    @router.delete(
+        "/expression-records/{record_id}",
+        status_code=202,
+        responses={
+            404: {"model": ErrorResponse, "description": "没有当前账号可操作的表达记录"},
+            409: {"model": ErrorResponse, "description": "当前记录版本或操作已变更"},
+        },
+    )
+    def remove(
+        record_id: UUID,
+        body: RemoveRecord,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[UUID, Header()],
+    ) -> ApiReply[RecordRemovalAccepted]:
+        if len(request.headers.getlist("idempotency-key")) != 1:
+            raise ProductError(422, "VALIDATION_FAILED", "请提供唯一的操作编号。")
+        actor = access.write(request)
+        meta = response_meta(response, access.clock)
+        value = removals.submit(actor, record_id, body, idempotency_key, meta.request_id)
+        meta.revision, meta.operation_id, meta.server_time = 1, str(idempotency_key), access.clock()
+        return ApiReply(data=value, meta=meta)
+
+    return removals

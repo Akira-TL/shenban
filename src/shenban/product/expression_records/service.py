@@ -38,23 +38,31 @@ class ExpressionRecords:
         actor = self.access.identities.current_identity(connection, session, now)
         return guardian_authority(connection, self.access.settings, actor, child_id, actor.user_id, now)
 
-    def item(
+    def record_scope(
         self,
         connection: sqlite3.Connection,
         session: ActiveSession,
         identifier: UUID,
-    ) -> tuple[ActivityAuthority, SavedRecord]:
+    ) -> ActivityAuthority:
         row = connection.execute(
             "SELECT child_id FROM product_expression_records WHERE record_id=?", (str(identifier),)
         ).fetchone()
         if row is None:
             raise missing()
         try:
-            scope = self.scope(connection, session, row[0])
+            return self.scope(connection, session, row[0])
         except ProductError as error:
             if error.status in (403, 404):
                 raise missing() from None
             raise
+
+    def item(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        identifier: UUID,
+    ) -> tuple[ActivityAuthority, SavedRecord]:
+        scope = self.record_scope(connection, session, identifier)
         selected = by_id(connection, scope, identifier)
         if selected is None:
             raise missing()

@@ -69,7 +69,9 @@ def read_version(
         "SELECT s.guardian_id, s.family_id, s.service_consent_id, s.data_origin, s.actor_id, "
         "v.snapshot_json, v.revision FROM product_expression_sessions s "
         "LEFT JOIN product_expression_session_versions v ON v.session_id = s.session_id AND (? = 0 OR v.revision = 1) "
-        "WHERE s.session_id = ? AND s.child_id = ? ORDER BY v.revision DESC LIMIT 1",
+        "WHERE s.session_id = ? AND s.child_id = ? AND NOT EXISTS ("
+        "SELECT 1 FROM product_expression_record_deletions d WHERE d.session_id=s.session_id"
+        ") ORDER BY v.revision DESC LIMIT 1",
         (int(original), str(session_id), activity.child_id),
     ).fetchone()
     if row is None:

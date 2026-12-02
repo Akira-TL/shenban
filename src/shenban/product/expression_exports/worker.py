@@ -14,6 +14,7 @@ from shenban.product.expression_exports.repository import (
     ExportJob,
     expire,
     expire_due,
+    includes_removed_record,
     lookup,
     next_job,
     shorten_synthetic_expiries,
@@ -111,7 +112,10 @@ def process(access: ProductAccess, job: ExportJob) -> None:
                 return
             now = access.clock()
             worker_scope(connection, access, current, now)
-            transition(connection, current, "completed", now, payload=payload)
+            if includes_removed_record(connection, payload):
+                transition(connection, current, "queued", now)
+            else:
+                transition(connection, current, "completed", now, payload=payload)
         return
     except ProductError as error:
         code = error.code

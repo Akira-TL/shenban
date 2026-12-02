@@ -43,6 +43,7 @@ JOIN product_expression_sessions e
   ON e.session_id=r.session_id AND e.child_id=r.child_id AND e.actor_id=r.created_by
 JOIN product_expression_record_versions v ON v.record_id=r.record_id
 WHERE r.child_id=? AND e.family_id=? AND e.guardian_id=? AND e.service_consent_id=? AND e.data_origin=?
+  AND NOT EXISTS (SELECT 1 FROM product_expression_record_deletions d WHERE d.record_id=r.record_id)
 """
 LATEST = """
  AND v.revision = (

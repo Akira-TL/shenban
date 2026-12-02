@@ -13,7 +13,7 @@ from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
 from shenban.product.expression_exports.routes import mount_expression_exports
-from shenban.product.expression_records.routes import mount_expression_records
+from shenban.product.expression_records.routes import mount_expression_record_removals, mount_expression_records
 from shenban.product.expression_sessions import mount_expression_sessions
 from shenban.product.expression_sessions.playback.routes import mount_playback
 from shenban.product.expression_sessions.recognition.models import InferenceEngine
@@ -99,7 +99,10 @@ def mount_product(
     mount_avatars(router, access)
     expressions = ExpressionSessions(access)
     recognition = ExpressionRecognition(access, expressions, engine)
-    mount_consents(router, access, recognition)
+    mount_expression_sessions(router, access, expressions)
+    records = mount_expression_records(router, access, expressions.media)
+    removals = mount_expression_record_removals(router, access, records)
+    mount_consents(router, access, recognition, removals)
     mount_child_workspace(router, access, UploadService(access).capture_allowed)
     mount_scenes(router, access)
     mount_contents(router, access)
@@ -114,8 +117,6 @@ def mount_product(
     mount_audits(router, access)
     mount_recording_media(router, access)
     mount_recording_uploads(router, access)
-    mount_expression_sessions(router, access, expressions)
-    records = mount_expression_records(router, access, expressions.media)
     mount_expression_exports(router, access, records)
     mount_playback(router, access, expressions)
     mount_recognition(router, access, recognition)

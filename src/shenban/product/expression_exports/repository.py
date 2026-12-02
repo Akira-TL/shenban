@@ -40,6 +40,8 @@ CREATE INDEX IF NOT EXISTS product_expression_exports_queue ON product_expressio
     WHERE status IN ('queued','running');
 CREATE INDEX IF NOT EXISTS product_expression_exports_expiry ON product_expression_exports(expires_at)
     WHERE status <> 'expired';
+CREATE INDEX IF NOT EXISTS product_expression_exports_child_cache ON product_expression_exports(child_id)
+    WHERE status='completed';
 """
 
 JOB_COLUMNS = (
@@ -237,6 +239,29 @@ def expire_due(connection: sqlite3.Connection, now: datetime) -> None:
     ).fetchall()
     for row in rows:
         transition(connection, row_job(row), "expired", now)
+
+
+def invalidate_record_exports(connection: sqlite3.Connection, child: UUID, record: UUID, now: datetime) -> int:
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
+    affected = cursor.execute(
+        f"SELECT {JOB_COLUMNS} FROM product_expression_exports WHERE child_id=? AND status='completed' "
+        "AND EXISTS (SELECT 1 FROM json_each(CAST(payload AS TEXT),'$.records') "
+        "WHERE json_extract(value,'$.recordId')=?)",
+        (str(child), str(record)),
+    ).fetchall()
+    for row in affected:
+        expire(connection, row_job(row), now, now)
+    return len(affected)
+
+
+def includes_removed_record(connection: sqlite3.Connection, payload: bytes) -> bool:
+    matched = connection.execute(
+        "SELECT 1 FROM json_each(CAST(? AS TEXT),'$.records') AS entry "
+        "JOIN product_expression_record_deletions d ON d.record_id=json_extract(entry.value,'$.recordId') LIMIT 1",
+        (payload,),
+    ).fetchone()
+    return matched is not None
 
 
 def next_job(connection: sqlite3.Connection, now: datetime) -> ExportJob | None:
