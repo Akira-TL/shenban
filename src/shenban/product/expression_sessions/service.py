@@ -15,9 +15,11 @@ from shenban.product.expression_sessions.models import (
     PhraseInput,
     SceneChoices,
     TextInput,
+    candidate_ids,
 )
 from shenban.product.expression_sessions.repository import (
     AccessScope,
+    child_of,
     lookup_operation,
     read_version,
     save,
@@ -69,7 +71,23 @@ class ExpressionSessions:
             snapshot = recording_snapshot(connection, self.media, session, scope.activity, view.recording_id)
             if snapshot != view.recording_snapshot:
                 raise ProductError(409, "REVISION_CONFLICT", "表达会话引用的录音版本已变化")
+        if view.candidates and not view.candidate_ids:
+            return view.model_copy(update={"candidate_ids": candidate_ids(view.session_id, view.candidates)})
         return view
+
+    def owned(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        expression: UUID,
+        *,
+        media: bool = False,
+    ) -> ExpressionSession:
+        scope = self.scope(connection, session, child_of(connection, expression))
+        view = read_version(connection, scope, expression, original=False)
+        if view.created_by != UUID(scope.activity.actor_id):
+            raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可操作的表达会话")
+        return self.read(connection, session, scope, expression, original=False) if media else view
 
     def current(self, session: ActiveSession, child_id: UUID, expression_id: UUID) -> ExpressionSession:
         with transaction(self.access.settings) as connection:

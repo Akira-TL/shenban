@@ -112,15 +112,6 @@ def by_operation(connection: sqlite3.Connection, actor_id: str, operation_id: UU
     return lookup(connection, UUID(row[0])) if row else None
 
 
-def child_of(connection: sqlite3.Connection, expression: UUID) -> UUID:
-    row = connection.execute(
-        "SELECT child_id FROM product_expression_sessions WHERE session_id=?", (str(expression),)
-    ).fetchone()
-    if row is None:
-        raise missing()
-    return UUID(row[0])
-
-
 def latest(connection: sqlite3.Connection, expression: UUID) -> ExpressionSession:
     row = connection.execute(
         "SELECT snapshot_json FROM product_expression_session_versions "

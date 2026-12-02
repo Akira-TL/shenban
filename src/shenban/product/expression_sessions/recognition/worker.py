@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 from shenban.api.models import ServiceResult
 from shenban.product.errors import ProductError
-from shenban.product.expression_sessions.models import ExpressionSession
+from shenban.product.expression_sessions.models import ExpressionSession, candidate_ids
 from shenban.product.expression_sessions.recognition.models import Failure, InferenceEngine
 from shenban.product.expression_sessions.recognition.repository import Work, audit, conflict, latest, lookup
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
@@ -131,6 +131,7 @@ def finish(service: ExpressionRecognition, work: Work, result: Transcript | Fail
                 "raw_text": raw,
                 "edit_draft": unicodedata.normalize("NFC", raw.strip()) if raw else None,
                 "candidates": transcript.candidates if transcript else (),
+                "candidate_ids": candidate_ids(current.session_id, transcript.candidates) if transcript else (),
                 "model_version": transcript.model_version if transcript else None,
                 "revision": current.revision + 1,
                 "updated_at": now,

@@ -4,6 +4,11 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Request, Response
 
 from shenban.product.access import ProductAccess
+from shenban.product.expression_sessions.confirmation import (
+    ConfirmationInput,
+    ConfirmationReceipt,
+    ExpressionConfirmation,
+)
 from shenban.product.expression_sessions.models import (
     CreateExpression,
     ExpressionOperation,
@@ -15,6 +20,8 @@ from shenban.product.responses import ApiReply, response_meta
 
 
 def mount_expression_sessions(router: APIRouter, access: ProductAccess, service: ExpressionSessions) -> None:
+    confirmation = ExpressionConfirmation(service)
+
     @router.get("/children/{child_id}/scenes/{scene_id}/phrases")
     def phrases(child_id: UUID, scene_id: UUID, request: Request, response: Response) -> ApiReply[SceneChoices]:
         choices = service.choices(access.session(request), child_id, scene_id)
@@ -48,4 +55,22 @@ def mount_expression_sessions(router: APIRouter, access: ProductAccess, service:
         result = service.operation(access.session(request), child_id, operation_id)
         meta = response_meta(response, access.clock, revision=result.result.revision)
         meta.operation_id = str(operation_id)
+        return ApiReply(data=result, meta=meta)
+
+    @router.post("/expression-sessions/{session_id}/confirm")
+    def confirm(
+        session_id: UUID,
+        body: ConfirmationInput,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[UUID, Header()],
+    ) -> ApiReply[ConfirmationReceipt]:
+        session = access.write(request)
+        meta = response_meta(response, access.clock)
+        result = confirmation.confirm(session, session_id, body, idempotency_key, meta.request_id)
+        meta.revision, meta.operation_id, meta.server_time = (
+            result.confirmed_revision,
+            str(idempotency_key),
+            access.clock(),
+        )
         return ApiReply(data=result, meta=meta)

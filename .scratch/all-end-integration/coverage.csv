@@ -108,7 +108,7 @@
 接口,API-20,,GET /recordings/{recordingId}/media；query purpose；Range可选；音频流；每次取流实时验权；不返回不可撤销的长期直链；B05 H08 T05 T06,08,未实现或未验收,
 接口,API-21,,"POST /children/{childId}/expression-sessions；source,sceneId,recordingId?或text?或phraseId?；201 ExpressionSession；source条件校验；audio引用只能为当前孩子且处理完成；C01 C03",09,后端三种来源通过；C01短语浏览器联动通过；识别和确认继续,docs/product/expression-sessions.md；docs/product/expression-scenes-page.md
 接口,API-22,,POST /expression-sessions/{sessionId}/recognize；expectedRevision；202 inferenceJobId；仅submitted音频；jobId可查询，取消后拒迟到结果；C03,09,接口和隔离浏览器已贯通真实权重；正式识别效果待验,docs/product/expression-recognition.md
-接口,API-23,,"POST /expression-sessions/{sessionId}/confirm；confirmedText,selectedCandidateId?,expectedRevision；confirmedRevision,recordId,textHash；trim后1至500字；原识别不覆盖；不在此接口自动播放；C04 C05 H08",10,未实现或未验收,
+接口,API-23,,"POST /expression-sessions/{sessionId}/confirm；confirmedText,selectedCandidateId?,expectedRevision；confirmedRevision,recordId,textHash；trim后1至500字；原识别不覆盖；不在此接口自动播放；C04 C05 H08",10,接口通过三种来源、保留原文、独立版本和回滚；页面与播报待接线,docs/product/expression-confirmation.md
 接口,API-24,,"POST /expression-sessions/{sessionId}/playbacks；confirmedRevision,voiceId,voiceVersion,target,deviceId?；202 playbackId,status；强制确认版本，个人声线实时验授权及ready；C06 G04",11,未实现或未验收,
 接口,API-25,,"POST /playbacks/{playbackId}/events；eventId,type=started\|paused\|resumed\|ended\|failed,positionMs,deviceReceipt?；PlaybackAttempt；客户端事件带会话校验，硬件播放成功优先设备回执；缺回执标未知；C06 G06",11,未实现或未验收,
 接口,API-26,,POST /expression-sessions/{sessionId}/cancel；expectedRevision；ExpressionSession；取消服务任务及媒体；保留明确已提交的记录，不再自动播报；C02 C03,09,在途与迟到结果拒绝通过；隔离浏览器改用文字后实际取消原任务,docs/product/expression-recognition.md
@@ -344,7 +344,7 @@
 模块,CH-C03-04,C03,C03-M04 超时恢复（补充）；超过产品设定等待阈值；取消、重试或手动输入；目标 C03-S2；不无限旋转，无声样本回C01,09,浏览器在途改用文字实测；接口期限与重试通过；实际阈值页面待验,docs/product/expression-recognition.md
 补充状态,C03-S1,C03,我听到了几个可能的意思；请选择你真正想说的。；我想喝水；我想喝果汁；都不是，我再说一遍；选择第一句 → C04；重新说,09,当前模型仅生成实际单候选；多候选界面和模型输出待验,docs/product/expression-recognition.md
 补充状态,C03-S2,C03,等待时间有点长；识别服务暂未响应。；你可以重试本次识别；也可以直接输入文字；取消后不再自动播报任何结果；重试识别 → C03；手动输入,09,已实现按期限停止轮询与查询原任务；浏览器取消改文字通过；实际长时状态待验,docs/product/expression-recognition.md
-页面,REQ-C04,C04,表达识别确认,10,未实现或未验收,
+页面,REQ-C04,C04,表达识别确认,10,浏览器实际展示待确认原文；确认接口已验；页面确认保存尚未接线,docs/product/expression-recognition.md；docs/product/expression-confirmation.md
 模块,CH-C04-01,C04,C04-M01 识别文字与试听；点击扬声器；仅按用户操作试听当前文本；目标 C04；保存用户原始输入，修改结果另存,10,未实现或未验收,
 模块,CH-C04-02,C04,C04-M02 对就是这个；点击确认；以选定声线播报确认文本；目标 C06；朗读前检查媒体音量与设备状态,10,未实现或未验收,
 模块,CH-C04-03,C04,C04-M03 不是我要修改；点击修改；进入修改与重试；目标 C05；低置信度默认停留此页,10,未实现或未验收,

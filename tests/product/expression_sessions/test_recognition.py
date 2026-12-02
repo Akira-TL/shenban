@@ -116,6 +116,29 @@ class RecognitionTests(RecordingCase, ExpressionCase):
         self.assertIsNone(current.confidence)
         self.assertIsNone(current.confirmed_text)
         self.assertEqual(self.probe.calls, 1)
+        self.assertEqual(len(current.candidate_ids), 1)
+        confirmation = self.owner.client.post(
+            f"/api/v1/expression-sessions/{current.session_id}/confirm",
+            json={
+                "confirmedText": "我想喝温水。",
+                "selectedCandidateId": str(current.candidate_ids[0]),
+                "expectedRevision": current.revision,
+            },
+            headers=self.owner.headers(),
+        )
+        self.assertEqual(confirmation.status_code, 200, confirmation.text)
+        confirmed = self.get_expression()
+        self.assertEqual(confirmed.raw_text, current.raw_text)
+        self.assertEqual(confirmed.candidates, current.candidates)
+        self.assertEqual(confirmed.model_version, current.model_version)
+        self.assertEqual(confirmed.confirmed_text, "我想喝温水。")
+        receipt = confirmation.json()["data"]
+        with connect(self.settings) as connection:
+            saved = connection.execute(
+                "SELECT raw_text,duration_ms,recording_id FROM product_expression_records WHERE record_id=?",
+                (receipt["recordId"],),
+            ).fetchone()
+        self.assertEqual(saved, (current.raw_text, 1000, self.audio.recording_id))
 
     def test_cancel_while_recognizer_is_running_fences_late_result(self) -> None:
         accepted = self.start(str(uuid4()))

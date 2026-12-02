@@ -1,5 +1,5 @@
 from typing import Annotated, Literal, Self
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from pydantic import AwareDatetime, BeforeValidator, ConfigDict, Field, model_validator
 
@@ -7,7 +7,7 @@ from shenban.product.errors import ApiModel
 from shenban.product.scenes.models import Name, Origin, Phrases, Revision, normalized_text
 
 Source = Literal["text", "phrase", "audio"]
-ExpressionStatus = Literal["submitted", "recognizing", "awaiting_confirmation", "failed", "cancelled"]
+ExpressionStatus = Literal["submitted", "recognizing", "awaiting_confirmation", "failed", "cancelled", "confirmed"]
 Text = Annotated[str, BeforeValidator(normalized_text), Field(min_length=1, max_length=500)]
 ExactPhrase = Annotated[str, Field(strict=True, min_length=1, max_length=30)]
 
@@ -72,6 +72,10 @@ class RecordingSnapshot(FrozenModel):
     duration_ms: Annotated[int, Field(strict=True, gt=0)]
 
 
+def candidate_ids(session_id: UUID, candidates: tuple[str, ...]) -> tuple[UUID, ...]:
+    return tuple(uuid5(session_id, f"candidate:{index}:{text}") for index, text in enumerate(candidates))
+
+
 class ExpressionSession(FrozenModel):
     session_id: UUID
     child_id: UUID
@@ -84,6 +88,7 @@ class ExpressionSession(FrozenModel):
     recording_snapshot: RecordingSnapshot | None
     raw_text: str | None = None
     candidates: tuple[str, ...] = ()
+    candidate_ids: tuple[UUID, ...] = ()
     edit_draft: str | None
     inference_job_id: UUID | None = None
     model_version: str | None = None
@@ -101,6 +106,13 @@ class ExpressionSession(FrozenModel):
     def source_facts(self) -> Self:
         if self.scene_id != self.scene_snapshot.scene_id:
             raise ValueError("场景快照与会话来源不一致")
+        if self.candidate_ids and self.candidate_ids != candidate_ids(self.session_id, self.candidates):
+            raise ValueError("候选标识与原识别不一致")
+        if self.status == "confirmed":
+            if not self.confirmed_text or self.confirmed_revision != self.revision:
+                raise ValueError("确认文本需要与确认版本绑定")
+        elif self.confirmed_text is not None or self.confirmed_revision is not None:
+            raise ValueError("未确认会话不能带有确认结果")
         if self.source == "audio":
             if self.recording_snapshot is None or self.recording_snapshot.recording_id != self.recording_id:
                 raise ValueError("音频来源缺少匹配的录音快照")

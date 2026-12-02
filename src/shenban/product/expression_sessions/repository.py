@@ -52,6 +52,15 @@ def lookup_operation(connection: sqlite3.Connection, actor_id: str, operation_id
         raise unavailable() from None
 
 
+def child_of(connection: sqlite3.Connection, expression: UUID) -> UUID:
+    row = connection.execute(
+        "SELECT child_id FROM product_expression_sessions WHERE session_id=?", (str(expression),)
+    ).fetchone()
+    if row is None:
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可读取的表达会话")
+    return UUID(row[0])
+
+
 def read_version(
     connection: sqlite3.Connection, scope: AccessScope, session_id: UUID, *, original: bool
 ) -> ExpressionSession:

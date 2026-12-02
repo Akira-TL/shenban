@@ -1,4 +1,3 @@
-import sqlite3
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -11,12 +10,11 @@ from shenban.product.expression_sessions.recognition.repository import (
     SCHEMA,
     audit,
     by_operation,
-    child_of,
     conflict,
     lookup,
     missing,
 )
-from shenban.product.expression_sessions.repository import append_version, read_version, transaction
+from shenban.product.expression_sessions.repository import append_version, transaction
 from shenban.product.expression_sessions.service import ExpressionSessions
 from shenban.product.identity.models import ActiveSession
 from shenban.product.recording_uploads.authority import request_binding
@@ -36,22 +34,12 @@ class ExpressionRecognition:
         with connect(access.settings) as connection:
             connection.executescript(SCHEMA)
 
-    def read(
-        self, connection: sqlite3.Connection, session: ActiveSession, expression: UUID, *, media: bool = False
-    ) -> ExpressionSession:
-        child = child_of(connection, expression)
-        scope = self.expressions.scope(connection, session, child)
-        value = read_version(connection, scope, expression, original=False)
-        if value.created_by != UUID(scope.activity.actor_id):
-            raise missing()
-        return self.expressions.read(connection, session, scope, expression, original=False) if media else value
-
     def job(self, session: ActiveSession, identifier: UUID) -> RecognitionJob | None:
         with transaction(self.access.settings) as connection:
             saved = lookup(connection, identifier)
             if saved is None:
                 return None
-            if saved.view.child_id != self.read(connection, session, saved.view.session_id).child_id:
+            if saved.view.child_id != self.expressions.owned(connection, session, saved.view.session_id).child_id:
                 raise missing()
             return saved.view
 
@@ -71,7 +59,7 @@ class ExpressionRecognition:
             if retry and previous is None:
                 raise missing()
             expression_id = previous.view.session_id if previous else target
-            current = self.read(connection, session, expression_id, media=True)
+            current = self.expressions.owned(connection, session, expression_id, media=True)
             actor = str(current.created_by)
             existing = by_operation(connection, actor, operation)
             parent_id = previous.view.job_id if previous else None
@@ -155,7 +143,7 @@ class ExpressionRecognition:
         request_id: str,
     ) -> ExpressionSession:
         with transaction(self.access.settings, write=True) as connection:
-            current = self.read(connection, session, expression)
+            current = self.expressions.owned(connection, session, expression)
             actor = str(current.created_by)
             past = connection.execute(
                 "SELECT session_id,expected_revision FROM expression_recognition_cancellations "
