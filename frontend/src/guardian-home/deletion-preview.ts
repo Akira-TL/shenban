@@ -17,7 +17,7 @@ const resourceTypes = [
   "recognition_profiles",
   "voice_profiles",
 ] as const;
-type ResourceType = (typeof resourceTypes)[number];
+export type ResourceType = (typeof resourceTypes)[number];
 
 export const inventoryLabels = {
   child_profile: "儿童档案",
@@ -88,6 +88,20 @@ function isReview(value: unknown): value is keyof typeof reviewLabels {
   return typeof value === "string" && Object.hasOwn(reviewLabels, value);
 }
 
+export function isImpactSummary(impactSummary: unknown): impactSummary is ImpactSummary {
+  return (
+    isObject(impactSummary) &&
+    onlyKeys(impactSummary, ["inventory", "pendingReview"]) &&
+    "inventory" in impactSummary &&
+    isList(impactSummary.inventory, isImpactEntry) &&
+    impactSummary.inventory.length > 0 &&
+    unique(impactSummary.inventory.map((item) => item.resource)) &&
+    "pendingReview" in impactSummary &&
+    isList(impactSummary.pendingReview, isReview) &&
+    unique(impactSummary.pendingReview)
+  );
+}
+
 function isPreview(value: unknown): value is DeletionPreview {
   if (
     !isObject(value) ||
@@ -101,15 +115,7 @@ function isPreview(value: unknown): value is DeletionPreview {
     isList(scopes, isResourceType) &&
     scopes.length > 0 &&
     unique(scopes) &&
-    isObject(impactSummary) &&
-    onlyKeys(impactSummary, ["inventory", "pendingReview"]) &&
-    "inventory" in impactSummary &&
-    isList(impactSummary.inventory, isImpactEntry) &&
-    impactSummary.inventory.length > 0 &&
-    unique(impactSummary.inventory.map((item) => item.resource)) &&
-    "pendingReview" in impactSummary &&
-    isList(impactSummary.pendingReview, isReview) &&
-    unique(impactSummary.pendingReview)
+    isImpactSummary(impactSummary)
   );
 }
 

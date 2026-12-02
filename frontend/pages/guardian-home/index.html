@@ -133,6 +133,47 @@
           <dl id="home-deletion-inventory"></dl>
           <ul id="home-deletion-review" aria-label="待核对事项"></ul>
         </section>
+        <section
+          id="home-deletion-application"
+          class="guardian-deletion-result"
+          aria-labelledby="home-deletion-apply-title"
+          hidden
+        >
+          <h3 id="home-deletion-apply-title">删除申请</h3>
+          <form id="home-deletion-request" class="guardian-deletion-request" hidden>
+            <label
+              ><span>申请原因</span
+              ><input id="home-deletion-reason" type="text" maxlength="200" required
+            /></label>
+            <label
+              ><span>本机一次性核验凭证</span
+              ><input
+                id="home-deletion-credential"
+                type="password"
+                autocomplete="off"
+                minlength="32"
+                maxlength="128"
+                required
+            /></label>
+            <label class="guardian-deletion-confirm">
+              <input id="home-deletion-confirm" type="checkbox" required />
+              <span>我已核对上方范围，确认删除这些资料。</span>
+            </label>
+            <button
+              id="home-deletion-apply"
+              class="guardian-deletion-submit"
+              type="submit"
+              disabled
+            >
+              核验并提交
+            </button>
+          </form>
+          <p id="home-deletion-receipt" role="status" hidden></p>
+          <p id="home-deletion-application-message" role="status"></p>
+          <button id="home-deletion-refresh" class="guardian-deletion-refresh" type="button" hidden>
+            查询处置回执
+          </button>
+        </section>
       </dialog>
 
       <section id="home-feedback" class="guardian-feedback" aria-labelledby="home-message">

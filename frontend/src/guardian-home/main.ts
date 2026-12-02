@@ -48,6 +48,17 @@ const deletion = new DeletionDialog(
     review: control("deletion-review", HTMLUListElement),
   },
   () => void load(),
+  {
+    region: control("deletion-application", HTMLElement),
+    form: control("deletion-request", HTMLFormElement),
+    reason: control("deletion-reason", HTMLInputElement),
+    credential: control("deletion-credential", HTMLInputElement),
+    confirm: control("deletion-confirm", HTMLInputElement),
+    submit: control("deletion-apply", HTMLButtonElement),
+    receipt: control("deletion-receipt", HTMLParagraphElement),
+    refresh: control("deletion-refresh", HTMLButtonElement),
+    message: control("deletion-application-message", HTMLParagraphElement),
+  },
 );
 
 let reading: AbortController | null = null;

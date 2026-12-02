@@ -1,11 +1,13 @@
 import { MemberInvitationError } from "../member-invitations/http.ts";
+import { DeletionApplication } from "./deletion-application.ts";
+import type { DeletionApplicationControls } from "./deletion-application.ts";
 import {
   inventoryLabels,
   isResourceType,
   readDeletionImpact,
   reviewLabels,
 } from "./deletion-preview.ts";
-import type { ImpactSummary } from "./deletion-preview.ts";
+import type { ImpactSummary, ResourceType } from "./deletion-preview.ts";
 
 interface DeletionContext {
   readonly childId: string;
@@ -30,16 +32,20 @@ interface DeletionControls {
 export class DeletionDialog {
   private context: DeletionContext | null = null;
   private reading: AbortController | null = null;
+  private readonly application: DeletionApplication;
 
   constructor(
     private readonly ui: DeletionControls,
     private readonly refreshAccess: () => void,
+    application: DeletionApplicationControls,
   ) {
+    this.application = new DeletionApplication(application, () => this.clearResult());
     ui.trigger.addEventListener("click", () => {
       if (!this.context || ui.dialog.open) return;
       this.reset();
       ui.child.textContent = `当前儿童：${this.context.nickname}`;
       ui.dialog.showModal();
+      this.application.bind(this.context);
     });
     ui.close.addEventListener("click", () => this.close());
     ui.dialog.addEventListener("cancel", (event) => {
@@ -72,9 +78,11 @@ export class DeletionDialog {
     this.ui.result.hidden = true;
     this.ui.inventory.replaceChildren();
     this.ui.review.replaceChildren();
+    this.application.select(null);
   }
 
   private reset(): void {
+    this.application.bind(null);
     this.ui.form.reset();
     this.clearResult();
     this.ui.child.textContent = "";
@@ -85,7 +93,7 @@ export class DeletionDialog {
     if (this.ui.dialog.open) this.ui.dialog.close();
   }
 
-  private render(summary: ImpactSummary): void {
+  private render(summary: ImpactSummary, scopes: readonly ResourceType[]): void {
     const entries = summary.inventory.filter((item) => item.count > 0);
     for (const item of entries) {
       const label = document.createElement("dt");
@@ -103,6 +111,7 @@ export class DeletionDialog {
     this.ui.review.hidden = summary.pendingReview.length === 0;
     this.ui.result.hidden = false;
     this.ui.message.textContent = "已读取当前资料。";
+    this.application.select(entries.length ? scopes : null);
   }
 
   private async load(): Promise<void> {
@@ -122,7 +131,7 @@ export class DeletionDialog {
         context.csrfToken,
         reading.signal,
       );
-      if (this.reading === reading && this.ui.dialog.open) this.render(summary);
+      if (this.reading === reading && this.ui.dialog.open) this.render(summary, scopes);
     } catch (error) {
       if (this.reading !== reading || !this.ui.dialog.open) return;
       if (error instanceof MemberInvitationError && [401, 403, 404].includes(error.status)) {
