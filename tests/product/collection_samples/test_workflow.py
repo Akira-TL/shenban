@@ -11,6 +11,8 @@ from uuid import UUID, uuid4
 
 from httpx import Response
 
+from shenban.asr.config import load_model_config
+from shenban.product.adaptation.policy import AdaptationPolicy, PolicyFile
 from shenban.product.collections.models import CollectionView
 from shenban.product.collections.plans.models import CollectionPlanManifest
 from shenban.product.collections.sample_quality.models import (
@@ -51,9 +53,13 @@ class SampleWorkflowTests(CaptureCase):
         self.enterContext(patch("shenban.product.recording_uploads.scanner.connect_scanner", self.scanner.connect))
         self.addCleanup(self.scanner.join)
 
-    def publish_rules(self, manifest: CollectionPlanManifest) -> QualityPolicy:
+    def publish_rules(self, manifest: CollectionPlanManifest, *, max_duration_ms: int = 1500) -> QualityPolicy:
         policy = sample_policy().model_copy(
-            update={"policy_ref": manifest.quality_policy_ref, "version": manifest.quality_policy_version}
+            update={
+                "policy_ref": manifest.quality_policy_ref,
+                "version": manifest.quality_policy_version,
+                "max_duration_ms": max_duration_ms,
+            }
         )
         approval = QualityPolicyApproval(
             policy=policy,
@@ -150,6 +156,99 @@ class SampleWorkflowTests(CaptureCase):
 
     def quality(self, child: ChildFixture, identifier: UUID) -> QualityJob:
         return ApiReply[QualityJob].model_validate_json(self.await_job(child, identifier).content).data
+
+    def test_long_retake_reports_actual_duration_and_keeps_the_confirmed_sample(self) -> None:
+        child, manifest, collection = self.approved_collection()
+        self.publish_rules(manifest)
+        self.permit(child)
+        item = manifest.items[0].item_id
+        previous = self.submit(child, collection, item, self.upload(child, collection, pcm(50)), uuid4())
+        earlier = self.quality(child, previous.quality_job_id).sample
+        self.assertEqual(earlier.status, "accepted")
+        confirmed = child.client.post(
+            f"/api/v1/samples/{previous.sample_id}/confirm",
+            json={"expectedRevision": earlier.revision},
+            headers=child.headers(),
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.text)
+        source = self.upload(child, collection, pcm(50, duration=60000))
+        attempt = self.submit(child, collection, item, source, uuid4())
+        sample = self.quality(child, attempt.quality_job_id).sample
+        self.assertEqual(sample.status, "rejected")
+        assert sample.quality is not None
+        self.assertEqual(sample.quality.reasons, ("DURATION_TOO_LONG",))
+        self.assertEqual(sample.quality.metrics.duration_ms, 60000)
+        review = self.capture(child, collection)
+        self.assertEqual(review.collection.confirmed_item_ids, (item,))
+        self.assertEqual([value.sample_id for value in review.samples if value.confirmed], [previous.sample_id])
+
+    def test_long_sample_that_passes_quality_is_not_given_to_a_short_model_window(self) -> None:
+        child, manifest, collection = self.approved_collection(item_count=3)
+        self.publish_rules(manifest, max_duration_ms=60000)
+        self.permit(child)
+        train, validation, test = (item.item_id for item in manifest.items)
+        policy = AdaptationPolicy(
+            policy_ref=uuid4(),
+            plan_version_id=manifest.collection_plan_version_id,
+            kind="recognition_adaptation",
+            data_origin="synthetic",
+            locale=manifest.locale,
+            quality_policy_ref=manifest.quality_policy_ref,
+            quality_policy_version=manifest.quality_policy_version,
+            created_by=uuid4(),
+            reviewed_by=uuid4(),
+            review_ref=uuid4(),
+            review_status="approved",
+            source_ref="隔离长录音适配入口核对",
+            reviewed_at=self.now - timedelta(minutes=1),
+            expires_at=self.now + timedelta(hours=1),
+            model=load_model_config(),
+            device="cpu",
+            steps=2,
+            rank=1,
+            learning_rate=0.0001,
+            seed=7,
+            thread_count=2,
+            minimum_training_samples=1,
+            validation_item_ids=(validation,),
+            test_item_ids=(test,),
+            max_validation_cer_delta=1,
+            max_test_cer_delta=1,
+            maximum_runtime_seconds=180,
+        )
+        for item, payload in ((train, pcm(50, duration=60000)), (validation, pcm(45)), (test, pcm(53))):
+            record = self.upload(child, collection, payload)
+            receipt = self.submit(child, collection, item, record, uuid4())
+            scored = self.quality(child, receipt.quality_job_id).sample
+            self.assertEqual(scored.status, "accepted")
+            confirmed = child.client.post(
+                f"/api/v1/samples/{scored.sample_id}/confirm",
+                json={"expectedRevision": scored.revision},
+                headers=child.headers(),
+            )
+            self.assertEqual(confirmed.status_code, 200, confirmed.text)
+        policy_path = self.root / "adaptation.json"
+        policy_path.write_text(PolicyFile(policies=(policy,)).model_dump_json(by_alias=True), encoding="utf-8")
+        self.enterContext(patch.dict(os.environ, {"SHENBAN_PERSONAL_ADAPTATION_POLICIES": str(policy_path)}))
+        endpoint = f"/api/v1/collections/{collection.collection_id}/build"
+        preview = child.client.get(endpoint)
+        self.assertEqual(preview.status_code, 200, preview.text)
+        data = preview.json()["data"]
+        self.assertEqual((data["available"], data["errorCode"]), (False, "ADAPTATION_SAMPLE_TOO_LONG"))
+        self.assertEqual((data["trainingSamples"], data["validationSamples"], data["testSamples"]), (0, 1, 1))
+        response = child.client.post(
+            endpoint,
+            json={
+                "purpose": "recognition_adaptation",
+                "consentId": str(collection.consent_id),
+                "expectedRevision": data["collectionRevision"],
+            },
+            headers=child.headers(),
+        )
+        self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(response.json()["error"]["code"], "ADAPTATION_SAMPLE_TOO_LONG")
+        self.assertIsNone(child.client.get(endpoint).json()["data"]["latestJob"])
+        self.assertCountEqual(self.capture(child, collection).collection.confirmed_item_ids, (train, validation, test))
 
     def test_review_keeps_an_earlier_qualified_recording_when_the_latest_attempt_failed(self) -> None:
         child, manifest, collection = self.approved_collection()

@@ -10,11 +10,11 @@ from tests.product.support import ChildFixture
 
 
 class CaptureCase(SyntheticPlanCase, CollectionCase):
-    def approved_collection(self) -> tuple[ChildFixture, CollectionPlanManifest, CollectionView]:
+    def approved_collection(self, item_count: int = 1) -> tuple[ChildFixture, CollectionPlanManifest, CollectionView]:
         guardian = self.registered_child()
         child = ChildFixture(guardian.client, guardian.actor_id, guardian.csrf, self.sibling(guardian))
         consent = self.grant(child, "recognition_adaptation")
-        manifest = self.plan(self.material().reference())
+        manifest = self.plan(*(self.material().reference() for _ in range(item_count)))
         plan = LocalCollectionPlanPublisher(self.settings, self.clock).publish(
             *self.files(manifest, self.approval(manifest))
         )

@@ -41,13 +41,17 @@ def changed_inputs() -> ProductError:
     return ProductError(409, "ADAPTATION_INPUT_CHANGED", "原样本或适配条件已变化，请核对后重新提交。")
 
 
-def verify_coverage(frozen: FrozenJobInput) -> None:
+def verify_coverage(frozen: FrozenJobInput, excluded_long_recording: bool) -> None:
     counts, policy = frozen.summary, frozen.policy
     if (
         counts.training_samples < policy.minimum_training_samples
         or counts.validation_samples != len(policy.validation_item_ids)
         or counts.test_samples != len(policy.test_item_ids)
     ):
+        if excluded_long_recording:
+            raise ProductError(
+                409, "ADAPTATION_SAMPLE_TOO_LONG", "适配可用样本不足，部分录音超过当前模型单条 30 秒的输入范围。"
+            )
         raise ProductError(409, "ADAPTATION_INSUFFICIENT_SAMPLES", "有效训练样本不足，或仍有独立验证和复测题未确认。")
 
 
@@ -69,7 +73,7 @@ class Adaptation:
         now: datetime,
         *,
         only: frozenset[UUID] | None = None,
-    ) -> FrozenJobInput:
+    ) -> tuple[FrozenJobInput, bool]:
         if collection.kind != "recognition":
             raise denied()
         if collection.status != "draft":
@@ -88,7 +92,8 @@ class Adaptation:
             connection, self.access, session, str(collection.child_id), "recognition_adaptation"
         )
         selected = inputs.select(connection, self.access.settings, collection, plan, policy, authority, now, only=only)
-        return FrozenJobInput(authority=authority, policy=policy, samples=selected)
+        frozen = FrozenJobInput(authority=authority, policy=policy, samples=selected.samples)
+        return frozen, selected.excluded_long_recording
 
     def preview(self, session: ActiveSession, identifier: UUID) -> BuildPreview:
         with transaction(self.access.settings) as connection:
@@ -103,7 +108,7 @@ class Adaptation:
                 latest_job=last.view if last is not None else None,
             )
             try:
-                frozen = self.eligible(connection, session, scope, collection, now)
+                frozen, excluded_long_recording = self.eligible(connection, session, scope, collection, now)
                 counts, policy = frozen.summary, frozen.policy
                 preview = preview.model_copy(
                     update={
@@ -115,16 +120,18 @@ class Adaptation:
                         "required_test_samples": len(policy.test_item_ids),
                     }
                 )
-                self.admit(connection, identifier, frozen)
+                self.admit(connection, identifier, frozen, excluded_long_recording)
             except ProductError as error:
                 return preview.model_copy(update={"reason": error.message, "error_code": error.code})
             return preview.model_copy(update={"available": True})
 
     @staticmethod
-    def admit(connection: sqlite3.Connection, collection: UUID, frozen: FrozenJobInput) -> None:
+    def admit(
+        connection: sqlite3.Connection, collection: UUID, frozen: FrozenJobInput, excluded_long_recording: bool
+    ) -> None:
         if repository.latest(connection, collection, active=True) is not None:
             raise repeat_conflict()
-        verify_coverage(frozen)
+        verify_coverage(frozen, excluded_long_recording)
         if repository.equivalent_candidate(connection, collection, frozen):
             raise ProductError(409, "ADAPTATION_ALREADY_VALIDATED", "当前样本已经生成通过验证的候选档案。")
         require_runtime(frozen.policy)
@@ -187,8 +194,8 @@ class Adaptation:
                 return repeated.view
             if body.expected_revision != collection.revision:
                 raise revision_conflict(collection.revision)
-            frozen = self.eligible(connection, session, scope, collection, now)
-            self.admit(connection, identifier, frozen)
+            frozen, excluded_long_recording = self.eligible(connection, session, scope, collection, now)
+            self.admit(connection, identifier, frozen, excluded_long_recording)
             stored = repository.insert(connection, collection, frozen, now, request_id)
             repository.remember(connection, actor, key, Operation("build", identifier, digest, stored.view.job_id))
             return stored.view
@@ -221,10 +228,10 @@ class Adaptation:
                 if current.view.status not in ("failed", "cancelled"):
                     raise ProductError(409, "STATE_TRANSITION_INVALID", "只有失败或已取消的适配任务可以重试。")
                 hold = frozenset(sample.item_id for sample in current.frozen.samples)
-                frozen = self.eligible(connection, session, scope, collection, now, only=hold)
+                frozen, excluded_long_recording = self.eligible(connection, session, scope, collection, now, only=hold)
                 if frozen.policy != current.frozen.policy or frozen.samples != current.frozen.samples:
                     raise changed_inputs()
-                self.admit(connection, collection.collection_id, frozen)
+                self.admit(connection, collection.collection_id, frozen, excluded_long_recording)
                 changed = repository.insert(connection, collection, frozen, now, request_id, parent=job_id)
             repository.remember(connection, actor, key, Operation(action, job_id, digest, changed.view.job_id))
             return changed.view
@@ -279,5 +286,5 @@ class Adaptation:
         fresh = inputs.select(
             connection, self.access.settings, collection, plan, frozen.policy, authority, now, only=holding
         )
-        if fresh != frozen.samples:
+        if fresh.samples != frozen.samples:
             raise changed_inputs()

@@ -17,8 +17,8 @@ from shenban.product.expression_sessions.recognition.repository import Work, aud
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
 from shenban.product.expression_sessions.repository import append_version, transaction
 from shenban.product.recording_uploads.authority import verify_worker
-from shenban.product.recording_uploads.models import MAX_BYTES
 from shenban.product.recordings.files import open_recording
+from shenban.product.recordings.limits import STANDARD_DURATION_MS, pcm_size
 from shenban.product.recordings.models import RecordingRecord
 from shenban.product.recordings.repository import load_recording
 
@@ -85,7 +85,7 @@ def verify_source(
         or media.status != "ready"
         or media.retention_until <= service.access.clock()
         or set(media.consent_ids) != {item.consent_id for item in work.authority.consent_bindings}
-        or not 0 < media.byte_size <= MAX_BYTES
+        or not 0 < media.byte_size <= pcm_size(STANDARD_DURATION_MS)
     ):
         raise ProductError(409, "INFERENCE_INPUT_UNAVAILABLE", "原录音已不满足识别条件")
     return expression, record, workspace

@@ -7,9 +7,9 @@ from pydantic import AwareDatetime, Field, StrictInt, StringConstraints
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ApiModel
 from shenban.product.grants.models import PurposeConsent
+from shenban.product.recordings.limits import MIN_DURATION_MS, RECOGNITION_DURATION_MS, STANDARD_DURATION_MS, pcm_size
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$", min_length=64, max_length=64)]
-MAX_BYTES = 44 + 480000 * 2
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 
 
@@ -19,7 +19,7 @@ class ReserveUpload(ApiModel):
     consent_id: UUID
     mime: Literal["audio/wav"]
     byte_size: Annotated[StrictInt, Field(ge=1)]
-    expected_duration_ms: Annotated[StrictInt, Field(ge=100, le=30000)]
+    expected_duration_ms: Annotated[StrictInt, Field(ge=MIN_DURATION_MS, le=RECOGNITION_DURATION_MS)]
     sha256: Digest
 
 
@@ -116,8 +116,8 @@ class UploadContext(ApiModel):
     fixture_only: bool
     reason: str | None
     mime: Literal["audio/wav"] = "audio/wav"
-    max_bytes: int = MAX_BYTES
-    min_duration_ms: int = 100
-    max_duration_ms: int = 30000
+    max_bytes: int = pcm_size(STANDARD_DURATION_MS)
+    min_duration_ms: int = MIN_DURATION_MS
+    max_duration_ms: int = STANDARD_DURATION_MS
     sample_rate: Literal[16000] = 16000
     channels: Literal[1] = 1

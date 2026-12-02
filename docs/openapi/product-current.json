@@ -20809,7 +20809,7 @@
           },
           "durationMs": {
             "type": "integer",
-            "maximum": 30000.0,
+            "maximum": 60000.0,
             "minimum": 100.0,
             "title": "Durationms"
           },
@@ -21011,7 +21011,7 @@
           },
           "expectedDurationMs": {
             "type": "integer",
-            "maximum": 30000.0,
+            "maximum": 60000.0,
             "minimum": 100.0,
             "title": "Expecteddurationms"
           },

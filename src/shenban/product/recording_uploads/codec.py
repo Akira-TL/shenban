@@ -5,7 +5,8 @@ import wave
 from dataclasses import dataclass
 
 from shenban.product.errors import ProductError
-from shenban.product.recording_uploads.models import MAX_BYTES, ReserveUpload
+from shenban.product.recording_uploads.models import ReserveUpload
+from shenban.product.recordings.limits import MIN_DURATION_MS, STANDARD_DURATION_MS, duration_limit, pcm_size
 from shenban.product.recordings.wave_fixture import synthetic_frames
 
 
@@ -33,15 +34,22 @@ def duration_ms(frames: int) -> int:
 
 
 def dimensions(request: ReserveUpload) -> int:
-    if request.byte_size > MAX_BYTES:
-        raise ProductError(413, "FILE_TOO_LARGE", "录音超过30秒单声道WAV的大小上限")
+    maximum = duration_limit(request.purpose)
+    if request.byte_size > pcm_size(maximum):
+        raise ProductError(413, "FILE_TOO_LARGE", f"录音超过当前用途的 {maximum // 1000} 秒上限")
     frames, remainder = divmod(request.byte_size - 44, 2)
-    if remainder or not 1600 <= frames <= 480000 or duration_ms(frames) != request.expected_duration_ms:
+    if (
+        remainder
+        or request.byte_size < pcm_size(MIN_DURATION_MS)
+        or duration_ms(frames) != request.expected_duration_ms
+    ):
         raise ProductError(422, "VALIDATION_FAILED", "录音大小和预期时长不符，请重新选择录音")
     return frames
 
 
 def is_fixture(request: ReserveUpload) -> bool:
+    if request.byte_size > pcm_size(STANDARD_DURATION_MS):
+        return False
     frames = dimensions(request)
     digest = hashlib.sha256(canonical_header(frames))
     digest.update(synthetic_frames(0, frames))

@@ -5,7 +5,7 @@ import torch
 from peft import PeftModel
 
 from shenban.asr.metrics import CharacterScore, aggregate_scores, character_errors, normalize_text
-from shenban.asr.personal.contracts import PairedScore, PersonalPhase, PersonalResult, PersonalRun
+from shenban.asr.personal.contracts import PERSONAL_WINDOW_MS, PairedScore, PersonalPhase, PersonalResult, PersonalRun
 from shenban.asr.personal.files import RunAudio, publish
 from shenban.asr.personal.training import train
 from shenban.asr.runtime import WhisperRuntime
@@ -30,9 +30,10 @@ def execute(directory: Path, request: PersonalRun, recordings: tuple[RunAudio, .
     torch.set_num_threads(request.thread_count)
     publish(directory, "phase.json", PersonalPhase(phase="modeling"))
     runtime = WhisperRuntime(request.model, device=request.device)
+    maximum = min(runtime.processor.feature_extractor.n_samples, PERSONAL_WINDOW_MS * 16)
     for recording in recordings:
         audio = prepare_audio(recording.path.read_bytes())
-        if audio.sample_rate != 16000 or len(audio.signal) > runtime.processor.feature_extractor.n_samples:
+        if audio.sample_rate != 16000 or len(audio.signal) > maximum:
             raise ValueError("录音超出模型的采样率或长度约定")
         if not normalize_text(recording.sample.reference):
             raise ValueError("规范化后的参考文本不能为空")

@@ -7,6 +7,8 @@ from shenban.asr.config import ModelConfig
 from shenban.asr.metrics import CharacterScore
 from shenban.records import Record
 
+PERSONAL_WINDOW_MS = 30_000
+
 
 class PersonalAudio(Record):
     sample_id: UUID

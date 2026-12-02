@@ -21,6 +21,7 @@ from shenban.product.recording_uploads.models import (
 from shenban.product.recording_uploads.policy import fixture_retention, permit, recheck_policy, retention
 from shenban.product.recording_uploads.scanner import scanner_path
 from shenban.product.recording_uploads.schema import transaction
+from shenban.product.recordings.limits import duration_limit, pcm_size
 
 
 def missing() -> ProductError:
@@ -104,6 +105,7 @@ class UploadService:
                 fixture_retention()
         except ProductError as error:
             reason = error.message
+        maximum = duration_limit(purpose)
         return UploadContext(
             child_id=child,
             purpose=purpose,
@@ -111,6 +113,8 @@ class UploadService:
             available=reason is None,
             fixture_only=fixture_only,
             reason=reason,
+            max_duration_ms=maximum,
+            max_bytes=pcm_size(maximum),
         )
 
     def reserve(self, session: ActiveSession, body: ReserveUpload, key: str | None) -> UploadReservation:

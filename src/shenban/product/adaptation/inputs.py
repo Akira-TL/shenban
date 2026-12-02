@@ -1,10 +1,11 @@
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
 from shenban.asr.metrics import normalize_text
-from shenban.asr.personal.contracts import PersonalAudio
+from shenban.asr.personal.contracts import PERSONAL_WINDOW_MS, PersonalAudio
 from shenban.product.adaptation.models import FrozenSample
 from shenban.product.adaptation.policy import AdaptationPolicy
 from shenban.product.collections.models import CollectionView
@@ -16,6 +17,13 @@ from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
 from shenban.product.recording_uploads.models import UploadBinding
 from shenban.product.recordings.files import open_recording
+from shenban.product.recordings.limits import pcm_size
+
+
+@dataclass(frozen=True)
+class SampleSelection:
+    samples: tuple[FrozenSample, ...]
+    excluded_long_recording: bool
 
 
 def split_for(item: UUID, policy: AdaptationPolicy) -> Literal["train", "validation", "test"]:
@@ -50,10 +58,11 @@ def select(
     now: datetime,
     *,
     only: frozenset[UUID] | None = None,
-) -> tuple[FrozenSample, ...]:
+) -> SampleSelection:
     linked = active_samples(connection, collection.collection_id, now)
     selected: list[FrozenSample] = []
     digests: set[str] = set()
+    excluded_long_recording = False
     for item in plan.items:
         sample_id = linked.get(item.item_id)
         if sample_id is None or (only is not None and item.item_id not in only):
@@ -69,6 +78,9 @@ def select(
             valid = attached_source(connection, original, recording, now, revision=source["recording_revision"])
             open_recording(settings, valid).close()
         except ProductError:
+            continue
+        if valid.view.byte_size > pcm_size(PERSONAL_WINDOW_MS):
+            excluded_long_recording = True
             continue
         digest = valid.view.sha256
         if digest in digests:
@@ -87,4 +99,4 @@ def select(
                 recording_digest=digest,
             )
         )
-    return tuple(selected)
+    return SampleSelection(tuple(selected), excluded_long_recording)

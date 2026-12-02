@@ -25,6 +25,7 @@ from shenban.product.recording_uploads.models import (
 from shenban.product.recording_uploads.schema import initialize
 from shenban.product.recording_uploads.service import UploadService
 from shenban.product.recording_uploads.worker import process
+from shenban.product.recordings.limits import RECOGNITION_DURATION_MS, pcm_size
 from shenban.product.responses import ApiReply, response_meta
 
 
@@ -70,7 +71,9 @@ def mount_recording_uploads(router: APIRouter, access: ProductAccess) -> None:
         value = service.reserve(access.write(request), body, idempotency_key)
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
-    @uploads.put("/recordings/uploads/{upload_id}/content", status_code=204)
+    @uploads.put(
+        "/recordings/uploads/{upload_id}/content", status_code=204, max_body_size=pcm_size(RECOGNITION_DURATION_MS)
+    )
     async def put(upload_id: UUID, request: Request) -> Response:
         for header in ("origin", "content-length", "content-type", "content-encoding", "x-csrf-token"):
             unique(request, header)

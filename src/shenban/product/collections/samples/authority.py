@@ -8,7 +8,8 @@ from shenban.product.collections.authority import CollectionScope, scope_for
 from shenban.product.collections.models import CollectionView
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
-from shenban.product.recording_uploads.models import MAX_BYTES, UploadBinding
+from shenban.product.recording_uploads.models import UploadBinding
+from shenban.product.recordings.limits import duration_limit, pcm_size
 from shenban.product.recordings.models import RecordingRecord
 from shenban.product.recordings.repository import load_recording, require_ready
 
@@ -73,6 +74,8 @@ def attached_source(
     original = UploadBinding.model_validate_json(row[0])
     if authority.model_copy(update={"session_id": original.session_id}) != original:
         raise ProductError(403, "GRANT_DENIED", "录音和批次的授权范围不一致。")
-    if (revision is not None and view.revision != revision) or not 0 < view.byte_size <= MAX_BYTES:
+    if (revision is not None and view.revision != revision) or not 0 < view.byte_size <= pcm_size(
+        duration_limit(view.purpose)
+    ):
         raise ProductError(409, "QUALITY_INPUT_UNAVAILABLE", "录音已变化，请重新提交。")
     return recording

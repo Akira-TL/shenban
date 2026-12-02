@@ -8,7 +8,7 @@ from pydantic import TypeAdapter
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
 from shenban.product.recordings.models import RecordingRecord, RecordingView
-from shenban.product.recordings.schema import SCHEMA
+from shenban.product.recordings.schema import CAPACITY_CONSTRAINT, SCHEMA
 
 
 def initialize_recordings(settings: ProductSettings) -> None:
@@ -16,16 +16,20 @@ def initialize_recordings(settings: ProductSettings) -> None:
         connection.execute("PRAGMA foreign_keys = OFF")
         connection.execute("BEGIN IMMEDIATE")
         columns = connection.execute("PRAGMA table_info(product_recordings)").fetchall()
-        if any(row[1] == "fixture_provenance" and row[3] for row in columns):
+        existing = connection.execute(
+            "SELECT sql FROM sqlite_schema WHERE type='table' AND name='product_recordings'"
+        ).fetchone()
+        legacy_fixture = any(row[1] == "fixture_provenance" and row[3] for row in columns)
+        if existing is not None and (legacy_fixture or CAPACITY_CONSTRAINT not in existing[0]):
             definitions = connection.execute(
                 "SELECT sql FROM sqlite_master WHERE tbl_name = 'product_recordings' "
                 "AND type IN ('index','trigger') AND sql IS NOT NULL"
             ).fetchall()
-            table = SCHEMA.partition(";")[0].replace("IF NOT EXISTS product_recordings", "product_recordings_upload_v2")
+            table = SCHEMA.partition(";")[0].replace("IF NOT EXISTS product_recordings", "product_recordings_next")
             connection.execute(table)
-            connection.execute("INSERT INTO product_recordings_upload_v2 SELECT * FROM product_recordings")
+            connection.execute("INSERT INTO product_recordings_next SELECT * FROM product_recordings")
             connection.execute("DROP TABLE product_recordings")
-            connection.execute("ALTER TABLE product_recordings_upload_v2 RENAME TO product_recordings")
+            connection.execute("ALTER TABLE product_recordings_next RENAME TO product_recordings")
             for (definition,) in definitions:
                 connection.execute(definition)
             if (

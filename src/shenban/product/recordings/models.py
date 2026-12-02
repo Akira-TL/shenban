@@ -9,6 +9,7 @@ from pydantic import AwareDatetime, Field, StrictInt, field_validator
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ApiModel
 from shenban.product.grants.access import ChildResource, GrantPermit
+from shenban.product.recordings.limits import MIN_DURATION_MS, RECOGNITION_DURATION_MS
 
 
 class SyntheticRecordingInput(ApiModel):
@@ -39,7 +40,7 @@ class RecordingView(ApiModel):
     purpose: ConsentPurpose
     mime: Literal["audio/wav"] = "audio/wav"
     byte_size: Annotated[StrictInt, Field(ge=44)]
-    duration_ms: Annotated[StrictInt, Field(ge=100, le=30000)]
+    duration_ms: Annotated[StrictInt, Field(ge=MIN_DURATION_MS, le=RECOGNITION_DURATION_MS)]
     sample_rate: Literal[16000] = 16000
     channels: Literal[1] = 1
     sha256: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
