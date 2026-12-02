@@ -130,6 +130,11 @@ export function library(data: Data): DocumentFragment {
   if (data.message) {
     frag.append(notice(data.message), action("重试", data.retry, "secondary", "arrow-clockwise"));
   }
+  if (!mine && !data.busy && !data.message && data.books.some((book) => !book.available)) {
+    const retryAssets = action("重新读取资源", data.retry, "secondary", "arrow-clockwise");
+    retryAssets.dataset.focus = "retry-assets";
+    frag.append(retryAssets);
+  }
   if (data.busy) frag.append(notice("正在读取绘本…"));
   if (data.cursor && !data.busy && !data.message)
     frag.append(action("加载更多", data.more, "secondary"));
