@@ -7899,6 +7899,106 @@
         }
       }
     },
+    "/api/v1/expression-sessions/{session_id}/confirm": {
+      "post": {
+        "summary": "Confirm",
+        "operationId": "confirm_api_v1_expression_sessions__session_id__confirm_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_ConfirmationReceipt_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/expression-sessions/{session_id}/recognize": {
       "post": {
         "summary": "Recognize",
@@ -8491,6 +8591,23 @@
           "meta"
         ],
         "title": "ApiReply[ChildView]"
+      },
+      "ApiReply_ConfirmationReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ConfirmationReceipt"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[ConfirmationReceipt]"
       },
       "ApiReply_ConsentContext_": {
         "properties": {
@@ -10244,6 +10361,66 @@
           "condition"
         ],
         "title": "CompletionPolicy"
+      },
+      "ConfirmationInput": {
+        "properties": {
+          "confirmedText": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Confirmedtext"
+          },
+          "selectedCandidateId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selectedcandidateid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmedText",
+          "expectedRevision"
+        ],
+        "title": "ConfirmationInput"
+      },
+      "ConfirmationReceipt": {
+        "properties": {
+          "confirmedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Confirmedrevision"
+          },
+          "recordId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recordid"
+          },
+          "textHash": {
+            "type": "string",
+            "title": "Texthash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmedRevision",
+          "recordId",
+          "textHash"
+        ],
+        "title": "ConfirmationReceipt"
       },
       "ConsentContext": {
         "properties": {
@@ -12092,6 +12269,15 @@
             "title": "Candidates",
             "default": []
           },
+          "candidateIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Candidateids",
+            "default": []
+          },
           "editDraft": {
             "anyOf": [
               {
@@ -12169,7 +12355,8 @@
               "recognizing",
               "awaiting_confirmation",
               "failed",
-              "cancelled"
+              "cancelled",
+              "confirmed"
             ],
             "title": "Status"
           },
