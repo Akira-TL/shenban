@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
-from shenban.product.recovery.events import capture
+from shenban.product.recovery.events import ErasureEntry, capture, capture_record
 
 ROLLBACK_JOURNALS = frozenset(("delete", "truncate", "persist"))
 
@@ -124,12 +124,19 @@ def acknowledge(connection: sqlite3.Connection, sequence: int) -> None:
 
 
 def remember(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID, ...] = ()) -> None:
-    if binding(connection) is None:
-        return
-    command = capture(connection, job_id, export_ids)
+    if binding(connection) is not None:
+        append(connection, capture(connection, job_id, export_ids))
+
+
+def remember_record(connection: sqlite3.Connection, job_id: UUID) -> None:
+    if binding(connection) is not None:
+        append(connection, capture_record(connection, str(job_id)))
+
+
+def append(connection: sqlite3.Connection, command: ErasureEntry) -> None:
     inserted = connection.execute(
         "INSERT INTO erasure.erasure_events (event_id,command_json) VALUES (?,?) RETURNING seq",
-        (job_id, command.model_dump_json()),
+        (str(command.job_id), command.model_dump_json()),
     ).fetchone()
     acknowledge(connection, int(inserted[0]))
 
@@ -153,6 +160,12 @@ def initialize(settings: ProductSettings) -> None:
             for (job_id,) in connection.execute("SELECT job_id FROM product_data_deletion_jobs ORDER BY rowid"):
                 remember(connection, job_id)
         require_current(connection)
+        for (job_id,) in connection.execute(
+            "SELECT d.job_id FROM main.product_expression_record_deletions d "
+            "WHERE NOT EXISTS (SELECT 1 FROM erasure.erasure_events e WHERE e.event_id=d.job_id) "
+            "ORDER BY d.created_at,d.rowid"
+        ):
+            append(connection, capture_record(connection, job_id))
 
 
 def create_binding(connection: sqlite3.Connection) -> None:

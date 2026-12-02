@@ -15,6 +15,8 @@ from shenban.product.expression_records.service import ExpressionRecords, missin
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.identity.models import ActiveSession
+from shenban.product.recovery.events import ExpressionRecordErasure
+from shenban.product.recovery.ledger import deletion_transaction, remember_record
 from shenban.product.scenes.models import Revision, normalized_text
 
 RemovalReason = Annotated[str, BeforeValidator(normalized_text), Field(min_length=1, max_length=200)]
@@ -92,7 +94,17 @@ class ExpressionRecordRemovals:
         self, session: ActiveSession, identifier: UUID, body: RemoveRecord, key: UUID, request_id: str
     ) -> RecordRemovalAccepted:
         digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
-        with transaction(self.access.settings, write=True) as connection:
+        with deletion_transaction(self.access.settings) as connection:
+            restored = connection.execute(
+                "SELECT command_json FROM product_expression_recovery_sessions "
+                "WHERE removal_actor_id=? AND removal_operation_id=? AND applied=1",
+                (session.identity.user_id, str(key)),
+            ).fetchone()
+            if restored is not None:
+                event = self.restored_event(connection, session, restored[0])
+                if (event.record_id, event.request_digest) != (identifier, digest):
+                    raise ProductError(409, "IDEMPOTENCY_MISMATCH", "此操作编号已用于不同的表达记录删除。")
+                return RecordRemovalAccepted(deletion_job_id=event.job_id)
             scope = self.records.record_scope(connection, session, identifier)
             actor = scope.activity.actor_id
             cursor = connection.cursor()
@@ -145,6 +157,7 @@ class ExpressionRecordRemovals:
                 ),
             )
             record_audit(connection, job, request_id)
+            remember_record(connection, job.job_id)
             return RecordRemovalAccepted(deletion_job_id=job.job_id)
 
     def job(self, session: ActiveSession, identifier: UUID) -> RecordRemovalJob | None:
@@ -156,7 +169,7 @@ class ExpressionRecordRemovals:
                 (session.identity.user_id, str(identifier)),
             ).fetchone()
             if row is None:
-                return None
+                return self.restored_job(connection, session, identifier)
             scope = self.records.record_scope(connection, session, UUID(row["record_id"]))
             require_binding(row, scope)
             completed = datetime.fromtimestamp(row["created_at"], UTC)
@@ -170,3 +183,49 @@ class ExpressionRecordRemovals:
                 created_at=completed,
                 updated_at=completed,
             )
+
+    def restored_event(
+        self, connection: sqlite3.Connection, session: ActiveSession, payload: str
+    ) -> ExpressionRecordErasure:
+        entry = ExpressionRecordErasure.model_validate_json(payload)
+        try:
+            scope = self.records.scope(connection, session, str(entry.child_id))
+        except ProductError as error:
+            if error.status in (403, 404):
+                raise missing() from None
+            raise
+        if (
+            (
+                str(entry.owner.relationship_id),
+                entry.owner.relationship_revision,
+                str(entry.consent_id),
+                entry.consent_revision,
+            )
+            != binding(scope)
+            or str(entry.owner.family_id) != scope.activity.family_id
+            or str(entry.owner.actor_id) != scope.activity.actor_id
+        ):
+            raise missing()
+        return entry
+
+    def restored_job(
+        self, connection: sqlite3.Connection, session: ActiveSession, identifier: UUID
+    ) -> RecordRemovalJob | None:
+        row = connection.execute(
+            "SELECT command_json FROM product_expression_recovery_sessions "
+            "WHERE removal_actor_id=? AND job_id=? AND applied=1",
+            (session.identity.user_id, str(identifier)),
+        ).fetchone()
+        if row is None:
+            return None
+        entry = self.restored_event(connection, session, row[0])
+        return RecordRemovalJob(
+            job_id=entry.job_id,
+            child_id=entry.child_id,
+            created_by=entry.owner.actor_id,
+            result_ref=entry.record_id,
+            input_snapshot=RemovalSnapshot(record_id=entry.record_id, expected_revision=entry.expected_revision),
+            invalidated_exports=0,
+            created_at=entry.created_at,
+            updated_at=entry.created_at,
+        )

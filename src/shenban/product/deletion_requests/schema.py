@@ -95,17 +95,35 @@ BEFORE DELETE ON product_expression_session_versions
 WHEN NOT EXISTS (
     SELECT 1 FROM product_data_deletion_expressions target JOIN product_data_deletion_jobs job USING(job_id)
     WHERE target.session_id=OLD.session_id AND job.status='running'
+) AND NOT EXISTS (
+    SELECT 1 FROM product_expression_recovery_sessions WHERE session_id=OLD.session_id AND applied=0
 ) BEGIN
     SELECT RAISE(ABORT, 'expression session version is immutable');
 END
 """
 
+RECOVERED_SESSIONS = """
+CREATE TABLE IF NOT EXISTS product_expression_recovery_sessions (
+    session_id TEXT PRIMARY KEY,
+    actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    operation_id TEXT NOT NULL,
+    job_id TEXT NOT NULL UNIQUE,
+    removal_actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    removal_operation_id TEXT NOT NULL,
+    command_json TEXT NOT NULL,
+    applied INTEGER NOT NULL CHECK(applied IN (0,1)),
+    UNIQUE(actor_id,operation_id),
+    UNIQUE(removal_actor_id,removal_operation_id)
+)
+"""
+
 
 def prepare_expression_erasure(connection: sqlite3.Connection) -> None:
     connection.execute("BEGIN IMMEDIATE")
+    connection.execute(RECOVERED_SESSIONS)
     row = connection.execute(
         "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='product_expression_session_version_no_delete'"
     ).fetchone()
-    if row is None or "product_data_deletion_expressions" not in str(row[0]):
+    if row is None or "product_expression_recovery_sessions" not in str(row[0]):
         connection.execute("DROP TRIGGER IF EXISTS product_expression_session_version_no_delete")
         connection.execute(ERASURE_GUARD)

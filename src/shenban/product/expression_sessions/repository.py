@@ -40,8 +40,9 @@ def transaction(settings: ProductSettings, *, write: bool = False) -> Iterator[s
 
 def lookup_operation(connection: sqlite3.Connection, actor_id: str, operation_id: UUID) -> SubmittedOperation | None:
     erased = connection.execute(
-        "SELECT 1 FROM product_data_deletion_expressions WHERE actor_id=? AND operation_id=?",
-        (actor_id, str(operation_id)),
+        "SELECT 1 FROM product_data_deletion_expressions WHERE actor_id=? AND operation_id=? UNION ALL "
+        "SELECT 1 FROM product_expression_recovery_sessions WHERE actor_id=? AND operation_id=? LIMIT 1",
+        (actor_id, str(operation_id), actor_id, str(operation_id)),
     ).fetchone()
     if erased is not None:
         raise ProductError(404, "RESOURCE_NOT_FOUND", "本次表达资料已进入删除处置")

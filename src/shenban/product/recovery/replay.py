@@ -9,7 +9,8 @@ from shenban.product.deletion_requests import repository
 from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.worker import erase_step
 from shenban.product.recordings.files import storage_root as recording_root
-from shenban.product.recovery.events import AcceptedErasure
+from shenban.product.recovery.events import AcceptedErasure, ErasureEntry, ExpressionRecordErasure, LedgerEntry
+from shenban.product.recovery.expression_record import restore_record
 from shenban.product.recovery.lease import store_lease
 from shenban.product.recovery.ledger import (
     RecoveryError,
@@ -23,13 +24,13 @@ from shenban.product.recovery.ledger import (
 from shenban.product.recovery.targets import register, require_scope
 
 
-def event_at(connection: sqlite3.Connection, sequence: int) -> AcceptedErasure:
+def event_at(connection: sqlite3.Connection, sequence: int) -> ErasureEntry:
     row = connection.execute(
         "SELECT event_id,command_json FROM erasure.erasure_events WHERE seq=?", (sequence,)
     ).fetchone()
     if row is None:
         raise RecoveryError("删除清单的序号有缺口")
-    command = AcceptedErasure.model_validate_json(row[1])
+    command = LedgerEntry.model_validate_json(row[1]).root
     if str(command.job_id) != row[0]:
         raise RecoveryError("删除清单的申请编号不一致")
     return command
@@ -59,7 +60,7 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
     with connect(access.settings) as connection:
         connection.execute("PRAGMA secure_delete=ON")
         connection.execute("BEGIN IMMEDIATE")
-        if not require_scope(connection, event):
+        if not require_scope(connection, event.scope.child_id, event.owner.family_id):
             return False
         row = repository.by_id(connection, identifier)
         if row is None:
@@ -82,7 +83,10 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
         return str(row["status"]) != "succeeded"
 
 
-def apply_event(access: ProductAccess, event: AcceptedErasure) -> None:
+def apply_event(access: ProductAccess, event: ErasureEntry) -> None:
+    if isinstance(event, ExpressionRecordErasure):
+        restore_record(access.settings, event, access.clock())
+        return
     if prepare(access, event):
         while True:
             with connect(access.settings) as connection:

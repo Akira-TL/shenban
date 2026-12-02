@@ -9,6 +9,7 @@ from shenban.product.recovery.ledger import RecoveryError
 from shenban.product.recovery.replay import replay
 from tests.product.deletion_requests.support import REQUESTS, wait_for_deletion
 from tests.product.expression_exports.support import EXPORTS, ExportCase
+from tests.product.expression_sessions.support import ExpressionBody, operation
 from tests.product.support import ChildFixture
 
 
@@ -166,3 +167,81 @@ class RecoveryLedgerTests(ExportCase):
             self.assertEqual((result["expressionRecords"], result["expressionExports"]), (1, 1))
             with self.assertRaisesRegex(RecoveryError, "正在运行服务"):
                 replay(self.settings, clock=lambda: self.now)
+
+    def test_single_record_replay_restores_old_receipt_and_blocks_exact_record(self) -> None:
+        owner = self.registered_child()
+        text = "早期表达原文"
+        draft_key = str(uuid4())
+        draft_body = ExpressionBody(source="text", sceneId=str(self.daily(owner).scene_id), text=text)
+        expression = self.created(owner, draft_body, draft_key)
+        earlier = self.root / "before-confirmation"
+        earlier.mkdir(mode=0o700)
+        earlier_db = earlier / "state.sqlite3"
+        self.snapshot(earlier_db)
+        earlier_db.chmod(0o600)
+        confirmed = owner.client.post(
+            f"/api/v1/expression-sessions/{expression.session_id}/confirm",
+            json={"confirmedText": text, "expectedRevision": 1},
+            headers=owner.headers(),
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.text)
+        record = confirmed.json()["data"]["recordId"]
+        retained = self.save_expression(owner, "同一儿童的对照表达")
+        record_path = f"/api/v1/expression-records/{record}"
+        original = owner.client.get(record_path).json()["data"]
+        session_path = f"/api/v1/children/{owner.child.child_id}/expression-sessions/{original['sessionId']}"
+        export = self.submit(owner.client, owner)
+        self.terminal(owner.client, export)
+        download = f"{EXPORTS}/{export}/download"
+        self.assertEqual(owner.client.get(download).status_code, 200)
+        staged = self.root / "record-restore"
+        staged.mkdir(mode=0o700)
+        old_database = staged / "state.sqlite3"
+        self.snapshot(old_database)
+        old_database.chmod(0o600)
+        key = str(uuid4())
+        body = {"reason": "单条删除原因", "expectedRevision": 1}
+        accepted = owner.client.request("DELETE", record_path, json=body, headers=owner.headers(key))
+        self.assertEqual(accepted.status_code, 202, accepted.text)
+        job = accepted.json()["data"]["deletionJobId"]
+        with closing(sqlite3.connect(self.ledger)) as ledger:
+            entry = ledger.execute("SELECT command_json FROM erasure_events WHERE event_id=?", (job,)).fetchone()[0]
+            self.assertNotIn("单条删除原因", entry)
+            self.assertNotIn("早期表达原文", entry)
+        self.settings = replace(self.settings, database_path=old_database)
+        with self.assertRaisesRegex(RecoveryError, "先重放删除清单"):
+            self.client()
+        self.assertEqual(replay(self.settings, clock=lambda: self.now), 1)
+        with self.client() as restored:
+            restored.cookies.update(owner.client.cookies)
+            for path in (record_path, session_path):
+                self.assertEqual(restored.get(path).status_code, 404)
+            self.assertEqual(restored.get(download).status_code, 410)
+            self.assertEqual(restored.get(f"/api/v1/expression-records/{retained}").status_code, 200)
+            receipt = restored.get(f"/api/v1/jobs/{job}")
+            self.assertEqual(receipt.status_code, 200, receipt.text)
+            self.assertEqual(receipt.json()["data"]["resultRef"], record)
+            repeated = restored.request("DELETE", record_path, json=body, headers=owner.headers(key))
+            self.assertEqual(repeated.status_code, 202, repeated.text)
+            self.assertEqual(repeated.json()["data"]["deletionJobId"], job)
+
+        self.settings = replace(self.settings, database_path=earlier_db)
+        self.assertEqual(replay(self.settings, clock=lambda: self.now), 1)
+        with self.client() as restored:
+            restored.cookies.update(owner.client.cookies)
+            self.assertEqual(restored.get(session_path).status_code, 404)
+            self.assertEqual(restored.get(operation(owner.child.child_id, draft_key)).status_code, 404)
+            retry = self.post(replace(owner, client=restored), draft_body, draft_key)
+            self.assertEqual(retry.status_code, 404, retry.text)
+            receipt = restored.get(f"/api/v1/jobs/{job}")
+            self.assertEqual(receipt.status_code, 200, receipt.text)
+            self.assertEqual(receipt.json()["data"]["resultRef"], record)
+            repeated = restored.request("DELETE", record_path, json=body, headers=owner.headers(key))
+            self.assertEqual(repeated.status_code, 202, repeated.text)
+            self.assertEqual(repeated.json()["data"]["deletionJobId"], job)
+        with closing(sqlite3.connect(earlier_db)) as backup:
+            versions = backup.execute(
+                "SELECT count(*) FROM product_expression_session_versions WHERE session_id=?",
+                (str(expression.session_id),),
+            ).fetchone()
+            self.assertEqual(versions, (0,))

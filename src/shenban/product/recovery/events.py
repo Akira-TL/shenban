@@ -1,9 +1,9 @@
 import sqlite3
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, Field, RootModel
 
 from shenban.product.deletion_requests.models import ImpactSummary, PreviewRequest
 from shenban.product.expression_sessions.models import FrozenModel
@@ -46,6 +46,28 @@ class AcceptedErasure(FrozenModel):
     operation_id: UUID
     request_digest: str
     created_at: AwareDatetime
+
+
+class ExpressionRecordErasure(FrozenModel):
+    kind: Literal["expression_record"] = "expression_record"
+    job_id: UUID
+    child_id: UUID
+    owner: AcceptedOwner
+    record_id: UUID
+    session_id: UUID
+    consent_id: UUID
+    consent_revision: int
+    expected_revision: int
+    operation_id: UUID
+    request_digest: str
+    created_at: AwareDatetime
+
+
+ErasureEntry = AcceptedErasure | ExpressionRecordErasure
+
+
+class LedgerEntry(RootModel[Annotated[ErasureEntry, Field(discriminator="kind")]]):
+    pass
 
 
 def ids(connection: sqlite3.Connection, table: str, key: str, job_id: str) -> tuple[UUID, ...]:
@@ -102,4 +124,34 @@ def capture(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID,
         operation_id=job["operation_id"],
         request_digest=job["request_digest"],
         created_at=datetime.fromtimestamp(job["created_at"], UTC),
+    )
+
+
+def capture_record(connection: sqlite3.Connection, job_id: str) -> ExpressionRecordErasure:
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
+    row = cursor.execute(
+        "SELECT d.*,c.owner_family_id FROM product_expression_record_deletions d "
+        "JOIN product_children c USING(child_id) WHERE d.job_id=?",
+        (job_id,),
+    ).fetchone()
+    if row is None:
+        raise ValueError("无法绑定单条表达删除")
+    return ExpressionRecordErasure(
+        job_id=UUID(job_id),
+        child_id=row["child_id"],
+        owner=AcceptedOwner(
+            actor_id=row["actor_id"],
+            family_id=row["owner_family_id"],
+            relationship_id=row["relationship_id"],
+            relationship_revision=row["relationship_revision"],
+        ),
+        record_id=row["record_id"],
+        session_id=row["session_id"],
+        consent_id=row["consent_id"],
+        consent_revision=row["consent_revision"],
+        expected_revision=row["expected_revision"],
+        operation_id=row["operation_id"],
+        request_digest=row["request_digest"],
+        created_at=datetime.fromtimestamp(row["created_at"], UTC),
     )

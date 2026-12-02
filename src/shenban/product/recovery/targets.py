@@ -13,14 +13,13 @@ def ids(values: tuple[UUID, ...]) -> str:
     return json.dumps(tuple(map(str, values)))
 
 
-def require_scope(connection: sqlite3.Connection, event: AcceptedErasure) -> bool:
-    child = str(event.scope.child_id)
+def require_scope(connection: sqlite3.Connection, child: UUID, family: UUID) -> bool:
     row = connection.execute(
-        "SELECT owner_family_id,data_origin FROM product_children WHERE child_id=?", (child,)
+        "SELECT owner_family_id,data_origin FROM product_children WHERE child_id=?", (str(child),)
     ).fetchone()
     if row is None:
         return False
-    if row != (str(event.owner.family_id), "synthetic"):
+    if row != (str(family), "synthetic"):
         raise RecoveryError("旧快照里的儿童归属与受理时不一致")
     return True
 
