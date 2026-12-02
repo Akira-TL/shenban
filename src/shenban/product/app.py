@@ -8,6 +8,7 @@ from shenban.product.audits.routes import mount_audits
 from shenban.product.avatars.routes import mount_avatars
 from shenban.product.child_workspace.routes import mount_child_workspace
 from shenban.product.children.routes import mount_children
+from shenban.product.collections.routes import mount_collections
 from shenban.product.consents.routes import mount_consents
 from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
@@ -106,6 +107,7 @@ def mount_product(
     mount_child_workspace(router, access, UploadService(access).capture_allowed)
     mount_scenes(router, access)
     mount_contents(router, access)
+    mount_collections(router, access)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)
