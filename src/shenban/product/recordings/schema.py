@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS product_recordings (
     status TEXT NOT NULL CHECK(status IN ('ready', 'deleted')),
     revision INTEGER NOT NULL CHECK(revision >= 1),
     data_origin TEXT NOT NULL CHECK(data_origin = 'synthetic'),
-    fixture_provenance TEXT NOT NULL CHECK(fixture_provenance = 'synthetic-square-wave-400hz-v1'),
+    fixture_provenance TEXT CHECK(fixture_provenance = 'synthetic-square-wave-400hz-v1'),
     file_device INTEGER NOT NULL,
     file_inode INTEGER NOT NULL,
     file_modified_ns INTEGER NOT NULL,

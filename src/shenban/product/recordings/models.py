@@ -47,7 +47,7 @@ class RecordingView(ApiModel):
     status: Literal["ready", "deleted"] = "ready"
     revision: Annotated[StrictInt, Field(ge=1)] = 1
     data_origin: Literal["synthetic"] = "synthetic"
-    fixture_provenance: Literal["synthetic-square-wave-400hz-v1"] = "synthetic-square-wave-400hz-v1"
+    fixture_provenance: Literal["synthetic-square-wave-400hz-v1"] | None = "synthetic-square-wave-400hz-v1"
     media_path: str
     created_at: AwareDatetime
     updated_at: AwareDatetime

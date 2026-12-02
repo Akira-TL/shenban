@@ -13,6 +13,31 @@ from shenban.product.recordings.schema import SCHEMA
 
 def initialize_recordings(settings: ProductSettings) -> None:
     with connect(settings) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute("BEGIN IMMEDIATE")
+        columns = connection.execute("PRAGMA table_info(product_recordings)").fetchall()
+        if any(row[1] == "fixture_provenance" and row[3] for row in columns):
+            definitions = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE tbl_name = 'product_recordings' "
+                "AND type IN ('index','trigger') AND sql IS NOT NULL"
+            ).fetchall()
+            table = SCHEMA.partition(";")[0].replace("IF NOT EXISTS product_recordings", "product_recordings_upload_v2")
+            connection.execute(table)
+            connection.execute("INSERT INTO product_recordings_upload_v2 SELECT * FROM product_recordings")
+            connection.execute("DROP TABLE product_recordings")
+            connection.execute("ALTER TABLE product_recordings_upload_v2 RENAME TO product_recordings")
+            for (definition,) in definitions:
+                connection.execute(definition)
+            if (
+                connection.execute(
+                    "SELECT 1 FROM pragma_foreign_key_check WHERE parent='product_recordings' "
+                    "OR \"table\"='product_recordings' LIMIT 1"
+                ).fetchone()
+                is not None
+            ):
+                raise ProductError(503, "SERVICE_UNAVAILABLE", "录音登记迁移未能核对全部关联")
+        connection.commit()
+        connection.execute("PRAGMA foreign_keys = ON")
         connection.executescript(SCHEMA)
 
 

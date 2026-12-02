@@ -24,6 +24,7 @@ from shenban.product.organizations.invitations.routes import mount_member_invita
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
 from shenban.product.reading.routes import mount_reading
+from shenban.product.recording_uploads import mount_recording_uploads
 from shenban.product.recordings import mount_recording_media
 from shenban.product.scenes import mount_scenes
 
@@ -100,5 +101,6 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
     mount_member_mutations(router, access)
     mount_audits(router, access)
     mount_recording_media(router, access)
+    mount_recording_uploads(router, access)
     mount_expression_sessions(router, access)
     app.include_router(router)

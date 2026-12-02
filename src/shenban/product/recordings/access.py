@@ -1,8 +1,10 @@
+import sqlite3
+
 from shenban.product.access import ProductAccess
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ProductError
 from shenban.product.grants.access import GrantAccess, GrantPermit
-from shenban.product.identity.models import ActiveSession
+from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.recordings.files import open_recording
 from shenban.product.recordings.models import RecordingAuthorization, RecordingRecord, RecordingView
 from shenban.product.recordings.repository import (
@@ -20,9 +22,73 @@ def bound_consents(record: RecordingRecord, permit: GrantPermit) -> None:
 
 class RecordingMediaAccess:
     def __init__(self, access: ProductAccess) -> None:
+        self.access = access
         self.settings, self.clock = access.settings, access.clock
         self.gate = GrantAccess(self.settings, self.clock)
         initialize_recordings(self.settings)
+
+    def child_permit(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        record: RecordingRecord,
+        purpose: ConsentPurpose,
+        org_id: str | None,
+    ) -> GrantPermit:
+        from shenban.product.recording_uploads.authority import request_binding
+        from shenban.product.recording_uploads.models import UploadBinding
+
+        if (
+            org_id is not None
+            or record.view.fixture_provenance is not None
+            or record.view.created_by != session.identity.user_id
+            or purpose != record.view.purpose
+        ):
+            raise self.gate.denied()
+        scope = request_binding(connection, self.access, session, record.view.child_id, purpose)
+        if scope.actor_id == scope.guardian_id or record.view.data_origin != scope.data_origin:
+            raise self.gate.denied()
+        row = connection.execute(
+            "SELECT u.binding_json FROM recording_uploads u JOIN recording_processing_jobs j USING(upload_id) "
+            "WHERE j.recording_id=? AND u.actor_id=?",
+            (record.view.recording_id, scope.actor_id),
+        ).fetchone()
+        if row is None:
+            raise self.gate.denied()
+        original = UploadBinding.model_validate_json(row[0])
+        if scope.model_copy(update={"session_id": original.session_id}) != original:
+            raise self.gate.denied()
+        return GrantPermit(
+            actor_id=scope.actor_id,
+            identity_provider=scope.provider,
+            identity_subject=scope.subject,
+            resource_id=record.view.recording_id,
+            child_id=scope.child_id,
+            data_origin=scope.data_origin,
+            scope="audio.read",
+            purpose=scope.purpose,
+            org_id=None,
+            membership_id=None,
+            membership_revision=None,
+            relationship_id=scope.relationship_id,
+            relationship_revision=scope.relationship_revision,
+            grant_id=None,
+            grant_version=None,
+            consent_bindings=scope.consent_bindings,
+        )
+
+    def upload_source(self, connection: sqlite3.Connection, record: RecordingRecord) -> None:
+        if record.view.fixture_provenance is not None:
+            return
+        row = connection.execute(
+            "SELECT 1 FROM recording_processing_jobs j JOIN recording_uploads u USING(upload_id) "
+            "LEFT JOIN recording_test_capture_permits p ON p.permit_id=u.permit_id "
+            "WHERE j.recording_id=? AND j.status='succeeded' AND u.state='ready' AND u.actor_id=? AND u.child_id=? "
+            "AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL))",
+            (record.view.recording_id, record.view.created_by, record.view.child_id),
+        ).fetchone()
+        if row is None:
+            raise self.gate.denied()
 
     def authorize(
         self, session: ActiveSession, recording_id: str, purpose: ConsentPurpose | None, org_id: str | None
@@ -31,14 +97,13 @@ class RecordingMediaAccess:
             connection.execute("BEGIN")
             record = load_recording(connection, recording_id)
             requested = purpose if purpose is not None else record.view.purpose
-            permit = self.gate.require(
-                connection,
-                session,
-                record.resource(self.clock()),
-                "audio.read",
-                requested,
-                org_id,
-            )
+            self.upload_source(connection, record)
+            if Role.CHILD in session.identity.roles:
+                permit = self.child_permit(connection, session, record, requested, org_id)
+            else:
+                permit = self.gate.require(
+                    connection, session, record.resource(self.clock()), "audio.read", requested, org_id
+                )
             if requested != record.view.purpose:
                 raise self.gate.denied()
             bound_consents(record, permit)
@@ -63,7 +128,13 @@ class RecordingMediaAccess:
                 ):
                     raise self.gate.denied()
             record = load_recording(connection, snapshot.resource_id)
-            current = self.gate.require_task(connection, snapshot, record.resource(self.clock()))
+            self.upload_source(connection, record)
+            if session is not None and Role.CHILD in session.identity.roles:
+                current = self.child_permit(connection, session, record, snapshot.purpose, snapshot.org_id)
+                if current != snapshot:
+                    raise self.gate.denied()
+            else:
+                current = self.gate.require_task(connection, snapshot, record.resource(self.clock()))
             if current.purpose != record.view.purpose:
                 raise self.gate.denied()
             bound_consents(record, current)
