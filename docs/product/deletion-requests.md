@@ -24,6 +24,7 @@
 
 | 接口（前缀 `/api/v1/deletion-requests`） | 返回 |
 | --- | --- |
+| `GET /subjects` | 当前已核验主监护可处置的儿童标识、昵称及活动或归档状态。仅用于资料处置选择，普通儿童目录保持独立。 |
 | `GET /availability?childId=...` | 当前主监护在该儿童资料下可实际使用的类型及核验方式。 |
 | `POST /verification` | 以 `childId`、`resourceTypes`、`credential` 完成二次核验，返回 `guardianProofRef` 与 `validUntil`。 |
 | `POST /` | 以 `childId`、`resourceTypes`、`reason`、`guardianProofRef` 及 `Idempotency-Key` 提交。202 表示持久受理，返回任务和影响清单。 |

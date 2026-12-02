@@ -85,6 +85,12 @@ class DeletionAvailability(FrozenModel):
     verification_mode: Literal["local_credential", "unavailable"]
 
 
+class DeletionSubject(FrozenModel):
+    child_id: UUID
+    nickname: str
+    state: Literal["active", "archived"]
+
+
 class SubmitDeletion(PreviewRequest):
     reason: DeletionReason = Field(repr=False)
     guardian_proof_ref: Credential = Field(repr=False)

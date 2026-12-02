@@ -4,14 +4,31 @@ from uuid import UUID, uuid4
 from shenban.product.access import ProductAccess
 from shenban.product.deletion_requests import adaptations, repository, targets
 from shenban.product.deletion_requests.inventory import impact_summary
-from shenban.product.deletion_requests.models import DeletionReceipt, SubmitDeletion
+from shenban.product.deletion_requests.models import DeletionReceipt, DeletionSubject, SubmitDeletion
 from shenban.product.deletion_requests.proofs import binding, consume, scope_for, verify_scope
 from shenban.product.errors import ProductError
 from shenban.product.expression_exports.repository import invalidate_deletion_exports
 from shenban.product.expression_sessions.repository import transaction
-from shenban.product.grants.ownership import require_owner
+from shenban.product.grants.ownership import PRIMARY_CHILDREN, primary_parameters, require_owner
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
+
+
+def subjects(access: ProductAccess, session: ActiveSession) -> tuple[DeletionSubject, ...]:
+    with transaction(access.settings) as connection:
+        now = access.clock()
+        identity = access.identities.current_identity(connection, session, now)
+        parameters = primary_parameters(access.settings, identity, now, include_archived=True)
+        rows = connection.execute(
+            "SELECT c.child_id,c.nickname,(c.status='archived' OR g.archived_at IS NOT NULL) AS archived "
+            + PRIMARY_CHILDREN
+            + " ORDER BY archived,c.created_at,c.child_id",
+            parameters,
+        )
+        return tuple(
+            DeletionSubject(child_id=child, nickname=nickname, state="archived" if archived else "active")
+            for child, nickname, archived in rows
+        )
 
 
 def submit(

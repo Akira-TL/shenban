@@ -14,6 +14,7 @@ from shenban.product.deletion_requests.models import (
     DeletionAvailability,
     DeletionPreview,
     DeletionReceipt,
+    DeletionSubject,
     PreviewRequest,
     SubmitDeletion,
     VerifiedDeletion,
@@ -43,6 +44,11 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
             await run_in_threadpool(worker.join)
 
     deletion = APIRouter(prefix="/deletion-requests", lifespan=lifespan)
+
+    @deletion.get("/subjects")
+    def subjects(request: Request, response: Response) -> ApiReply[tuple[DeletionSubject, ...]]:
+        descriptions = service.subjects(access, access.session(request))
+        return ApiReply(data=descriptions, meta=response_meta(response, access.clock))
 
     @deletion.get("/availability")
     def availability(
