@@ -1,5 +1,6 @@
 import { roleNames } from "./contracts.ts";
 import type { AccountState, IdentityResponse, Notice } from "./contracts.ts";
+import { currentOrganizations } from "../plans/navigation.ts";
 import { onboardingReturnPath } from "./return.ts";
 import { collaborationEntry } from "./sharing/index.ts";
 
@@ -114,6 +115,12 @@ function showIdentity(session: IdentityResponse, enabled: boolean): void {
   setText("session-expiry", `${formatTime(session.meta.sessionExpiresAt)}（本地时间）`);
   const home = required("account-guardian-home", HTMLAnchorElement);
   home.hidden = !(enabled && identity.status === "active" && identity.roles.includes("guardian"));
+  const therapist = required("account-therapist-home", HTMLAnchorElement);
+  therapist.hidden = !(
+    enabled &&
+    identity.status === "active" &&
+    currentOrganizations(session).length > 0
+  );
 
   const roles = required("identity-roles", HTMLUListElement);
   roles.replaceChildren(...identity.roles.map((role) => listItem(roleNames[role])));
@@ -190,6 +197,10 @@ function showReturn(state: AccountState): void {
     "/invitations/accept": "返回接受邀请",
     "/family": "返回家庭与授权",
     "/parent/me": "返回我的",
+    "/parent/training": "返回训练计划",
+    "/therapist": "返回康复师工作台",
+    "/therapist/children": "返回儿童档案",
+    "/therapist/plans": "返回康复训练计划",
     "/onboarding": "返回引导",
     "/": "返回表达",
   };

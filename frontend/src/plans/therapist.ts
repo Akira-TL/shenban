@@ -1,0 +1,281 @@
+import "@fontsource-variable/noto-sans-sc";
+import "@phosphor-icons/web/duotone/style.css";
+import "@phosphor-icons/web/bold/style.css";
+import "./style.css";
+import "./therapist.css";
+import { restoreSession } from "../account/api.ts";
+import { PlanError, childDetail, childPage, listChildren } from "./api.ts";
+import type { ChildSummary } from "./contracts.ts";
+import {
+  control,
+  currentOrganizations,
+  parameter,
+  statusText,
+  workspacePath,
+} from "./navigation.ts";
+
+const directory = location.pathname === "/therapist/children";
+const path = directory ? "/therapist/children" : "/therapist";
+const title = directory ? "儿童档案管理" : "康复师工作台";
+const page = control("therapist-main", HTMLElement);
+const scope = control("therapist-scope", HTMLElement);
+const org = control("therapist-org", HTMLSelectElement);
+const list = control("therapist-list", HTMLElement);
+const search = control("therapist-search", HTMLInputElement);
+const notice = control("therapist-notice", HTMLElement);
+const retry = control("therapist-retry", HTMLButtonElement);
+const details = control("therapist-detail", HTMLElement);
+const message = control("therapist-detail-message", HTMLElement);
+const browser = control("therapist-browser", HTMLElement);
+const overview = control("therapist-overview", HTMLElement);
+const more = control("therapist-more", HTMLButtonElement);
+
+let root: AbortController | null = null;
+let reading: AbortController | null = null;
+let childRead: AbortController | null = null;
+let children: readonly ChildSummary[] = [];
+let cursor: string | null = null;
+let selected: string | null = null;
+let writeTimer: ReturnType<typeof setTimeout> | undefined;
+let expiry: ReturnType<typeof setTimeout> | undefined;
+
+control("therapist-title", HTMLElement).textContent = title;
+document.title = `${title} · 声伴`;
+
+function links(childId: string | null, organizationId: string | null, canPlan = false): void {
+  const url = workspacePath(path, childId, organizationId);
+  if (url !== `${location.pathname}${location.search}`) history.replaceState(null, "", url);
+  const home = control("therapist-home", HTMLAnchorElement);
+  const archive = control("therapist-directory", HTMLAnchorElement);
+  const plans = control("therapist-plans", HTMLAnchorElement);
+  home.href = workspacePath("/therapist", childId, organizationId);
+  archive.href = workspacePath("/therapist/children", childId, organizationId);
+  control("therapist-browse", HTMLAnchorElement).href = archive.href;
+  const back = control("plan-back", HTMLAnchorElement);
+  back.href = directory ? home.href : "/account";
+  back.setAttribute("aria-label", directory ? "返回工作台" : "返回账号");
+  (directory ? archive : home).setAttribute("aria-current", "page");
+  plans.href = workspacePath("/therapist/plans", childId, organizationId);
+  plans.hidden = !canPlan;
+  const detailPlan = control("therapist-child-plan", HTMLAnchorElement);
+  detailPlan.href = plans.href;
+  detailPlan.hidden = !canPlan;
+  control("therapist-account", HTMLAnchorElement).href =
+    `/account?${new URLSearchParams({ next: url })}`;
+}
+
+function clearDetails(text = "选择一名有权查看的儿童。", keepSelection = false): void {
+  childRead?.abort();
+  childRead = null;
+  if (!keepSelection) selected = null;
+  details.hidden = true;
+  message.hidden = false;
+  message.textContent = text;
+  for (const id of ["therapist-child-name", "therapist-child-id", "therapist-age"])
+    control(id, HTMLElement).textContent = "";
+  renderChildren();
+}
+
+function clear(): void {
+  root?.abort();
+  root = null;
+  reading?.abort();
+  reading = null;
+  clearTimeout(writeTimer);
+  clearTimeout(expiry);
+  children = [];
+  cursor = null;
+  clearDetails();
+  org.replaceChildren();
+  control("therapist-name", HTMLElement).textContent = "";
+  control("therapist-count", HTMLElement).textContent = "";
+  scope.hidden = browser.hidden = overview.hidden = true;
+}
+
+function renderChildren(): void {
+  list.replaceChildren(
+    ...children.map((child) => {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "plan-button";
+      button.setAttribute("aria-pressed", String(selected === child.childId));
+      const name = document.createElement("span");
+      name.textContent = child.nickname;
+      const age = document.createElement("small");
+      age.textContent = child.ageYears === null ? "" : `${child.ageYears} 岁`;
+      button.append(name, age);
+      button.addEventListener("click", () => void select(child.childId));
+      row.append(button);
+      return row;
+    }),
+  );
+  more.hidden = cursor === null;
+}
+
+async function select(childId: string): Promise<void> {
+  const current = root;
+  if (!current || !children.some((child) => child.childId === childId)) return;
+  clearDetails("正在核对儿童档案…");
+  selected = childId;
+  renderChildren();
+  links(childId, org.value);
+  const request = new AbortController();
+  childRead = request;
+  try {
+    const child = await childDetail(
+      { childId, organizationId: org.value },
+      AbortSignal.any([current.signal, request.signal]),
+    );
+    if (childRead !== request || current !== root) return;
+    control("therapist-child-name", HTMLElement).textContent = child.nickname;
+    control("therapist-child-id", HTMLElement).textContent = child.childId;
+    control("therapist-age", HTMLElement).textContent =
+      child.ageYears === null ? "未登记" : `${child.ageYears} 岁`;
+    links(
+      childId,
+      org.value,
+      child.scopes?.some((action) => action === "plan.read" || action === "plan.write") ?? false,
+    );
+    message.hidden = true;
+    details.hidden = false;
+  } catch (error) {
+    if (childRead === request) {
+      clearDetails(statusText(error));
+      links(null, org.value);
+    }
+  }
+}
+
+async function loadChildren(append = false, wanted: string | null = null): Promise<void> {
+  const current = root;
+  if (!current || !org.value || (append && !cursor)) return;
+  reading?.abort();
+  const request = new AbortController();
+  reading = request;
+  const query = search.value.trim();
+  const previous = append ? cursor : null;
+  if (!append) {
+    children = [];
+    cursor = null;
+    clearDetails("正在查询授权儿童…");
+    links(null, org.value);
+  }
+  more.disabled = true;
+  try {
+    const result = await childPage(
+      org.value,
+      query,
+      previous,
+      AbortSignal.any([current.signal, request.signal]),
+    );
+    if (request !== reading || current !== root) return;
+    if (result.nextCursor !== null && result.nextCursor === previous)
+      throw new PlanError("暂时无法继续读取列表。");
+    const included = new Map(children.map((child) => [child.childId, child]));
+    for (const child of result.children) included.set(child.childId, child);
+    children = Array.from(included.values());
+    cursor = result.nextCursor;
+    renderChildren();
+    if (!append) {
+      message.textContent = children.length
+        ? "选择一名有权查看的儿童。"
+        : "没有符合条件的授权儿童。";
+      if (wanted && !query) {
+        if (!children.some((child) => child.childId === wanted)) {
+          const child = await childDetail(
+            { childId: wanted, organizationId: org.value },
+            request.signal,
+          ).catch(() => null);
+          if (request !== reading || current !== root) return;
+          if (child !== null) children = [child, ...children];
+        }
+        if (children.some((child) => child.childId === wanted)) void select(wanted);
+      }
+    }
+  } catch (error) {
+    if (request !== reading) return;
+    children = [];
+    cursor = null;
+    clearDetails(statusText(error));
+    retry.hidden = false;
+  } finally {
+    if (request === reading) more.disabled = false;
+  }
+}
+
+async function load(): Promise<void> {
+  const organization = parameter("orgId");
+  const wanted = parameter("childId");
+  clear();
+  const request = new AbortController();
+  root = request;
+  retry.hidden = true;
+  page.setAttribute("aria-busy", "true");
+  notice.textContent = "正在核对机构和儿童授权…";
+  try {
+    const session = await restoreSession(request.signal);
+    if (root !== request) return;
+    const memberships = currentOrganizations(session);
+    const active =
+      memberships.find((member) => member.orgId === organization) ??
+      (organization === null ? memberships[0] : undefined);
+    if (!active) throw new PlanError("当前账号在指定机构没有有效康复师资格。", 403);
+    const remaining =
+      Math.min(Date.parse(active.expiresAt), Date.parse(session.meta.sessionExpiresAt)) -
+      Date.parse(session.meta.serverTime);
+    expiry = setTimeout(() => void load(), Math.max(0, remaining));
+    org.replaceChildren(
+      ...memberships.map((member) => new Option(`机构 · ${member.orgId.slice(-8)}`, member.orgId)),
+    );
+    org.value = active.orgId;
+    control("therapist-name", HTMLElement).textContent = session.data.displayName;
+    links(wanted, active.orgId);
+    notice.textContent = "";
+    scope.hidden = false;
+    if (directory) {
+      browser.hidden = false;
+      await loadChildren(false, wanted);
+    } else {
+      const allowed = await listChildren(active.orgId, request.signal);
+      if (root !== request) return;
+      control("therapist-count", HTMLElement).textContent = allowed.length
+        ? `${allowed.length} 名`
+        : "暂无授权儿童";
+      overview.hidden = false;
+    }
+  } catch (error) {
+    if (root !== request) return;
+    clear();
+    notice.textContent = statusText(error);
+    retry.hidden = false;
+  } finally {
+    if (root === request || root === null) page.setAttribute("aria-busy", "false");
+  }
+}
+
+org.addEventListener("change", () => {
+  search.value = "";
+  links(null, org.value);
+  void load();
+});
+search.addEventListener("input", () => {
+  clearTimeout(writeTimer);
+  reading?.abort();
+  children = [];
+  cursor = null;
+  clearDetails("正在查询授权儿童…");
+  links(null, org.value);
+  writeTimer = setTimeout(() => void loadChildren(), 200);
+});
+more.addEventListener("click", () => void loadChildren(true));
+retry.addEventListener("click", () => void load());
+window.addEventListener("popstate", () => void load());
+window.addEventListener("pagehide", clear);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) void load();
+});
+window.addEventListener("focus", () => {
+  if (!page.matches('[aria-busy="true"]')) void load();
+});
+void load();

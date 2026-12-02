@@ -121,3 +121,26 @@ test("家长我的返回只保留本站页面及一个合法儿童标识", () =>
   }
   assert.equal(onboardingReturnPath(search("/parent/me") + "&role=guardian"), null);
 });
+
+test("计划工作区返回只接收明确的本站页面及儿童和机构标识", () => {
+  const child = "b22c1a20-869c-4b7e-8d73-50c4fe28499e";
+  const org = "bf24fba7-3cd8-4653-af9b-28b8372b08a7";
+  const search = (target: string) => "?" + new URLSearchParams({ next: target });
+  for (const target of [
+    `/parent/training?childId=${child}`,
+    "/therapist",
+    `/therapist/children?orgId=${org}`,
+    `/therapist/plans?childId=${child}&orgId=${org}`,
+  ])
+    assert.equal(onboardingReturnPath(search(target)), target);
+  for (const target of [
+    `/parent/training?orgId=${org}`,
+    `/therapist/plans?orgId=${org}&orgId=${org}`,
+    "/therapist/plans?childId=non-uuid",
+    "/therapist/plans?role=therapist",
+    "/therapist/plans#token=test",
+    "/therapist/extra",
+    "//example.com/therapist",
+  ])
+    assert.equal(onboardingReturnPath(search(target)), null);
+});

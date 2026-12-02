@@ -1,0 +1,77 @@
+.therapist-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.95rem;
+  margin-block-start: 1rem;
+}
+.therapist-browser {
+  margin-block-start: 1rem;
+}
+.therapist-overview h2 {
+  margin: 0;
+  font-size: 1.04rem;
+}
+.therapist-overview p {
+  margin: 0.2rem 0 0;
+  color: var(--plan-primary);
+  font-size: 1.6rem;
+  font-weight: 780;
+}
+.therapist-overview a {
+  margin-inline-start: auto;
+}
+.therapist-browser > section {
+  align-self: start;
+}
+.therapist-browser input {
+  margin-block: 0.35rem 0.8rem;
+}
+.therapist-browser li + li {
+  margin-block-start: 0.35rem;
+}
+.therapist-browser li button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  text-align: left;
+}
+.therapist-browser li button[aria-pressed="true"] {
+  background: #e6edff;
+  border-color: #8196dc;
+}
+.therapist-browser li span {
+  overflow-wrap: anywhere;
+}
+.therapist-browser li small {
+  flex: 0 0 auto;
+  color: var(--plan-muted);
+}
+.therapist-browser button[id$="more"] {
+  margin-block-start: 0.55rem;
+}
+.therapist-detail h3 {
+  margin: 0;
+  font-size: 1.42rem;
+}
+.therapist-detail dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.45rem 0.7rem;
+}
+.therapist-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #344775;
+}
+.therapist-detail dt {
+  color: var(--plan-muted);
+}
+.therapist-overview a,
+.therapist-detail a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}

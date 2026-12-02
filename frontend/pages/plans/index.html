@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef2ff" />
+    <title>训练计划 · 声伴</title>
+  </head>
+  <body data-mode="guardian">
+    <a class="plan-skip" href="#plan-main">跳到主要内容</a>
+    <div class="plan-shell">
+      <aside class="plan-sidebar" aria-label="康复师导航">
+        <a class="plan-brand" href="/therapist"
+          ><i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴</a
+        >
+        <nav>
+          <a id="plan-workbench" href="/therapist"
+            ><i class="ph-duotone ph-squares-four" aria-hidden="true"></i>工作台</a
+          >
+          <a id="plan-directory" href="/therapist/children"
+            ><i class="ph-duotone ph-users" aria-hidden="true"></i>儿童档案</a
+          >
+          <a href="/therapist/plans" aria-current="page"
+            ><i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>训练计划</a
+          >
+        </nav>
+      </aside>
+      <main
+        id="plan-main"
+        class="plan-main"
+        tabindex="-1"
+        aria-labelledby="plan-title"
+        aria-busy="true"
+      >
+        <header class="plan-top">
+          <a id="plan-back" class="plan-icon-link" href="/parent/me" aria-label="返回我的">
+            <i class="ph-bold ph-arrow-left" aria-hidden="true"></i>
+          </a>
+          <h1 id="plan-title">训练计划</h1>
+          <a id="plan-account" class="plan-icon-link" href="/account" aria-label="账号">
+            <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+          </a>
+        </header>
+
+        <section id="plan-scope" class="plan-scope" aria-label="当前计划对象" hidden>
+          <div class="plan-scope-title">
+            <span class="plan-symbol" aria-hidden="true"
+              ><i class="ph-duotone ph-calendar-check"></i
+            ></span>
+            <div>
+              <h2 id="plan-subject">选择儿童</h2>
+              <p id="plan-scope-note"></p>
+            </div>
+          </div>
+          <div class="plan-selectors">
+            <label id="plan-org-label" hidden
+              >机构
+              <select id="plan-org"></select
+            ></label>
+            <label
+              >儿童
+              <select id="plan-child"></select
+            ></label>
+          </div>
+        </section>
+
+        <div id="plan-notice" class="plan-notice" role="status" aria-live="polite">
+          正在核对当前账号和儿童…
+        </div>
+        <button id="plan-retry" class="plan-button" type="button" hidden>重新读取</button>
+
+        <section id="plan-content" class="plan-content" aria-label="训练计划草稿" hidden>
+          <div class="plan-versions" id="plan-version-region" hidden>
+            <label
+              >查看版本
+              <select id="plan-version"></select
+            ></label>
+            <p id="plan-version-detail"></p>
+            <button id="plan-derive" class="plan-button" type="button" hidden>
+              以此版本新建草稿
+            </button>
+          </div>
+
+          <form id="plan-form">
+            <div class="plan-columns">
+              <section class="plan-card" aria-labelledby="plan-goal-heading">
+                <header class="plan-card-heading">
+                  <span class="plan-card-icon" aria-hidden="true"
+                    ><i class="ph-duotone ph-target"></i
+                  ></span>
+                  <h2 id="plan-goal-heading">阶段目标</h2>
+                  <span id="plan-state" class="plan-tag">未保存</span>
+                </header>
+                <label for="plan-goal">训练目标</label>
+                <textarea
+                  id="plan-goal"
+                  rows="4"
+                  placeholder="填写这段时间的训练目标"
+                  required
+                ></textarea>
+                <div class="plan-dates">
+                  <label>开始日期 <input id="plan-start" type="date" required /></label>
+                  <label>结束日期 <input id="plan-end" type="date" required /></label>
+                </div>
+                <p id="plan-zone" class="plan-caption"></p>
+              </section>
+
+              <section class="plan-card" aria-labelledby="plan-tasks-heading">
+                <header class="plan-card-heading">
+                  <span class="plan-card-icon" aria-hidden="true"
+                    ><i class="ph-duotone ph-list-checks"></i
+                  ></span>
+                  <h2 id="plan-tasks-heading">每周训练任务</h2>
+                  <span id="plan-count" class="plan-tag">0 项</span>
+                </header>
+                <ul id="plan-tasks" class="plan-tasks"></ul>
+                <p id="plan-task-empty" class="plan-empty">暂无训练任务。可从已审核资源中添加。</p>
+                <button id="plan-add" class="plan-add" type="button" aria-haspopup="dialog">
+                  <i class="ph-bold ph-plus" aria-hidden="true"></i> 添加训练任务
+                </button>
+              </section>
+            </div>
+
+            <div class="plan-actions">
+              <div class="plan-load">
+                <span>每周预计</span> <strong id="plan-minutes">0</strong> 分钟
+              </div>
+              <button id="plan-preview" class="plan-button" type="button" aria-haspopup="dialog">
+                预览安排
+              </button>
+              <button id="plan-discard" class="plan-button" type="button">取消修改</button>
+              <button id="plan-save" class="plan-button plan-primary" type="submit">
+                保存草稿
+              </button>
+            </div>
+            <div class="plan-submit-feedback" aria-live="polite">
+              <p id="plan-save-message"></p>
+              <button class="plan-button" id="plan-repeat" type="button" hidden>重试原提交</button>
+              <button class="plan-button" id="plan-read-latest" type="button" hidden>
+                查看最新草稿
+              </button>
+              <button class="plan-button" id="plan-rebase" type="button" hidden>
+                保留编辑，按最新版本提交
+              </button>
+              <button class="plan-button" id="plan-adopt" type="button" hidden>采用最新草稿</button>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="plan-task-dialog" class="plan-dialog" aria-labelledby="plan-task-title">
+      <form id="plan-task-form" class="plan-dialog-form">
+        <h2 id="plan-task-title">添加训练任务</h2>
+        <label>任务名称 <input id="plan-task-name" type="text" required /></label>
+        <div class="plan-dates">
+          <label
+            >资源类型
+            <select id="plan-resource-type">
+              <option value="phoneme">发音练习</option>
+              <option value="word">词语练习</option>
+              <option value="sentence">句子练习</option>
+              <option value="scenario">情景对话</option>
+              <option value="book">绘本跟读</option>
+            </select>
+          </label>
+          <label
+            >训练资源版本
+            <select id="plan-resource" required></select
+          ></label>
+        </div>
+        <p id="plan-resource-note" class="plan-caption" role="status"></p>
+        <fieldset id="plan-weekdays" class="plan-days"><legend>安排在每周哪几天</legend></fieldset>
+        <label
+          >每天分钟
+          <input id="plan-task-minutes" type="number" min="1" max="60" step="1" value="5" required
+        /></label>
+        <p id="plan-task-error" class="plan-error" role="alert"></p>
+        <div class="plan-dialog-actions">
+          <button class="plan-button" id="plan-task-cancel" type="button">取消</button>
+          <button class="plan-button plan-primary" type="submit">确认任务</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="plan-preview-dialog" class="plan-dialog" aria-labelledby="plan-preview-title">
+      <div class="plan-dialog-form">
+        <h2 id="plan-preview-title">训练安排预览</h2>
+        <p id="plan-preview-summary"></p>
+        <ul id="plan-preview-days" class="plan-preview-days"></ul>
+        <p class="plan-caption">这里显示计划时长。计划发布需要完成额外核验，目前可保存草稿。</p>
+        <form class="plan-dialog-actions" method="dialog">
+          <button class="plan-button plan-primary">返回编辑</button>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog id="plan-remove-dialog" class="plan-dialog" aria-labelledby="plan-remove-title">
+      <form method="dialog" class="plan-dialog-form">
+        <h2 id="plan-remove-title">移除这项训练任务？</h2>
+        <p id="plan-remove-name"></p>
+        <div class="plan-dialog-actions">
+          <button class="plan-button" value="cancel" autofocus>取消</button>
+          <button class="plan-button plan-primary" value="remove">从草稿移除</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/plans/main.ts"></script>
+  </body>
+</html>

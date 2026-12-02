@@ -50,6 +50,26 @@ function familyReturn(value: string): string | null {
   return value;
 }
 
+function trainingReturn(value: string): string | null {
+  const origin = "https://return.invalid";
+  const url = new URL(value, origin);
+  const guardian = url.pathname === "/parent/training";
+  const therapist = ["/therapist", "/therapist/children", "/therapist/plans"].includes(
+    url.pathname,
+  );
+  if (url.origin !== origin || value !== url.pathname + url.search || (!guardian && !therapist))
+    return null;
+  const allowed = guardian ? ["childId"] : ["childId", "orgId"];
+  const keys = [...url.searchParams.keys()];
+  if (
+    new Set(keys).size !== keys.length ||
+    keys.some((key) => !allowed.includes(key) || !isUuid(url.searchParams.get(key)))
+  ) {
+    return null;
+  }
+  return value;
+}
+
 export function onboardingReturnPath(search: string): string | null {
   const parameters = new URLSearchParams(search);
   if (parameters.getAll("next").length !== 1) {
@@ -60,6 +80,8 @@ export function onboardingReturnPath(search: string): string | null {
     return [...parameters.keys()].length === 1 ? guardianHomeReturn(destination) : null;
   if (destination?.startsWith("/family"))
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
+  if (destination?.startsWith("/parent/training") || destination?.startsWith("/therapist"))
+    return [...parameters.keys()].length === 1 ? trainingReturn(destination) : null;
   if (
     destination === "/children" ||
     destination === "/team" ||

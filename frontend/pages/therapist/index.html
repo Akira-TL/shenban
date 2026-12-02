@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef2ff" />
+    <title>康复师工作台 · 声伴</title>
+  </head>
+  <body data-mode="therapist">
+    <a class="plan-skip" href="#therapist-main">跳到主要内容</a>
+    <div class="plan-shell">
+      <aside class="plan-sidebar" aria-label="康复师导航">
+        <a class="plan-brand" href="/therapist"
+          ><i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴</a
+        >
+        <nav>
+          <a id="therapist-home" href="/therapist"
+            ><i class="ph-duotone ph-squares-four" aria-hidden="true"></i>工作台</a
+          >
+          <a id="therapist-directory" href="/therapist/children"
+            ><i class="ph-duotone ph-users" aria-hidden="true"></i>儿童档案</a
+          >
+          <a id="therapist-plans" href="/therapist/plans" hidden
+            ><i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>训练计划</a
+          >
+        </nav>
+      </aside>
+      <main
+        id="therapist-main"
+        class="plan-main"
+        tabindex="-1"
+        aria-labelledby="therapist-title"
+        aria-busy="true"
+      >
+        <header class="plan-top">
+          <a id="plan-back" class="plan-icon-link" href="/therapist" aria-label="返回工作台">
+            <i class="ph-bold ph-arrow-left" aria-hidden="true"></i>
+          </a>
+          <h1 id="therapist-title">康复师工作台</h1>
+          <a id="therapist-account" class="plan-icon-link" href="/account" aria-label="账号">
+            <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+          </a>
+        </header>
+        <section id="therapist-scope" class="plan-scope" aria-label="机构授权范围" hidden>
+          <div class="plan-scope-title">
+            <span class="plan-symbol" aria-hidden="true"
+              ><i class="ph-duotone ph-identification-badge"></i
+            ></span>
+            <div>
+              <h2 id="therapist-name"></h2>
+              <p>康复师工作区</p>
+            </div>
+          </div>
+          <div class="plan-selectors">
+            <label
+              >当前机构
+              <select id="therapist-org"></select
+            ></label>
+          </div>
+        </section>
+        <p id="therapist-notice" class="plan-notice" role="status">正在核对机构和儿童授权…</p>
+        <button type="button" class="plan-button" id="therapist-retry" hidden>重新读取</button>
+
+        <section
+          id="therapist-overview"
+          class="plan-card therapist-overview"
+          aria-labelledby="therapist-count-title"
+          hidden
+        >
+          <span class="plan-card-icon" aria-hidden="true"><i class="ph-duotone ph-users"></i></span>
+          <div>
+            <h2 id="therapist-count-title">授权儿童</h2>
+            <p id="therapist-count"></p>
+          </div>
+          <a id="therapist-browse" class="plan-button plan-primary" href="/therapist/children"
+            >查看儿童档案</a
+          >
+        </section>
+
+        <div id="therapist-browser" class="plan-columns therapist-browser" hidden>
+          <section class="plan-card" aria-labelledby="therapist-list-title">
+            <header class="plan-card-heading"><h2 id="therapist-list-title">授权儿童</h2></header>
+            <label for="therapist-search">按姓名或儿童编号搜索</label>
+            <input id="therapist-search" type="search" maxlength="100" autocomplete="off" />
+            <ul id="therapist-list" class="plan-tasks"></ul>
+            <button id="therapist-more" class="plan-button" type="button" hidden>
+              加载更多儿童
+            </button>
+          </section>
+          <section class="plan-card therapist-detail" aria-labelledby="therapist-child-title">
+            <header class="plan-card-heading"><h2 id="therapist-child-title">儿童概览</h2></header>
+            <p id="therapist-detail-message" class="plan-empty" role="status">
+              选择一名有权查看的儿童。
+            </p>
+            <div id="therapist-detail" hidden>
+              <h3 id="therapist-child-name"></h3>
+              <dl>
+                <dt>儿童编号</dt>
+                <dd id="therapist-child-id"></dd>
+                <dt>年龄</dt>
+                <dd id="therapist-age"></dd>
+              </dl>
+              <a
+                id="therapist-child-plan"
+                class="plan-button plan-primary"
+                href="/therapist/plans"
+                hidden
+                >进入训练计划</a
+              >
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/src/plans/therapist.ts"></script>
+  </body>
+</html>

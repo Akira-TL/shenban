@@ -28,6 +28,7 @@ const navigation = control("navigation", HTMLElement);
 const manageChild = control("children", HTMLAnchorElement);
 const childLinks = [
   { element: control("profile", HTMLAnchorElement), target: "/recognition-profile" },
+  { element: control("plans", HTMLAnchorElement), target: "/parent/training" },
   { element: control("records", HTMLAnchorElement), target: "/expression-records" },
   { element: control("grants", HTMLAnchorElement), target: "/family" },
 ] as const;
