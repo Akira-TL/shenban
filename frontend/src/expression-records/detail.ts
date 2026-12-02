@@ -2,12 +2,14 @@ import { normalizeExpression } from "../expression-confirmation/workspace.ts";
 import { categories, isCategory, readRecord, RecordsError, reviseRecord } from "./api.ts";
 import type { ExpressionRecord, RevisionOperation } from "./api.ts";
 import { OriginalAudio, originalAudioPath } from "./audio.ts";
+import { RecordDelete } from "./delete.ts";
 import { element, notice, recordMetadata } from "./view.ts";
 
 interface DetailHost {
   readonly denied: (error: unknown) => boolean;
   readonly csrf: (signal: AbortSignal) => Promise<string>;
   readonly saved: () => void;
+  readonly deleted: () => void;
 }
 
 interface Target {
@@ -15,6 +17,7 @@ interface Target {
   readonly controller: AbortController;
   readonly opener: HTMLButtonElement;
   readonly dates: Intl.DateTimeFormat;
+  readonly requesterId: string;
 }
 
 interface Recovery {
@@ -30,6 +33,7 @@ export class RecordDetail {
   private readonly closeButton = element<HTMLButtonElement>("close-detail");
   private readonly retryDetail = element<HTMLButtonElement>("retry-detail");
   private readonly editButton = element<HTMLButtonElement>("edit-record");
+  private readonly deleteButton = element<HTMLButtonElement>("delete-record");
   private readonly editForm = element<HTMLFormElement>("record-edit");
   private readonly text = element<HTMLTextAreaElement>("edit-confirmed");
   private readonly category = element<HTMLSelectElement>("edit-category");
@@ -48,6 +52,7 @@ export class RecordDetail {
   private readonly audioIcon = element("audio-icon");
   private readonly audioStatus = element("audio-status");
   private readonly audio: OriginalAudio;
+  private readonly deletion: RecordDelete;
   private target: Target | null = null;
   private record: ExpressionRecord | null = null;
   private editing = false;
@@ -56,6 +61,25 @@ export class RecordDetail {
   private message = "";
 
   constructor(private readonly host: DetailHost) {
+    this.deletion = new RecordDelete({
+      denied: host.denied,
+      csrf: host.csrf,
+      back: (record) => {
+        this.record = record;
+        if (!record) {
+          void this.load();
+          this.title.focus();
+          return;
+        }
+        this.draw();
+        this.deleteButton.focus();
+      },
+      leave: () => this.close(true),
+      deleted: () => {
+        this.close();
+        host.deleted();
+      },
+    });
     this.audio = new OriginalAudio((phase, message) => {
       const stoppable = phase === "loading" || phase === "playing";
       this.audioLabel.textContent = stoppable
@@ -68,7 +92,7 @@ export class RecordDetail {
     }, host.denied);
     this.audioButton.addEventListener("click", () => {
       const path = this.record && originalAudioPath(this.record);
-      if (path && !this.editing) void this.audio.toggle(path);
+      if (path && !this.editing && !this.deletion.active) void this.audio.toggle(path);
     });
     this.closeButton.addEventListener("click", () => this.dismiss());
     this.dialog.addEventListener("cancel", (event) => {
@@ -76,6 +100,7 @@ export class RecordDetail {
       this.dismiss();
     });
     this.editButton.addEventListener("click", () => this.beginEdit());
+    this.deleteButton.addEventListener("click", () => this.beginDelete());
     this.retryDetail.addEventListener("click", () => void this.load());
     this.cancelButton.addEventListener("click", () => this.cancelEdit());
     this.text.addEventListener("input", () => {
@@ -95,16 +120,22 @@ export class RecordDetail {
     });
   }
 
-  open(row: ExpressionRecord, opener: HTMLButtonElement, dates: Intl.DateTimeFormat): void {
+  open(
+    row: ExpressionRecord,
+    opener: HTMLButtonElement,
+    dates: Intl.DateTimeFormat,
+    requesterId: string,
+  ): void {
     this.close();
-    this.target = { row, controller: new AbortController(), opener, dates };
+    this.target = { row, controller: new AbortController(), opener, dates, requesterId };
     this.dialog.showModal();
     this.title.focus();
     void this.load();
   }
 
   private dismiss(): void {
-    if (this.busy !== "write") this.close(true);
+    if (this.deletion.active) this.deletion.dismiss();
+    else if (this.busy !== "write") this.close(true);
   }
 
   close(restoreFocus = false): void {
@@ -115,6 +146,7 @@ export class RecordDetail {
     this.busy = null;
     this.message = "";
     this.clearEdit();
+    this.deletion.clear();
     this.audio.stop();
     if (this.dialog.open) this.dialog.close();
     this.draw();
@@ -152,7 +184,7 @@ export class RecordDetail {
 
   private beginEdit(): void {
     const record = this.record;
-    if (!record || this.busy) return;
+    if (!record || this.busy || this.deletion.active) return;
     this.audio.stop();
     this.editing = true;
     this.text.value = record.confirmedText;
@@ -160,6 +192,16 @@ export class RecordDetail {
     this.updateCount();
     this.draw();
     this.text.focus();
+  }
+
+  private beginDelete(): void {
+    const { record, target } = this;
+    if (!record || !target || this.busy || this.editing || this.deletion.active) return;
+    this.audio.stop();
+    this.message = "";
+    this.deletion.open(record, target);
+    this.draw();
+    this.title.focus();
   }
 
   private clearEdit(): void {
@@ -312,9 +354,13 @@ export class RecordDetail {
 
   private draw(): void {
     const { record, editing, recovery, busy } = this;
-    this.title.textContent = editing ? "修订记录" : "记录详情";
-    this.content.hidden = !record;
+    const deleting = this.deletion.active;
+    this.title.textContent = deleting ? "确认删除表达记录" : editing ? "修订记录" : "记录详情";
+    this.content.hidden = !record || deleting;
+    this.closeButton.hidden = deleting;
     this.closeButton.disabled = busy === "write";
+    if (deleting) this.dialog.setAttribute("aria-describedby", "delete-note");
+    else this.dialog.removeAttribute("aria-describedby");
     this.retryDetail.hidden = !(this.target && !record && !busy);
     notice(this.status, this.message);
     element("detail-confirmed").textContent = record?.confirmedText ?? "";

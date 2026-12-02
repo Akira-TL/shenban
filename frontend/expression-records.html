@@ -133,6 +133,7 @@
               <span id="audio-label">听原音</span>
             </button>
             <button class="action primary" type="button" id="edit-record">修订记录</button>
+            <button class="action danger-outline" type="button" id="delete-record">删除记录</button>
           </div>
           <p id="audio-status" class="detail-status" role="status" hidden></p>
         </div>
@@ -179,6 +180,52 @@
           </div>
         </form>
       </div>
+
+      <section id="record-delete" aria-labelledby="detail-title" hidden>
+        <p class="delete-note" id="delete-note">
+          删除后，这条记录将从表达记录列表移除，包含它的导出文件将无法再下载。
+        </p>
+        <dl class="record-content">
+          <div>
+            <dt>已确认文本</dt>
+            <dd id="delete-confirmed"></dd>
+          </div>
+          <div>
+            <dt>记录信息</dt>
+            <dd id="delete-metadata"></dd>
+          </div>
+        </dl>
+
+        <form id="delete-form" autocomplete="off" novalidate>
+          <label for="delete-reason">删除原因</label>
+          <textarea
+            id="delete-reason"
+            rows="3"
+            required
+            aria-describedby="delete-reason-limit delete-reason-error"
+          ></textarea>
+          <p class="counter" id="delete-reason-limit">必填，最多 200 字</p>
+          <p class="field-error" id="delete-reason-error" role="alert" hidden></p>
+          <p
+            class="detail-status delete-status"
+            id="delete-status"
+            role="status"
+            tabindex="-1"
+            hidden
+          ></p>
+          <div class="form-actions">
+            <button class="action secondary" id="cancel-delete" type="button">取消</button>
+            <button class="action danger" id="confirm-delete" type="submit">确认删除</button>
+            <button class="action secondary" id="read-delete-revision" type="button" hidden>
+              读取当前版本
+            </button>
+            <button class="action danger" id="retry-delete" type="button" hidden>重试原请求</button>
+            <button class="action secondary" id="read-delete-job" type="button" hidden>
+              重新读取删除任务
+            </button>
+          </div>
+        </form>
+      </section>
     </dialog>
 
     <dialog class="record-dialog" id="record-export" aria-labelledby="export-title">

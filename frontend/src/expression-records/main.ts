@@ -68,6 +68,7 @@ interface ActiveChild {
   readonly childId: string;
   readonly dates: Intl.DateTimeFormat;
   readonly nickname: string;
+  readonly requesterId: string;
 }
 
 class ExpressionRecordsPage {
@@ -97,11 +98,16 @@ class ExpressionRecordsPage {
         this.list.refresh("已保存修订。");
         element("list-status").focus();
       },
+      deleted: () => {
+        this.list.refresh("已删除表达记录。");
+        element("list-status").focus();
+      },
     });
     this.list = new RecordList(
       (row, opener) => {
         const child = this.activeChild;
-        if (child && sameId(row.childId, child.childId)) this.detail.open(row, opener, child.dates);
+        if (child && sameId(row.childId, child.childId))
+          this.detail.open(row, opener, child.dates, child.requesterId);
       },
       (error) => this.denied(error),
     );
@@ -267,7 +273,12 @@ class ExpressionRecordsPage {
         throw new RecordsError("儿童档案与家庭信息无法核对。");
       const option = this.select.selectedOptions[0];
       if (option) option.textContent = `当前儿童 · ${child.nickname}`;
-      const selection = { childId, dates: datesIn(family.timezone), nickname: child.nickname };
+      const selection = {
+        childId,
+        dates: datesIn(family.timezone),
+        nickname: child.nickname,
+        requesterId: session.data.userId,
+      };
       this.activeChild = selection;
       this.back.href = `/children?childId=${encodeURIComponent(childId)}`;
       this.showAccess("");

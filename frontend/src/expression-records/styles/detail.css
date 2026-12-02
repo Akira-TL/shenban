@@ -147,6 +147,26 @@ label[for="edit-category"] {
   color: var(--ink);
 }
 
+.action.danger-outline {
+  border-color: #ddb9c1;
+  background: var(--paper);
+  color: var(--error);
+}
+
+.action.danger {
+  background: var(--error);
+  color: white;
+}
+
+.delete-note {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+}
+
+.delete-status {
+  margin: 0.65rem 0 0;
+}
+
 @media (max-width: 35rem) {
   .record-dialog {
     margin-bottom: max(0.75rem, env(safe-area-inset-bottom));
