@@ -1,0 +1,38 @@
+.record-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.8rem;
+}
+
+.record-tools .action {
+  gap: 0.45rem;
+  font-size: 0.91rem;
+}
+
+.export-scope {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
+.export-scope dd {
+  font-weight: 650;
+}
+
+.export-note,
+.export-message {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.91rem;
+}
+
+.export-message {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #d5def6;
+  border-radius: 0.75rem;
+  background: var(--paper);
+}
+
+@media (min-width: 32rem) {
+  .export-scope {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

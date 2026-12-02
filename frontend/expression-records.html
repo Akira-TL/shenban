@@ -79,6 +79,13 @@
           <button type="button" data-category="custom" aria-pressed="false">自定义</button>
         </div>
 
+        <div class="record-tools">
+          <button class="action secondary" id="open-export" type="button" aria-haspopup="dialog">
+            <i class="ph-bold ph-download-simple" aria-hidden="true"></i>
+            导出当前儿童记录
+          </button>
+        </div>
+
         <ul id="record-list" class="record-list" aria-label="表达记录列表"></ul>
         <div class="list-feedback">
           <p id="list-status" class="status-card" role="status" tabindex="-1" hidden></p>
@@ -171,6 +178,50 @@
             <button class="action primary" type="button" id="retry-write" hidden>重试原提交</button>
           </div>
         </form>
+      </div>
+    </dialog>
+
+    <dialog class="record-dialog" id="record-export" aria-labelledby="export-title">
+      <header class="dialog-heading">
+        <h2 id="export-title" tabindex="-1">导出表达记录</h2>
+        <button class="close-detail" type="button" id="close-export" aria-label="关闭导出">
+          <i class="ph-bold ph-x" aria-hidden="true"></i>
+        </button>
+      </header>
+      <dl class="record-content export-scope">
+        <div>
+          <dt>当前儿童</dt>
+          <dd id="export-child"></dd>
+        </div>
+        <div>
+          <dt>导出范围</dt>
+          <dd>全部类别 · JSON 文本记录</dd>
+        </div>
+      </dl>
+      <p class="export-note">文件包含原识别文本、已确认文本和记录信息。</p>
+
+      <form id="export-form" autocomplete="off" novalidate>
+        <label for="export-purpose">导出用途</label>
+        <textarea
+          id="export-purpose"
+          rows="3"
+          required
+          aria-describedby="export-purpose-limit export-purpose-error"
+        ></textarea>
+        <p class="counter" id="export-purpose-limit">最多 200 字</p>
+        <p class="field-error" id="export-purpose-error" role="alert" hidden></p>
+        <div class="form-actions">
+          <button class="action secondary" id="cancel-export" type="button">取消</button>
+          <button class="action primary" id="confirm-export" type="submit">确认导出</button>
+          <button class="action primary" id="retry-export" type="button" hidden>重试原请求</button>
+        </div>
+      </form>
+
+      <p class="export-message" id="export-message" role="status" tabindex="-1" hidden></p>
+      <div class="form-actions" id="export-job-actions" hidden>
+        <button class="action secondary" id="refresh-export" type="button">查看进度</button>
+        <button class="action secondary" id="new-export" type="button" hidden>重新申请</button>
+        <button class="action primary" id="download-export" type="button" hidden>下载文件</button>
       </div>
     </dialog>
 

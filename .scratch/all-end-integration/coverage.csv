@@ -157,8 +157,8 @@
 接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,未实现或未验收,
 接口,API-70,,"PATCH /collaborations/{collaborationId}；ownerId?,deadline?,status?,result?,changeReason?,expectedRevision；Collaboration+history；关闭结果必填，重开原因必填，审计追加；K05",50,未实现或未验收,
 接口,API-71,,"GET/PATCH /notifications；GET cursor?,unreadOnly?；PATCH ids或allBefore,read=true；Notification[]或updatedCount；仅当前收件人；全已读限定查询快照时刻；HMSG T01",40,未实现或未验收,
-接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,未实现或未验收,
-接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,未实现或未验收,
+接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 实际浏览器已验收全部类别和同键重试；签发报告、趋势和日志待验,docs/product/expression-exports.md
+接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 实际下载和撤权拒绝已联动验证；签发报告、趋势和日志待验,docs/product/expression-exports.md
 接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,未实现或未验收,
 接口,API-75,,"POST /device-bindings；childId,deviceId,pairingProof,protocolVersion；201 DeviceBinding；物理配对凭据由协议确定；不接收客户端自报connected；G05",58,未实现或未验收,
 接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,未实现或未验收,
@@ -203,7 +203,7 @@
 跨端验收,AT-06,,P0；C01至C06；快捷短语、低/高置信识别及修改后分别操作；均停C04确认；未经确认无TTS播放请求；取消修改恢复原值,77,未实现或未验收,
 跨端验收,AT-07,,P0；C02 B03 G02 T04；拒权限、来电、切后台、离页、连续启停；不生成假录音；音轨释放；未提交片段不上传；不并行示范和录音,77,未实现或未验收,
 跨端验收,AT-08,,P0；C03 C06；识别超时后新建表达，旧响应再返回；播放设备断开；旧响应不替换新文；不自动外放；保留确认文本和真实失败态,77,接口及隔离浏览器通过在途取消改用文字；实际长时等待和播放设备未验,docs/product/expression-recognition.md
-跨端验收,AT-09,,P0；H08；修正文字、换类别、导出、删除取消和确认；rawText不变；分类更新；导出明确当前儿童全部类别；删除走确认与审计,77,浏览器真实修订、换类与原识别保持通过；导出和删除待验,docs/product/expression-records.md
+跨端验收,AT-09,,P0；H08；修正文字、换类别、导出、删除取消和确认；rawText不变；分类更新；导出明确当前儿童全部类别；删除走确认与审计,77,浏览器真实修订、换类、原识别保持和受控导出通过；删除待验,docs/product/expression-records.md；docs/product/expression-exports.md
 跨端验收,AT-10,,P1；B01至B06 H07；无声/噪声/短音；重录后失败；不足样本提交；无效不计数；旧确认样本仍在；未达条件不可建模；无假进度,77,未实现或未验收,
 跨端验收,AT-11,,P0；G01至G04；将B样本直接用于G；未ready或已撤回声线被选择；缺合成用途拒绝；ready前禁选；试听不改变默认声线,77,未实现或未验收,
 跨端验收,AT-12,,P0；H05 T08；两个角色同revision编辑同计划；发布重复提交；后一提交409保留草稿；旧发布快照不变；只生成一个新版本和通知事件,77,未实现或未验收,
@@ -566,7 +566,7 @@
 来源追溯,REQ-H07/states,H07,启用/停用、录音待开始/权限失败/录音中/可试听、用途未确认/请求已保存。录音脉冲每1秒；按钮有按压反馈。,19,原型来源，按统一规则取舍,
 来源追溯,REQ-H07/accept,H07,权限拒绝不生成假音频；用途未勾选不提交；停用不删除样本。真实设备录音音质与识别效果需另行联调，不以界面演示通过代替。,19,原型来源，按统一规则取舍,
 来源追溯,REQ-H07/gap,H07,档案指标与版本为共享示例对象；请求已保存主要通过提示反馈，尚无完整请求列表。儿童隔离、服务排队/失败重试、授权凭证、样本删除和上传进度需开发。,19,原型来源，按统一规则取舍,
-页面,REQ-H08,H08,表达记录,12,真实查询、修订与有权原音通过接口和页面；受控导出、删除及全端入口待验,docs/product/expression-records.md
+页面,REQ-H08,H08,表达记录,12,真实查询、修订、有权原音和受控导出通过；删除及全端入口待验,docs/product/expression-records.md；docs/product/expression-exports.md
 来源追溯,REQ-H08/rules,H08,保留原识别 raw 与人工确认 text，不覆盖原始字段。确认文本必填。导出作用于当前儿童全部记录，不只当前分类；删除后从本机列表移除，建议先导出。,12,原型来源，按统一规则取舍,
 来源追溯,REQ-H08/states,H08,分类选中、列表无匹配、试听中/停止、编辑、删除确认、保存。原型空列表只显示导出按钮，生产版需提供清晰空态说明。,12,原型来源，按统一规则取舍,
 来源追溯,REQ-H08/accept,H08,改分类后对应筛选结果更新；删除取消不影响列表，确认后移除；切换儿童不见上一儿童记录；原识别保持原值。,12,原型来源，按统一规则取舍,

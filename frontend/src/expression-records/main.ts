@@ -2,6 +2,7 @@ import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/bold/style.css";
 import "./styles/page.css";
 import "./styles/detail.css";
+import "./styles/export.css";
 import { AccountError, restoreSession } from "../account/api.ts";
 import type { IdentityResponse } from "../account/contracts.ts";
 import { ChildrenError, listChildren, readChild } from "../children/api.ts";
@@ -12,6 +13,7 @@ import { sameId } from "../grants/api/primitives.ts";
 import { isUuid } from "../member-invitations/primitives.ts";
 import { isAccessError, RecordsError } from "./api.ts";
 import { RecordDetail } from "./detail.ts";
+import { RecordExport } from "./export.ts";
 import { RecordList } from "./list.ts";
 import { datesIn, element, notice } from "./view.ts";
 
@@ -65,6 +67,7 @@ type AccessAction = "retry" | "reselect" | "sign-in" | null;
 interface ActiveChild {
   readonly childId: string;
   readonly dates: Intl.DateTimeFormat;
+  readonly nickname: string;
 }
 
 class ExpressionRecordsPage {
@@ -75,6 +78,7 @@ class ExpressionRecordsPage {
   private readonly accessNotice = element("access-notice");
   private readonly detail: RecordDetail;
   private readonly list: RecordList;
+  private readonly exporter: RecordExport;
   private request: AbortController | null = null;
   private session: IdentityResponse | null = null;
   private expiry: number | null = null;
@@ -82,6 +86,10 @@ class ExpressionRecordsPage {
   private activeChild: ActiveChild | null = null;
 
   constructor() {
+    this.exporter = new RecordExport({
+      denied: (error) => this.denied(error),
+      session: (signal) => this.verifySession(signal),
+    });
     this.detail = new RecordDetail({
       denied: (error) => this.denied(error),
       csrf: async (signal) => (await this.verifySession(signal)).meta.csrfToken,
@@ -129,6 +137,7 @@ class ExpressionRecordsPage {
   private clearSelection(): void {
     this.activeChild = null;
     this.detail.close();
+    this.exporter.bind(null);
     this.list.bind(null);
     this.back.href = "/children";
   }
@@ -258,11 +267,16 @@ class ExpressionRecordsPage {
         throw new RecordsError("儿童档案与家庭信息无法核对。");
       const option = this.select.selectedOptions[0];
       if (option) option.textContent = `当前儿童 · ${child.nickname}`;
-      const selection = { childId, dates: datesIn(family.timezone) };
+      const selection = { childId, dates: datesIn(family.timezone), nickname: child.nickname };
       this.activeChild = selection;
       this.back.href = `/children?childId=${encodeURIComponent(childId)}`;
       this.showAccess("");
       this.list.bind(selection);
+      this.exporter.bind({
+        childId,
+        nickname: selection.nickname,
+        requesterId: session.data.userId,
+      });
     } catch (error) {
       if (this.request !== request || this.denied(error)) return;
       this.showAccess("暂时无法读取所选儿童，请重试。", "retry");
