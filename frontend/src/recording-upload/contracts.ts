@@ -31,6 +31,11 @@ export type RecordingPhase =
 
 export type RecordingPurpose = "service" | "recognition_adaptation";
 
+export const uploadCeilings = {
+  service: { maxDurationMs: 30_000, maxBytes: 960_044 },
+  recognition_adaptation: { maxDurationMs: 60_000, maxBytes: 1_920_044 },
+} as const;
+
 function isRecordingPurpose(value: unknown): value is RecordingPurpose {
   return value === "service" || value === "recognition_adaptation";
 }
@@ -92,8 +97,8 @@ function fields<const K extends readonly string[]>(
 }
 
 export function isContext(value: unknown): value is UploadContext {
-  return (
-    fields(value, [
+  if (
+    !fields(value, [
       "childId",
       "purpose",
       "consentId",
@@ -106,9 +111,13 @@ export function isContext(value: unknown): value is UploadContext {
       "maxDurationMs",
       "sampleRate",
       "channels",
-    ]) &&
+    ]) ||
+    !isRecordingPurpose(value.purpose)
+  )
+    return false;
+  const ceiling = uploadCeilings[value.purpose];
+  return (
     isUuid(value.childId) &&
-    isRecordingPurpose(value.purpose) &&
     isUuid(value.consentId) &&
     typeof value.available === "boolean" &&
     typeof value.fixtureOnly === "boolean" &&
@@ -118,13 +127,13 @@ export function isContext(value: unknown): value is UploadContext {
     value.sampleRate === 16000 &&
     value.channels === 1 &&
     isPositiveInteger(value.maxBytes) &&
-    value.maxBytes <= 960044 &&
+    value.maxBytes <= ceiling.maxBytes &&
     value.maxBytes >= 3244 &&
     isPositiveInteger(value.minDurationMs) &&
     value.minDurationMs >= 100 &&
     isPositiveInteger(value.maxDurationMs) &&
     value.maxDurationMs >= value.minDurationMs &&
-    value.maxDurationMs <= 30000
+    value.maxDurationMs <= ceiling.maxDurationMs
   );
 }
 

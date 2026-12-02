@@ -4,11 +4,13 @@ import { sameId } from "../grants/api/primitives.ts";
 import {
   cancelUpload,
   completeUpload,
+  fitsUploadLimits,
   prepareUpload,
   putUpload,
   readProcessingJob,
   recordingScope,
   reserveUpload,
+  uploadDurationLimit,
 } from "./client.ts";
 import type { UploadPayload } from "./client.ts";
 import { RecordingError } from "./contracts.ts";
@@ -26,6 +28,8 @@ interface RecordingAuthorization {
   readonly consentId?: string;
   readonly localMaximumMs?: number;
 }
+
+type RecordingCapture = Pick<AudioCapture, "prepare" | "start" | "finish" | "cancel">;
 
 interface Submission {
   readonly reserveKey: string;
@@ -56,16 +60,22 @@ export class RecordingFlow {
   private request: AbortController | null = null;
   private expiry?: ReturnType<typeof setTimeout>;
   private poll?: ReturnType<typeof setTimeout>;
+  private readonly selected: () => string | null;
+  private readonly changed: () => void;
+  private readonly capture: RecordingCapture;
+  private readonly authorization: RecordingAuthorization;
 
   constructor(
-    private readonly selected: () => string | null,
-    private readonly changed: () => void,
-    private readonly capture: Pick<
-      AudioCapture,
-      "prepare" | "start" | "finish" | "cancel"
-    > = new AudioCapture(),
-    private readonly authorization: RecordingAuthorization = { purpose: "service" },
-  ) {}
+    selected: () => string | null,
+    changed: () => void,
+    capture: RecordingCapture = new AudioCapture(),
+    authorization: RecordingAuthorization = { purpose: "service" },
+  ) {
+    this.selected = selected;
+    this.changed = changed;
+    this.capture = capture;
+    this.authorization = authorization;
+  }
 
   get active(): boolean {
     return this.phase !== "closed";
@@ -96,12 +106,7 @@ export class RecordingFlow {
 
   get fitsUpload(): boolean {
     const limits = this.scope?.context;
-    return (
-      !!this.wav &&
-      !!limits &&
-      this.wav.size <= limits.maxBytes &&
-      (this.wav.size - 44) / 32 <= limits.maxDurationMs
-    );
+    return !!this.wav && !!limits && fitsUploadLimits(this.wav, limits);
   }
 
   private show(phase: RecordingPhase, message = ""): void {
@@ -225,9 +230,12 @@ export class RecordingFlow {
     const scope = await this.authorize(request);
     if (!scope || !this.current(request)) return;
     try {
+      const uploadMaximumMs = uploadDurationLimit(scope.context);
+      const localMaximumMs = this.authorization.localMaximumMs ?? uploadMaximumMs;
+      const expression = scope.context.purpose === "service";
       const started = await this.capture.start({
-        maximumMs: this.authorization.localMaximumMs ?? scope.context.maxDurationMs,
-        preserveLevels: scope.context.purpose !== "service",
+        maximumMs: expression ? Math.min(localMaximumMs, uploadMaximumMs) : localMaximumMs,
+        preserveLevels: !expression,
         frame: (frame: CaptureFrame) => {
           if (!this.current(request)) return;
           this.durationMs = frame.durationMs;
@@ -294,7 +302,7 @@ export class RecordingFlow {
         throw new Error("没有录到足够的声音，请重新录音。");
       this.wav = wav;
       this.durationMs = Math.round(frames / 16);
-      const limitSeconds = Math.floor(this.scope.context.maxDurationMs / 1000);
+      const limitSeconds = Math.floor(uploadDurationLimit(this.scope.context)) / 1000;
       this.show(
         "review",
         this.fitsUpload
@@ -326,6 +334,8 @@ export class RecordingFlow {
     };
     const item = this.submission;
     try {
+      if (item.payload && !item.completing && !this.fitsUpload)
+        throw new RecordingError("这段录音已不符合当前服务的时长或大小要求。", 422);
       item.payload ??= await prepareUpload(wav, scope);
       if (!this.current(request)) return;
       item.reservation ??= await reserveUpload(

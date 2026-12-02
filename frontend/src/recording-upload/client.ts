@@ -3,11 +3,21 @@ import { fetchChild } from "../child-context/contracts.ts";
 import { isEmptyGrantMeta, isGrantReadMeta, isGrantReply } from "../grants/api/metadata.ts";
 import { isUuid, noLaterThan, sameId } from "../grants/api/primitives.ts";
 import type { ApiMeta } from "../member-invitations/contracts.ts";
-import { isAccepted, isContext, isJob, isReservation, RecordingError } from "./contracts.ts";
-import type { RecordingPurpose, RecordingScope, Reservation } from "./contracts.ts";
+import {
+  isAccepted,
+  isContext,
+  isJob,
+  isReservation,
+  RecordingError,
+  uploadCeilings,
+} from "./contracts.ts";
+import type { RecordingPurpose, RecordingScope, Reservation, UploadContext } from "./contracts.ts";
 
 const base = "/api/v1/recordings/uploads";
 const invalid = () => new RecordingError("录音服务返回的对象、版本或内容不完整，请重新核对。");
+const wavHeaderBytes = 44;
+const bytesPerFrame = 2;
+const framesPerMs = 16;
 
 async function exchange(
   url: string,
@@ -17,6 +27,7 @@ async function exchange(
   csrf?: string,
   body?: Blob | string,
   key?: string,
+  timeoutMs = 15_000,
 ): Promise<Response> {
   const headers = new Headers({ Accept: "application/json" });
   if (method !== "GET") {
@@ -35,7 +46,7 @@ async function exchange(
     cache: "no-store",
     redirect: "error",
     keepalive: method === "DELETE",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
   });
   if (response.redirected) throw invalid();
   if (response.status !== status) {
@@ -132,19 +143,26 @@ export interface UploadPayload {
   readonly sha256: string;
 }
 
+export function uploadDurationLimit(context: UploadContext): number {
+  const frames = Math.floor((context.maxBytes - wavHeaderBytes) / bytesPerFrame);
+  return Math.min(context.maxDurationMs, frames / framesPerMs);
+}
+
+export function fitsUploadLimits(wav: Blob, context: UploadContext): boolean {
+  const frames = (wav.size - wavHeaderBytes) / bytesPerFrame;
+  const durationMs = frames / framesPerMs;
+  return (
+    wav.type === context.mime &&
+    Number.isInteger(frames) &&
+    durationMs >= context.minDurationMs &&
+    durationMs <= uploadDurationLimit(context)
+  );
+}
+
 export async function prepareUpload(wav: Blob, scope: RecordingScope): Promise<UploadPayload> {
+  if (!fitsUploadLimits(wav, scope.context))
+    throw new RecordingError("录音不符合当前服务的时长或大小要求，请重新录制。");
   const bytes = await wav.arrayBuffer();
-  const frames = (bytes.byteLength - 44) / 2;
-  const durationMs = Math.round(frames / 16);
-  const { context } = scope;
-  if (
-    wav.type !== context.mime ||
-    !Number.isInteger(frames) ||
-    frames < context.minDurationMs * 16 ||
-    frames > context.maxDurationMs * 16 ||
-    wav.size > context.maxBytes
-  )
-    throw new RecordingError("录音过短或超出允许时长，请重新录制。");
   const header = new DataView(bytes);
   if (
     header.getUint32(0) !== 0x52494646 ||
@@ -159,15 +177,15 @@ export async function prepareUpload(wav: Blob, scope: RecordingScope): Promise<U
     header.getUint16(32, true) !== 2 ||
     header.getUint16(34, true) !== 16 ||
     header.getUint32(36) !== 0x64617461 ||
-    header.getUint32(40, true) !== wav.size - 44
+    header.getUint32(40, true) !== wav.size - wavHeaderBytes
   )
     throw new RecordingError("录音格式无效，请重新录制。");
-  if (!new Uint8Array(bytes, 44).some((sample) => sample !== 0))
+  if (!new Uint8Array(bytes, wavHeaderBytes).some((sample) => sample !== 0))
     throw new RecordingError("本段录音只有静音，请重新录制。");
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return {
     wav,
-    durationMs,
+    durationMs: Math.round((wav.size - wavHeaderBytes) / (bytesPerFrame * framesPerMs)),
     sha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
       "",
     ),
@@ -206,7 +224,11 @@ export async function putUpload(
   signal: AbortSignal,
 ) {
   if (!isReservation(item)) throw invalid();
-  await exchange(item.uploadUrl, 204, signal, "PUT", scope.csrf, wav);
+  const timeoutMs =
+    scope.context.purpose === "recognition_adaptation" && wav.size > uploadCeilings.service.maxBytes
+      ? 30_000
+      : undefined;
+  await exchange(item.uploadUrl, 204, signal, "PUT", scope.csrf, wav, undefined, timeoutMs);
 }
 
 export async function completeUpload(

@@ -73,12 +73,16 @@ export function reply(data: unknown, status = 200, revision: number | null = nul
     { status, headers: { "X-Request-ID": requestId } },
   );
 }
-export function job(status: RecordingJob["status"], revision = 2): RecordingJob {
+export function job(
+  status: RecordingJob["status"],
+  revision = 2,
+  purpose: RecordingJob["inputSnapshot"]["purpose"] = "service",
+): RecordingJob {
   return {
     jobId,
     childId: child,
     kind: "recording_processing",
-    inputSnapshot: { uploadId: upload, purpose: "service" },
+    inputSnapshot: { uploadId: upload, purpose },
     status,
     progress: null,
     parentJobId: null,
@@ -91,8 +95,8 @@ export function job(status: RecordingJob["status"], revision = 2): RecordingJob 
     dataOrigin: "synthetic",
   };
 }
-export function clip(value = 0.5): Blob {
-  return new Blob([encodeWav(new Float32Array(3200).fill(value))], { type: "audio/wav" });
+export function clip(value = 0.5, frames = 3200): Blob {
+  return new Blob([encodeWav(new Float32Array(frames).fill(value))], { type: "audio/wav" });
 }
 class Capture {
   starts = 0;

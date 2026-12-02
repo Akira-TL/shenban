@@ -313,3 +313,173 @@ test("跟读录音拒绝和采集草稿绑定不一致的录音同意", async (t
   assert.equal(capture.starts, 0);
   assert.deepEqual(writes(), []);
 });
+
+const adaptationPurpose = "recognition_adaptation";
+const adaptationPath = config.replace("purpose=service", `purpose=${adaptationPurpose}`);
+const adaptationContext = {
+  ...context,
+  purpose: adaptationPurpose,
+  maxDurationMs: 60_000,
+  maxBytes: 1_920_044,
+} as const;
+
+test("识别适配按服务端限额提交完整的 60 秒录音", async (t) => {
+  const timeouts: number[] = [];
+  const timeout = t.mock.method(AbortSignal, "timeout");
+  const { flow, capture, writes } = setup(
+    t,
+    ({ url, init }) => {
+      if (url === adaptationPath) return reply(adaptationContext);
+      if (init.method && init.method !== "GET")
+        timeouts.push(timeout.mock.calls.at(-1)?.arguments[0] ?? 0);
+      if (url.endsWith(jobId)) return reply(job("succeeded", 2, adaptationPurpose), 200, 2);
+    },
+    { purpose: adaptationPurpose, sessionId: session, consentId: consent },
+  );
+  capture.wav = clip(0.5, 960_000);
+  await record(flow);
+  assert.equal(flow.phase, "review");
+  assert.equal(flow.durationMs, 60_000);
+  assert.equal(flow.fitsUpload, true);
+  assert.deepEqual(writes(), []);
+  await flow.submit();
+  assert.equal(flow.phase, "succeeded");
+  const [reserve, put, complete] = writes();
+  assert.deepEqual(timeouts, [15_000, 30_000, 15_000]);
+  const input: unknown = JSON.parse(String(reserve?.init.body));
+  assert.ok(input && typeof input === "object" && "sha256" in input);
+  assert.ok(typeof input.sha256 === "string");
+  assert.deepEqual(input, {
+    childId: child,
+    purpose: adaptationPurpose,
+    consentId: consent,
+    mime: "audio/wav",
+    byteSize: 1_920_044,
+    expectedDurationMs: 60_000,
+    sha256: input.sha256,
+  });
+  assert.match(input.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(put?.init.body, capture.wav);
+  assert.equal(new Headers(put?.init.headers).get("Content-Type"), "audio/wav");
+  assert.deepEqual(JSON.parse(String(complete?.init.body)), { sha256: input.sha256 });
+});
+
+test("上传失败后重试时用最新字节限额核对已准备的录音", async (t) => {
+  let maxBytes = 1_920_044;
+  const { flow, capture, writes } = setup(
+    t,
+    ({ url }) => {
+      if (url === adaptationPath) return reply({ ...adaptationContext, maxBytes });
+      if (url === reservation.uploadUrl) throw new TypeError("上传连接中断");
+    },
+    { purpose: adaptationPurpose, localMaximumMs: 60_000 },
+  );
+  capture.wav = clip(0.5, 640_000);
+  await record(flow);
+  await flow.submit();
+  assert.equal(flow.phase, "upload-error");
+  maxBytes = 960_044;
+  await flow.submit();
+  assert.equal(flow.phase, "failed");
+  assert.deepEqual(
+    writes().map(({ init }) => init.method),
+    ["POST", "PUT", "DELETE"],
+  );
+});
+
+for (const { label, limits, frames } of [
+  { label: "时长", limits: { maxDurationMs: 45_250 }, frames: 724_000 },
+  { label: "字节数", limits: { maxBytes: 1_280_045 }, frames: 640_000 },
+]) {
+  test(`补采按较小的${label}限额阻止超出一帧的上传，限额内可以提交`, async (t) => {
+    const { flow, capture, writes } = setup(
+      t,
+      ({ url }) => {
+        if (url === adaptationPath) return reply({ ...adaptationContext, ...limits });
+        if (url.endsWith(jobId)) return reply(job("succeeded", 2, adaptationPurpose), 200, 2);
+      },
+      { purpose: adaptationPurpose, localMaximumMs: 60_000 },
+    );
+    capture.wav = clip(0.5, frames + 1);
+    await record(flow);
+    assert.equal(capture.options?.maximumMs, 60_000);
+    assert.equal(flow.reviewAudio, capture.wav);
+    assert.equal(flow.fitsUpload, false);
+    await flow.submit();
+    assert.deepEqual(writes(), []);
+
+    await flow.cancel();
+    capture.wav = clip(0.5, frames);
+    await flow.start();
+    await flow.finish();
+    assert.equal(flow.fitsUpload, true);
+    await flow.submit();
+    assert.equal(flow.phase, "succeeded");
+  });
+}
+
+test("普通表达带本机 60 秒设置时仍只采集和提交 30 秒以内的录音", async (t) => {
+  const { flow, capture, writes } = setup(t, undefined, {
+    purpose: "service",
+    localMaximumMs: 60_000,
+  });
+  capture.wav = clip(0.5, 480_001);
+  await record(flow);
+  assert.equal(capture.options?.maximumMs, 30_000);
+  assert.equal(flow.fitsUpload, false);
+  await flow.submit();
+  assert.deepEqual(writes(), []);
+
+  await flow.cancel();
+  capture.wav = clip(0.5, 480_000);
+  await flow.start();
+  await flow.finish();
+  await flow.submit();
+  assert.equal(flow.phase, "succeeded");
+  const input: unknown = JSON.parse(String(writes()[0]?.init.body));
+  assert.partialDeepStrictEqual(input, {
+    purpose: "service",
+    byteSize: 960_044,
+    expectedDurationMs: 30_000,
+  });
+});
+
+for (const { label, path, purpose, response } of [
+  {
+    label: "表达时长越界",
+    path: config,
+    purpose: "service",
+    response: { ...context, maxDurationMs: 30_001 },
+  },
+  {
+    label: "表达字节数越界",
+    path: config,
+    purpose: "service",
+    response: { ...context, maxBytes: 960_045 },
+  },
+  { label: "表达返回适配用途", path: config, purpose: "service", response: adaptationContext },
+  {
+    label: "识别适配时长越界",
+    path: adaptationPath,
+    purpose: adaptationPurpose,
+    response: { ...adaptationContext, maxDurationMs: 60_001 },
+  },
+  {
+    label: "识别适配字节数越界",
+    path: adaptationPath,
+    purpose: adaptationPurpose,
+    response: { ...adaptationContext, maxBytes: 1_920_045 },
+  },
+] as const) {
+  test(`拒绝无效录音上传契约（${label}）`, async (t) => {
+    const { flow, capture, writes } = setup(
+      t,
+      ({ url }) => (url === path ? reply(response) : undefined),
+      { purpose, localMaximumMs: 60_000 },
+    );
+    await record(flow);
+    assert.equal(flow.phase, "unavailable");
+    assert.equal(capture.starts, 0);
+    assert.deepEqual(writes(), []);
+  });
+}
