@@ -43,7 +43,7 @@ class CaptureGateTests(CaptureCase):
         self.assertEqual(data["plan"]["collectionPlanVersionId"], str(manifest.collection_plan_version_id))
         self.assertEqual(data["samples"], [])
         self.assertFalse(data["recordingAvailable"])
-        self.assertTrue(data["unavailableReason"])
+        self.assertIn("尚未登记", data["unavailableReason"])
 
         response = child.client.post(
             path + "/samples",

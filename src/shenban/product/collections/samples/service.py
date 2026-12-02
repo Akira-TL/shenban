@@ -9,6 +9,7 @@ from shenban.product.collections.models import CollectionView
 from shenban.product.collections.plans.catalog import CollectionPlanCatalog
 from shenban.product.collections.plans.models import CollectionPlanVersion
 from shenban.product.collections.sample_quality.policy import QualityPolicyStore
+from shenban.product.collections.sample_quality.schema import begin_publication
 from shenban.product.collections.samples import repository
 from shenban.product.collections.samples.authority import attached_source, authorized_collection, inactive, missing
 from shenban.product.collections.samples.links import active_samples
@@ -41,6 +42,7 @@ class Samples:
         self.policies = QualityPolicyStore(access.settings)
         with connect(access.settings) as connection:
             connection.executescript(repository.SCHEMA)
+            begin_publication(connection)
 
     def allowed_plan(
         self, connection: sqlite3.Connection, session: ActiveSession, scope: CollectionScope, collection: CollectionView
