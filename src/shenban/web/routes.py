@@ -57,6 +57,13 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             raise HTTPException(status_code=503, detail="孩子管理页面尚未构建，请先运行前端构建")
         return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
 
+    @app.get("/expression-records", response_class=HTMLResponse, include_in_schema=False)
+    def expression_records() -> Response:
+        document = directory / "expression-records.html"
+        if not document.is_file():
+            raise HTTPException(status_code=503, detail="表达记录页面尚未构建，请先运行前端构建")
+        return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
+
     @app.get("/team", response_class=HTMLResponse, include_in_schema=False)
     def team() -> Response:
         document = directory / "team.html"

@@ -112,8 +112,8 @@
 接口,API-24,,"POST /expression-sessions/{sessionId}/playbacks；confirmedRevision,voiceId,voiceVersion,target,deviceId?；202 playbackId,status；强制确认版本，个人声线实时验授权及ready；C06 G04",11,本机普通话预设和有效确认版本已通过实际浏览器播放；个人声线及实体输出待验,docs/product/expression-playback.md
 接口,API-25,,"POST /playbacks/{playbackId}/events；eventId,type=started\|paused\|resumed\|ended\|failed,positionMs,deviceReceipt?；PlaybackAttempt；客户端事件带会话校验，硬件播放成功优先设备回执；缺回执标未知；C06 G06",11,真实 Chromium 媒体事件与服务器回执一致；外接设备待验,docs/product/expression-playback.md
 接口,API-26,,POST /expression-sessions/{sessionId}/cancel；expectedRevision；ExpressionSession；取消服务任务及媒体；保留明确已提交的记录，不再自动播报；C02 C03,09,在途与迟到结果拒绝通过；隔离浏览器改用文字后实际取消原任务,docs/product/expression-recognition.md
-接口,API-27,,"GET /children/{childId}/expression-records；query category?,q?,start?,end?,cursor?,limit?；ExpressionRecord[]；按时间倒序稳定分页；H08",12,真实子会话确认后的家长查询、分页、搜词、家庭日期和分类已通过接口；页面联动待验,docs/product/expression-records.md
-接口,API-28,,"PATCH/DELETE /expression-records/{recordId}；PATCH confirmedText?,category?,expectedRevision；DELETE reason,expectedRevision；ExpressionRecord或202 deletionJobId；禁止更新rawText；保留安全修订历史；H08",12,PATCH 保留原识别和历史且已验幂等与冲突；页面和删除另验,docs/product/expression-records.md
+接口,API-27,,"GET /children/{childId}/expression-records；query category?,q?,start?,end?,cursor?,limit?；ExpressionRecord[]；按时间倒序稳定分页；H08",12,真实家长查询、分页、搜词、家庭日期和分类已通过实际接口与页面,docs/product/expression-records.md
+接口,API-28,,"PATCH/DELETE /expression-records/{recordId}；PATCH confirmedText?,category?,expectedRevision；DELETE reason,expectedRevision；ExpressionRecord或202 deletionJobId；禁止更新rawText；保留安全修订历史；H08",12,PATCH 接口及实际页面通过原识别、历史、幂等和冲突；删除另验,docs/product/expression-records.md
 接口,API-29,,"GET/POST /children/{childId}/collections；POST kind,collectionPlanVersionId,consentId；Collection[]或201 Collection；已审核采集计划版本；续采返回真实样本进度；B01 B02 G01 G02",15,未实现或未验收,
 接口,API-30,,"POST /collections/{collectionId}/samples；itemId,attemptId,recordingId；202 sampleId,qualityJobId；录音归属校验；质量异步，不立即显示通过；B03 B04 G02 G03",16,未实现或未验收,
 接口,API-31,,"POST /samples/{sampleId}/confirm；expectedRevision,replacesSampleId?；Sample+confirmedCount；accepted才可确认；替换原样本与计数同事务；B04 B05 G03",17,未实现或未验收,
@@ -203,7 +203,7 @@
 跨端验收,AT-06,,P0；C01至C06；快捷短语、低/高置信识别及修改后分别操作；均停C04确认；未经确认无TTS播放请求；取消修改恢复原值,77,未实现或未验收,
 跨端验收,AT-07,,P0；C02 B03 G02 T04；拒权限、来电、切后台、离页、连续启停；不生成假录音；音轨释放；未提交片段不上传；不并行示范和录音,77,未实现或未验收,
 跨端验收,AT-08,,P0；C03 C06；识别超时后新建表达，旧响应再返回；播放设备断开；旧响应不替换新文；不自动外放；保留确认文本和真实失败态,77,接口及隔离浏览器通过在途取消改用文字；实际长时等待和播放设备未验,docs/product/expression-recognition.md
-跨端验收,AT-09,,P0；H08；修正文字、换类别、导出、删除取消和确认；rawText不变；分类更新；导出明确当前儿童全部类别；删除走确认与审计,77,未实现或未验收,
+跨端验收,AT-09,,P0；H08；修正文字、换类别、导出、删除取消和确认；rawText不变；分类更新；导出明确当前儿童全部类别；删除走确认与审计,77,浏览器真实修订、换类与原识别保持通过；导出和删除待验,docs/product/expression-records.md
 跨端验收,AT-10,,P1；B01至B06 H07；无声/噪声/短音；重录后失败；不足样本提交；无效不计数；旧确认样本仍在；未达条件不可建模；无假进度,77,未实现或未验收,
 跨端验收,AT-11,,P0；G01至G04；将B样本直接用于G；未ready或已撤回声线被选择；缺合成用途拒绝；ready前禁选；试听不改变默认声线,77,未实现或未验收,
 跨端验收,AT-12,,P0；H05 T08；两个角色同revision编辑同计划；发布重复提交；后一提交409保留草稿；旧发布快照不变；只生成一个新版本和通知事件,77,未实现或未验收,
@@ -566,7 +566,7 @@
 来源追溯,REQ-H07/states,H07,启用/停用、录音待开始/权限失败/录音中/可试听、用途未确认/请求已保存。录音脉冲每1秒；按钮有按压反馈。,19,原型来源，按统一规则取舍,
 来源追溯,REQ-H07/accept,H07,权限拒绝不生成假音频；用途未勾选不提交；停用不删除样本。真实设备录音音质与识别效果需另行联调，不以界面演示通过代替。,19,原型来源，按统一规则取舍,
 来源追溯,REQ-H07/gap,H07,档案指标与版本为共享示例对象；请求已保存主要通过提示反馈，尚无完整请求列表。儿童隔离、服务排队/失败重试、授权凭证、样本删除和上传进度需开发。,19,原型来源，按统一规则取舍,
-页面,REQ-H08,H08,表达记录,12,真实查询与修订及有权原音已通过接口；页面、受控导出和删除待验,docs/product/expression-records.md
+页面,REQ-H08,H08,表达记录,12,真实查询、修订与有权原音通过接口和页面；受控导出、删除及全端入口待验,docs/product/expression-records.md
 来源追溯,REQ-H08/rules,H08,保留原识别 raw 与人工确认 text，不覆盖原始字段。确认文本必填。导出作用于当前儿童全部记录，不只当前分类；删除后从本机列表移除，建议先导出。,12,原型来源，按统一规则取舍,
 来源追溯,REQ-H08/states,H08,分类选中、列表无匹配、试听中/停止、编辑、删除确认、保存。原型空列表只显示导出按钮，生产版需提供清晰空态说明。,12,原型来源，按统一规则取舍,
 来源追溯,REQ-H08/accept,H08,改分类后对应筛选结果更新；删除取消不影响列表，确认后移除；切换儿童不见上一儿童记录；原识别保持原值。,12,原型来源，按统一规则取舍,

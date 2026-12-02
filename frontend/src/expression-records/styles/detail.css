@@ -1,0 +1,154 @@
+html:has(.record-dialog[open]) {
+  overflow: hidden;
+}
+
+.record-dialog {
+  width: min(calc(100% - 1.5rem), 34rem);
+  max-height: calc(100% - 1.5rem);
+  max-height: calc(100dvh - 1.5rem);
+  padding: clamp(0.9rem, 4vw, 1.55rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 1.35rem;
+  background: #f6f8ff;
+  color: var(--ink);
+  box-shadow: 0 1rem 3rem rgb(21 39 97 / 20%);
+}
+
+.record-dialog::backdrop {
+  background: rgb(18 31 79 / 35%);
+}
+
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.dialog-heading h2 {
+  margin: 0;
+  font-size: clamp(1.3rem, 5vw, 1.6rem);
+  font-weight: 740;
+}
+
+.close-detail {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: transparent;
+  font-size: 1rem;
+}
+
+.record-content {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+}
+
+.record-content > div,
+.revision-panel {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #d5def6;
+  border-radius: 0.85rem;
+  background: var(--paper);
+}
+
+.record-content dt,
+.counter,
+.detail-status,
+#audio-unavailable,
+.revision-panel p {
+  color: var(--muted);
+  font-size: 0.91rem;
+}
+
+.record-content dd {
+  margin: 0.15rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+#detail-confirmed {
+  font-size: 1.14rem;
+  font-weight: 690;
+}
+
+.detail-actions {
+  justify-content: space-between;
+}
+
+.audio-action {
+  border-color: #c3d2fa;
+  background: linear-gradient(110deg, #ddedff, #e9e0fd);
+  color: var(--ink);
+}
+
+.audio-action i {
+  color: #075bb6;
+  font-size: 1.18rem;
+}
+
+#audio-unavailable,
+.detail-status,
+.counter {
+  margin: 0;
+}
+
+.detail-status {
+  margin-bottom: 0.65rem;
+}
+
+#audio-status {
+  margin: 0.55rem 0 0;
+}
+
+.record-dialog form {
+  margin-top: 0.9rem;
+}
+
+.record-dialog textarea {
+  resize: vertical;
+  min-height: 5rem;
+  padding-block: 0.55rem;
+  line-height: 1.55;
+}
+
+.record-dialog [aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.counter {
+  margin-top: 0.25rem;
+  text-align: right;
+}
+
+label[for="edit-category"] {
+  margin-top: 0.85rem;
+}
+
+.revision-panel {
+  margin-top: 0.85rem;
+}
+
+.revision-panel h3 {
+  margin: 0.6rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.revision-panel p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+#revision-text {
+  color: var(--ink);
+}
+
+@media (max-width: 35rem) {
+  .record-dialog {
+    margin-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
