@@ -255,10 +255,33 @@ def invalidate_record_exports(connection: sqlite3.Connection, child: UUID, recor
     return len(affected)
 
 
+def invalidate_deletion_exports(connection: sqlite3.Connection, child: UUID, job_id: str, now: datetime) -> int:
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
+    affected = cursor.execute(
+        f"SELECT {JOB_COLUMNS} FROM product_expression_exports WHERE child_id=? "
+        "AND (status IN ('queued','running') OR (status='completed' "
+        "AND EXISTS (SELECT 1 FROM json_each(CAST(payload AS TEXT),'$.records') item "
+        "JOIN product_data_deletion_expressions d ON d.record_id=json_extract(item.value,'$.recordId') "
+        "WHERE d.job_id=?)))",
+        (str(child), job_id),
+    ).fetchall()
+    for row in affected:
+        expire(connection, row_job(row), now, now)
+        connection.execute(
+            "UPDATE product_expression_exports SET filter_json=json_set(filter_json,'$.q',''), "
+            "selection_json=json_set(selection_json,'$.q',''),purpose=? WHERE export_id=? AND status='expired'",
+            ("资料删除后已清理", row["export_id"]),
+        )
+    return len(affected)
+
+
 def includes_removed_record(connection: sqlite3.Connection, payload: bytes) -> bool:
     matched = connection.execute(
         "SELECT 1 FROM json_each(CAST(? AS TEXT),'$.records') AS entry "
-        "JOIN product_expression_record_deletions d ON d.record_id=json_extract(entry.value,'$.recordId') LIMIT 1",
+        "WHERE json_extract(entry.value,'$.recordId') IN ("
+        "SELECT record_id FROM product_expression_record_deletions "
+        "UNION ALL SELECT record_id FROM product_data_deletion_expressions) LIMIT 1",
         (payload,),
     ).fetchone()
     return matched is not None

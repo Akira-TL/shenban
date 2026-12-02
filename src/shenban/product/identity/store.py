@@ -54,6 +54,17 @@ def csrf_token(token: str) -> str:
     return secret_digest(f"{token}/csrf")
 
 
+def consume_credential(
+    connection: sqlite3.Connection, credential: str, now: datetime, *, user_id: str | None = None
+) -> str | None:
+    row = connection.execute(
+        "UPDATE identity_credentials SET used_at=? WHERE digest=? AND expires_at>? AND used_at IS NULL "
+        "AND (? IS NULL OR user_id=?) RETURNING user_id",
+        (now.timestamp(), secret_digest(credential), now.timestamp(), user_id, user_id),
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
 def capabilities(roles: tuple[Role, ...]) -> tuple[str, ...]:
     allowed: set[str] = set()
     for role in roles:
@@ -189,18 +200,10 @@ class IdentityStore:
         expires_at = now + timedelta(seconds=self.settings.session_ttl_seconds)
         with connect(self.settings) as connection:
             connection.execute("BEGIN IMMEDIATE")
-            row = connection.execute(
-                "SELECT user_id, expires_at, used_at FROM identity_credentials WHERE digest = ?",
-                (secret_digest(credential),),
-            ).fetchone()
-            if row is None or row[2] is not None or row[1] <= now.timestamp():
+            user_id = consume_credential(connection, credential, now)
+            if user_id is None:
                 raise expired()
-            user_id = str(row[0])
             identity = self.identity(connection, user_id, now=now)
-            connection.execute(
-                "UPDATE identity_credentials SET used_at = ? WHERE digest = ?",
-                (now.timestamp(), secret_digest(credential)),
-            )
             connection.execute(
                 "INSERT INTO identity_sessions VALUES (?, ?, ?, ?, NULL)",
                 (session_id, secret_digest(token), user_id, expires_at.timestamp()),

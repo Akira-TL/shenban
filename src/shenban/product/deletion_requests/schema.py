@@ -1,0 +1,65 @@
+import sqlite3
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS product_data_deletion_proofs (
+    digest TEXT PRIMARY KEY,
+    binding_digest TEXT NOT NULL,
+    expires_at REAL NOT NULL,
+    used_at REAL
+);
+CREATE TABLE IF NOT EXISTS product_data_deletion_jobs (
+    job_id TEXT PRIMARY KEY,
+    child_id TEXT NOT NULL REFERENCES product_children(child_id),
+    actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    identity_provider TEXT NOT NULL,
+    identity_subject TEXT NOT NULL,
+    relationship_id TEXT NOT NULL,
+    relationship_revision INTEGER NOT NULL,
+    operation_id TEXT NOT NULL,
+    request_digest TEXT NOT NULL,
+    scope_json TEXT NOT NULL,
+    impact_json TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('queued','running','succeeded','failed')),
+    revision INTEGER NOT NULL CHECK(revision>=1),
+    invalidated_exports INTEGER NOT NULL DEFAULT 0 CHECK(invalidated_exports>=0),
+    result_json TEXT,
+    error_code TEXT,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    UNIQUE(actor_id,operation_id),
+    CHECK((status='succeeded')=(result_json IS NOT NULL)),
+    CHECK((status='failed')=(error_code IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS product_data_deletion_pending
+    ON product_data_deletion_jobs(child_id) WHERE status IN ('queued','running','failed');
+CREATE TABLE IF NOT EXISTS product_data_deletion_expressions (
+    session_id TEXT PRIMARY KEY,
+    record_id TEXT UNIQUE,
+    actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    operation_id TEXT NOT NULL,
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    UNIQUE(actor_id,operation_id)
+);
+CREATE INDEX IF NOT EXISTS product_data_deletion_expressions_job ON product_data_deletion_expressions(job_id);
+"""
+
+ERASURE_GUARD = """
+CREATE TRIGGER product_expression_session_version_no_delete
+BEFORE DELETE ON product_expression_session_versions
+WHEN NOT EXISTS (
+    SELECT 1 FROM product_data_deletion_expressions target JOIN product_data_deletion_jobs job USING(job_id)
+    WHERE target.session_id=OLD.session_id AND job.status='running'
+) BEGIN
+    SELECT RAISE(ABORT, 'expression session version is immutable');
+END
+"""
+
+
+def prepare_expression_erasure(connection: sqlite3.Connection) -> None:
+    connection.execute("BEGIN IMMEDIATE")
+    row = connection.execute(
+        "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='product_expression_session_version_no_delete'"
+    ).fetchone()
+    if row is None or "product_data_deletion_expressions" not in str(row[0]):
+        connection.execute("DROP TRIGGER IF EXISTS product_expression_session_version_no_delete")
+        connection.execute(ERASURE_GUARD)

@@ -39,6 +39,12 @@ def transaction(settings: ProductSettings, *, write: bool = False) -> Iterator[s
 
 
 def lookup_operation(connection: sqlite3.Connection, actor_id: str, operation_id: UUID) -> SubmittedOperation | None:
+    erased = connection.execute(
+        "SELECT 1 FROM product_data_deletion_expressions WHERE actor_id=? AND operation_id=?",
+        (actor_id, str(operation_id)),
+    ).fetchone()
+    if erased is not None:
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "本次表达资料已进入删除处置")
     row = connection.execute(
         "SELECT child_id, session_id, request_digest FROM product_expression_sessions "
         "WHERE actor_id = ? AND operation_id = ?",
@@ -71,7 +77,8 @@ def read_version(
         "LEFT JOIN product_expression_session_versions v ON v.session_id = s.session_id AND (? = 0 OR v.revision = 1) "
         "WHERE s.session_id = ? AND s.child_id = ? AND NOT EXISTS ("
         "SELECT 1 FROM product_expression_record_deletions d WHERE d.session_id=s.session_id"
-        ") ORDER BY v.revision DESC LIMIT 1",
+        ") AND NOT EXISTS (SELECT 1 FROM product_data_deletion_expressions d WHERE d.session_id=s.session_id) "
+        "ORDER BY v.revision DESC LIMIT 1",
         (int(original), str(session_id), activity.child_id),
     ).fetchone()
     if row is None:

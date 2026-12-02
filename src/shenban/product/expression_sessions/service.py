@@ -6,6 +6,8 @@ from shenban.product.access import ProductAccess
 from shenban.product.child_workspace.access import require_child_activity
 from shenban.product.consents.current import effective_consents
 from shenban.product.database import connect
+from shenban.product.deletion_requests.schema import SCHEMA as DELETION_SCHEMA
+from shenban.product.deletion_requests.schema import prepare_expression_erasure
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import (
     AudioInput,
@@ -38,6 +40,8 @@ class ExpressionSessions:
         self.media = RecordingMediaAccess(access)
         with connect(access.settings) as connection:
             connection.executescript(SCHEMA)
+            connection.executescript(DELETION_SCHEMA)
+            prepare_expression_erasure(connection)
 
     def scope(self, connection: sqlite3.Connection, session: ActiveSession, child_id: UUID) -> AccessScope:
         now = self.access.clock()

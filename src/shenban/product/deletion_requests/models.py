@@ -1,9 +1,11 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StrictInt, field_validator
+from pydantic import AwareDatetime, BeforeValidator, Field, StrictInt, field_validator
 
 from shenban.product.expression_sessions.models import FrozenModel
+from shenban.product.identity.models import Credential
+from shenban.product.scenes.models import normalized_text
 
 ResourceType = Literal["child_profile", "recordings", "expression_records", "recognition_profiles", "voice_profiles"]
 InventoryResource = Literal[
@@ -32,6 +34,8 @@ InventoryResource = Literal[
 PendingReview = Literal[
     "retention_policy", "backup_recovery", "recognition_model_disposition", "voice_model_disposition"
 ]
+Count = Annotated[StrictInt, Field(ge=0)]
+DeletionReason = Annotated[str, BeforeValidator(normalized_text), Field(min_length=1, max_length=200)]
 
 
 class PreviewRequest(FrozenModel):
@@ -48,7 +52,7 @@ class PreviewRequest(FrozenModel):
 
 class ImpactEntry(FrozenModel):
     resource: InventoryResource
-    count: Annotated[StrictInt, Field(ge=0)]
+    count: Count
 
 
 class ImpactSummary(FrozenModel):
@@ -59,4 +63,49 @@ class ImpactSummary(FrozenModel):
 class DeletionPreview(FrozenModel):
     child_id: UUID
     resource_types: tuple[ResourceType, ...]
+    impact_summary: ImpactSummary
+
+
+class VerifyDeletion(PreviewRequest):
+    credential: Credential = Field(repr=False)
+
+
+class VerifiedDeletion(FrozenModel):
+    guardian_proof_ref: str = Field(repr=False)
+    valid_until: AwareDatetime
+
+
+class DeletionAvailability(FrozenModel):
+    child_id: UUID
+    resource_types: tuple[ResourceType, ...]
+    verification_mode: Literal["local_credential", "unavailable"]
+
+
+class SubmitDeletion(PreviewRequest):
+    reason: DeletionReason = Field(repr=False)
+    guardian_proof_ref: Credential = Field(repr=False)
+
+
+class DeletionResult(FrozenModel):
+    expression_records: Count
+    expression_sessions: Count
+    expression_exports: Count
+
+
+class DeletionJob(FrozenModel):
+    job_id: UUID
+    child_id: UUID
+    resource_types: tuple[ResourceType, ...]
+    kind: Literal["deletion"] = "deletion"
+    status: Literal["queued", "succeeded", "failed"]
+    progress: None = None
+    revision: Annotated[StrictInt, Field(ge=1)]
+    result: DeletionResult | None = None
+    error_code: str | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class DeletionReceipt(FrozenModel):
+    job: DeletionJob
     impact_summary: ImpactSummary

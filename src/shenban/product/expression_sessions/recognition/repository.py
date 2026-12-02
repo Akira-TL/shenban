@@ -114,8 +114,10 @@ def by_operation(connection: sqlite3.Connection, actor_id: str, operation_id: UU
 
 def latest(connection: sqlite3.Connection, expression: UUID) -> ExpressionSession:
     row = connection.execute(
-        "SELECT snapshot_json FROM product_expression_session_versions "
-        "WHERE session_id=? ORDER BY revision DESC LIMIT 1",
+        "SELECT snapshot_json FROM product_expression_session_versions v "
+        "WHERE v.session_id=? AND NOT EXISTS ("
+        "SELECT 1 FROM product_data_deletion_expressions d WHERE d.session_id=v.session_id) "
+        "ORDER BY v.revision DESC LIMIT 1",
         (str(expression),),
     ).fetchone()
     if row is None:

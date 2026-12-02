@@ -1,15 +1,75 @@
-from fastapi import APIRouter, Request, Response
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from threading import Event, Thread
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, FastAPI, Header, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from shenban.product.access import ProductAccess
+from shenban.product.deletion_requests import service
 from shenban.product.deletion_requests.inventory import impact_summary
-from shenban.product.deletion_requests.models import DeletionPreview, PreviewRequest
+from shenban.product.deletion_requests.models import (
+    DeletionAvailability,
+    DeletionPreview,
+    DeletionReceipt,
+    PreviewRequest,
+    SubmitDeletion,
+    VerifiedDeletion,
+    VerifyDeletion,
+)
+from shenban.product.deletion_requests.proofs import available_types, verify
+from shenban.product.deletion_requests.worker import maintain
+from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.grants.ownership import require_owner
 from shenban.product.responses import ApiReply, response_meta
 
 
 def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
-    @router.post("/deletion-requests/preview")
+    wake = Event()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        stop = Event()
+        worker = Thread(target=maintain, args=(access, stop, wake), name="data-deletion-requests", daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            wake.set()
+            await run_in_threadpool(worker.join)
+
+    deletion = APIRouter(prefix="/deletion-requests", lifespan=lifespan)
+
+    @deletion.get("/availability")
+    def availability(
+        child_id: Annotated[UUID, Query(alias="childId")], request: Request, response: Response
+    ) -> ApiReply[DeletionAvailability]:
+        session = access.session(request)
+        with transaction(access.settings) as connection:
+            owner = require_owner(
+                connection,
+                access.settings,
+                access.identities,
+                session,
+                str(child_id),
+                access.clock(),
+                include_archived=True,
+            )
+            supported = available_types(access, owner)
+        return ApiReply(
+            data=DeletionAvailability(
+                child_id=child_id,
+                resource_types=supported,
+                verification_mode="local_credential" if supported else "unavailable",
+            ),
+            meta=response_meta(response, access.clock),
+        )
+
+    @deletion.post("/preview")
     def preview(body: PreviewRequest, request: Request, response: Response) -> ApiReply[DeletionPreview]:
         session = access.write(request)
         with transaction(access.settings) as connection:
@@ -27,3 +87,49 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
             data=DeletionPreview(child_id=body.child_id, resource_types=body.resource_types, impact_summary=summary),
             meta=response_meta(response, access.clock),
         )
+
+    @deletion.post("/verification", status_code=201)
+    def verification(body: VerifyDeletion, request: Request, response: Response) -> ApiReply[VerifiedDeletion]:
+        session = access.write(request)
+        access.identities.check_exchange_limit(request.client.host if request.client else "unknown", access.clock())
+        result = verify(access, session, body)
+        return ApiReply(data=result, meta=response_meta(response, access.clock))
+
+    @deletion.post("", status_code=202)
+    def submit(
+        body: SubmitDeletion,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[UUID, Header()],
+    ) -> ApiReply[DeletionReceipt]:
+        if len(request.headers.getlist("idempotency-key")) != 1:
+            raise ProductError(422, "VALIDATION_FAILED", "同一申请只能提供一个操作标识")
+        session = access.write(request)
+        meta = response_meta(response, access.clock)
+        result = service.submit(access, session, body, idempotency_key, meta.request_id)
+        meta.operation_id, meta.revision, meta.server_time = str(idempotency_key), result.job.revision, access.clock()
+        wake.set()
+        return ApiReply(data=result, meta=meta)
+
+    @deletion.get("/operations/{operation_id}")
+    def operation(
+        operation_id: UUID, child_id: Annotated[UUID, Query(alias="childId")], request: Request, response: Response
+    ) -> ApiReply[DeletionReceipt]:
+        result = service.read_operation(access, access.session(request), child_id, operation_id)
+        meta = response_meta(response, access.clock, revision=result.job.revision)
+        meta.operation_id = str(operation_id)
+        return ApiReply(data=result, meta=meta)
+
+    @deletion.get("/latest")
+    def latest(
+        child_id: Annotated[UUID, Query(alias="childId")], request: Request, response: Response
+    ) -> ApiReply[DeletionReceipt | None]:
+        result = service.read_latest(access, access.session(request), child_id)
+        return ApiReply(data=result, meta=response_meta(response, access.clock))
+
+    @deletion.get("/{job_id}")
+    def job(job_id: UUID, request: Request, response: Response) -> ApiReply[DeletionReceipt]:
+        result = service.read(access, access.session(request), job_id)
+        return ApiReply(data=result, meta=response_meta(response, access.clock, revision=result.job.revision))
+
+    router.include_router(deletion)

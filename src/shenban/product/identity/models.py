@@ -60,8 +60,11 @@ class IdentityResponse(ApiModel):
     meta: SessionMeta
 
 
+Credential = Annotated[str, Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
+
+
 class LoginRequest(ApiModel):
-    credential: Annotated[str, Field(min_length=32, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
+    credential: Credential
 
 
 class LogoutRequest(ApiModel):
