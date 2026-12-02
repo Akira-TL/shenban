@@ -104,4 +104,6 @@ bash scripts/product/replay-deletions.sh --staged
 
 API-19 已验证从旧备份实际清除已发布的原音、待处理的上传字节和登记了待发布意图的任务，并保留原任务回执以及对照录音。[单条录音恢复实测](recording-uploads.md#从旧快照重放单条录音删除)
 
-个人识别权重从备份重放，以及生产备份加密、留存期限和外部副本恢复仍需进一步验收。[64 号议题](../../.scratch/all-end-integration/issues/64-operations-recovery.md) · [66 号议题](../../.scratch/all-end-integration/issues/66-privacy-evidence.md)
+个人识别权重也已完成实际恢复演练。使用当前应用真实训练、验证和启用一个个人档案，旧副本保有实际权重和三份目标原音。API-74 的删除清单重放后，副本清除权重、原音、样本及关联任务，原回执可查，对照儿童录音可读。[个人识别权重恢复实测](personal-adaptation.md#个人权重的旧快照恢复演练)
+
+生产备份加密、留存期限、外部副本恢复和共享模型处置仍需进一步验收。[64 号议题](../../.scratch/all-end-integration/issues/64-operations-recovery.md) · [66 号议题](../../.scratch/all-end-integration/issues/66-privacy-evidence.md)

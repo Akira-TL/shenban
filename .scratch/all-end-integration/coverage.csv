@@ -159,7 +159,7 @@
 接口,API-71,,"GET/PATCH /notifications；GET cursor?,unreadOnly?；PATCH ids或allBefore,read=true；Notification[]或updatedCount；仅当前收件人；全已读限定查询快照时刻；HMSG T01",40,未实现或未验收,
 接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 实际浏览器已验收全部类别和同键重试；签发报告、趋势和日志待验,docs/product/expression-exports.md
 接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 实际下载和撤权拒绝已联动验证；签发报告、趋势和日志待验,docs/product/expression-exports.md
-接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,本机整档及表达、原音、个人识别档案已验证实际受理、清理及回执。声线及正式条件待验,docs/product/deletion-requests.md
+接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,本机整档及表达、原音、个人识别档案已验证实际受理、清理及回执，并重放了含真实适配权重的旧备份。声线及正式条件待验,docs/product/deletion-requests.md；docs/product/personal-adaptation.md
 接口,API-75,,"POST /device-bindings；childId,deviceId,pairingProof,protocolVersion；201 DeviceBinding；物理配对凭据由协议确定；不接收客户端自报connected；G05",58,未实现或未验收,
 接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,未实现或未验收,
 接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,未实现或未验收,
@@ -230,7 +230,7 @@
 跨端验收,AT-33,,P1；F05 F06；不同badgeId、重复进入解锁页；条件和获得时间对应勋章，奖励与庆祝不重复入账,77,未实现或未验收,
 跨端验收,AT-34,,P0；全端API；401/403/409/422/429/5xx、断网与超时重试；保留适当输入，不泄露数据；错误码与中文提示准确，幂等不重复产生资源,77,未实现或未验收,
 跨端验收,AT-35,,P1；全端UI；移动320/390/430/698与桌面1280/1440/1920；键盘及减少动态；无页面级横溢；触控/焦点/软键盘合格；动画不阻断操作,77,未实现或未验收,
-跨端验收,AT-36,,P0；隐私生命周期；删除申请、导出缓存、备份恢复、相关模型处置；有影响清单、真实处置回执和例外说明；恢复不复活已删除数据,77,本机从真实旧备份重放了 API-74 的表达、导出、整档、头像和原音，以及 H08 单条表达和 API-19 单条录音。权重恢复演练、外部副本、共享模型处置和正式政策待验,docs/product/expression-records.md；docs/product/deletion-requests.md；docs/product/recording-uploads.md
+跨端验收,AT-36,,P0；隐私生命周期；删除申请、导出缓存、备份恢复、相关模型处置；有影响清单、真实处置回执和例外说明；恢复不复活已删除数据,77,本机已从真实旧备份重放整档、表达、导出、头像、录音、样本和实际个人识别权重的处置。外部副本、声线、共享模型处置和正式政策待验,docs/product/expression-records.md；docs/product/deletion-requests.md；docs/product/recording-uploads.md；docs/product/personal-adaptation.md
 跨端验收,AT-37,,P0；生产构建；无真实服务数据时打开全部73页；显示空态或不可用，不出现示例分、假成功、模拟配对或调试身份切换,77,未实现或未验收,
 跨端验收,AT-38,,P1；C01 F01；390×844首屏点击两入口分别返回；B01/G01直达，真实来源返回，卡高/触控范围满足规范且主控不遮挡,77,C01 的 B01 已联动真实计划和同儿童返回；F01 入口与 G01 建档业务待验,docs/product/expression-scenes-page.md；docs/product/recognition-collections.md
 跨端验收,AT-39,,P0；统计与调度；事件重复、乱序、消费者重启、Outbox失败重发；完成、通知、账本不重复；失序以资源版本判断，死信可人工重放,77,未实现或未验收,
