@@ -23177,6 +23177,16 @@
               }
             ]
           },
+          "mediaDisposition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaDisposition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "errorCode": {
             "anyOf": [
               {
@@ -23245,6 +23255,24 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Expressionexports"
+          },
+          "recordings": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Recordings",
+            "default": 0
+          },
+          "recordingUploads": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Recordinguploads",
+            "default": 0
+          },
+          "collectionSamples": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Collectionsamples",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -23362,6 +23390,39 @@
           "credential"
         ],
         "title": "VerifyDeletion"
+      },
+      "MediaDisposition": {
+        "properties": {
+          "recordings": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Recordings"
+          },
+          "recordingsDisposed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Recordingsdisposed"
+          },
+          "uploads": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Uploads"
+          },
+          "uploadsDisposed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Uploadsdisposed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recordings",
+          "recordingsDisposed",
+          "uploads",
+          "uploadsDisposed"
+        ],
+        "title": "MediaDisposition"
       }
     }
   }
