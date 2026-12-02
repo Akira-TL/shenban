@@ -281,11 +281,13 @@
                   spellcheck="false"
                   aria-describedby="edit-hint"
                   placeholder="写下你想说的话"
+                  readonly
                 ></textarea>
-                <p id="edit-hint" class="edit-hint row">
-                  <i class="ph-duotone ph-pencil-simple" aria-hidden="true"></i>
-                  点文字就能修改
-                </p>
+                <p id="edit-hint" class="edit-hint" hidden></p>
+                <details id="review-original" class="review-original" hidden>
+                  <summary>原始文字</summary>
+                  <p id="review-original-text"></p>
+                </details>
                 <button
                   id="listen-button"
                   class="secondary-button listen-button"
@@ -303,9 +305,9 @@
                   <button id="review-reload" class="secondary-button" type="button" hidden>
                     核对服务器版本
                   </button>
-                  <button id="retry-button" class="secondary-button" type="button">
-                    <i class="ph-duotone ph-arrow-counter-clockwise" aria-hidden="true"></i>
-                    重说一次
+                  <button id="modify-draft-button" class="secondary-button" type="button">
+                    <i class="ph-duotone ph-pencil-simple" aria-hidden="true"></i>
+                    修改文字
                   </button>
                 </div>
               </section>

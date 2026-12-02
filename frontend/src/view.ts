@@ -22,7 +22,9 @@ export const elements = {
   draftSource: required<HTMLElement>("#draft-source"),
   editHint: required<HTMLElement>("#edit-hint"),
   confirm: required<HTMLButtonElement>("#confirm-button"),
-  retry: required<HTMLButtonElement>("#retry-button"),
+  modifyDraft: required<HTMLButtonElement>("#modify-draft-button"),
+  original: required<HTMLDetailsElement>("#review-original"),
+  originalText: required<HTMLElement>("#review-original-text"),
   listen: required<HTMLButtonElement>("#listen-button"),
   audio: required<HTMLAudioElement>("#recording-audio"),
   confirmed: required<HTMLParagraphElement>("#confirmed-text"),
@@ -62,14 +64,19 @@ export function showSession(session: Session, hasAudio: boolean, moveFocus = tru
     else step.removeAttribute("aria-current");
   });
   if (session.screen === "review") {
+    const changed = session.originalText !== undefined && session.originalText !== session.text;
     elements.draft.value = session.text;
-    elements.draftSource.textContent = sourceLabels[session.source];
+    elements.draftSource.textContent = changed ? "修改后的文字" : sourceLabels[session.source];
     elements.listen.hidden = !hasAudio;
     elements.confirm.disabled = !session.text.trim();
-    elements.editHint.textContent =
-      session.source === "example"
-        ? "点文字就能修改。此示例来自研究录音，日常表达效果仍需实际验证。"
-        : "点文字就能修改。";
+    elements.editHint.hidden = session.source !== "example";
+    elements.editHint.textContent = elements.editHint.hidden ? "" : "此示例来自研究录音。";
+    elements.original.hidden = !changed;
+    elements.originalText.textContent = changed ? (session.originalText ?? "") : "";
+  } else {
+    elements.original.hidden = true;
+    elements.original.open = false;
+    elements.originalText.textContent = "";
   }
   if (session.screen === "show") {
     elements.confirmed.textContent = session.text;

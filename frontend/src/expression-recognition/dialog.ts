@@ -78,6 +78,7 @@ export class RecognitionDialog {
   constructor(
     private readonly ready: (audio: RecognizedAudio) => void,
     private readonly fallback: (cancelled: boolean) => void,
+    private readonly returned?: () => void,
   ) {
     this.title.id = "c03-title";
     this.title.tabIndex = -1;
@@ -289,6 +290,7 @@ export class RecognitionDialog {
       if (!this.current(attempt, signal)) return;
       this.suspend();
       if (toText) this.fallback(true);
+      else this.returned?.();
     } catch {
       if (!this.current(attempt, signal)) return;
       if (toText) {

@@ -21,6 +21,20 @@
   min-block-size: 48px;
 }
 
+.review-original {
+  margin-block: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 14px;
+  background: #f6f9ff;
+  color: #324c75;
+  overflow-wrap: anywhere;
+}
+
+.review-original p {
+  margin-block: 0.35rem;
+  white-space: pre-wrap;
+}
+
 @media (max-width: 560px) {
   .screen--review .review-actions {
     display: grid;

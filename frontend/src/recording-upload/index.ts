@@ -9,6 +9,7 @@ export interface ChildRecordingOptions {
   readonly beforeOpen?: () => void;
   readonly onText: () => void;
   readonly onPhrases: () => void;
+  readonly onReturn?: () => void;
   readonly onReady?: (result: {
     childId: string;
     sceneId: string | null;
@@ -241,8 +242,10 @@ export class ChildRecordingDialog {
       }
     }
     const opener = this.opener;
+    const cancelled = this.flow.phase !== "succeeded";
     this.suspend();
     if (opener?.isConnected && !opener.matches(":disabled")) opener.focus({ preventScroll: true });
+    if (cancelled) this.options.onReturn?.();
     return true;
   }
 

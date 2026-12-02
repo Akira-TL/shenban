@@ -13,6 +13,7 @@ import { SceneWorkspace } from "./expression-scenes/workspace.ts";
 import "./expression-scenes/styles.css";
 import { RecognitionDialog } from "./expression-recognition/dialog.ts";
 import { ConfirmationControls } from "./expression-confirmation/controls.ts";
+import { ExpressionEditor } from "./expression-confirmation/editor.ts";
 import { ChildRecordingDialog } from "./recording-upload/index.ts";
 import { beginDraft, revise } from "./state.ts";
 import type { InputSource, Session } from "./state.ts";
@@ -28,8 +29,6 @@ let speaking = false;
 const recorder = new AudioCapture();
 const speech = new StandardSpeech();
 const childContext = new ChildContext(() => {
-  childRecording.suspend();
-  recognitionDialog.suspend();
   void scenes.bind();
   clearSession();
   navigate(true, false);
@@ -54,7 +53,12 @@ const renderScenes = mountSceneView(scenes, inputIdle, (draft) => {
 const renderNavigation = mountSceneNavigation(currentScenes, inputIdle, notify);
 const recognitionDialog = new RecognitionDialog(
   (audio) => {
-    if (childContext.recordingChild() !== audio.childId || session.screen !== "speak") return;
+    if (
+      childContext.recordingChild() !== audio.childId ||
+      (session.screen !== "speak" && !editor.recording)
+    )
+      return;
+    editor.clear();
     confirmation.clear();
     clearAudio();
     elements.audio.src = "/api/v1/recordings/" + audio.recordingId + "/media?purpose=service";
@@ -62,24 +66,35 @@ const recognitionDialog = new RecognitionDialog(
       ...beginDraft(audio.text, "recognition", audio.sceneId),
       expressionSessionId: audio.expressionId,
       expressionRevision: audio.expressionRevision,
+      originalText: audio.text,
     };
     navigate();
   },
   (cancelled) => {
-    elements.type.click();
+    if (!editor.resume()) elements.type.click();
     if (!cancelled) notify("暂未核对原识别的取消结果。可以继续打字。");
   },
+  () => editor.resume(),
 );
 const childRecording = new ChildRecordingDialog({
   currentChildId: () => childContext.recordingChild(),
-  currentScene: () => scenes.active,
+  currentScene: () =>
+    editor.recording
+      ? scenes.scenes.find((scene) => scene.sceneId === editor.sceneId)
+      : scenes.active,
   beforeOpen: stopPlayback,
-  onText: () => elements.type.click(),
+  onText: () => {
+    if (!editor.active) elements.type.click();
+  },
   onPhrases: () => document.querySelector<HTMLButtonElement>("#scene-phrases button")?.focus(),
+  onReturn: () => editor.resume(),
   onReady: (source) => {
     if (childContext.recordingChild() !== source.childId) return;
     if (source.sceneId) recognitionDialog.open({ ...source, sceneId: source.sceneId });
-    else notify("录音已保存。当前交流场景尚未载入。");
+    else {
+      editor.resume();
+      notify("录音已保存。当前交流场景尚未载入。");
+    }
   },
 });
 
@@ -96,6 +111,17 @@ const confirmation = new ConfirmationControls({
   },
   onReload: (draft) => {
     session = draft;
+    navigate();
+  },
+});
+const editor = new ExpressionEditor({
+  canRecord: () => childContext.recordingChild() !== null,
+  onRecord: () => void childRecording.open(),
+  onEmptyExit: () => reset(),
+  onAccept: (draft) => {
+    if (session.screen !== "review" || !childContext.allowsSource(draft.source)) return;
+    session = draft;
+    notify();
     navigate();
   },
 });
@@ -147,6 +173,8 @@ function clearAudio(): void {
 }
 
 function clearSession(): void {
+  editor.clear();
+  childRecording.suspend();
   confirmation.clear();
   recognitionDialog.suspend();
   recorder.cancel();
@@ -297,7 +325,12 @@ elements.type.addEventListener("click", () => {
   session = beginDraft("", "typed", scenes.active?.sceneId);
   notify();
   navigate();
-  elements.draft.focus();
+  editor.open(session, true);
+});
+elements.modifyDraft.addEventListener("click", () => {
+  if (session.screen !== "review" || !childContext.allowsSource(session.source)) return;
+  stopPlayback();
+  editor.open(session);
 });
 elements.listen.addEventListener("click", () => {
   const source = elements.audio.getAttribute("src");
@@ -320,6 +353,7 @@ elements.edit.addEventListener("click", () => {
   session = revise(session);
   notify();
   navigate();
+  editor.open(session);
 });
 elements.speak.addEventListener("click", async () => {
   if (session.screen !== "show" || session.receipt || !childContext.allowsSource(session.source))
@@ -349,8 +383,7 @@ elements.speak.addEventListener("click", async () => {
     explain(error);
   }
 });
-for (const button of [elements.retry, elements.next])
-  button.addEventListener("click", () => reset());
+elements.next.addEventListener("click", () => reset());
 elements.home.addEventListener("click", (event) => {
   event.preventDefault();
   reset();

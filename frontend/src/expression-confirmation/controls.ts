@@ -25,7 +25,6 @@ export class ConfirmationControls {
   private conflict = false;
 
   constructor(private readonly host: ReviewHost) {
-    elements.draft.addEventListener("input", () => this.render());
     elements.confirm.addEventListener("click", () => void this.run(false));
     this.reload.addEventListener("click", () => void this.run(true));
   }
@@ -48,7 +47,7 @@ export class ConfirmationControls {
       "aria-busy",
       String(this.request !== null && draft.screen === "review"),
     );
-    elements.draft.readOnly = this.request !== null;
+    elements.modifyDraft.disabled = !allowed || this.request !== null;
     this.reload.hidden = draft.screen !== "review" || !this.conflict;
     this.reload.disabled = !allowed || this.request !== null;
   }
