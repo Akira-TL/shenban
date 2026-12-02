@@ -1899,7 +1899,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__"
+                  "$ref": "#/components/schemas/ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__"
                 }
               }
             }
@@ -8358,6 +8358,124 @@
             }
           }
         }
+      },
+      "delete": {
+        "summary": "Remove",
+        "operationId": "remove_api_v1_expression_records__record_id__delete",
+        "parameters": [
+          {
+            "name": "record_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Record Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveRecord"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_RecordRemovalAccepted_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "没有当前账号可操作的表达记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前记录版本或操作已变更",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/exports": {
@@ -10237,6 +10355,23 @@
         ],
         "title": "ApiReply[RecognitionJob]"
       },
+      "ApiReply_RecordRemovalAccepted_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RecordRemovalAccepted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[RecordRemovalAccepted]"
+      },
       "ApiReply_RecordingView_": {
         "properties": {
           "data": {
@@ -10305,7 +10440,7 @@
         ],
         "title": "ApiReply[SceneView]"
       },
-      "ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__": {
+      "ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__": {
         "properties": {
           "data": {
             "anyOf": [
@@ -10320,6 +10455,9 @@
               },
               {
                 "$ref": "#/components/schemas/RecognitionJob"
+              },
+              {
+                "$ref": "#/components/schemas/RecordRemovalJob"
               }
             ],
             "title": "Data"
@@ -10334,7 +10472,7 @@
           "data",
           "meta"
         ],
-        "title": "ApiReply[Union[ConsentImpactJob, RecordingJob, RecordingDeletionJob, RecognitionJob]]"
+        "title": "ApiReply[Union[ConsentImpactJob, RecordingJob, RecordingDeletionJob, RecognitionJob, RecordRemovalJob]]"
       },
       "ApiReply_Union_InvitationAccepted__FamilyInvitationAccepted__": {
         "properties": {
@@ -17529,6 +17667,94 @@
         ],
         "title": "RecordPatch"
       },
+      "RecordRemovalAccepted": {
+        "properties": {
+          "deletionJobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Deletionjobid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deletionJobId"
+        ],
+        "title": "RecordRemovalAccepted"
+      },
+      "RecordRemovalJob": {
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Jobid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Createdby"
+          },
+          "kind": {
+            "type": "string",
+            "const": "deletion",
+            "title": "Kind",
+            "default": "deletion"
+          },
+          "inputSnapshot": {
+            "$ref": "#/components/schemas/RemovalSnapshot"
+          },
+          "status": {
+            "type": "string",
+            "const": "succeeded",
+            "title": "Status",
+            "default": "succeeded"
+          },
+          "resultRef": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Resultref"
+          },
+          "invalidatedExports": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Invalidatedexports"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "revision": {
+            "type": "integer",
+            "const": 1,
+            "title": "Revision",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jobId",
+          "childId",
+          "createdBy",
+          "inputSnapshot",
+          "resultRef",
+          "invalidatedExports",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "RecordRemovalJob"
+      },
       "RecordingDeletionInput": {
         "properties": {
           "action": {
@@ -17936,6 +18162,55 @@
           "createdBy"
         ],
         "title": "RecordingView"
+      },
+      "RemovalSnapshot": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "const": "expression_record_removal",
+            "title": "Action",
+            "default": "expression_record_removal"
+          },
+          "recordId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recordid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "recordId",
+          "expectedRevision"
+        ],
+        "title": "RemovalSnapshot"
+      },
+      "RemoveRecord": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason",
+          "expectedRevision"
+        ],
+        "title": "RemoveRecord"
       },
       "ReserveUpload": {
         "properties": {
