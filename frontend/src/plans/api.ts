@@ -15,6 +15,7 @@ export class PlanError extends Error {
   constructor(
     message: string,
     readonly status = 0,
+    readonly code: string | null = null,
   ) {
     super(message);
     this.name = "PlanError";
@@ -56,9 +57,11 @@ export async function request(
     throw new PlanError("未收到完整结果，请重试原操作。", response.ok ? 0 : response.status);
   }
   if (!response.ok) {
+    const error = isErrorResponse(value) ? value.error : null;
     throw new PlanError(
-      isErrorResponse(value) ? value.error.message : "服务暂时无法处理该请求。",
+      error?.message ?? "服务暂时无法处理该请求。",
       response.status,
+      error && error.requestId === response.headers.get("X-Request-ID") ? error.code : null,
     );
   }
   if (
@@ -141,7 +144,7 @@ export async function listPlans(scope: Scope, signal: AbortSignal): Promise<Plan
       throw new PlanError("计划与所选儿童不一致，请重新读取。");
     }
     context = page.meta.context;
-    plans.push(...page.data);
+    plans.push(...page.data.map((plan) => ({ ...plan, withdrawalId: plan.withdrawalId ?? null })));
     cursor = advanceCursor(page.meta.nextCursor, seen);
   } while (cursor);
   return { context, plans };
@@ -217,5 +220,5 @@ export async function savePlan(
   ) {
     throw new PlanError("未能核对原提交结果，请重试原操作。");
   }
-  return response.data;
+  return { ...response.data, withdrawalId: response.data.withdrawalId ?? null };
 }

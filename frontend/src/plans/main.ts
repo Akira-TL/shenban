@@ -18,6 +18,8 @@ import { PlanEditor } from "./editor.ts";
 import { PublicationPanel } from "./publication.ts";
 import type { PublicationView } from "./publication.ts";
 import type { PublicationReceipt } from "./publication-api.ts";
+import { WithdrawalPanel } from "./withdrawal/panel.ts";
+import type { WithdrawalView } from "./withdrawal/panel.ts";
 import {
   allowedRole,
   control,
@@ -89,6 +91,11 @@ class Workspace {
   private readonly publication = new PublicationPanel(
     () => this.publicationView(),
     (receipt, view) => void this.afterPublication(receipt, view),
+    (error) => this.fail(error),
+  );
+  private readonly withdrawal = new WithdrawalPanel(
+    () => this.withdrawalView(),
+    (view, signal) => this.reloadWithdrawalPlan(view, signal),
     (error) => this.fail(error),
   );
   private readonly editor = new PlanEditor(
@@ -182,6 +189,7 @@ class Workspace {
     clearTimeout(this.expiry);
     this.editor.clear();
     this.publication.clear();
+    this.withdrawal.clear();
     childPicker.replaceChildren();
     organization.replaceChildren();
     versionPicker.replaceChildren();
@@ -192,6 +200,9 @@ class Workspace {
 
   private fail(error: unknown): void {
     this.reset();
+    if ((error instanceof AccountError || error instanceof PlanError) && error.status === 401) {
+      this.withdrawal.forget();
+    }
     page.setAttribute("aria-busy", "false");
     notice.textContent = statusText(error);
     retry.hidden = false;
@@ -314,11 +325,36 @@ class Workspace {
     this.selected = selected;
     if (!copy) this.copyFrom = null;
     this.newest = null;
+    this.showVersions(copy);
+    const { context } = sheet;
+    const editable = context.canEdit && context.source === mode;
+    content.hidden = !editable && selected === null;
+    if (content.hidden) notice.textContent = "当前儿童暂无可查看的训练计划。";
+    this.editor.show(
+      context,
+      this.child?.ageYears ?? null,
+      selected,
+      editable && (copy || !selected || selected.status === "draft"),
+      copy,
+    );
+    if (mode === "guardian" && this.scope && selected && !copy) {
+      this.locationFor(this.scope.childId, this.scope.organizationId, selected.planVersionId);
+    }
+    this.message("");
+    this.publication.selected();
+    this.withdrawal.selected();
+  }
+
+  private showVersions(copy = false): void {
+    const sheet = this.data;
+    if (!sheet) return;
+    const selected = this.selected;
     const { context, plans } = sheet;
     const editable = context.canEdit && context.source === mode;
     const canDerive =
       !copy && editable && selected !== null && !plans.some((plan) => plan.status === "draft");
-    versionRegion.hidden = plans.length <= 1 && !canDerive;
+    const showCurrent = mode === "guardian" && selected !== null && selected.status !== "draft";
+    versionRegion.hidden = plans.length <= 1 && !canDerive && !showCurrent;
     versionPicker.replaceChildren(
       ...plans.map((plan) => new Option(planLabel(plan), plan.planVersionId)),
     );
@@ -337,17 +373,6 @@ class Workspace {
         : "";
     if (versionRegion.hidden && selected) scopeNote.textContent = `最近保存 · ${source}`;
     else scopeNote.textContent = context.canEdit ? "可编辑草稿" : "当前权限可查看计划";
-    content.hidden = !editable && selected === null;
-    if (content.hidden) notice.textContent = "当前儿童暂无可查看的训练计划。";
-    this.editor.show(
-      context,
-      this.child?.ageYears ?? null,
-      selected,
-      editable && (copy || !selected || selected.status === "draft"),
-      copy,
-    );
-    this.message("");
-    this.publication.selected();
   }
 
   private publicationView(): PublicationView | null {
@@ -362,6 +387,34 @@ class Workspace {
       writable: this.editor.writable && this.copyFrom === null,
       dirty: this.editor.dirty,
     };
+  }
+
+  private withdrawalView(): WithdrawalView | null {
+    const { selected, data, session, scope, lifetime } = this;
+    if (!selected || !data || !session || !scope || !lifetime) return null;
+    if (mode !== "guardian" || this.copyFrom !== null || selected.status === "draft") return null;
+    const { context } = data;
+    return {
+      scope,
+      plan: selected,
+      session,
+      signal: lifetime.signal,
+      nickname: context.nickname,
+      timezone: context.timezone,
+      writable: context.canEdit,
+    };
+  }
+
+  private async reloadWithdrawalPlan(view: WithdrawalView, signal: AbortSignal): Promise<void> {
+    const latest = await listPlans(view.scope, signal);
+    signal.throwIfAborted();
+    const version = latest.plans.find((entry) => entry.planVersionId === view.plan.planVersionId);
+    if (!version) throw new PlanError("所选计划版本已无法读取。", 404);
+    const changed = this.selected?.status !== version.status;
+    this.data = latest;
+    this.selected = version;
+    this.showVersions();
+    if (changed) this.publication.selected();
   }
 
   private async afterPublication(result: PublicationReceipt, view: PublicationView): Promise<void> {

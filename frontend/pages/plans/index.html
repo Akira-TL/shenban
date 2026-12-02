@@ -69,7 +69,7 @@
         </div>
         <button id="plan-retry" class="plan-button" type="button" hidden>重新读取</button>
 
-        <section id="plan-content" class="plan-content" aria-label="训练计划草稿" hidden>
+        <section id="plan-content" class="plan-content" aria-label="训练计划" hidden>
           <div class="plan-versions" id="plan-version-region" hidden>
             <label
               >查看版本
@@ -84,6 +84,17 @@
             <p id="plan-publication-message"></p>
             <button id="plan-delivery-refresh" class="plan-button" type="button">
               刷新送达状态
+            </button>
+          </section>
+          <section id="plan-withdraw-status" class="plan-receipt" aria-label="撤回回执" hidden>
+            <p id="plan-withdraw-message" role="status"></p>
+            <p id="plan-withdraw-details" class="plan-withdraw-details" hidden></p>
+            <p id="plan-withdraw-error" class="plan-error" role="status" hidden></p>
+            <button id="plan-withdraw-repeat" class="plan-button" type="button" hidden>
+              重试原撤回提交
+            </button>
+            <button id="plan-withdraw-refresh" class="plan-button" type="button" hidden>
+              刷新撤回状态
             </button>
           </section>
 
@@ -146,6 +157,16 @@
                 hidden
               >
                 发布计划
+              </button>
+              <button
+                id="plan-withdraw"
+                class="plan-button"
+                type="button"
+                aria-haspopup="dialog"
+                aria-controls="plan-withdraw-dialog"
+                hidden
+              >
+                撤回计划
               </button>
             </div>
             <div class="plan-submit-feedback" aria-live="polite">
@@ -231,6 +252,39 @@
           </button>
         </div>
       </div>
+    </dialog>
+
+    <dialog
+      id="plan-withdraw-dialog"
+      class="plan-dialog"
+      aria-labelledby="plan-withdraw-title"
+      aria-describedby="plan-withdraw-subject plan-withdraw-scope"
+    >
+      <form id="plan-withdraw-form" class="plan-dialog-form" novalidate>
+        <h2 id="plan-withdraw-title">确认撤回计划</h2>
+        <p id="plan-withdraw-subject" class="plan-publish-subject"></p>
+        <p id="plan-withdraw-scope">
+          从家庭当地今天起，取消尚未开始的任务，保留已开始和已完成的任务。
+        </p>
+        <label>
+          撤回原因
+          <textarea
+            id="plan-withdraw-reason"
+            rows="4"
+            required
+            autofocus
+            aria-describedby="plan-withdraw-hint plan-withdraw-validation"
+          ></textarea>
+        </label>
+        <p id="plan-withdraw-hint" class="plan-caption">填写 1 至 500 个字符。</p>
+        <p id="plan-withdraw-validation" class="plan-error" role="alert"></p>
+        <div class="plan-dialog-actions">
+          <button id="plan-withdraw-cancel" class="plan-button" type="button">取消</button>
+          <button id="plan-withdraw-confirm" class="plan-button plan-primary" type="submit">
+            确认撤回
+          </button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="plan-remove-dialog" class="plan-dialog" aria-labelledby="plan-remove-title">

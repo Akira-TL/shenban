@@ -269,7 +269,10 @@ export class PublicationPanel {
     this.receiptRead = request;
     this.status.hidden = false;
     this.refresh.disabled = true;
-    const prefix = `计划第 ${selected.version} 版已发布`;
+    const historical = view.plan.status === "withdrawn" || view.plan.status === "superseded";
+    const prefix = historical
+      ? `第 ${selected.version} 版发布记录`
+      : `计划第 ${selected.version} 版已发布`;
     this.statusMessage.textContent = `${prefix} · 正在核对送达状态`;
     try {
       const result = await planDelivery(
@@ -279,7 +282,11 @@ export class PublicationPanel {
         AbortSignal.any([request.signal, view.signal]),
       );
       if (this.receiptRead === request && this.current(view)) {
-        this.statusMessage.textContent = `${prefix} · ${deliveryMessages[result.state]}`;
+        const message =
+          historical && result.state === "delivered"
+            ? "已记录站内送达"
+            : deliveryMessages[result.state];
+        this.statusMessage.textContent = `${prefix} · ${message}`;
       }
     } catch (error) {
       if (this.receiptRead !== request || !this.current(view)) return;

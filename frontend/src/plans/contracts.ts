@@ -58,7 +58,10 @@ export interface Plan extends PlanInput {
   readonly tasks: readonly PlanTask[];
   readonly weeklyMinutes: number;
   readonly deliveryId?: string | null;
+  readonly withdrawalId: string | null;
 }
+
+type PlanPayload = Omit<Plan, "withdrawalId"> & { readonly withdrawalId?: string | null };
 
 export interface ResourceChoice {
   readonly versionId: string;
@@ -182,7 +185,7 @@ function tasks(value: unknown): value is readonly PlanTask[] {
   );
 }
 
-export function isPlan(value: unknown): value is Plan {
+export function isPlan(value: unknown): value is PlanPayload {
   return (
     object(value) &&
     isUuid(value.planId) &&
@@ -201,7 +204,8 @@ export function isPlan(value: unknown): value is Plan {
     value.startDate <= value.endDate &&
     tasks(value.tasks) &&
     value.weeklyMinutes === plannedMinutes(value.tasks) &&
-    (value.deliveryId === undefined || value.deliveryId === null || isUuid(value.deliveryId))
+    (value.deliveryId === undefined || value.deliveryId === null || isUuid(value.deliveryId)) &&
+    (value.withdrawalId === undefined || value.withdrawalId === null || isUuid(value.withdrawalId))
   );
 }
 

@@ -417,6 +417,12 @@ body[data-mode="guardian"] .plan-actions {
 .plan-receipt button {
   margin-inline-start: auto;
 }
+.plan-withdraw-details {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .plan-publish-tasks {
   margin-block: 0.72rem;
   padding-inline-start: 1.25rem;
