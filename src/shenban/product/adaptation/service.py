@@ -25,6 +25,7 @@ from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.identity.models import ActiveSession
+from shenban.product.recognition_profiles import versions
 from shenban.product.recording_uploads.authority import request_binding, verify_worker
 
 
@@ -57,6 +58,7 @@ class Adaptation:
         self.wake = Event()
         with connect(self.access.settings) as connection:
             connection.executescript(repository.SCHEMA)
+            versions.initialize(connection)
 
     def eligible(
         self,

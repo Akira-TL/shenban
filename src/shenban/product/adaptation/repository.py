@@ -7,6 +7,7 @@ from shenban.asr.personal.contracts import PersonalResult
 from shenban.product.adaptation.models import Action, AdaptationJob, Candidate, FrozenJobInput, Phase, Status
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.collections.models import CollectionView
+from shenban.product.recognition_profiles import versions
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS product_adaptation_jobs (
@@ -225,6 +226,7 @@ def publish(connection: sqlite3.Connection, candidate: Candidate, now: datetime)
             now.timestamp(),
         ),
     )
+    versions.register(connection, candidate.profile_id)
 
 
 def audit(connection: sqlite3.Connection, view: AdaptationJob, request_id: str, actor_id: str | None = None) -> None:
