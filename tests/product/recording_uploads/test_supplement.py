@@ -37,7 +37,9 @@ class SupplementTests(UploadCase, CollectionCase):
         payload = waveform(60000)
         service = self.request(payload)
         supplement = self.request(payload, "recognition_adaptation")
-        self.assertTrue(self.context_for("recognition_adaptation").fixture_only)
+        fixture = self.context_for("recognition_adaptation")
+        self.assertTrue(fixture.fixture_only)
+        self.assertEqual((fixture.max_duration_ms, fixture.max_bytes), (30000, 960044))
         for body, status in ((service, 413), (supplement, 503)):
             reply = self.device.post(
                 "/api/v1/recordings/uploads", json=body.model_dump(mode="json", by_alias=True), headers=self.headers()
