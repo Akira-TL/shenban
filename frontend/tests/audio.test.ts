@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { encodeWav } from "../src/audio/wav.ts";
+import "../src/recording-upload/tests/capture.test.ts";
 
 test("三个已知样本编码为16kHz单声道16位PCM WAV", () => {
   const buffer = encodeWav(new Float32Array([-1, 0, 1]));

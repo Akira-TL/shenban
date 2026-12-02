@@ -13,7 +13,7 @@ const descriptions: ReadonlyMap<string, readonly [string, string]> = new Map([
   ["progress", ["逐步完善", "采集可以分几次完成，已经确认的题目会计入这份草稿。"]],
 ]);
 
-const categoryLabels: Readonly<Record<Category, { label: string; glyph: string }>> = {
+export const categoryLabels: Readonly<Record<Category, { label: string; glyph: string }>> = {
   syllable: { label: "单音节", glyph: "music-note" },
   word: { label: "常用词语", glyph: "cards" },
   sentence: { label: "短句表达", glyph: "chat-dots" },
@@ -30,6 +30,9 @@ const heading = control("collection-heading");
 const profile = control("collection-profile");
 const planPage = control("collection-plan");
 const draftCard = control("collection-draft");
+const capturePage = control("collection-capture");
+const footer = control("collection-footer");
+const state = control("collection-state");
 const catalog = control("collection-catalog");
 const picker = control("collection-picker");
 const feedback = control("collection-feedback");
@@ -45,15 +48,30 @@ export const controls = {
   primary: control<HTMLButtonElement>("collection-primary"),
   retry: control<HTMLButtonElement>("collection-retry"),
   selection: control<HTMLSelectElement>("collection-selection"),
+  capture: capturePage,
 };
 
-export function showScreen(plan: boolean, focus: boolean): void {
-  page.classList.toggle("plan-screen", plan);
-  profile.hidden = plan;
-  planPage.hidden = !plan;
-  heading.textContent = plan ? "语音采集计划" : "语音档案";
+const screens = {
+  profile: { page: "B01", title: "语音档案", back: "返回对话" },
+  plan: { page: "B02", title: "语音采集计划", back: "返回语音档案" },
+  capture: { page: "B03", title: "跟读采集", back: "返回采集计划" },
+  quality: { page: "B04", title: "录音质量检查", back: "返回采集计划" },
+};
+
+export function showScreen(screen: keyof typeof screens, focus: boolean): void {
+  const capture = screen === "capture" || screen === "quality";
+  page.classList.toggle("plan-screen", screen === "plan");
+  page.classList.toggle("capture-screen", screen === "capture");
+  page.classList.toggle("quality-screen", screen === "quality");
+  page.dataset.page = screens[screen].page;
+  profile.hidden = screen !== "profile";
+  planPage.hidden = screen !== "plan";
+  capturePage.hidden = !capture;
+  footer.hidden = capture;
+  if (capture) state.hidden = true;
+  heading.textContent = screens[screen].title;
   document.title = `${heading.textContent} · 声伴`;
-  controls.back.setAttribute("aria-label", plan ? "返回语音档案" : "返回对话");
+  controls.back.setAttribute("aria-label", screens[screen].back);
   if (focus) {
     heading.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -64,7 +82,7 @@ export function showFeedback(message: string, retry: boolean): void {
   if (feedback.textContent !== message) feedback.textContent = message;
   feedback.hidden = !message;
   controls.retry.hidden = !retry;
-  control("collection-state").hidden = !message && !retry;
+  state.hidden = !message && !retry;
 }
 
 function showDialog(title: string, content: Node[], buttons: HTMLButtonElement[]): void {
@@ -149,6 +167,31 @@ export function confirmDiscard(
   );
 }
 
+export function confirmRetake(hasConfirmed: boolean, retake: () => void): void {
+  showDialog(
+    "重录本题？",
+    [
+      el(
+        "p",
+        hasConfirmed
+          ? "你确认新录音后才会替换原录音。原录音仍可试听，也会继续计入进度。"
+          : "录完可以提交检查，再决定是否确认这段录音。",
+      ),
+    ],
+    [
+      closeButton(hasConfirmed ? "保留原录音" : "返回检查结果"),
+      action(
+        "开始重录",
+        () => {
+          closeDialog();
+          retake();
+        },
+        "primary",
+      ),
+    ],
+  );
+}
+
 export function showDraft(draft: CollectionView, plan: CollectionPlanVersion | null): void {
   const content = [el("p", draftProgress(draft, plan))];
   if (plan) {
@@ -156,7 +199,7 @@ export function showDraft(draft: CollectionView, plan: CollectionPlanVersion | n
     const confirmed = new Set(draft.confirmedItemIds.map((id) => id.toLowerCase()));
     const next = plan.items.find((item) => !confirmed.has(item.itemId.toLowerCase()));
     if (next) content.push(el("p", `下一类题目为${categoryLabels[next.category].label}。`));
-    content.push(el("p", "草稿已保存，录音流程开放后可以继续。"));
+    else if (plan.items.length) content.push(el("p", "这份计划的题目已全部确认。"));
   } else {
     content.push(el("p", "这份草稿关联的计划版本当前不可用。"));
   }
@@ -167,6 +210,7 @@ function showCategory(
   plan: CollectionPlanVersion,
   category: Category,
   draft: CollectionView | null,
+  openItem: (itemId: string) => void,
 ): void {
   const label = categoryLabels[category].label;
   const items = plan.items.filter((item) => item.category === category);
@@ -174,7 +218,11 @@ function showCategory(
   const list = el("ol", undefined, "item-list");
   for (const item of items) {
     const row = el("li", item.text);
-    if (confirmed.has(item.itemId.toLowerCase())) row.append(el("small", "已确认"));
+    if (confirmed.has(item.itemId.toLowerCase())) {
+      const open = action("查看录音", () => openItem(item.itemId), "secondary");
+      open.setAttribute("aria-label", `查看「${item.text}」的录音`);
+      row.append(el("small", "已确认"), open);
+    }
     list.append(row);
   }
   const count = items.length ? `共 ${items.length} 题` : "这个计划没有这类题目。";
@@ -224,11 +272,18 @@ function entry(label: string, detail: string, glyph: string, open: () => void): 
 
 let options: readonly CollectionPlanVersion[] | null = null;
 
+interface DraftActions {
+  readonly view: () => void;
+  readonly discard: () => void;
+  readonly openItem: (itemId: string) => void;
+}
+
 export function showPlans(
   plans: readonly CollectionPlanVersion[] | null,
   plan: CollectionPlanVersion | null,
   draft: CollectionView | null,
   locked: boolean,
+  actions: DraftActions,
 ): void {
   catalog.replaceChildren();
   picker.hidden = !plans || plans.length < 2;
@@ -250,7 +305,11 @@ export function showPlans(
   for (const category of categories) {
     const { label, glyph } = categoryLabels[category];
     const count = plan.items.filter((item) => item.category === category).length;
-    list.append(entry(label, `${count} 题`, glyph, () => showCategory(plan, category, saved)));
+    const button = entry(label, `${count} 题`, glyph, () =>
+      showCategory(plan, category, saved, actions.openItem),
+    );
+    button.disabled = locked;
+    list.append(button);
   }
   const { min, max } = plan.estimatedMinutes;
   const minutes = min === max ? `${min} 分钟` : `${min}–${max} 分钟`;
@@ -264,5 +323,15 @@ export function showPlans(
   );
   conditions.setAttribute("aria-haspopup", "dialog");
   catalog.append(list, duration, conditions);
-  if (saved) catalog.append(el("p", draftProgress(saved, plan), "saved-progress"));
+  if (saved) {
+    const draftActions = el("div", undefined, "dialog-actions plan-draft-actions");
+    const view = action("查看采集草稿", actions.view, "secondary");
+    const discard = action("清除草稿", actions.discard, "danger");
+    for (const button of [view, discard]) {
+      button.setAttribute("aria-haspopup", "dialog");
+      button.disabled = locked;
+    }
+    draftActions.append(view, discard);
+    catalog.append(el("p", draftProgress(saved, plan), "saved-progress"), draftActions);
+  }
 }

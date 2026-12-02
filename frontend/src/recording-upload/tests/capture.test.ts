@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { AudioCapture, type CaptureFrame } from "../../audio/capture.ts";
-import { deferred } from "./fixtures.ts";
 
 class Track extends EventTarget {
   stops = 0;
@@ -28,7 +27,7 @@ class SampleNode extends EventTarget {
   }
 }
 
-function globals(t: TestContext, acquire: () => Promise<Track>) {
+function globals(t: TestContext, acquire: (constraints: MediaStreamConstraints) => Promise<Track>) {
   const nodes: SampleNode[] = [];
   const contexts: { closed: boolean }[] = [];
   class Context extends EventTarget {
@@ -67,14 +66,34 @@ function globals(t: TestContext, acquire: () => Promise<Track>) {
   replace("AudioContext", Context);
   replace("navigator", {
     mediaDevices: {
-      getUserMedia: async () => {
-        const track = await acquire();
+      getUserMedia: async (constraints: MediaStreamConstraints) => {
+        const track = await acquire(constraints);
         return { getAudioTracks: () => [track], getTracks: () => [track] };
       },
     },
   });
   return { nodes, contexts };
 }
+
+test("质量检查录音关闭浏览器增益、降噪和回声消除", async (t) => {
+  let requested: MediaStreamConstraints | undefined;
+  globals(t, async (constraints) => {
+    requested = constraints;
+    return new Track();
+  });
+  const capture = new AudioCapture();
+  t.after(() => capture.cancel());
+  const options = { maximumMs: 1000, preserveLevels: true };
+  assert.equal(await capture.start(options), true);
+  assert.deepEqual(requested, {
+    audio: {
+      autoGainControl: { exact: false },
+      noiseSuppression: { exact: false },
+      echoCancellation: { exact: false },
+    },
+    video: false,
+  });
+});
 
 test("实际收到的样本决定毫秒、均方根幅值和PCM字节，结束即释放采样节点、音轨与上下文", async (t) => {
   const track = new Track();
@@ -109,19 +128,20 @@ test("实际收到的样本决定毫秒、均方根幅值和PCM字节，结束�
 });
 
 test("麦克风授权迟到时只释放旧音轨，随后开始的采样保持独立", async (t) => {
-  const pending = deferred<Track>(),
-    old = new Track(),
+  let allowOld: (track: Track) => void = () => {};
+  const pending = new Promise<Track>((resolve) => {
+    allowOld = resolve;
+  });
+  const old = new Track(),
     latest = new Track();
   let requests = 0;
-  const { contexts } = globals(t, () =>
-    ++requests === 1 ? pending.promise : Promise.resolve(latest),
-  );
+  const { contexts } = globals(t, () => (++requests === 1 ? pending : Promise.resolve(latest)));
   const input = new AudioCapture();
   t.after(() => input.cancel());
   const opening = input.start();
   input.cancel();
   assert.equal(await input.start(), true);
-  pending.resolve(old);
+  allowOld(old);
   assert.equal(await opening, false);
   assert.equal(old.stops, 1);
   assert.equal(latest.stops, 0);

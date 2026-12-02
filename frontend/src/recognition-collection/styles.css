@@ -301,6 +301,10 @@ select:disabled {
   font-weight: 650;
 }
 
+.plan-draft-actions {
+  padding-inline: 0.45rem;
+}
+
 .draft-card {
   margin-top: 0.95rem;
   padding: 0.8rem 1rem;
@@ -419,6 +423,10 @@ dialog p + p {
   margin-inline-start: 0.6rem;
   color: var(--muted);
   font-size: 0.83em;
+}
+
+.item-list button {
+  margin-inline-start: 0.5rem;
 }
 
 @media (hover: hover) {

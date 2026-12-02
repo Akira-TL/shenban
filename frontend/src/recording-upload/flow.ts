@@ -12,7 +12,19 @@ import {
 } from "./client.ts";
 import type { UploadPayload } from "./client.ts";
 import { RecordingError } from "./contracts.ts";
-import type { RecordingJob, RecordingScope, Reservation, RecordingPhase } from "./contracts.ts";
+import type {
+  RecordingJob,
+  RecordingPhase,
+  RecordingPurpose,
+  RecordingScope,
+  Reservation,
+} from "./contracts.ts";
+
+interface RecordingAuthorization {
+  readonly purpose: RecordingPurpose;
+  readonly sessionId?: string;
+  readonly consentId?: string;
+}
 
 interface Submission {
   readonly reserveKey: string;
@@ -51,6 +63,7 @@ export class RecordingFlow {
       AudioCapture,
       "prepare" | "start" | "finish" | "cancel"
     > = new AudioCapture(),
+    private readonly authorization: RecordingAuthorization = { purpose: "service" },
   ) {}
 
   get active(): boolean {
@@ -137,14 +150,18 @@ export class RecordingFlow {
       const next = await recordingScope(
         this.child,
         AbortSignal.any([request.signal, AbortSignal.timeout(15000)]),
+        this.authorization.purpose,
       );
       if (!this.current(request)) return null;
       const old = this.scope;
+      const { sessionId, consentId } = this.authorization;
       if (
-        old &&
-        (!sameId(old.sessionId, next.sessionId) ||
-          !sameId(old.context.consentId, next.context.consentId) ||
-          old.origin !== next.origin)
+        (sessionId && !sameId(sessionId, next.sessionId)) ||
+        (consentId && !sameId(consentId, next.context.consentId)) ||
+        (old &&
+          (!sameId(old.sessionId, next.sessionId) ||
+            !sameId(old.context.consentId, next.context.consentId) ||
+            old.origin !== next.origin))
       )
         throw new RecordingError("儿童会话或录音用途同意已变化，请重新打开录音。", 403);
       clearTimeout(this.expiry);
@@ -195,6 +212,7 @@ export class RecordingFlow {
     try {
       const started = await this.capture.start({
         maximumMs: scope.context.maxDurationMs,
+        preserveLevels: scope.context.purpose !== "service",
         frame: (frame: CaptureFrame) => {
           if (!this.current(request)) return;
           this.durationMs = frame.durationMs;

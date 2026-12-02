@@ -7,6 +7,7 @@ export interface CaptureFrame {
 
 export interface CaptureOptions {
   readonly maximumMs?: number;
+  readonly preserveLevels?: boolean;
   readonly frame?: (value: CaptureFrame) => void;
   readonly interrupted?: (message: string) => void;
   readonly limit?: () => void;
@@ -165,8 +166,15 @@ export class AudioCapture {
       15000,
     );
     try {
+      const audio: boolean | MediaTrackConstraints = options.preserveLevels
+        ? {
+            autoGainControl: { exact: false },
+            noiseSuppression: { exact: false },
+            echoCancellation: { exact: false },
+          }
+        : true;
       const acquire = navigator.mediaDevices
-        .getUserMedia({ audio: true, video: false })
+        .getUserMedia({ audio, video: false })
         .then((stream) => {
           if (this.input !== input) {
             stream.getTracks().forEach((track) => track.stop());

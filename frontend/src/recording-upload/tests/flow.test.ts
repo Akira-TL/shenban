@@ -16,6 +16,7 @@ import {
   record,
   reply,
   reservation,
+  session,
   setup,
   upload,
   workspace,
@@ -260,4 +261,55 @@ test("恶意上传路径和串儿童任务回执均被拒绝", async (t) => {
   await flow.submit();
   assert.equal(flow.phase, "job-error");
   assert.equal(flow.job, null);
+});
+
+test("跟读录音以适配用途核验、预留和读取处理回执", async (t) => {
+  const purpose = "recognition_adaptation";
+  const captureContext = config.replace("purpose=service", `purpose=${purpose}`);
+  let echoedPurpose: "service" | typeof purpose = "service";
+  const { flow, calls, writes } = setup(
+    t,
+    ({ url }) => {
+      if (url === workspace) return mode(session, child, false);
+      if (url === captureContext) return reply({ ...context, purpose });
+      if (url.endsWith(jobId)) {
+        const value = job("succeeded");
+        return reply(
+          { ...value, inputSnapshot: { ...value.inputSnapshot, purpose: echoedPurpose } },
+          200,
+          2,
+        );
+      }
+    },
+    { purpose, sessionId: session, consentId: consent },
+  );
+  await record(flow);
+  assert.equal(flow.phase, "review");
+  assert.deepEqual(writes(), []);
+  await flow.submit();
+  assert.equal(flow.phase, "job-error");
+  assert.equal(JSON.parse(String(writes()[0]?.init.body)).purpose, purpose);
+  assert.ok(calls.every(({ url }) => url !== config));
+  echoedPurpose = purpose;
+  await flow.queryJob();
+  assert.equal(flow.phase, "succeeded");
+  assert.equal(flow.job?.resultRef, id(7));
+  assert.equal(writes().filter((call) => call.url === base).length, 1);
+});
+
+test("跟读录音拒绝和采集草稿绑定不一致的录音同意", async (t) => {
+  const purpose = "recognition_adaptation";
+  const captureContext = config.replace("purpose=service", `purpose=${purpose}`);
+  const { flow, capture, writes } = setup(
+    t,
+    ({ url }) =>
+      url === captureContext ? reply({ ...context, purpose, consentId: id(99) }) : undefined,
+    { purpose, sessionId: session, consentId: consent },
+  );
+  await flow.open();
+  await flow.start();
+  assert.equal(flow.phase, "unavailable");
+  assert.match(flow.message, /录音用途同意已变化/);
+  assert.equal(capture.starts, 0);
+  assert.deepEqual(writes(), []);
 });

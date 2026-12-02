@@ -121,6 +121,7 @@ export interface Call {
 export function setup(
   t: TestContext,
   route?: (call: Call) => Response | Promise<Response> | undefined,
+  authorization?: ConstructorParameters<typeof RecordingFlow>[3],
 ) {
   const capture = new Capture();
   const selection = { child };
@@ -129,6 +130,7 @@ export function setup(
     () => selection.child,
     () => {},
     capture,
+    authorization,
   );
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init: RequestInit = {}) => {
     const call = { url: String(url), init };

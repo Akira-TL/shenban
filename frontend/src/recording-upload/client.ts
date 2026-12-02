@@ -4,7 +4,7 @@ import { isEmptyGrantMeta, isGrantReadMeta, isGrantReply } from "../grants/api/m
 import { isUuid, noLaterThan, sameId } from "../grants/api/primitives.ts";
 import type { ApiMeta } from "../member-invitations/contracts.ts";
 import { isAccepted, isContext, isJob, isReservation, RecordingError } from "./contracts.ts";
-import type { RecordingScope, Reservation } from "./contracts.ts";
+import type { RecordingPurpose, RecordingScope, Reservation } from "./contracts.ts";
 
 const base = "/api/v1/recordings/uploads";
 const invalid = () => new RecordingError("录音服务返回的对象、版本或内容不完整，请重新核对。");
@@ -80,21 +80,26 @@ async function envelope<T, M extends ApiMeta>(
 export async function recordingScope(
   childId: string,
   signal: AbortSignal,
+  purpose: RecordingPurpose = "service",
 ): Promise<RecordingScope> {
   if (!isUuid(childId)) throw new RecordingError("请先选择当前儿童。", 403);
   const workspace = await readChildMode(signal);
   const child = workspace.data ?? (await fetchChild(childId, signal));
   if (!sameId(child.childId, childId))
     throw new RecordingError("请由监护人进入这个孩子的儿童工作区。", 403);
-  if (!child.capabilities.includes("expression.audio"))
+  const expression = purpose === "service";
+  if (expression && !child.capabilities.includes("expression.audio"))
     throw new RecordingError("当前孩子尚未启用录音，可以打字或使用快捷短语。", 403);
-  const path = `/api/v1/children/${childId}/recording-upload-context?purpose=service`;
+  const path = `/api/v1/children/${childId}/recording-upload-context?purpose=${purpose}`;
   const reply = await envelope(await exchange(path, 200, signal), isContext, isEmptyGrantMeta);
   const context = reply.data;
-  if (!sameId(context.childId, childId)) throw invalid();
+  if (!sameId(context.childId, childId) || context.purpose !== purpose) throw invalid();
   if (!context.available || context.fixtureOnly)
     throw new RecordingError(
-      context.reason ?? "当前尚未开放麦克风采集。可以继续打字或使用快捷短语。",
+      context.reason ??
+        (expression
+          ? "当前尚未开放麦克风采集。可以继续打字或使用快捷短语。"
+          : "当前尚未开放跟读录音，可以稍后采集。"),
       403,
     );
   const checked = await readChildMode(signal);
@@ -103,7 +108,7 @@ export async function recordingScope(
     (checked.data &&
       (!sameId(checked.data.childId, childId) ||
         checked.data.dataOrigin !== child.dataOrigin ||
-        !checked.data.capabilities.includes("expression.audio"))) ||
+        (expression && !checked.data.capabilities.includes("expression.audio")))) ||
     !sameId(checked.meta.sessionId, workspace.meta.sessionId)
   )
     throw new RecordingError("核验期间儿童会话已变化。", 403);
@@ -177,7 +182,7 @@ export async function reserveUpload(
 ) {
   const body = {
     childId: scope.childId,
-    purpose: "service",
+    purpose: scope.context.purpose,
     consentId: scope.context.consentId,
     mime: scope.context.mime,
     byteSize: clip.wav.size,
@@ -245,6 +250,7 @@ export async function readProcessingJob(
     !sameId(job.jobId, id) ||
     !sameId(job.childId, scope.childId) ||
     !sameId(job.inputSnapshot.uploadId, upload) ||
+    job.inputSnapshot.purpose !== scope.context.purpose ||
     job.dataOrigin !== scope.origin ||
     reply.meta.revision !== job.revision ||
     !noLaterThan(job.updatedAt, reply.meta.serverTime)

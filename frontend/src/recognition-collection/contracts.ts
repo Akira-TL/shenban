@@ -11,7 +11,7 @@ import { uniqueIds } from "../grants/api/primitives.ts";
 export const categories = ["syllable", "word", "sentence"] as const;
 export type Category = (typeof categories)[number];
 
-interface CollectionItem {
+export interface CollectionItem {
   readonly itemId: string;
   readonly category: Category;
   readonly contentVersionId: string;
@@ -112,7 +112,7 @@ function isMinutes(value: unknown): value is CollectionPlanVersion["estimatedMin
   );
 }
 
-function isPlan(value: unknown): value is CollectionPlanVersion {
+export function isPlan(value: unknown): value is CollectionPlanVersion {
   return (
     isObject(value) &&
     "collectionPlanVersionId" in value &&

@@ -42,7 +42,7 @@ const errors: Readonly<Record<number, string>> = {
   429: "采集请求较频繁，请稍候重试。",
 };
 
-async function exchange<T, M extends ApiMeta>(
+export async function exchange<T, M extends ApiMeta>(
   path: string,
   status: number,
   guard: (data: unknown) => data is T,

@@ -29,9 +29,15 @@ export type RecordingPhase =
   | "cancelled"
   | "interrupted";
 
+export type RecordingPurpose = "service" | "recognition_adaptation";
+
+function isRecordingPurpose(value: unknown): value is RecordingPurpose {
+  return value === "service" || value === "recognition_adaptation";
+}
+
 export interface UploadContext {
   readonly childId: string;
-  readonly purpose: "service";
+  readonly purpose: RecordingPurpose;
   readonly consentId: string;
   readonly available: boolean;
   readonly fixtureOnly: boolean;
@@ -65,7 +71,7 @@ export interface RecordingJob {
   readonly jobId: string;
   readonly childId: string;
   readonly kind: "recording_processing";
-  readonly inputSnapshot: { readonly uploadId: string; readonly purpose: "service" };
+  readonly inputSnapshot: { readonly uploadId: string; readonly purpose: RecordingPurpose };
   readonly status: JobStatus;
   readonly resultRef: string | null;
   readonly errorCode: string | null;
@@ -102,7 +108,7 @@ export function isContext(value: unknown): value is UploadContext {
       "channels",
     ]) &&
     isUuid(value.childId) &&
-    value.purpose === "service" &&
+    isRecordingPurpose(value.purpose) &&
     isUuid(value.consentId) &&
     typeof value.available === "boolean" &&
     typeof value.fixtureOnly === "boolean" &&
@@ -158,7 +164,7 @@ export function isJob(value: unknown): value is RecordingJob {
     value.kind === "recording_processing" &&
     fields(value.inputSnapshot, ["uploadId", "purpose"]) &&
     isUuid(value.inputSnapshot.uploadId) &&
-    value.inputSnapshot.purpose === "service" &&
+    isRecordingPurpose(value.inputSnapshot.purpose) &&
     value.progress === null &&
     value.parentJobId === null &&
     (value.status === "succeeded" ? isUuid(value.resultRef) : value.resultRef === null) &&
