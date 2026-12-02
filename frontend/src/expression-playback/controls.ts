@@ -13,6 +13,7 @@ import {
   type Preset,
 } from "./api.ts";
 import "./style.css";
+import { readPlaybackWaveform, type PlaybackWaveform } from "./waveform.ts";
 
 type Stage =
   PlaybackStatus | "loading" | "unavailable" | "ready" | "requesting" | "changing" | "uncertain";
@@ -72,12 +73,29 @@ export class PlaybackControls {
   private readonly status = document.querySelector<HTMLElement>("#product-playback-status")!;
   private readonly duration = document.querySelector<HTMLElement>("#product-playback-time")!;
   private readonly stopButton = document.querySelector<HTMLButtonElement>("#stop-playback")!;
+  private readonly meter = document.querySelector<HTMLElement>("#product-playback-waveform")!;
+  private readonly bars = Array.from({ length: 15 }, () => document.createElement("span"));
+  private readonly reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  private samples: PlaybackWaveform | null = null;
+  private url: string | null = null;
+  private frame = 0;
   private run: Run | null = null;
 
   constructor(
     private readonly model: () => Confirmed | null,
     private readonly context: () => ConfirmationContext | null,
   ) {
+    this.meter.append(...this.bars);
+    elements.confirmed.addEventListener("click", () => this.toggleCard());
+    elements.confirmed.addEventListener("keydown", (event) => {
+      if (
+        (event.key === "Enter" || event.key === " ") &&
+        elements.confirmed.getAttribute("role") === "button"
+      ) {
+        event.preventDefault();
+        this.toggleCard();
+      }
+    });
     this.stopButton.addEventListener("click", () => this.stop("stopped"));
     this.audio.addEventListener("playing", () => {
       const run = this.run;
@@ -141,6 +159,7 @@ export class PlaybackControls {
     const position = run ? this.position(run) : 0;
     this.release();
     this.panel.hidden = true;
+    this.showCardControl(false);
     if (!run) return;
     run.controller.abort();
     if (run.playbackId && run.binding && run.csrf && !terminal(run.stage) && !run.closing) {
@@ -169,6 +188,25 @@ export class PlaybackControls {
       await this.playAudio(run, "resumed");
     } else if (run.stage === "ready" || terminal(run.stage)) {
       await this.start(run);
+    }
+  }
+
+  private toggleCard(): void {
+    if (this.run?.stage === "playing" || this.run?.stage === "paused") void this.toggle();
+  }
+
+  private showCardControl(enabled: boolean, run?: Run): void {
+    const card = elements.confirmed;
+    card.classList.toggle("playback-card-control", enabled);
+    if (enabled && run) {
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute(
+        "aria-label",
+        run.model.text + "，" + (run.stage === "playing" ? "暂停播报" : "继续播报"),
+      );
+    } else {
+      for (const attribute of ["tabindex", "role", "aria-label"]) card.removeAttribute(attribute);
     }
   }
 
@@ -228,10 +266,19 @@ export class PlaybackControls {
       if (!this.live(run)) return;
       run.playbackId = accepted.playbackId;
       run.requestKey = null;
-      this.audio.src = accepted.audioUrl;
+      const samples = await readPlaybackWaveform(accepted.audioUrl, run.controller.signal);
+      await playbackIdentity(run.context, run.controller.signal);
+      if (!this.live(run) || run.closing) return;
+      this.samples = samples;
+      this.url = URL.createObjectURL(samples.blob);
+      this.audio.src = this.url;
       await this.playAudio(run, "started");
     } catch {
       if (!this.live(run)) return;
+      if (run.playbackId) {
+        this.stop("failed");
+        return;
+      }
       run.stage = "ready";
       run.note = "还未核对到播放请求。可以重试。";
       this.paint();
@@ -264,6 +311,36 @@ export class PlaybackControls {
       this.audio.removeAttribute("src");
       this.audio.load();
     }
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.url = null;
+    this.samples = null;
+    this.draw(false);
+  }
+
+  private draw(enabled: boolean): void {
+    this.meter.hidden = !enabled || !this.samples || this.reduceMotion.matches;
+    if (this.meter.hidden) {
+      if (this.frame) window.cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    } else if (!this.frame) this.frame = window.requestAnimationFrame(() => this.renderSamples());
+  }
+
+  private renderSamples(): void {
+    this.frame = 0;
+    const samples = this.samples;
+    if (
+      !samples ||
+      !this.live(this.run) ||
+      this.run.stage !== "playing" ||
+      this.reduceMotion.matches
+    )
+      return;
+    const index = Math.floor(this.audio.currentTime / samples.interval);
+    this.bars.forEach((bar, offset) => {
+      const sample = samples.amplitudes[index - this.bars.length + offset + 1] ?? 0;
+      bar.style.setProperty("--amplitude", String(Math.min(1, 0.07 + sample * 5)));
+    });
+    this.draw(true);
   }
 
   private position(run: Run): number {
@@ -343,5 +420,7 @@ export class PlaybackControls {
               ? "重新检查预设"
               : "通过手机播报";
     this.stopButton.hidden = !(run.stage === "playing" || run.stage === "paused");
+    this.showCardControl(run.stage === "playing" || run.stage === "paused", run);
+    this.draw(run.stage === "playing");
   }
 }

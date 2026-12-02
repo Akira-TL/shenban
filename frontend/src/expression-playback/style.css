@@ -16,3 +16,42 @@
 #product-playback-time {
   font-variant-numeric: tabular-nums;
 }
+
+#product-playback-waveform {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+  min-block-size: 36px;
+  margin-block-start: 0.35rem;
+}
+
+#product-playback-waveform[hidden] {
+  display: none;
+}
+
+#product-playback-waveform span {
+  width: 5px;
+  height: 32px;
+  border-radius: 6px;
+  transform: scaleY(var(--amplitude, 0.07));
+  background: linear-gradient(#13ace7, #754cec);
+}
+
+.playback-card-control {
+  cursor: pointer;
+}
+
+.playback-card-control:focus-visible {
+  outline: 3px solid #235db4;
+  outline-offset: 4px;
+}
+
+.screen--show .show-actions {
+  display: grid;
+  width: min(100%, 30rem);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.screen--show #stop-playback {
+  grid-column: 1 / -1;
+}
