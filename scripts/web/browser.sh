@@ -33,6 +33,14 @@ if [[ -n "${SHENBAN_BROWSER_FIXTURE_WAV:-}" ]]; then
     exit 1
   fi
   browser_root="$output_root/communication-browser-recording-fixture"
+  fixture_instance="${SHENBAN_BROWSER_FIXTURE_INSTANCE:-}"
+  if [[ -n "$fixture_instance" ]]; then
+    if [[ ! "$fixture_instance" =~ ^[a-z][a-z0-9-]{0,31}$ ]]; then
+      printf '%s\n' '隔离采音浏览器实例名无效' >&2
+      exit 1
+    fi
+    browser_root="$browser_root-$fixture_instance"
+  fi
   fixture_args=(--use-fake-device-for-media-stream "--use-file-for-fake-audio-capture=$fixture_path")
 fi
 mkdir -p "$browser_root/cache" "$browser_root/config" "$browser_root/data" logs
