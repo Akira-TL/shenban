@@ -40,6 +40,7 @@ from shenban.product.recognition_profiles.service import Profiles
 from shenban.product.recording_uploads import mount_recording_uploads
 from shenban.product.recording_uploads.service import UploadService
 from shenban.product.recordings import mount_recording_media
+from shenban.product.recovery.ledger import initialize
 from shenban.product.scenes import mount_scenes
 
 
@@ -138,4 +139,5 @@ def mount_product(
     mount_deletion_requests(router, access)
     mount_playback(router, access, expressions)
     mount_recognition(router, access, recognition)
+    initialize(settings)
     app.include_router(router)

@@ -12,6 +12,7 @@ from shenban.product.expression_sessions.repository import transaction
 from shenban.product.grants.ownership import PRIMARY_CHILDREN, primary_parameters, require_owner
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
+from shenban.product.recovery.ledger import deletion_transaction, remember
 
 
 def subjects(access: ProductAccess, session: ActiveSession) -> tuple[DeletionSubject, ...]:
@@ -48,7 +49,7 @@ def submit(
     child_id = str(scope.child_id)
     fingerprint = secret_digest(json.dumps((scope.model_dump(mode="json"), body.reason, body.guardian_proof_ref)))
     job_id = str(uuid4())
-    with transaction(access.settings, write=True) as connection:
+    with deletion_transaction(access.settings) as connection:
         now = access.clock()
         owner = require_owner(
             connection, access.settings, access.identities, session, child_id, now, include_archived=True
@@ -110,6 +111,7 @@ def submit(
             raise repository.missing()
         result = repository.receipt(connection, saved)
         repository.audit(connection, result.job, actor, request_id, "queued")
+        remember(connection, job_id)
         return result
 
 

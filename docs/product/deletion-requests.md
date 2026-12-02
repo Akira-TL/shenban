@@ -65,3 +65,9 @@
 2026-12-03 在新的隔离库用缓存的 Whisper-small 在中央处理器上完成两步真实适配，得到第一版和 462,088 字节的权重文件。家长页实际提交个人识别档案与样本删除。目录有读取锁时，档案、原适配任务和样本已失权，文件保留且回执仍待处置。释放锁后实际移除权重与运行目录，页面显示清理一个版本和三条样本。三份原音仍在原存储，媒体接口返回 206。重新确认这些录音并实际训练后取得版本 2，旧任务仍不可读取。证据见 `logs/deletion-adaptation-r13-train.log`、`logs/deletion-adaptation-r13-published.log` 和 `logs/deletion-adaptation-r13-next-version.log`。
 
 第二个隔离库实际进入训练阶段时提交原音删除。原任务读取和重试立即拒绝。进程退出后清理运行目录、三份原音和样本，未生成个人权重。证据见 `logs/deletion-adaptation-r13-running.log`。以上验收使用合成资料和本机二次凭证。[个人适配执行说明](personal-adaptation.md)
+
+### 独立删除清单
+
+`scripts/api/start.sh` 默认在资料库旁创建 `<资料库路径>.erasure.sqlite3`。通过 `SHENBAN_ERASURE_LEDGER` 可指定运行账号拥有的独立私有文件。保存或恢复业务备份时须单独保管这份持续更新的删除清单。初次绑定会补录业务库现存的 API-74 受理任务。绑定之前的业务快照需要另行核对历史覆盖。
+
+受理 API-74 时，SQLite 在一个附加数据库事务内持久保存任务、业务封锁及独立清单。清单保存范围、目标标识和最小处置关联。凭证、证明引用、申请理由及资料正文留在原有业务边界。两个文件均采用磁盘回滚日志和 `EXTRA` 同步级别。清单写入失败时，申请、封锁和证明消费均回滚，原操作可重试。已绑定的资料库启动时须核对清单标识和序号，旧快照须先完成删除重放。[SQLite 附加数据库](https://www.sqlite.org/lang_attach.html) · [SQLite 同步级别](https://www.sqlite.org/pragma.html#pragma_synchronous)

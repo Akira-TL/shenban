@@ -27,9 +27,11 @@ class ProductSettings:
     member_gateway_url: str | None = None
     member_gateway_token: str | None = field(default=None, repr=False)
     invitation_signing_key: str | None = field(default=None, repr=False)
+    erasure_ledger_path: Path | None = None
 
     @classmethod
     def from_environment(cls) -> Self:
+        erasure_ledger = os.environ.get("SHENBAN_ERASURE_LEDGER")
         return cls(
             database_path=Path(os.environ.get("SHENBAN_PRODUCT_DATABASE", "outputs/product/state.sqlite3")),
             secure_cookie=os.environ.get("SHENBAN_INSECURE_LOCAL_COOKIE") != "1",
@@ -39,6 +41,7 @@ class ProductSettings:
             member_gateway_url=os.environ.get("SHENBAN_MEMBER_GATEWAY_URL"),
             member_gateway_token=os.environ.get("SHENBAN_MEMBER_GATEWAY_TOKEN"),
             invitation_signing_key=os.environ.get("SHENBAN_INVITATION_SIGNING_KEY"),
+            erasure_ledger_path=Path(erasure_ledger) if erasure_ledger else None,
         )
 
     @property

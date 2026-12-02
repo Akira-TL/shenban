@@ -32,6 +32,8 @@ export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
 export SHENBAN_INSECURE_LOCAL_COOKIE="${SHENBAN_INSECURE_LOCAL_COOKIE:-1}"
 export SHENBAN_ALLOW_SYNTHETIC_DATA="${SHENBAN_ALLOW_SYNTHETIC_DATA:-1}"
+product_database="${SHENBAN_PRODUCT_DATABASE:-outputs/product/state.sqlite3}"
+export SHENBAN_ERASURE_LEDGER="${SHENBAN_ERASURE_LEDGER:-${product_database}.erasure.sqlite3}"
 port="${SHENBAN_API_PORT:-8765}"
 printf '本地演示：http://127.0.0.1:%s；日志：logs/%s.log\n' "$port" "$instance"
 uv run --no-cache --frozen --no-sync python -m uvicorn shenban.api.app:create_app \
