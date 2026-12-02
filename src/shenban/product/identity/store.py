@@ -93,6 +93,15 @@ class IdentityStore:
             connection.executescript(SCHEMA)
             connection.executescript(ORGANIZATION_SCHEMA)
             connection.executescript(AUDIT_SCHEMA)
+            subject_index = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='index' AND tbl_name='identity_users' "
+                "AND name='identity_provider_subject'"
+            ).fetchone()
+            if (
+                subject_index
+                and not connection.execute("SELECT 1 FROM identity_users WHERE identity_subject='' LIMIT 1").fetchone()
+            ):
+                return
             connection.execute("BEGIN IMMEDIATE")
             columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(identity_users)")}
             if "identity_provider" not in columns:
