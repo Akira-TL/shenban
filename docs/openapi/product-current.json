@@ -1899,7 +1899,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__"
+                  "$ref": "#/components/schemas/ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__"
                 }
               }
             }
@@ -7898,6 +7898,306 @@
           }
         }
       }
+    },
+    "/api/v1/expression-sessions/{session_id}/recognize": {
+      "post": {
+        "summary": "Recognize",
+        "operationId": "recognize_api_v1_expression_sessions__session_id__recognize_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_InferenceAccepted_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/retry": {
+      "post": {
+        "summary": "Retry",
+        "operationId": "retry_api_v1_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_RecognitionJob_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/expression-sessions/{session_id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "cancel_api_v1_expression_sessions__session_id__cancel_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpectedVersion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_ExpressionSession_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8532,6 +8832,23 @@
         ],
         "title": "ApiReply[GrantView]"
       },
+      "ApiReply_InferenceAccepted_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/InferenceAccepted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[InferenceAccepted]"
+      },
       "ApiReply_JobAccepted_": {
         "properties": {
           "data": {
@@ -8719,6 +9036,23 @@
         ],
         "title": "ApiReply[ReadingProgress]"
       },
+      "ApiReply_RecognitionJob_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RecognitionJob"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[RecognitionJob]"
+      },
       "ApiReply_RecordingView_": {
         "properties": {
           "data": {
@@ -8787,7 +9121,7 @@
         ],
         "title": "ApiReply[SceneView]"
       },
-      "ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__": {
+      "ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__": {
         "properties": {
           "data": {
             "anyOf": [
@@ -8799,6 +9133,9 @@
               },
               {
                 "$ref": "#/components/schemas/RecordingDeletionJob"
+              },
+              {
+                "$ref": "#/components/schemas/RecognitionJob"
               }
             ],
             "title": "Data"
@@ -8813,7 +9150,7 @@
           "data",
           "meta"
         ],
-        "title": "ApiReply[Union[ConsentImpactJob, RecordingJob, RecordingDeletionJob]]"
+        "title": "ApiReply[Union[ConsentImpactJob, RecordingJob, RecordingDeletionJob, RecognitionJob]]"
       },
       "ApiReply_Union_InvitationAccepted__FamilyInvitationAccepted__": {
         "properties": {
@@ -9820,6 +10157,7 @@
               "enum": [
                 "expression.text",
                 "expression.phrase",
+                "expression.audio",
                 "reading"
               ]
             },
@@ -11621,6 +11959,21 @@
         ],
         "title": "ErrorResponse"
       },
+      "ExpectedVersion": {
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedRevision"
+        ],
+        "title": "ExpectedVersion"
+      },
       "ExpressionOperation": {
         "properties": {
           "operationId": {
@@ -11750,6 +12103,42 @@
             ],
             "title": "Editdraft"
           },
+          "inferenceJobId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inferencejobid"
+          },
+          "modelVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelversion"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
           "confirmedText": {
             "anyOf": [
               {
@@ -11777,7 +12166,10 @@
             "type": "string",
             "enum": [
               "submitted",
-              "awaiting_confirmation"
+              "recognizing",
+              "awaiting_confirmation",
+              "failed",
+              "cancelled"
             ],
             "title": "Status"
           },
@@ -13219,6 +13611,21 @@
           "roles"
         ],
         "title": "IdentityView"
+      },
+      "InferenceAccepted": {
+        "properties": {
+          "inferenceJobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Inferencejobid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "inferenceJobId"
+        ],
+        "title": "InferenceAccepted"
       },
       "InvitationAccepted": {
         "properties": {
@@ -14876,6 +15283,143 @@
         ],
         "title": "ReadingPrompts"
       },
+      "RecognitionJob": {
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Jobid"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sessionid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "kind": {
+            "type": "string",
+            "const": "expression_recognition",
+            "title": "Kind",
+            "default": "expression_recognition"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "progress": {
+            "type": "null",
+            "title": "Progress"
+          },
+          "parentJobId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentjobid"
+          },
+          "resultRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultref"
+          },
+          "resultRevision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultrevision"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "NO_TRANSCRIPT",
+                  "INFERENCE_UNAVAILABLE",
+                  "INFERENCE_INPUT_UNAVAILABLE",
+                  "INFERENCE_TIMEOUT",
+                  "INFERENCE_ACCESS_LOST"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "modelVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelversion"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jobId",
+          "sessionId",
+          "childId",
+          "status",
+          "parentJobId",
+          "resultRef",
+          "resultRevision",
+          "errorCode",
+          "modelVersion",
+          "createdAt",
+          "updatedAt",
+          "revision"
+        ],
+        "title": "RecognitionJob"
+      },
       "RecordingDeletionInput": {
         "properties": {
           "action": {
@@ -15342,6 +15886,34 @@
           "sha256"
         ],
         "title": "ReserveUpload"
+      },
+      "RetryVersion": {
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedRevision"
+        ],
+        "title": "RetryVersion"
       },
       "RevokeConsent": {
         "properties": {

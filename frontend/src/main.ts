@@ -11,6 +11,7 @@ import { mountSceneNavigation } from "./expression-scenes/navigation.ts";
 import { mountSceneView } from "./expression-scenes/view.ts";
 import { SceneWorkspace } from "./expression-scenes/workspace.ts";
 import "./expression-scenes/styles.css";
+import { RecognitionDialog } from "./expression-recognition/dialog.ts";
 import { ChildRecordingDialog } from "./recording-upload/index.ts";
 import { beginDraft, confirmDraft, revise } from "./state.ts";
 import type { InputSource, Session } from "./state.ts";
@@ -27,13 +28,18 @@ const recorder = new AudioCapture();
 const speech = new StandardSpeech();
 const childContext = new ChildContext(() => {
   childRecording.suspend();
+  recognitionDialog.suspend();
   void scenes.bind();
   clearSession();
   navigate(true, false);
 });
 const currentScenes = () => sceneScope(location.search, childContext.allows("expression.phrase"));
 const inputIdle = () =>
-  session.screen === "speak" && !busy && !recorder.running && !childRecording.active;
+  session.screen === "speak" &&
+  !busy &&
+  !recorder.running &&
+  !childRecording.active &&
+  !recognitionDialog.active;
 const scenes = new SceneWorkspace(currentScenes, () => renderScenes());
 const renderScenes = mountSceneView(scenes, inputIdle, (draft) => {
   if (!inputIdle() || !childContext.allows("expression.phrase")) return;
@@ -44,17 +50,46 @@ const renderScenes = mountSceneView(scenes, inputIdle, (draft) => {
   navigate();
 });
 const renderNavigation = mountSceneNavigation(currentScenes, inputIdle, notify);
+const recognitionDialog = new RecognitionDialog(
+  (audio) => {
+    if (childContext.recordingChild() !== audio.childId || session.screen !== "speak") return;
+    clearAudio();
+    elements.audio.src = "/api/v1/recordings/" + audio.recordingId + "/media?purpose=service";
+    session = {
+      ...beginDraft(audio.text, "recognition", audio.sceneId),
+      expressionSessionId: audio.expressionId,
+    };
+    navigate();
+    notify("请先核对识别文字。当前工作区尚未开放确认播报。");
+  },
+  (cancelled) => {
+    elements.type.click();
+    if (!cancelled) notify("暂未核对原识别的取消结果。可以继续打字。");
+  },
+);
 const childRecording = new ChildRecordingDialog({
   currentChildId: () => childContext.recordingChild(),
-  currentScene: () => scenes.active?.name,
+  currentScene: () => scenes.active,
   beforeOpen: stopPlayback,
   onText: () => elements.type.click(),
   onPhrases: () => document.querySelector<HTMLButtonElement>("#scene-phrases button")?.focus(),
+  onReady: (source) => {
+    if (childContext.recordingChild() !== source.childId) return;
+    if (source.sceneId) recognitionDialog.open({ ...source, sceneId: source.sceneId });
+    else notify("录音已保存。当前交流场景尚未载入。");
+  },
 });
+
+function productRecognitionReview(): boolean {
+  return (
+    session.screen === "review" && session.source === "recognition" && !!session.expressionSessionId
+  );
+}
 
 function updateInputMode(mode: "idle" | "recording" | "busy"): void {
   setRecordMode(mode);
   childContext.render(mode, session.screen === "speak" ? null : session.source);
+  if (productRecognitionReview()) elements.confirm.disabled = true;
   renderScenes();
   renderNavigation();
 }
@@ -65,11 +100,12 @@ function navigate(replace = false, focus = true): void {
     if (replace) history.replaceState(null, "", path);
     else history.pushState(null, "", path);
   }
-  showSession(session, audioUrl !== null, focus);
+  showSession(session, elements.audio.hasAttribute("src"), focus);
   childContext.render(
     busy ? "busy" : recorder.running ? "recording" : "idle",
     session.screen === "speak" ? null : session.source,
   );
+  if (productRecognitionReview()) elements.confirm.disabled = true;
   elements.home.href = childContext.path("/");
   renderScenes();
   renderNavigation();
@@ -89,12 +125,15 @@ function stopPlayback(): void {
 }
 
 function clearAudio(): void {
+  const hadSource = elements.audio.hasAttribute("src");
   elements.audio.removeAttribute("src");
+  if (hadSource) elements.audio.load();
   if (audioUrl) URL.revokeObjectURL(audioUrl);
   audioUrl = null;
 }
 
 function clearSession(): void {
+  recognitionDialog.suspend();
   recorder.cancel();
   stopTimer();
   stopPlayback();
@@ -247,11 +286,17 @@ elements.type.addEventListener("click", () => {
 elements.draft.addEventListener("input", () => {
   elements.confirm.disabled =
     session.screen !== "review" ||
+    productRecognitionReview() ||
     !childContext.allowsSource(session.source) ||
     !elements.draft.value.trim();
 });
 elements.confirm.addEventListener("click", () => {
-  if (session.screen !== "review" || !childContext.allowsSource(session.source)) return;
+  if (
+    session.screen !== "review" ||
+    productRecognitionReview() ||
+    !childContext.allowsSource(session.source)
+  )
+    return;
   try {
     session = confirmDraft({ ...session, text: elements.draft.value });
     notify();
@@ -262,13 +307,16 @@ elements.confirm.addEventListener("click", () => {
   }
 });
 elements.listen.addEventListener("click", () => {
-  if (!audioUrl || session.screen !== "review" || !childContext.allowsSource(session.source))
-    return;
+  const source = elements.audio.getAttribute("src");
+  if (!source || session.screen !== "review" || !childContext.allowsSource(session.source)) return;
   const current = operation;
-  const currentAudio = audioUrl;
   elements.audio.currentTime = 0;
   void elements.audio.play().catch(() => {
-    if (current === operation && session.screen === "review" && currentAudio === audioUrl) {
+    if (
+      current === operation &&
+      session.screen === "review" &&
+      source === elements.audio.getAttribute("src")
+    ) {
       notify("录音暂时无法回放，可以核对文字或重新录制");
     }
   });

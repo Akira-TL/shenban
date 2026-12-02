@@ -5,11 +5,15 @@ import "./style.css";
 
 export interface ChildRecordingOptions {
   readonly currentChildId: () => string | null;
-  readonly currentScene?: () => string | undefined;
+  readonly currentScene?: () => { readonly sceneId: string; readonly name: string } | undefined;
   readonly beforeOpen?: () => void;
   readonly onText: () => void;
   readonly onPhrases: () => void;
-  readonly onReady?: (result: { childId: string; jobId: string; recordingId: string }) => void;
+  readonly onReady?: (result: {
+    childId: string;
+    sceneId: string | null;
+    recordingId: string;
+  }) => void;
 }
 
 export class ChildRecordingDialog {
@@ -18,6 +22,7 @@ export class ChildRecordingDialog {
   private readonly lifetime = new AbortController();
   private readonly bindings = new Map<HTMLElement, () => void>();
   private opener: HTMLElement | null = null;
+  private sceneId: string | null = null;
   private readonly hold = new RecordingHold();
   private confirming = false;
   private opening: Promise<void> = Promise.resolve();
@@ -26,7 +31,11 @@ export class ChildRecordingDialog {
     const view = this.view;
     this.flow = new RecordingFlow(options.currentChildId, () => {
       if (this.flow.phase === "closed") this.hide();
-      else view.render(this.flow, this.hold.sliding);
+      else {
+        view.render(this.flow, this.hold.sliding);
+        if (this.flow.phase === "succeeded" && options.onReady)
+          queueMicrotask(() => this.deliver());
+      }
     });
     const events = this.lifetime;
     view.back.addEventListener("click", () => this.requestClose(), events);
@@ -150,7 +159,9 @@ export class ChildRecordingDialog {
     if (this.lifetime.signal.aborted || document.hidden) return Promise.resolve();
     if (this.view.dialog.open) return this.opening;
     this.options.beforeOpen?.();
-    this.view.setScene(this.options.currentScene?.() ?? "");
+    const scene = this.options.currentScene?.();
+    this.sceneId = scene?.sceneId ?? null;
+    this.view.setScene(scene?.name ?? "");
     this.opening = this.flow.open();
     this.opener =
       opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -199,15 +210,18 @@ export class ChildRecordingDialog {
     else if (flow.phase === "job-error") void flow.queryJob();
     else if (flow.phase === "cancel-error") void flow.cancel();
     else if (flow.phase === "unavailable") this.opening = flow.open();
-    else if (flow.phase === "succeeded" && flow.job?.resultRef) {
-      const job = flow.job;
-      const result = { childId: job.childId, jobId: job.jobId, recordingId: flow.job.resultRef };
-      if (this.options.currentChildId() !== result.childId) {
-        this.suspend();
-        return;
-      }
-      if (this.requestClose()) this.options.onReady?.(result);
+    else if (flow.phase === "succeeded") this.deliver();
+  }
+
+  private deliver(): void {
+    const job = this.flow.job;
+    if (this.flow.phase !== "succeeded" || !job?.resultRef || !this.view.dialog.open) return;
+    if (this.options.currentChildId() !== job.childId) {
+      this.suspend();
+      return;
     }
+    const result = { childId: job.childId, sceneId: this.sceneId, recordingId: job.resultRef };
+    if (this.requestClose()) this.options.onReady?.(result);
   }
 
   requestClose(): boolean {
@@ -237,6 +251,7 @@ export class ChildRecordingDialog {
     if (this.view.dialog.open) this.view.dialog.close();
     this.view.dialog.remove();
     this.opener = null;
+    this.sceneId = null;
   }
 
   suspend(): void {

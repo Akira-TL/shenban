@@ -1,0 +1,116 @@
+.c03-dialog {
+  box-sizing: border-box;
+  margin: auto;
+  width: min(100%, 27rem);
+  max-width: 100%;
+  max-height: 100dvh;
+  padding: 1.1rem 1.2rem max(1.3rem, env(safe-area-inset-bottom));
+  overflow: auto;
+  border: 1px solid #dbe4f5;
+  border-radius: 1.5rem;
+  color: #172853;
+  background: linear-gradient(140deg, #f6faff, #e6f3fe 49%, #eee7fb);
+  font-family: "Noto Sans SC Variable", system-ui, sans-serif;
+  box-shadow: 0 18px 70px #24395936;
+}
+.c03-dialog::backdrop {
+  background: #15284578;
+}
+.c03-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.c03-dialog button {
+  min-height: 48px;
+  font: inherit;
+  cursor: pointer;
+}
+.c03-dialog :focus-visible {
+  outline: 3px solid #2057ad;
+  outline-offset: 3px;
+}
+.c03-back {
+  justify-self: start;
+  padding: 0.15rem 0.65rem;
+  border: 0;
+  color: #31517f;
+  background: transparent;
+}
+.c03-companion {
+  display: block;
+  width: min(72%, 14rem);
+  max-height: 11rem;
+  object-fit: contain;
+  margin: 0.2rem auto;
+}
+.c03-title {
+  margin: 0 auto;
+  font-size: clamp(1.6rem, 6vw, 2.1rem);
+  text-align: center;
+}
+.c03-description {
+  text-align: center;
+  line-height: 1.55;
+  color: #394c75;
+}
+.c03-steps {
+  margin: 1.1rem 0;
+  padding: 0.3rem 1.05rem;
+  border: 1px solid #fff;
+  border-radius: 1.2rem;
+  background: #ffffffdb;
+}
+.c03-steps p {
+  margin: 0;
+  padding: 0.85rem 0;
+}
+.c03-received {
+  border-bottom: 1px solid #dce7f5;
+}
+.c03-stage {
+  font-weight: 650;
+}
+.c03-actions {
+  display: grid;
+  gap: 0.65rem;
+}
+.c03-primary,
+.c03-secondary {
+  padding: 0.6rem 0.8rem;
+  border-radius: 2rem;
+}
+.c03-primary {
+  border: 0;
+  color: #fff;
+  background: linear-gradient(105deg, #156cb2, #464abc 75%, #6641b0);
+}
+.c03-secondary {
+  border: 1px solid #b6c8e2;
+  color: #25487b;
+  background: #f8faff;
+}
+.c03-actions [hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .c03-dialog[data-running] .c03-companion {
+    animation: c03-companion-float 3.2s ease-in-out infinite;
+  }
+}
+@keyframes c03-companion-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@media (max-width: 480px) {
+  .c03-dialog {
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+}
