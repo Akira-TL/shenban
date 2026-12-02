@@ -1,7 +1,7 @@
 import { action, el, icon } from "../../reading/ui/dom.ts";
 import type { RecordingFlow } from "../../recording-upload/flow.ts";
 import type { CaptureAudio } from "./audio.ts";
-import { purpose } from "./contracts.ts";
+import { sampleMediaPath } from "./api.ts";
 import type { CheckResult, QualityReport, SampleView } from "./contracts.ts";
 import type { CaptureFlow, QualityState } from "./flow.ts";
 
@@ -31,10 +31,6 @@ const reasons = new Map([
 
 const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 3 });
 
-function mediaPath(sample?: SampleView): string | null {
-  return sample ? `/api/v1/recordings/${sample.recordingId}/media?purpose=${purpose}` : null;
-}
-
 function qualityDetails(report: QualityReport): HTMLElement {
   const details = el("details", undefined, "capture-details");
   const metrics = el("dl", undefined, "capture-metrics");
@@ -56,7 +52,7 @@ function qualityDetails(report: QualityReport): HTMLElement {
   return details;
 }
 
-type QualityAction = "confirm" | "retry" | "advance" | "leave";
+type QualityAction = "confirm" | "retry" | "advance";
 interface Presentation {
   readonly title: string;
   readonly tone: "waiting" | "accepted" | "attention";
@@ -186,8 +182,10 @@ export class QualityView {
   constructor(
     private readonly flow: CaptureFlow,
     private readonly audio: CaptureAudio,
-    private readonly leave: () => void,
+    leave: () => void,
+    backLabel: string,
     rerecord: () => void,
+    private readonly confirm: () => void,
   ) {
     this.headline.setAttribute("aria-live", "polite");
     this.audioStatus.setAttribute("role", "status");
@@ -197,7 +195,7 @@ export class QualityView {
     this.prior.append(icon("play"), this.priorLabel);
     this.retake = action("重录本题", rerecord, "capture-outline");
     const actions = el("div", undefined, "quality-actions");
-    actions.append(this.primary, this.retake, action("返回采集计划", leave, "later"));
+    actions.append(this.primary, this.retake, action(backLabel, leave, "later"));
     this.element.append(
       this.mark,
       this.headline,
@@ -219,20 +217,17 @@ export class QualityView {
         this.flow.retry();
         break;
       case "confirm":
-        this.flow.confirm();
+        this.confirm();
         break;
       case "advance":
         this.flow.advance();
-        break;
-      case "leave":
-        this.leave();
         break;
     }
   }
 
   private play(previous: boolean): void {
-    const path = mediaPath(previous ? this.flow.previous : this.display?.sample);
-    if (path) this.audio.toggle(path, previous ? "原录音" : "这段录音");
+    const sample = previous ? this.flow.previous : this.display?.sample;
+    if (sample) this.audio.toggle(sampleMediaPath(sample), previous ? "原录音" : "这段录音");
   }
 
   private showReport(report: QualityReport | null): void {
@@ -271,13 +266,13 @@ export class QualityView {
 
   render(state: QualityState): void {
     const display = presentation(state, this.flow.recording);
-    const confirmed = display.sample?.confirmed ?? false;
-    const hasRemaining =
-      this.flow.context.collection.confirmedItemIds.length < this.flow.context.plan.items.length;
+    const toSamples = this.flow.goesToSamples;
     this.display =
-      confirmed && !hasRemaining
-        ? { ...display, action: "leave", label: "完成并返回计划" }
-        : display;
+      display.action === "confirm" && toSamples
+        ? { ...display, label: "确认并查看样本" }
+        : display.action === "advance" && toSamples
+          ? { ...display, label: "查看样本" }
+          : display;
     if (this.tone !== display.tone) {
       this.tone = display.tone;
       this.mark.dataset.tone = display.tone;
@@ -300,8 +295,9 @@ export class QualityView {
     if (this.audioStatus.textContent !== this.audio.message)
       this.audioStatus.textContent = this.audio.message;
     this.showReport(display.sample?.quality ?? null);
-    const path = mediaPath(display.sample);
-    const old = mediaPath(this.flow.previous);
+    const path = display.sample ? sampleMediaPath(display.sample) : null;
+    const previous = this.flow.previous;
+    const old = previous ? sampleMediaPath(previous) : null;
     this.preview.hidden = !path;
     this.prior.hidden = !old || !path || old === path;
     this.preview.disabled = this.prior.disabled = state.phase === "confirming";

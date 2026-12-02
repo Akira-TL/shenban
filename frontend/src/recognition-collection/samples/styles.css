@@ -1,0 +1,110 @@
+.collection-shell.samples-screen {
+  padding-bottom: max(2.15rem, env(safe-area-inset-bottom));
+}
+
+.samples-intro {
+  margin-block: 2rem 1.55rem;
+  text-align: center;
+}
+
+.samples-intro p {
+  font-size: 1rem;
+}
+
+.sample-list {
+  display: grid;
+  gap: 0.8rem;
+  padding: 0;
+  list-style: none;
+}
+
+.sample-entry {
+  min-height: 5.75rem;
+  padding: 0.75rem clamp(0.65rem, 3.6vw, 1rem);
+  border: 1px solid #becef9;
+  border-radius: 1.25rem;
+  background: rgb(255 255 255 / 88%);
+}
+
+.sample-entry .entry-icon {
+  background: #d9eafe;
+}
+
+.sample-link {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  align-items: center;
+  justify-content: end;
+  color: #1459d8;
+  font-size: 1.05rem;
+}
+
+.sample-empty,
+.sample-notice {
+  margin-top: 0.75rem;
+  padding-inline: 0.7rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.sample-empty {
+  padding-block: 0.85rem;
+  text-align: center;
+}
+
+.sample-notice {
+  font-size: 0.92rem;
+}
+
+.samples-screen .collection-footer {
+  gap: 0.9rem;
+}
+
+.samples-screen .later {
+  justify-self: stretch;
+  min-height: 3.2rem;
+  border: 1px solid #aabdf6;
+  border-radius: 2rem;
+  color: #2157c5;
+}
+
+.sample-remove-form {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.sample-remove-form label {
+  font-weight: 700;
+}
+
+.sample-remove-form textarea {
+  width: 100%;
+  min-height: 5.2rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #9aafd8;
+  border-radius: 0.65rem;
+  background: white;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.sample-dialog-status {
+  color: var(--muted);
+}
+
+.sample-dialog-status:empty {
+  display: none;
+}
+
+@media (max-width: 350px) {
+  .sample-entry {
+    gap: 0.5rem;
+  }
+
+  .sample-link {
+    font-size: 0.95rem;
+  }
+}

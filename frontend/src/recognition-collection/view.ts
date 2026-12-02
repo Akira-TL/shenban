@@ -49,6 +49,9 @@ export const controls = {
   retry: control<HTMLButtonElement>("collection-retry"),
   selection: control<HTMLSelectElement>("collection-selection"),
   capture: capturePage,
+  samples: control("collection-samples"),
+  dialog,
+  heading,
 };
 
 const screens = {
@@ -56,6 +59,7 @@ const screens = {
   plan: { page: "B02", title: "语音采集计划", back: "返回语音档案" },
   capture: { page: "B03", title: "跟读采集", back: "返回采集计划" },
   quality: { page: "B04", title: "录音质量检查", back: "返回采集计划" },
+  samples: { page: "B05", title: "样本确认", back: "返回采集计划" },
 };
 
 export function showScreen(screen: keyof typeof screens, focus: boolean): void {
@@ -63,10 +67,12 @@ export function showScreen(screen: keyof typeof screens, focus: boolean): void {
   page.classList.toggle("plan-screen", screen === "plan");
   page.classList.toggle("capture-screen", screen === "capture");
   page.classList.toggle("quality-screen", screen === "quality");
+  page.classList.toggle("samples-screen", screen === "samples");
   page.dataset.page = screens[screen].page;
   profile.hidden = screen !== "profile";
   planPage.hidden = screen !== "plan";
   capturePage.hidden = !capture;
+  controls.samples.hidden = screen !== "samples";
   footer.hidden = capture;
   if (capture) state.hidden = true;
   heading.textContent = screens[screen].title;
@@ -85,7 +91,7 @@ export function showFeedback(message: string, retry: boolean): void {
   state.hidden = !message && !retry;
 }
 
-function showDialog(title: string, content: Node[], buttons: HTMLButtonElement[]): void {
+export function showDialog(title: string, content: Node[], buttons: HTMLButtonElement[]): void {
   dialogTitle.textContent = title;
   dialogContent.replaceChildren(...content);
   dialogActions.replaceChildren(...buttons);
@@ -276,6 +282,7 @@ interface DraftActions {
   readonly view: () => void;
   readonly discard: () => void;
   readonly openItem: (itemId: string) => void;
+  readonly samples: () => void;
 }
 
 export function showPlans(
@@ -297,7 +304,12 @@ export function showPlans(
     }
   }
   controls.selection.disabled = locked;
-  if (!plan) return;
+  const review = draft ? action("查看样本", actions.samples, "secondary") : null;
+  if (review) review.disabled = locked;
+  if (!plan) {
+    if (plans && review) catalog.append(review);
+    return;
+  }
   controls.selection.value = plan.collectionPlanVersionId;
   const saved =
     draft && sameId(draft.collectionPlanVersionId, plan.collectionPlanVersionId) ? draft : null;
@@ -323,15 +335,19 @@ export function showPlans(
   );
   conditions.setAttribute("aria-haspopup", "dialog");
   catalog.append(list, duration, conditions);
-  if (saved) {
+  if (review) {
     const draftActions = el("div", undefined, "dialog-actions plan-draft-actions");
-    const view = action("查看采集草稿", actions.view, "secondary");
-    const discard = action("清除草稿", actions.discard, "danger");
-    for (const button of [view, discard]) {
-      button.setAttribute("aria-haspopup", "dialog");
-      button.disabled = locked;
+    draftActions.append(review);
+    if (saved) {
+      const view = action("查看采集草稿", actions.view, "secondary");
+      const discard = action("清除草稿", actions.discard, "danger");
+      for (const button of [view, discard]) {
+        button.setAttribute("aria-haspopup", "dialog");
+        button.disabled = locked;
+      }
+      draftActions.append(view, discard);
+      catalog.append(el("p", draftProgress(saved, plan), "saved-progress"));
     }
-    draftActions.append(view, discard);
-    catalog.append(el("p", draftProgress(saved, plan), "saved-progress"), draftActions);
+    catalog.append(draftActions);
   }
 }

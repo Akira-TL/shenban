@@ -12,7 +12,14 @@ export function collectionChild(search: string): string | null {
 
 export function captureSelection(search: string) {
   const collectionId = queryId(search, "collectionId");
-  return collectionId ? { collectionId, itemId: queryId(search, "itemId") } : null;
+  const views = new URLSearchParams(search).getAll("view");
+  return collectionId
+    ? {
+        collectionId,
+        itemId: queryId(search, "itemId"),
+        samples: views.length === 1 && views[0] === "samples",
+      }
+    : null;
 }
 
 export function recognitionCollectionPath(childId: string | null | undefined): string | null {
@@ -34,11 +41,60 @@ export function pushPlan(childId: string): void {
   history.pushState({ collectionPlanFor: childId }, "");
 }
 
-export function pushCapture(childId: string, collectionId: string, itemId: string): void {
+export function collectionOrigin(childId: string): "plan" | "capture" | "samples" | null {
+  if (!showingPlan(childId)) return null;
+  const origin: unknown = history.state.collectionFrom;
+  if (origin === "plan" || origin === "capture" || origin === "samples") return origin;
+  return history.state.captureFromPlan === true ? "plan" : null;
+}
+
+function distanceToPlan(childId: string): number {
+  if (!showingPlan(childId)) return 0;
+  const distance: unknown = history.state.collectionPlanDistance;
+  if (typeof distance === "number" && Number.isSafeInteger(distance) && distance > 0)
+    return distance;
+  return history.state.captureFromPlan === true ? 1 : 0;
+}
+
+function pushCollectionView(
+  childId: string,
+  collectionId: string,
+  view: "capture" | "samples",
+  itemId: string | null,
+  reviewRetake = false,
+): void {
+  const current = captureSelection(location.search);
+  const origin = current ? (current.samples ? "samples" : "capture") : "plan";
+  const distance = distanceToPlan(childId);
+  const collectionPlanDistance = current && !distance ? 0 : distance + 1;
   const url = new URL(location.href);
   url.searchParams.set("collectionId", collectionId);
-  url.searchParams.set("itemId", itemId);
-  history.pushState({ collectionPlanFor: childId, captureFromPlan: true }, "", url);
+  if (itemId) url.searchParams.set("itemId", itemId);
+  else url.searchParams.delete("itemId");
+  if (view === "samples") url.searchParams.set("view", view);
+  else url.searchParams.delete("view");
+  history.pushState(
+    { collectionPlanFor: childId, collectionFrom: origin, collectionPlanDistance, reviewRetake },
+    "",
+    url,
+  );
+}
+
+export function pushCapture(
+  childId: string,
+  collectionId: string,
+  itemId: string | null,
+  reviewRetake = false,
+): void {
+  pushCollectionView(childId, collectionId, "capture", itemId, reviewRetake);
+}
+
+export function pushSampleReview(childId: string, collectionId: string): void {
+  pushCollectionView(childId, collectionId, "samples", null);
+}
+
+export function isSampleRetake(childId: string): boolean {
+  return collectionOrigin(childId) === "samples" && history.state.reviewRetake === true;
 }
 
 export function setCaptureItem(itemId: string): void {
@@ -49,15 +105,23 @@ export function setCaptureItem(itemId: string): void {
 }
 
 export function returnToPlan(childId: string): boolean {
-  if (history.state?.captureFromPlan === true) {
-    history.back();
+  const distance = distanceToPlan(childId);
+  if (distance) {
+    history.go(-distance);
     return true;
   }
   const url = new URL(location.href);
   url.searchParams.delete("collectionId");
   url.searchParams.delete("itemId");
+  url.searchParams.delete("view");
   history.replaceState({ collectionPlanFor: childId, directPlan: true }, "", url);
   return false;
+}
+
+export function returnFromCollectionView(childId: string): boolean {
+  if (!collectionOrigin(childId)) return returnToPlan(childId);
+  history.back();
+  return true;
 }
 
 export function returnToProfile(): boolean {

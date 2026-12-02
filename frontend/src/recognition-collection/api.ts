@@ -42,11 +42,9 @@ const errors: Readonly<Record<number, string>> = {
   429: "采集请求较频繁，请稍候重试。",
 };
 
-export async function exchange<T, M extends ApiMeta>(
+export async function collectionResponse(
   path: string,
   status: number,
-  guard: (data: unknown) => data is T,
-  metaGuard: (meta: unknown) => meta is M,
   signal: AbortSignal,
   options: RequestInit = {},
 ) {
@@ -75,13 +73,25 @@ export async function exchange<T, M extends ApiMeta>(
       write && unknown,
     );
   }
+  return response;
+}
+
+export async function exchange<T, M extends ApiMeta>(
+  path: string,
+  status: number,
+  guard: (data: unknown) => data is T,
+  metaGuard: (meta: unknown) => meta is M,
+  signal: AbortSignal,
+  options: RequestInit = {},
+) {
+  const response = await collectionResponse(path, status, signal, options);
   const value: unknown = await response.json().catch(() => null);
   const requestId = response.headers.get("X-Request-ID");
   if (
     !isGrantReply(value, guard, metaGuard) ||
     (requestId !== null && requestId !== value.meta.requestId)
   )
-    throw invalid(write);
+    throw invalid(options.method !== undefined);
   return value;
 }
 

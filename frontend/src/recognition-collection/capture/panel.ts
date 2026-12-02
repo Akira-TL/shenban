@@ -1,4 +1,6 @@
-import { confirmRetake } from "../view.ts";
+import { action } from "../../reading/ui/dom.ts";
+import { replacementDetails } from "../samples/detail.ts";
+import { closeDialog, confirmRetake, showDialog } from "../view.ts";
 import type { CollectionItem } from "../contracts.ts";
 import { CaptureAudio } from "./audio.ts";
 import type { CaptureContext } from "./contracts.ts";
@@ -10,6 +12,9 @@ import "./styles.css";
 interface PanelOptions {
   readonly screen: (quality: boolean) => void;
   readonly leave: () => void;
+  readonly finished: (context: CaptureContext) => void;
+  readonly returnAfterItem: boolean;
+  readonly backLabel: string;
   readonly selected: () => string | null;
   readonly invalid: (error: unknown) => void;
   readonly itemChanged: (itemId: string) => void;
@@ -33,7 +38,8 @@ export class CapturePanel {
     this.flow = new CaptureFlow(context, sessionId, {
       selected: options.selected,
       changed: () => this.render(),
-      finished: options.leave,
+      finished: () => options.finished(this.flow.context),
+      returnAfterItem: options.returnAfterItem,
       invalid: options.invalid,
     });
     this.audio = new CaptureAudio(
@@ -41,7 +47,14 @@ export class CapturePanel {
       () => void this.flow.verifyAccess(),
     );
     this.follow = new FollowView(this.flow, this.audio, options.leave, this.events.signal);
-    this.quality = new QualityView(this.flow, this.audio, options.leave, () => this.retake());
+    this.quality = new QualityView(
+      this.flow,
+      this.audio,
+      options.leave,
+      options.backLabel,
+      () => this.retake(),
+      () => this.confirm(),
+    );
     this.root.replaceChildren(this.follow.element, this.quality.element);
     window.addEventListener(
       "offline",
@@ -56,8 +69,8 @@ export class CapturePanel {
     );
   }
 
-  open(item: CollectionItem): void {
-    this.flow.open(item);
+  open(item: CollectionItem, retake = false): void {
+    this.flow.open(item, retake);
   }
 
   verifyAccess(): Promise<void> {
@@ -80,6 +93,27 @@ export class CapturePanel {
     confirmRetake(Boolean(this.flow.previous), () => {
       if (!this.events.signal.aborted && this.flow.item === item) this.flow.open(item, true);
     });
+  }
+
+  private confirm(): void {
+    const state = this.flow.quality;
+    const previous = this.flow.previous;
+    if (!previous || state?.phase !== "result" || state.sample.confirmed) {
+      this.flow.confirm();
+      return;
+    }
+    this.render();
+    showDialog("替换已确认样本？", replacementDetails(previous, state.sample), [
+      action("返回检查结果", closeDialog, "secondary"),
+      action(
+        "确认替换",
+        () => {
+          closeDialog();
+          if (!this.events.signal.aborted && this.flow.quality === state) this.flow.confirm();
+        },
+        "primary",
+      ),
+    ]);
   }
 
   private render(): void {

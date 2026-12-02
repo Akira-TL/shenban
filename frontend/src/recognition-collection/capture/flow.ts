@@ -34,6 +34,7 @@ interface CaptureOptions {
   readonly selected: () => string | null;
   readonly changed: () => void;
   readonly finished: () => void;
+  readonly returnAfterItem: boolean;
   readonly invalid: (error: unknown) => void;
 }
 
@@ -105,6 +106,12 @@ export class CaptureFlow {
 
   get message(): string {
     return this.attempt?.message ?? "";
+  }
+
+  get goesToSamples(): boolean {
+    const confirmed = new Set(this.data.collection.confirmedItemIds.map((id) => id.toLowerCase()));
+    if (this.item) confirmed.add(this.item.itemId.toLowerCase());
+    return this.options.returnAfterItem || confirmed.size === this.data.plan.items.length;
   }
 
   private current(attempt: Attempt): boolean {
@@ -400,7 +407,7 @@ export class CaptureFlow {
 
   advance(): void {
     const next = nextItem(this.data);
-    if (next) this.open(next);
+    if (next && !this.options.returnAfterItem) this.open(next);
     else this.options.finished();
   }
 }

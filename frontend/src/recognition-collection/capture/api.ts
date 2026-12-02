@@ -1,6 +1,6 @@
 import { isGrantReadMeta, isGrantWriteMeta } from "../../grants/api/metadata.ts";
 import { sameId } from "../../grants/api/primitives.ts";
-import { CollectionError, exchange } from "../api.ts";
+import { CollectionError, collectionResponse, exchange } from "../api.ts";
 import type { CollectionView } from "../contracts.ts";
 import { isCapture, isConfirmation, isQualityJob, isSampleReceipt } from "./contracts.ts";
 import type { SampleReceipt, SampleView } from "./contracts.ts";
@@ -16,13 +16,20 @@ export interface Confirmation {
   readonly previous: SampleView | undefined;
 }
 
+export interface Removal {
+  readonly key: string;
+  readonly sampleId: string;
+  readonly expectedRevision: number;
+  readonly reason: string;
+}
+
 const path = (collectionId: string) => `/api/v1/collections/${collectionId}`;
 const invalid = (uncertain = false) =>
   new CollectionError("当前题目或录音回执无法核对，请重新读取。", 0, uncertain);
 
-function write(key: string, csrf: string, body: object): RequestInit {
+function write(key: string, csrf: string, body: object, method = "POST"): RequestInit {
   return {
-    method: "POST",
+    method,
     headers: {
       "Content-Type": "application/json",
       "X-CSRF-Token": csrf,
@@ -30,6 +37,31 @@ function write(key: string, csrf: string, body: object): RequestInit {
     },
     body: JSON.stringify(body),
   };
+}
+
+export function sampleMediaPath(sample: SampleView): string {
+  return `/api/v1/recordings/${sample.recordingId}/media?purpose=${sample.purpose}`;
+}
+
+export async function checkSampleMedia(sample: SampleView, signal: AbortSignal): Promise<void> {
+  const response = await collectionResponse(sampleMediaPath(sample), 206, signal, {
+    headers: { Range: "bytes=0-0" },
+  });
+  await response.body?.cancel();
+}
+
+export async function removeSample(request: Removal, csrf: string, signal: AbortSignal) {
+  await collectionResponse(
+    `/api/v1/samples/${request.sampleId}`,
+    204,
+    signal,
+    write(
+      request.key,
+      csrf,
+      { expectedRevision: request.expectedRevision, reason: request.reason },
+      "DELETE",
+    ),
+  );
 }
 
 export async function readCapture(draft: CollectionView, signal: AbortSignal) {
