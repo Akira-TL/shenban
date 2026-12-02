@@ -19,7 +19,7 @@ from shenban.product.expression_exports.routes import mount_expression_exports
 from shenban.product.expression_records.routes import mount_expression_record_removals, mount_expression_records
 from shenban.product.expression_sessions import mount_expression_sessions
 from shenban.product.expression_sessions.playback.routes import mount_playback
-from shenban.product.expression_sessions.recognition.models import InferenceEngine
+from shenban.product.expression_sessions.recognition.models import InferenceEngine, PersonalEngine
 from shenban.product.expression_sessions.recognition.routes import mount_recognition
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
 from shenban.product.expression_sessions.service import ExpressionSessions
@@ -34,6 +34,8 @@ from shenban.product.organizations.invitations.routes import mount_member_invita
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
 from shenban.product.reading.routes import mount_reading
+from shenban.product.recognition_profiles.routes import mount_profiles
+from shenban.product.recognition_profiles.service import Profiles
 from shenban.product.recording_uploads import mount_recording_uploads
 from shenban.product.recording_uploads.service import UploadService
 from shenban.product.recordings import mount_recording_media
@@ -41,7 +43,12 @@ from shenban.product.scenes import mount_scenes
 
 
 def mount_product(
-    app: FastAPI, settings: ProductSettings, clock: Clock = utc_now, *, engine: InferenceEngine | None = None
+    app: FastAPI,
+    settings: ProductSettings,
+    clock: Clock = utc_now,
+    *,
+    engine: InferenceEngine | None = None,
+    personal_engine: PersonalEngine | None = None,
 ) -> None:
     router = APIRouter(
         prefix="/api/v1",
@@ -101,7 +108,6 @@ def mount_product(
     mount_family_members(router, access)
     mount_avatars(router, access)
     expressions = ExpressionSessions(access)
-    recognition = ExpressionRecognition(access, expressions, engine)
     mount_expression_sessions(router, access, expressions)
     records = mount_expression_records(router, access, expressions.media)
     removals = mount_expression_record_removals(router, access, records)
@@ -112,6 +118,9 @@ def mount_product(
     collections = mount_collections(router, access)
     samples = mount_collection_samples(router, access, collections.plans, uploads)
     adaptation = mount_adaptation(router, samples)
+    profiles = Profiles(samples, inference_enabled=engine is not None and personal_engine is not None)
+    mount_profiles(router, profiles)
+    recognition = ExpressionRecognition(access, expressions, engine, profiles, personal_engine)
     mount_consents(router, access, recognition, removals, samples, adaptation)
     mount_reading(router, access)
     mount_grants(router, access)

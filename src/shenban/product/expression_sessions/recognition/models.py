@@ -5,10 +5,12 @@ from uuid import UUID
 from pydantic import AwareDatetime, BeforeValidator, Field
 
 from shenban.api.models import ServiceResult
+from shenban.asr.personal.inference import PersonalInferenceTarget
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.scenes.models import Revision, normalized_text
 
 InferenceEngine = Callable[[bytes], ServiceResult]
+PersonalEngine = Callable[[bytes, PersonalInferenceTarget], ServiceResult]
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 Failure = Literal[
     "NO_TRANSCRIPT",

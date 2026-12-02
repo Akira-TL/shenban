@@ -5,7 +5,12 @@ from shenban.product.access import ProductAccess
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import ExpressionSession
-from shenban.product.expression_sessions.recognition.models import InferenceAccepted, InferenceEngine, RecognitionJob
+from shenban.product.expression_sessions.recognition.models import (
+    InferenceAccepted,
+    InferenceEngine,
+    PersonalEngine,
+    RecognitionJob,
+)
 from shenban.product.expression_sessions.recognition.repository import (
     SCHEMA,
     audit,
@@ -17,6 +22,7 @@ from shenban.product.expression_sessions.recognition.repository import (
 from shenban.product.expression_sessions.repository import append_version, transaction
 from shenban.product.expression_sessions.service import ExpressionSessions
 from shenban.product.identity.models import ActiveSession
+from shenban.product.recognition_profiles.service import Profiles
 from shenban.product.recording_uploads.authority import request_binding
 
 DEADLINE = timedelta(minutes=4)
@@ -27,10 +33,19 @@ def key_conflict() -> ProductError:
 
 
 class ExpressionRecognition:
-    def __init__(self, access: ProductAccess, expressions: ExpressionSessions, engine: InferenceEngine | None) -> None:
+    def __init__(
+        self,
+        access: ProductAccess,
+        expressions: ExpressionSessions,
+        engine: InferenceEngine | None,
+        profiles: Profiles | None = None,
+        personal_engine: PersonalEngine | None = None,
+    ) -> None:
         self.access = access
         self.expressions = expressions
         self.engine = engine
+        self.profiles = profiles
+        self.personal_engine = personal_engine
         with connect(access.settings) as connection:
             connection.executescript(SCHEMA)
 

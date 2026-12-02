@@ -8,6 +8,8 @@ from threading import Event
 from uuid import UUID, uuid4
 
 from shenban.api.models import ServiceResult
+from shenban.asr.personal.inference import PersonalInferenceTarget
+from shenban.product.child_workspace.access import ActivityAuthority
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import ExpressionSession, candidate_ids
 from shenban.product.expression_sessions.recognition.models import Failure, InferenceEngine
@@ -59,8 +61,8 @@ def active(connection: sqlite3.Connection, work: Work) -> bool:
 
 def verify_source(
     connection: sqlite3.Connection, service: ExpressionRecognition, work: Work
-) -> tuple[ExpressionSession, RecordingRecord]:
-    verify_worker(connection, service.access, work.authority)
+) -> tuple[ExpressionSession, RecordingRecord, ActivityAuthority]:
+    workspace = verify_worker(connection, service.access, work.authority)
     expression = latest(connection, work.view.session_id)
     snapshot = expression.recording_snapshot
     if (
@@ -86,7 +88,7 @@ def verify_source(
         or not 0 < media.byte_size <= MAX_BYTES
     ):
         raise ProductError(409, "INFERENCE_INPUT_UNAVAILABLE", "原录音已不满足识别条件")
-    return expression, record
+    return expression, record, workspace
 
 
 def failure_for(error: ProductError) -> Failure:
@@ -105,7 +107,9 @@ def interpret(result: ServiceResult) -> Transcript | Failure:
     return Transcript(response.model_version, candidates)
 
 
-def finish(service: ExpressionRecognition, work: Work, result: Transcript | Failure) -> None:
+def finish(
+    service: ExpressionRecognition, work: Work, result: Transcript | Failure, target: PersonalInferenceTarget | None
+) -> None:
     access = service.access
     with transaction(access.settings, write=True) as connection:
         if not active(connection, work):
@@ -118,8 +122,12 @@ def finish(service: ExpressionRecognition, work: Work, result: Transcript | Fail
             result = "INFERENCE_TIMEOUT"
         else:
             try:
-                _, record = verify_source(connection, service, work)
+                _, record, workspace = verify_source(connection, service, work)
                 open_recording(access.settings, record).close()
+                if target is not None and (
+                    service.profiles is None or service.profiles.for_expression(connection, workspace, now) != target
+                ):
+                    result = "INFERENCE_ACCESS_LOST"
             except ProductError as error:
                 result = failure_for(error)
         transcript = result if isinstance(result, Transcript) else None
@@ -157,6 +165,7 @@ def finish(service: ExpressionRecognition, work: Work, result: Transcript | Fail
 def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine, stop: Event) -> None:
     access = service.access
     result: Transcript | Failure
+    target = None
     if access.clock() >= work.deadline:
         result = "INFERENCE_TIMEOUT"
     else:
@@ -164,7 +173,9 @@ def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine,
             with transaction(access.settings) as connection:
                 if not active(connection, work):
                     return
-                _, recording = verify_source(connection, service, work)
+                _, recording, workspace = verify_source(connection, service, work)
+                if service.profiles is not None and service.personal_engine is not None:
+                    target = service.profiles.for_expression(connection, workspace, access.clock())
                 audio = open_recording(access.settings, recording)
                 try:
                     payload = os.pread(audio.descriptor, recording.view.byte_size, 0)
@@ -175,6 +186,8 @@ def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine,
                 result = "INFERENCE_INPUT_UNAVAILABLE"
             elif stop.is_set():
                 return
+            elif target is not None and service.personal_engine is not None:
+                result = interpret(service.personal_engine(payload, target))
             else:
                 result = interpret(engine(payload))
         except ProductError as error:
@@ -185,7 +198,7 @@ def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine,
             LOG.warning("表达识别执行异常，类型 %s", type(error).__name__)
             result = "INFERENCE_UNAVAILABLE"
     if not stop.is_set():
-        finish(service, work, result)
+        finish(service, work, result, target)
 
 
 def maintain(service: ExpressionRecognition, engine: InferenceEngine, stop: Event) -> None:
