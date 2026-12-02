@@ -9852,8 +9852,8 @@
             }
           },
           {
-            "name": "orgId",
-            "in": "query",
+            "name": "X-Organization-ID",
+            "in": "header",
             "required": false,
             "schema": {
               "anyOf": [
@@ -9865,7 +9865,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Orgid"
+              "title": "X-Organization-Id"
             }
           }
         ],

@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, Request, Response
+from fastapi import APIRouter, Header, Request, Response
 
 from shenban.product.collections.routes import operation_key
 from shenban.product.recognition_profiles.models import ProfileSummary, RecognitionProfile, SetProfileActive
@@ -17,7 +17,7 @@ def mount_profiles(router: APIRouter, service: Profiles) -> None:
         child_id: UUID,
         request: Request,
         response: Response,
-        org_id: Annotated[UUID | None, Query(alias="orgId")] = None,
+        org_id: Annotated[UUID | None, Header(alias="X-Organization-ID")] = None,
     ) -> ApiReply[RecognitionProfile | ProfileSummary | None]:
         result = service.read(access.session(request), child_id, org_id)
         return ApiReply(
