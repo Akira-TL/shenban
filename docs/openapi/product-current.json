@@ -23187,6 +23187,16 @@
               }
             ]
           },
+          "modelDisposition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelDisposition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "errorCode": {
             "anyOf": [
               {
@@ -23272,6 +23282,18 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Collectionsamples",
+            "default": 0
+          },
+          "adaptationJobs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Adaptationjobs",
+            "default": 0
+          },
+          "profileVersions": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Profileversions",
             "default": 0
           }
         },
@@ -23423,6 +23445,33 @@
           "uploadsDisposed"
         ],
         "title": "MediaDisposition"
+      },
+      "ModelDisposition": {
+        "properties": {
+          "jobs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Jobs"
+          },
+          "jobsDisposed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Jobsdisposed"
+          },
+          "profiles": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Profiles"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jobs",
+          "jobsDisposed",
+          "profiles"
+        ],
+        "title": "ModelDisposition"
       }
     }
   }
