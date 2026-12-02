@@ -108,6 +108,11 @@ interface JobState {
   readonly pending: JobAction | null;
 }
 
+interface ProfileLink {
+  readonly href: string;
+  readonly open: () => void;
+}
+
 function updateText(node: HTMLElement, value: string): void {
   if (node.textContent !== value) node.textContent = value;
 }
@@ -123,6 +128,7 @@ export class JobView {
   private readonly facts = el("dl");
   private readonly feedback = el("p", undefined, "adaptation-feedback");
   private readonly leave: HTMLButtonElement;
+  private readonly profile = el("a", "查看档案", "adaptation-outline");
   private readonly operate: HTMLButtonElement;
   private readonly refresh: HTMLButtonElement;
   private previous: AdaptationJob | null = null;
@@ -132,6 +138,7 @@ export class JobView {
     private readonly leaveLabel: string,
     operate: () => void,
     refresh: () => void,
+    private readonly profileLink: ProfileLink,
   ) {
     const ringCenter = el("span", undefined, "adaptation-wave");
     ringCenter.setAttribute("aria-hidden", "true");
@@ -147,10 +154,16 @@ export class JobView {
     this.details.append(el("summary", "查看任务详情"), this.facts);
     this.feedback.setAttribute("role", "status");
     this.leave = action(leaveLabel, leave, "primary");
+    this.profile.addEventListener("click", (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return;
+      event.preventDefault();
+      profileLink.open();
+    });
     this.operate = action("", operate, "adaptation-outline");
     this.refresh = action("重新读取任务", refresh, "adaptation-outline");
     const actions = el("div", undefined, "adaptation-job-actions");
-    actions.append(this.leave, this.operate, this.refresh);
+    actions.append(this.leave, this.profile, this.operate, this.refresh);
     this.element.append(intro, this.stages, this.details, this.feedback, actions);
   }
 
@@ -163,8 +176,12 @@ export class JobView {
         : ["正在读取适配任务…", ""];
     updateText(this.headline, title);
     updateText(this.description, description);
-    const experience = !!job && enabled && this.leaveLabel === "返回表达首页";
+    const ready = job?.status === "succeeded" && enabled;
+    const experience = ready && this.leaveLabel === "返回表达首页";
     updateText(this.leave, experience ? "体验实时表达" : this.leaveLabel);
+    this.profile.hidden = !ready;
+    if (ready) this.profile.href = this.profileLink.href;
+    else this.profile.removeAttribute("href");
     this.description.hidden = !description;
     const active =
       job?.status === "queued" || job?.status === "running" || job?.status === "cancelling";

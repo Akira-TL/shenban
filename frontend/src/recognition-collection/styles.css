@@ -305,18 +305,21 @@ select:disabled {
   padding-inline: 0.45rem;
 }
 
-.draft-card {
+.draft-card,
+.profile-status {
   margin-top: 0.95rem;
   padding: 0.8rem 1rem;
 }
 
-.draft-card h3 {
+.draft-card h3,
+.profile-status h3 {
   margin-bottom: 0.2rem;
   font-size: 1.06rem;
   font-weight: 740;
 }
 
-.draft-card p {
+.draft-card p,
+.profile-status p {
   color: var(--muted);
   overflow-wrap: anywhere;
 }

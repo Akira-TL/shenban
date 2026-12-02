@@ -6,6 +6,7 @@ import {
   type CollectionPlanVersion,
   type CollectionView,
 } from "./contracts.ts";
+import type { ProfileState } from "./profile.ts";
 
 const descriptions: ReadonlyMap<string, readonly [string, string]> = new Map([
   ["recognition", ["识别发音", "经确认的语音样本可以帮助声伴学习你熟悉的发音方式。"]],
@@ -30,6 +31,9 @@ const heading = control("collection-heading");
 const profile = control("collection-profile");
 const planPage = control("collection-plan");
 const draftCard = control("collection-draft");
+const profileStatus = control("collection-profile-status");
+const profileStatusTitle = control("collection-profile-status-title");
+const profileVersion = control("collection-profile-version");
 const capturePage = control("collection-capture");
 const footer = control("collection-footer");
 const state = control("collection-state");
@@ -93,6 +97,23 @@ export function showFeedback(message: string, retry: boolean): void {
   feedback.hidden = !message;
   controls.retry.hidden = !retry;
   state.hidden = !message && !retry;
+}
+
+const profileLabels = {
+  active: "专属识别档案使用中",
+  disabled: "专属识别档案已停用",
+  candidate: "已有候选档案",
+  missing: "还没有专属识别档案",
+  unavailable: "暂时无法查看识别档案",
+} as const;
+
+export function showProfileStatus(state: ProfileState | null): void {
+  const title = state ? profileLabels[state.status] : "";
+  const version = state && "version" in state ? `第 ${state.version} 版` : "";
+  if (profileStatusTitle.textContent !== title) profileStatusTitle.textContent = title;
+  if (profileVersion.textContent !== version) profileVersion.textContent = version;
+  profileVersion.hidden = !version;
+  profileStatus.hidden = state === null;
 }
 
 export function showDialog(title: string, content: Node[], buttons: HTMLButtonElement[]): void {

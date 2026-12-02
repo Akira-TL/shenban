@@ -3,27 +3,38 @@ import "@phosphor-icons/web/duotone/style.css";
 import "./styles.css";
 import heroUrl from "../../../docs/design/child-collection/b01-hero.png?url";
 import { parseChildSelection, selectionPath } from "../child-context/selection.ts";
-import { WorkspaceError } from "../child-workspace/session.ts";
 import { sameId } from "../grants/api/primitives.ts";
 import { isUuid } from "../member-invitations/primitives.ts";
 import { recognitionProfilePath } from "../recognition-profile/routes.ts";
 import { AdaptationPanel } from "./adaptation/job.ts";
 import { clearAdaptationRecovery } from "./adaptation/recovery.ts";
-import { checkSession, CollectionError, loadCollection, writeCollection } from "./api.ts";
+import {
+  checkSession,
+  CollectionError,
+  loadCollection,
+  messageOf,
+  statusOf,
+  writeCollection,
+} from "./api.ts";
 import type { CollectionSnapshot } from "./api.ts";
 import { readCapture } from "./capture/api.ts";
 import { nextItem } from "./capture/flow.ts";
 import { CapturePanel } from "./capture/panel.ts";
 import type { CollectionMutation, CollectionView } from "./contracts.ts";
+import { profileState, readCollectionProfile } from "./profile.ts";
+import type { ProfileState } from "./profile.ts";
 import {
   adaptationSelection,
   captureSelection,
   collectionChild,
   collectionOrigin,
   fromRecognitionProfile,
+  isCollectionProfileView,
   isSampleRetake,
   needsParentDraft,
   openAdaptation,
+  openCollectionProfile,
+  profileFromAdaptation,
   pushCapture,
   pushPlan,
   pushSampleReview,
@@ -44,6 +55,7 @@ import {
   showDraftCard,
   showFeedback,
   showPlans,
+  showProfileStatus,
   showScreen,
 } from "./view.ts";
 
@@ -52,19 +64,11 @@ interface Binding {
   readonly request: AbortController;
 }
 
-function statusOf(error: unknown): number {
-  return error instanceof CollectionError || error instanceof WorkspaceError ? error.status : 0;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof CollectionError || error instanceof WorkspaceError
-    ? error.message
-    : "采集服务暂不可用，请检查网络后重新读取。";
-}
-
 class CollectionPage {
   private binding: Binding | null = null;
+  private sessionId: string | null = null;
   private snapshot: CollectionSnapshot | null = null;
+  private profile: ProfileState | null = null;
   private capture: CapturePanel | null = null;
   private review: SampleReview | null = null;
   private job: AdaptationPanel | null = null;
@@ -83,9 +87,12 @@ class CollectionPage {
     controls.back.addEventListener("click", () => this.back());
     controls.later.addEventListener("click", () => {
       if (captureSelection(location.search)?.samples) this.finishCapture(true);
+      else if (isCollectionProfileView(location.search)) this.back();
       else this.leave();
     });
-    controls.retry.addEventListener("click", () => void this.load());
+    controls.retry.addEventListener("click", () => {
+      if (!this.busy && !this.pending) void this.load();
+    });
     controls.primary.addEventListener("click", () => this.primaryAction());
     controls.selection.addEventListener("change", () => {
       this.selectedPlanId = controls.selection.value;
@@ -144,7 +151,9 @@ class CollectionPage {
     this.job = null;
     this.binding?.request.abort();
     this.binding = null;
+    this.sessionId = null;
     this.snapshot = null;
+    this.profile = null;
     this.selectedPlanId = null;
     this.pending = null;
     this.busy = false;
@@ -165,6 +174,7 @@ class CollectionPage {
   }
 
   private scheduleSessionCheck(session: CollectionSnapshot["session"]): void {
+    this.sessionId = session.sessionId;
     window.clearTimeout(this.timer);
     const delay = Date.parse(session.sessionExpiresAt) - Date.parse(session.serverTime);
     this.timer = window.setTimeout(() => void this.load(), Math.min(delay, 2147483647));
@@ -184,10 +194,10 @@ class CollectionPage {
       return;
     }
     const binding = this.binding;
-    const snapshot = this.snapshot;
-    if (!binding || !snapshot || !this.current(binding)) return;
+    const sessionId = this.sessionId;
+    if (!binding || !sessionId || !this.current(binding)) return;
     try {
-      await checkSession(binding.childId, binding.request.signal, snapshot.session.sessionId);
+      await checkSession(binding.childId, binding.request.signal, sessionId);
     } catch (error) {
       if (this.current(binding) && [401, 403, 404].includes(statusOf(error))) this.fail(error);
     }
@@ -208,6 +218,37 @@ class CollectionPage {
     this.render();
   }
 
+  private async loadProfile(binding: Binding): Promise<CollectionSnapshot | null> {
+    const {
+      childId,
+      request: { signal },
+    } = binding;
+    const started = await checkSession(childId, signal);
+    if (!this.current(binding)) return null;
+    const [profile, collection] = await Promise.allSettled([
+      readCollectionProfile(childId, signal),
+      loadCollection(childId, signal),
+    ]);
+    if (!this.current(binding)) return null;
+    if (profile.status === "rejected" && statusOf(profile.reason) === 401) throw profile.reason;
+    if (collection.status === "rejected" && statusOf(collection.reason) === 401)
+      throw collection.reason;
+    const session = await checkSession(childId, signal, started.sessionId);
+    if (!this.current(binding)) return null;
+    if (
+      collection.status === "fulfilled" &&
+      !sameId(collection.value.session.sessionId, session.sessionId)
+    )
+      throw new CollectionError("会话已变化，请重新核对当前儿童。", 401);
+    this.profile =
+      profile.status === "fulfilled" ? profileState(profile.value) : { status: "unavailable" };
+    this.retryRead = profile.status === "rejected" || collection.status === "rejected";
+    if (collection.status === "fulfilled") return { ...collection.value, session };
+    this.scheduleSessionCheck(session);
+    this.message = messageOf(collection.reason);
+    return null;
+  }
+
   private async load(focus = false, message = "", retake = false): Promise<void> {
     this.clear();
     this.leaving = false;
@@ -215,7 +256,10 @@ class CollectionPage {
     const target = captureSelection(location.search);
     const adaptation = adaptationSelection(location.search);
     const parent = fromRecognitionProfile(location.search);
-    this.plan = showingPlan(childId) || Boolean(childId && (target || adaptation || parent));
+    const profileView = isCollectionProfileView(location.search);
+    this.plan =
+      showingPlan(childId) ||
+      Boolean(childId && (target || adaptation || (parent && !profileView)));
     if (!childId || document.hidden) {
       if (!childId)
         this.message = parent
@@ -238,8 +282,14 @@ class CollectionPage {
         await this.enterAdaptation(binding, adaptation.collectionId, adaptation.jobId);
         return;
       }
-      const snapshot = await loadCollection(childId, binding.request.signal);
+      const snapshot = this.plan
+        ? await loadCollection(childId, binding.request.signal)
+        : await this.loadProfile(binding);
       if (!this.current(binding)) return;
+      if (!snapshot) {
+        this.render();
+        return;
+      }
       const recovery = this.reviewRecovery;
       if (
         recovery &&
@@ -317,14 +367,17 @@ class CollectionPage {
       else this.finishCapture();
       return;
     }
-    if (!this.plan || parent) {
+    const profileView = isCollectionProfileView(location.search);
+    const returnToJob = !this.plan && profileFromAdaptation(childId);
+    if ((!this.plan && !returnToJob) || (parent && !profileView)) {
       this.leave();
       return;
     }
     if (this.leaving) return;
     this.leaving = true;
     this.suspend();
-    if (!returnToProfile()) void this.load(true);
+    if (returnToJob) history.back();
+    else if (!returnToProfile()) void this.load(true);
   }
 
   private finishCapture(plan = false): void {
@@ -519,6 +572,11 @@ class CollectionPage {
         invalid: (error) => this.fail(error),
         leave: () => this.leave(),
         leaveLabel: fromRecognitionProfile(search) ? "返回语音档案" : "返回表达首页",
+        viewProfile: () => {
+          if (!current() || this.leaving) return;
+          openCollectionProfile(binding.childId);
+          void this.load(true);
+        },
         open: (job) => this.openJob(binding, job.collectionId, job.jobId, true),
       },
     );
@@ -655,6 +713,9 @@ class CollectionPage {
     if (this.capture) return;
     const target = captureSelection(location.search);
     const childId = collectionChild(location.search);
+    showProfileStatus(this.plan ? null : this.profile);
+    controls.later.textContent = "稍后再说";
+    controls.retry.disabled = this.busy || this.pending !== null;
     if (adaptationSelection(location.search)) {
       showScreen("adaptation", focus);
       if (childId && collectionOrigin(childId) === "samples")
@@ -679,6 +740,16 @@ class CollectionPage {
       return;
     }
     showScreen(this.plan ? "plan" : "profile", focus);
+    if (isCollectionProfileView(location.search)) {
+      if (this.plan) controls.later.textContent = "返回语音档案";
+      else if (profileFromAdaptation(childId)) {
+        controls.back.setAttribute("aria-label", "返回适配结果");
+        controls.later.textContent = "返回适配结果";
+      } else if (fromRecognitionProfile(location.search)) {
+        controls.back.setAttribute("aria-label", "返回家长语音档案");
+        controls.later.textContent = "返回家长语音档案";
+      }
+    }
     if (this.plan && target) {
       const fromSamples = childId && collectionOrigin(childId) === "samples";
       controls.back.setAttribute("aria-label", fromSamples ? "返回样本确认" : "返回采集计划");

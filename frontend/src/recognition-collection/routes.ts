@@ -36,6 +36,42 @@ export function adaptationSelection(search: string) {
   return { collectionId, jobId: valid ? queryId(search, "jobId") : null };
 }
 
+export function isCollectionProfileView(search: string): boolean {
+  const query = new URLSearchParams(search);
+  const views = query.getAll("view");
+  return (
+    views.length === 1 &&
+    views[0] === "profile" &&
+    !query.has("collectionId") &&
+    !query.has("itemId") &&
+    !query.has("jobId")
+  );
+}
+
+export function collectionProfileUrl(): URL {
+  const url = new URL(location.href);
+  url.searchParams.set("view", "profile");
+  url.searchParams.delete("collectionId");
+  url.searchParams.delete("itemId");
+  url.searchParams.delete("jobId");
+  return url;
+}
+
+export function openCollectionProfile(childId: string): void {
+  history.pushState({ collectionProfileFor: childId }, "", collectionProfileUrl());
+}
+
+export function profileFromAdaptation(childId: string | null): boolean {
+  const state: unknown = history.state;
+  return (
+    childId !== null &&
+    isCollectionProfileView(location.search) &&
+    isObject(state) &&
+    "collectionProfileFor" in state &&
+    state.collectionProfileFor === childId
+  );
+}
+
 export function recognitionCollectionPath(childId: string | null | undefined): string | null {
   if (!isUuid(childId)) return null;
   return "/recognition-collection?" + new URLSearchParams({ childId, source: "C01" });

@@ -1,5 +1,6 @@
 import type { SessionMetadata } from "../account/contracts.ts";
-import { readChildMode } from "../child-workspace/session.ts";
+import { readChildMode, WorkspaceError } from "../child-workspace/session.ts";
+import { GrantError } from "../grants/api/errors.ts";
 import {
   isEmptyGrantMeta,
   isGrantPageMeta,
@@ -26,6 +27,22 @@ export class CollectionError extends Error {
   ) {
     super(message);
   }
+}
+
+function isRequestError(error: unknown): error is CollectionError | WorkspaceError | GrantError {
+  return (
+    error instanceof CollectionError ||
+    error instanceof WorkspaceError ||
+    error instanceof GrantError
+  );
+}
+
+export function statusOf(error: unknown): number {
+  return isRequestError(error) ? error.status : 0;
+}
+
+export function messageOf(error: unknown): string {
+  return isRequestError(error) ? error.message : "采集服务暂不可用，请检查网络后重新读取。";
 }
 
 const base = (childId: string) => `/api/v1/children/${childId}`;

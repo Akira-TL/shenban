@@ -1,6 +1,7 @@
 import { noLaterThan } from "../../member-invitations/primitives.ts";
 import { action, el } from "../../reading/ui/dom.ts";
 import { checkSession, CollectionError } from "../api.ts";
+import { collectionProfileUrl } from "../routes.ts";
 import { closeDialog, controls, showDialog } from "../view.ts";
 import {
   accessLost,
@@ -20,6 +21,7 @@ interface Options {
   readonly invalid: (error: unknown) => void;
   readonly leave: () => void;
   readonly leaveLabel: string;
+  readonly viewProfile: () => void;
   readonly open: (job: AdaptationJob) => void;
 }
 
@@ -51,6 +53,13 @@ export class AdaptationPanel {
       options.leaveLabel,
       () => this.confirm(),
       () => void this.refresh(),
+      {
+        href: collectionProfileUrl().href,
+        open: () => {
+          if (this.current() && this.enabled && this.job?.status === "succeeded")
+            options.viewProfile();
+        },
+      },
     );
     this.root.replaceChildren(this.view.element);
     const { signal } = this.events;

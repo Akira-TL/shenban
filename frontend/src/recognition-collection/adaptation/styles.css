@@ -204,3 +204,10 @@
   font-size: 1.15rem;
   font-weight: 740;
 }
+
+a.adaptation-outline {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  text-decoration: none;
+}
