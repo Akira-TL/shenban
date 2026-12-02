@@ -4,10 +4,9 @@ from threading import Event
 
 from shenban.product.access import ProductAccess
 from shenban.product.errors import ProductError
-from shenban.product.recording_uploads.deletion import dispose, unlink_record
+from shenban.product.recording_uploads.deletion import dispose, unlink_record, unlink_unpublished
 from shenban.product.recording_uploads.schema import transaction
 from shenban.product.recording_uploads.worker import process
-from shenban.product.recordings.files import open_audio, storage_root
 from shenban.product.recordings.repository import load_recording
 
 
@@ -58,13 +57,7 @@ def clean(access: ProductAccess) -> None:
         ).fetchall()
         for (identifier,) in abandoned:
             try:
-                audio = open_audio(storage_root(access.settings) / f"{identifier}.wav")
-                try:
-                    audio.discard()
-                finally:
-                    audio.close()
-            except FileNotFoundError:
-                pass
+                unlink_unpublished(access, identifier)
             except (OSError, ProductError):
                 continue
             connection.execute("DELETE FROM recording_publish_intents WHERE recording_id=?", (identifier,))

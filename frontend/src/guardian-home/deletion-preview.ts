@@ -46,7 +46,7 @@ export const inventoryLabels = {
 export const reviewLabels = {
   retention_policy: "保留例外须依据正式隐私政策核对。",
   backup_recovery: "备份及恢复中的资料处置待核对。",
-  recognition_model_disposition: "个人识别模型的处置须核对训练来源。",
+  recognition_model_disposition: "个人适配任务及模型的处置待核对。",
   voice_model_disposition: "个人声线模型的处置待核对。",
 } as const;
 

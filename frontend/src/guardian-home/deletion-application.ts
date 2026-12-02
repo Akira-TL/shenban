@@ -87,12 +87,27 @@ export class DeletionApplication {
     this.ui.region.hidden = !this.context || (this.ui.form.hidden && this.ui.refresh.hidden);
     this.ui.receipt.hidden = !this.current;
     const job = this.current;
-    if (!job) this.ui.receipt.textContent = "";
-    else if (job.status === "queued") this.ui.receipt.textContent = "申请已受理，等待服务端处置。";
-    else if (job.result) {
-      const { expressionRecords, expressionExports } = job.result;
-      this.ui.receipt.textContent = `处置完成。已删除 ${expressionRecords} 条表达记录，已清理 ${expressionExports} 份相关导出。`;
-    } else this.ui.receipt.textContent = "处置失败，受影响资料仍不可访问。";
+    this.ui.receipt.textContent = job ? this.receiptText(job) : "";
+  }
+
+  private receiptText(job: DeletionJob): string {
+    const media = job.mediaDisposition;
+    const details: string[] = [];
+    if (media?.recordings)
+      details.push(`已处置录音 ${media.recordingsDisposed}/${media.recordings}`);
+    if (media?.uploads) details.push(`已清理上传暂存 ${media.uploadsDisposed}/${media.uploads}`);
+    const counts = details.length ? ` ${details.join("，")}。` : "";
+    if (job.status === "queued") return "申请已受理，等待服务端处置。" + counts;
+    if (!job.result) return "处置失败，受影响资料仍不可访问。" + counts;
+    const { expressionRecords, expressionSessions, expressionExports, collectionSamples } =
+      job.result;
+    if (!media)
+      return `处置完成。已删除 ${expressionRecords} 条表达记录，已清理 ${expressionExports} 份相关导出。`;
+    if (expressionSessions) details.push(`关联会话 ${expressionSessions} 个`);
+    if (collectionSamples) details.push(`样本 ${collectionSamples} 条`);
+    if (expressionRecords) details.push(`表达记录 ${expressionRecords} 条`);
+    if (expressionExports) details.push(`相关导出 ${expressionExports} 份`);
+    return `处置完成。${details.join("，")}。`;
   }
 
   private active(action: AbortController): boolean {
@@ -106,15 +121,16 @@ export class DeletionApplication {
     this.action = action;
     this.render();
     try {
-      const current = this.pending
-        ? await findDeletion(context.childId, this.pending, action.signal)
+      const pending = this.pending;
+      const current = pending
+        ? await findDeletion(context.childId, pending, action.signal)
         : await latestDeletion(context.childId, action.signal);
       const availability = await deletionAvailability(context.childId, action.signal);
       if (!this.active(action)) return;
       this.current = current;
       this.supported = availability.resourceTypes;
       this.pending = null;
-      if (current) this.clearPreview();
+      if (current && pending) this.clearPreview();
       this.message("");
     } catch (error) {
       if (this.active(action))

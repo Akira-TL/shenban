@@ -5,25 +5,43 @@ from shenban.product.deletion_requests.models import ImpactEntry, ImpactSummary,
 TARGETS = """
 WITH requested(child_id, whole_child, raw_audio, expressions, recognition, voice) AS (VALUES(?,?,?,?,?,?)),
 recordings AS (
-    SELECT r.recording_id FROM product_recordings r JOIN requested p USING(child_id)
-    WHERE p.whole_child OR p.raw_audio
+    SELECT r.recording_id,r.revision FROM product_recordings r JOIN requested p USING(child_id)
+    WHERE (p.whole_child OR p.raw_audio) AND NOT EXISTS (
+        SELECT 1 FROM product_data_deletion_recordings d WHERE d.recording_id=r.recording_id
+    ) AND (r.status='ready' OR EXISTS (SELECT 1 FROM recording_file_cleanup c WHERE c.recording_id=r.recording_id)
+        OR EXISTS (SELECT 1 FROM recording_deletion_jobs j
+            WHERE j.recording_id=r.recording_id AND j.status!='succeeded')
+        OR EXISTS (SELECT 1 FROM product_collection_samples s WHERE s.recording_id=r.recording_id)
+        OR EXISTS (SELECT 1 FROM product_expression_recording_sources s WHERE s.recording_id=r.recording_id)
+        OR EXISTS (SELECT 1 FROM product_expression_records s WHERE s.recording_id=r.recording_id))
+), uploads AS (
+    SELECT u.upload_id,u.state FROM recording_uploads u JOIN requested p USING(child_id)
+    WHERE (p.whole_child OR p.raw_audio) AND NOT EXISTS (
+        SELECT 1 FROM product_data_deletion_uploads d WHERE d.upload_id=u.upload_id
+    ) AND (u.state IN ('reserved','uploaded','queued') OR EXISTS (
+        SELECT 1 FROM recording_upload_objects o WHERE o.upload_id=u.upload_id
+    ) OR EXISTS (
+        SELECT 1 FROM recording_processing_jobs j JOIN recording_publish_intents i USING(recording_id)
+        WHERE j.upload_id=u.upload_id
+    ))
 ), sessions AS (
-    SELECT s.session_id FROM product_expression_sessions s JOIN requested p USING(child_id)
+    SELECT s.session_id,s.actor_id,s.operation_id FROM product_expression_sessions s JOIN requested p USING(child_id)
     WHERE p.whole_child OR EXISTS (
         SELECT 1 FROM product_expression_recording_sources x JOIN recordings USING(recording_id)
         WHERE x.session_id=s.session_id
-    ) OR (p.expressions AND EXISTS (
+    ) OR EXISTS (
         SELECT 1 FROM product_expression_records x WHERE x.session_id=s.session_id AND x.child_id=s.child_id
-    ))
+        AND (p.expressions OR x.recording_id IN (SELECT recording_id FROM recordings))
+    )
 ), records AS (
     SELECT r.record_id FROM product_expression_records r JOIN requested p USING(child_id)
     WHERE r.session_id IN (SELECT session_id FROM sessions) OR r.recording_id IN (SELECT recording_id FROM recordings)
 ), samples AS (
-    SELECT s.purpose FROM product_collection_samples s JOIN requested p USING(child_id)
+    SELECT s.sample_id,s.revision,s.purpose FROM product_collection_samples s JOIN requested p USING(child_id)
     WHERE p.whole_child OR (p.recognition AND s.purpose='recognition_adaptation')
         OR (p.voice AND s.purpose='voice_synthesis') OR s.recording_id IN (SELECT recording_id FROM recordings)
 ), adaptation AS (
-    SELECT j.job_id FROM product_adaptation_jobs j JOIN requested p USING(child_id)
+    SELECT j.job_id,j.revision FROM product_adaptation_jobs j JOIN requested p USING(child_id)
     WHERE p.whole_child OR p.recognition OR EXISTS (
         SELECT 1 FROM json_each(j.snapshot_json,'$.samples') sample JOIN recordings r
         ON r.recording_id=json_extract(sample.value,'$.audio.recording_id')
@@ -48,8 +66,7 @@ COUNTS = """
     UNION ALL SELECT 'reading_drafts',count(*) FROM book_reading_drafts b JOIN requested p USING(child_id)
         WHERE p.whole_child
     UNION ALL SELECT 'recording_entries',count(*) FROM recordings
-    UNION ALL SELECT 'recording_uploads',count(*) FROM recording_uploads u JOIN requested p USING(child_id)
-        WHERE (p.whole_child OR p.raw_audio) AND u.state IN ('reserved','uploaded','queued')
+    UNION ALL SELECT 'recording_uploads',count(*) FROM uploads
     UNION ALL SELECT 'expression_sessions',count(*) FROM sessions
     UNION ALL SELECT 'expression_recognition_jobs',count(*) FROM expression_recognition_jobs
         JOIN sessions USING(session_id)
@@ -76,16 +93,22 @@ SELECT resource,quantity FROM inventory ORDER BY resource
 """
 
 
-def impact_summary(connection: sqlite3.Connection, request: PreviewRequest) -> ImpactSummary:
+def target_parameters(request: PreviewRequest) -> tuple[str, bool, bool, bool, bool, bool]:
     selected = request.resource_types
-    whole_child = "child_profile" in selected
-    raw_audio = "recordings" in selected
-    expressions = "expression_records" in selected
-    recognition = "recognition_profiles" in selected
-    voice = "voice_profiles" in selected
-    rows = connection.execute(
-        TARGETS + COUNTS, (str(request.child_id), whole_child, raw_audio, expressions, recognition, voice)
-    ).fetchall()
+    return (
+        str(request.child_id),
+        "child_profile" in selected,
+        "recordings" in selected,
+        "expression_records" in selected,
+        "recognition_profiles" in selected,
+        "voice_profiles" in selected,
+    )
+
+
+def impact_summary(connection: sqlite3.Connection, request: PreviewRequest) -> ImpactSummary:
+    parameters = target_parameters(request)
+    _, whole_child, raw_audio, expressions, recognition, voice = parameters
+    rows = connection.execute(TARGETS + COUNTS, parameters).fetchall()
     expected_zero: set[str] = set()
     if raw_audio:
         expected_zero.update(("recording_entries", "recording_uploads"))
@@ -101,7 +124,7 @@ def impact_summary(connection: sqlite3.Connection, request: PreviewRequest) -> I
         if count or whole_child or resource in expected_zero
     )
     review: list[PendingReview] = ["retention_policy", "backup_recovery"]
-    if any(item.resource == "recognition_model_references" and item.count for item in inventory):
+    if any(item.resource in ("recognition_model_references", "adaptation_jobs") and item.count for item in inventory):
         review.append("recognition_model_disposition")
     if whole_child or voice or any(item.resource == "voice_samples" and item.count for item in inventory):
         review.append("voice_model_disposition")

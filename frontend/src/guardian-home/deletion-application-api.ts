@@ -30,6 +30,16 @@ interface DeletionResult {
   readonly expressionRecords: number;
   readonly expressionSessions: number;
   readonly expressionExports: number;
+  readonly recordings: number;
+  readonly recordingUploads: number;
+  readonly collectionSamples: number;
+}
+
+interface MediaDisposition {
+  readonly recordings: number;
+  readonly recordingsDisposed: number;
+  readonly uploads: number;
+  readonly uploadsDisposed: number;
 }
 
 export interface DeletionJob {
@@ -41,6 +51,7 @@ export interface DeletionJob {
   readonly progress: null;
   readonly revision: number;
   readonly result: DeletionResult | null;
+  readonly mediaDisposition: MediaDisposition | null;
   readonly errorCode: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -93,11 +104,26 @@ function isVerification(value: unknown): value is Verification {
 }
 
 function isResult(value: unknown): value is DeletionResult {
+  const keys = [
+    "expressionRecords",
+    "expressionSessions",
+    "expressionExports",
+    "recordings",
+    "recordingUploads",
+    "collectionSamples",
+  ] as const;
+  return fields(value, keys) && keys.every((key) => count(value[key]));
+}
+
+function isMediaDisposition(value: unknown): value is MediaDisposition {
   return (
-    fields(value, ["expressionRecords", "expressionSessions", "expressionExports"]) &&
-    count(value.expressionRecords) &&
-    count(value.expressionSessions) &&
-    count(value.expressionExports)
+    fields(value, ["recordings", "recordingsDisposed", "uploads", "uploadsDisposed"]) &&
+    count(value.recordings) &&
+    count(value.recordingsDisposed) &&
+    value.recordingsDisposed <= value.recordings &&
+    count(value.uploads) &&
+    count(value.uploadsDisposed) &&
+    value.uploadsDisposed <= value.uploads
   );
 }
 
@@ -112,6 +138,7 @@ function isJob(value: unknown): value is DeletionJob {
       "progress",
       "revision",
       "result",
+      "mediaDisposition",
       "errorCode",
       "createdAt",
       "updatedAt",
@@ -125,6 +152,9 @@ function isJob(value: unknown): value is DeletionJob {
     isList(value.resourceTypes, isResourceType) &&
     value.resourceTypes.length > 0 &&
     unique(value.resourceTypes) &&
+    (value.resourceTypes.includes("recordings")
+      ? isMediaDisposition(value.mediaDisposition)
+      : value.mediaDisposition === null) &&
     count(value.revision) &&
     value.revision > 0 &&
     value.progress === null &&

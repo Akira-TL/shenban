@@ -2,7 +2,7 @@ import hashlib
 import os
 import sqlite3
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
 from shenban.product.audit_schema import AuditDiff
@@ -18,7 +18,7 @@ from shenban.product.recording_uploads.models import (
 )
 from shenban.product.recording_uploads.schema import transaction
 from shenban.product.recording_uploads.service import key_digest, mismatch
-from shenban.product.recordings.files import open_audio, storage_root
+from shenban.product.recordings.files import PrivateAudio, open_audio, storage_root
 from shenban.product.recordings.models import RecordingRecord
 from shenban.product.recordings.repository import load_recording
 
@@ -140,8 +140,31 @@ def unlink_record(access: ProductAccess, record: RecordingRecord) -> None:
         return
     try:
         audio.validate(record)
-        audio.discard()
+        remove_private(audio)
+    finally:
+        audio.close()
+
+
+def remove_private(audio: PrivateAudio) -> None:
+    audio.discard()
+    try:
+        os.stat(audio.name, dir_fd=audio.directory, follow_symlinks=False)
+    except FileNotFoundError:
         os.fsync(audio.directory)
+        return
+    raise ProductError(503, "MEDIA_STORAGE_UNAVAILABLE", "原录音文件仍然存在，未确认处置完成")
+
+
+def unlink_unpublished(access: ProductAccess, identifier: str) -> None:
+    try:
+        filename = f"{UUID(identifier)}.wav"
+        audio = open_audio(storage_root(access.settings) / filename)
+    except FileNotFoundError:
+        return
+    except ValueError:
+        raise ProductError(503, "MEDIA_STORAGE_UNAVAILABLE", "待发布录音文件标识无效") from None
+    try:
+        remove_private(audio)
     finally:
         audio.close()
 

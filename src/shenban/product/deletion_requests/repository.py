@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from shenban.product.audit_schema import AuditDiff
+from shenban.product.deletion_requests.media import disposition
 from shenban.product.deletion_requests.models import (
     DeletionJob,
     DeletionReceipt,
@@ -66,7 +67,7 @@ def latest(connection: sqlite3.Connection, owner: GrantOwner) -> sqlite3.Row | N
     ).fetchone()
 
 
-def receipt(row: sqlite3.Row) -> DeletionReceipt:
+def receipt(connection: sqlite3.Connection, row: sqlite3.Row) -> DeletionReceipt:
     scope = PreviewRequest.model_validate_json(row["scope_json"])
     job = DeletionJob(
         job_id=row["job_id"],
@@ -75,6 +76,7 @@ def receipt(row: sqlite3.Row) -> DeletionReceipt:
         status="queued" if row["status"] == "running" else row["status"],
         revision=row["revision"],
         result=DeletionResult.model_validate_json(row["result_json"]) if row["result_json"] is not None else None,
+        media_disposition=disposition(connection, row["job_id"]) if "recordings" in scope.resource_types else None,
         error_code=row["error_code"],
         created_at=datetime.fromtimestamp(row["created_at"], UTC),
         updated_at=datetime.fromtimestamp(row["updated_at"], UTC),

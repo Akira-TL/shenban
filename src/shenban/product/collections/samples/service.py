@@ -125,7 +125,8 @@ class Samples:
                 "SELECT s.sample_id,quality_job_id,item_id,recording_id,created_by,removed.sample_id "
                 "FROM product_collection_samples s "
                 "LEFT JOIN product_collection_sample_removals removed USING(sample_id) "
-                "WHERE collection_id=? AND attempt_id=?",
+                "WHERE collection_id=? AND attempt_id=? AND NOT EXISTS ("
+                "SELECT 1 FROM product_data_deletion_recordings d WHERE d.recording_id=s.recording_id)",
                 (str(identifier), str(body.attempt_id)),
             ).fetchone()
             if existing is not None:

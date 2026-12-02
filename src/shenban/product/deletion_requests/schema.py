@@ -41,6 +41,18 @@ CREATE TABLE IF NOT EXISTS product_data_deletion_expressions (
     UNIQUE(actor_id,operation_id)
 );
 CREATE INDEX IF NOT EXISTS product_data_deletion_expressions_job ON product_data_deletion_expressions(job_id);
+CREATE TABLE IF NOT EXISTS product_data_deletion_recordings (
+    recording_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    disposed_at REAL
+);
+CREATE INDEX IF NOT EXISTS product_data_deletion_recordings_job ON product_data_deletion_recordings(job_id,disposed_at);
+CREATE TABLE IF NOT EXISTS product_data_deletion_uploads (
+    upload_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    disposed_at REAL
+);
+CREATE INDEX IF NOT EXISTS product_data_deletion_uploads_job ON product_data_deletion_uploads(job_id,disposed_at);
 """
 
 ERASURE_GUARD = """

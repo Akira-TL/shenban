@@ -90,6 +90,16 @@ class DeletionResult(FrozenModel):
     expression_records: Count
     expression_sessions: Count
     expression_exports: Count
+    recordings: Count = 0
+    recording_uploads: Count = 0
+    collection_samples: Count = 0
+
+
+class MediaDisposition(FrozenModel):
+    recordings: Count
+    recordings_disposed: Count
+    uploads: Count
+    uploads_disposed: Count
 
 
 class DeletionJob(FrozenModel):
@@ -101,6 +111,7 @@ class DeletionJob(FrozenModel):
     progress: None = None
     revision: Annotated[StrictInt, Field(ge=1)]
     result: DeletionResult | None = None
+    media_disposition: MediaDisposition | None = None
     error_code: str | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime

@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from httpx import Response
 
 from shenban.asr.config import load_model_config
+from shenban.product.access import ProductAccess
 from shenban.product.adaptation.policy import AdaptationPolicy, PolicyFile
 from shenban.product.collections.models import CollectionView
 from shenban.product.collections.plans.models import CollectionPlanManifest
@@ -24,10 +25,12 @@ from shenban.product.collections.sample_quality.models import (
 from shenban.product.collections.sample_quality.policy import QualityPolicyStore
 from shenban.product.collections.sample_quality.signal import assess_recording
 from shenban.product.collections.samples.models import CaptureContext, Confirmation, QualityJob, SampleAccepted
+from shenban.product.deletion_requests import worker as deletion_worker
 from shenban.product.recording_uploads.models import JobAccepted, RecordingJob, ReserveUpload, UploadReservation
 from shenban.product.recording_uploads.policy import approve_test_capture
 from shenban.product.responses import ApiReply
 from tests.product.collection_sample_quality.support import sample_policy
+from tests.product.deletion_requests.support import submit_recordings, wait_for_deletion
 from tests.product.recording_uploads.support import ScannerPeer
 from tests.product.support import ChildFixture
 
@@ -156,6 +159,51 @@ class SampleWorkflowTests(CaptureCase):
 
     def quality(self, child: ChildFixture, identifier: UUID) -> QualityJob:
         return ApiReply[QualityJob].model_validate_json(self.await_job(child, identifier).content).data
+
+    def test_audio_deletion_blocks_a_confirmed_sample_and_its_old_quality_job_before_cleanup(self) -> None:
+        child, manifest, collection = self.approved_collection()
+        self.publish_rules(manifest)
+        self.permit(child)
+        source = self.upload(child, collection, pcm(50))
+        item, attempt, key = manifest.items[0].item_id, uuid4(), str(uuid4())
+        sample = self.submit(child, collection, item, source, attempt, key)
+        quality = self.quality(child, sample.quality_job_id).sample
+        confirmation = child.client.post(
+            f"/api/v1/samples/{sample.sample_id}/confirm",
+            json={"expectedRevision": quality.revision},
+            headers=child.headers(),
+        )
+        self.assertEqual(confirmation.status_code, 200, confirmation.text)
+        self.assertTrue(self.capture(child, collection).samples[0].confirmed)
+
+        waiting, release = Event(), Event()
+        actual = deletion_worker.process
+
+        def hold(access: ProductAccess, identifier: str) -> None:
+            waiting.set()
+            if release.wait(8):
+                actual(access, identifier)
+
+        with patch.object(deletion_worker, "process", side_effect=hold):
+            try:
+                receipt = submit_recordings(self, child, self.settings, self.now)
+                self.assertTrue(waiting.wait(5))
+                self.assertEqual(child.client.get(f"/api/v1/jobs/{sample.quality_job_id}").status_code, 404)
+                self.assertEqual(self.capture(child, collection).samples, ())
+                for retry_key in (key, str(uuid4())):
+                    replay = child.client.post(
+                        f"/api/v1/collections/{collection.collection_id}/samples",
+                        json={"itemId": str(item), "attemptId": str(attempt), "recordingId": str(source)},
+                        headers=child.headers(retry_key),
+                    )
+                    self.assertIn(replay.status_code, (403, 404, 410), replay.text)
+            finally:
+                release.set()
+            finished = wait_for_deletion(self, child, receipt.job_id)
+        self.assertEqual(finished.status, "succeeded", finished.error_code)
+        assert finished.result is not None
+        self.assertEqual(finished.result.collection_samples, 1)
+        self.assertEqual(self.capture(child, collection).samples, ())
 
     def test_long_retake_reports_actual_duration_and_keeps_the_confirmed_sample(self) -> None:
         child, manifest, collection = self.approved_collection()

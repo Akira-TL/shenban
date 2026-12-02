@@ -2,7 +2,7 @@ import json
 from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
-from shenban.product.deletion_requests import repository
+from shenban.product.deletion_requests import repository, targets
 from shenban.product.deletion_requests.inventory import impact_summary
 from shenban.product.deletion_requests.models import DeletionReceipt, SubmitDeletion
 from shenban.product.deletion_requests.proofs import binding, consume, scope_for, verify_scope
@@ -32,8 +32,8 @@ def submit(
             if earlier["request_digest"] != fingerprint:
                 raise ProductError(409, "IDEMPOTENCY_MISMATCH", "此操作标识已用于不同的删除申请")
             repository.require_request_owner(earlier, owner)
-            return repository.receipt(earlier)
-        verify_scope(access, owner, scope)
+            return repository.receipt(connection, earlier)
+        verify_scope(access, owner, scope, connection)
         consume(connection, body.guardian_proof_ref, binding(connection, owner, session, scope), now)
         pending = connection.execute(
             "SELECT 1 FROM product_data_deletion_jobs WHERE child_id=? AND status IN ('queued','running','failed')",
@@ -62,16 +62,11 @@ def submit(
                 now.timestamp(),
             ),
         )
-        targets = connection.execute(
-            "INSERT INTO product_data_deletion_expressions (session_id,record_id,actor_id,operation_id,job_id) "
-            "SELECT s.session_id,r.record_id,s.actor_id,s.operation_id,? "
-            "FROM product_expression_records r JOIN product_expression_sessions s USING(session_id) "
-            "WHERE r.child_id=? AND s.child_id=?",
-            (job_id, child_id, child_id),
-        )
-        if targets.rowcount == 0:
-            raise ProductError(409, "DELETION_SCOPE_EMPTY", "当前范围内已没有可处置的表达记录")
+        if not targets.register(connection, scope, job_id):
+            raise ProductError(409, "DELETION_SCOPE_EMPTY", "当前范围内已没有可处置的资料")
         connection.execute("PRAGMA secure_delete=ON")
+        if "recordings" in scope.resource_types:
+            targets.restrict_media(connection, job_id, child_id, now)
         expired = invalidate_deletion_exports(connection, scope.child_id, job_id, now)
         connection.execute(
             "UPDATE product_data_deletion_jobs SET invalidated_exports=? WHERE job_id=?", (expired, job_id)
@@ -79,7 +74,7 @@ def submit(
         saved = repository.by_id(connection, job_id)
         if saved is None:
             raise repository.missing()
-        result = repository.receipt(saved)
+        result = repository.receipt(connection, saved)
         repository.audit(connection, result.job, actor, request_id, "queued")
         return result
 
@@ -99,7 +94,7 @@ def read(access: ProductAccess, session: ActiveSession, job_id: UUID) -> Deletio
             include_archived=True,
         )
         repository.require_request_owner(row, owner)
-        return repository.receipt(row)
+        return repository.receipt(connection, row)
 
 
 def read_operation(access: ProductAccess, session: ActiveSession, child_id: UUID, key: UUID) -> DeletionReceipt:
@@ -117,7 +112,7 @@ def read_operation(access: ProductAccess, session: ActiveSession, child_id: UUID
         if row is None or row["child_id"] != str(child_id):
             raise repository.missing()
         repository.require_request_owner(row, owner)
-        return repository.receipt(row)
+        return repository.receipt(connection, row)
 
 
 def read_latest(access: ProductAccess, session: ActiveSession, child_id: UUID) -> DeletionReceipt | None:
@@ -132,4 +127,4 @@ def read_latest(access: ProductAccess, session: ActiveSession, child_id: UUID) -
             include_archived=True,
         )
         row = repository.latest(connection, owner)
-        return repository.receipt(row) if row is not None else None
+        return repository.receipt(connection, row) if row is not None else None

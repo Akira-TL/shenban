@@ -260,11 +260,13 @@ def invalidate_deletion_exports(connection: sqlite3.Connection, child: UUID, job
     cursor.row_factory = sqlite3.Row
     affected = cursor.execute(
         f"SELECT {JOB_COLUMNS} FROM product_expression_exports WHERE child_id=? "
-        "AND (status IN ('queued','running') OR (status='completed' "
+        "AND ((status IN ('queued','running') AND EXISTS ("
+        "SELECT 1 FROM product_data_deletion_expressions d WHERE d.job_id=? AND d.record_id IS NOT NULL)) "
+        "OR (status='completed' "
         "AND EXISTS (SELECT 1 FROM json_each(CAST(payload AS TEXT),'$.records') item "
         "JOIN product_data_deletion_expressions d ON d.record_id=json_extract(item.value,'$.recordId') "
         "WHERE d.job_id=?)))",
-        (str(child), job_id),
+        (str(child), job_id, job_id),
     ).fetchall()
     for row in affected:
         expire(connection, row_job(row), now, now)

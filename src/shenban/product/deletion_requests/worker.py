@@ -7,40 +7,73 @@ from shenban.product.access import ProductAccess
 from shenban.product.database import connect
 from shenban.product.deletion_requests import repository
 from shenban.product.deletion_requests.disposal import erase_expressions
-from shenban.product.deletion_requests.models import PreviewRequest
-from shenban.product.deletion_requests.proofs import verify_scope
+from shenban.product.deletion_requests.media import dispose_next, disposition, erase_samples
+from shenban.product.deletion_requests.models import DeletionResult, PreviewRequest
+from shenban.product.deletion_requests.proofs import local_disposal
 from shenban.product.errors import ProductError
 from shenban.product.grants.ownership import owner_scope
 
 
 def process(access: ProductAccess, identifier: str) -> None:
     try:
-        with connect(access.settings) as connection:
-            connection.execute("PRAGMA secure_delete=ON")
-            connection.execute("BEGIN IMMEDIATE")
-            row = repository.by_id(connection, identifier)
-            if row is None or row["status"] != "queued":
-                return
-            now = access.clock()
-            identity = access.identities.identity(connection, row["actor_id"], now=now)
-            owner = owner_scope(connection, access.settings, identity, row["child_id"], now, include_archived=True)
-            repository.require_request_owner(row, owner)
-            verify_scope(access, owner, PreviewRequest.model_validate_json(row["scope_json"]))
-            connection.execute("UPDATE product_data_deletion_jobs SET status='running' WHERE job_id=?", (identifier,))
-            result = erase_expressions(connection, identifier, row["invalidated_exports"])
-            connection.execute(
-                "UPDATE product_data_deletion_jobs SET status='succeeded',revision=revision+1,"
-                "result_json=?,updated_at=? WHERE job_id=?",
-                (result.model_dump_json(), access.clock().timestamp(), identifier),
-            )
-            done = repository.by_id(connection, identifier)
-            if done is None:
-                raise repository.missing()
-            repository.audit(connection, repository.receipt(done).job, identity.user_id, str(uuid4()), "succeeded")
+        while advance(access, identifier):
+            pass
     except ProductError as error:
         failed(access, identifier, error.code)
     except sqlite3.IntegrityError:
         failed(access, identifier, "DELETION_STORAGE_CONFLICT")
+    except OSError:
+        failed(access, identifier, "MEDIA_STORAGE_UNAVAILABLE")
+
+
+def advance(access: ProductAccess, identifier: str) -> bool:
+    with connect(access.settings) as connection:
+        connection.execute("PRAGMA secure_delete=ON")
+        connection.execute("BEGIN IMMEDIATE")
+        row = repository.by_id(connection, identifier)
+        if row is None or row["status"] != "queued":
+            return False
+        now = access.clock()
+        identity = access.identities.identity(connection, row["actor_id"], now=now)
+        owner = owner_scope(connection, access.settings, identity, row["child_id"], now, include_archived=True)
+        repository.require_request_owner(row, owner)
+        if not local_disposal(access, owner):
+            raise ProductError(503, "SERVICE_UNAVAILABLE", "当前处置环境已变化")
+        scope = PreviewRequest.model_validate_json(row["scope_json"])
+        raw_audio = "recordings" in scope.resource_types
+        if raw_audio and dispose_next(connection, access, identifier, str(scope.child_id)):
+            connection.execute(
+                "UPDATE product_data_deletion_jobs SET revision=revision+1,updated_at=? WHERE job_id=?",
+                (access.clock().timestamp(), identifier),
+            )
+            return True
+
+        connection.execute("UPDATE product_data_deletion_jobs SET status='running' WHERE job_id=?", (identifier,))
+        expressions = erase_expressions(connection, identifier, row["invalidated_exports"])
+        if raw_audio:
+            files = disposition(connection, identifier)
+            result = DeletionResult(
+                expression_records=expressions.expression_records,
+                expression_sessions=expressions.expression_sessions,
+                expression_exports=expressions.expression_exports,
+                recordings=files.recordings_disposed,
+                recording_uploads=files.uploads_disposed,
+                collection_samples=erase_samples(connection, identifier, str(scope.child_id), now),
+            )
+        else:
+            result = expressions
+        connection.execute(
+            "UPDATE product_data_deletion_jobs SET status='succeeded',revision=revision+1,"
+            "result_json=?,updated_at=? WHERE job_id=?",
+            (result.model_dump_json(), access.clock().timestamp(), identifier),
+        )
+        done = repository.by_id(connection, identifier)
+        if done is None:
+            raise repository.missing()
+        repository.audit(
+            connection, repository.receipt(connection, done).job, identity.user_id, str(uuid4()), "succeeded"
+        )
+        return False
 
 
 def failed(access: ProductAccess, identifier: str, code: str) -> None:
@@ -55,7 +88,9 @@ def failed(access: ProductAccess, identifier: str, code: str) -> None:
             row = repository.by_id(connection, identifier)
             if row is None:
                 raise repository.missing()
-            repository.audit(connection, repository.receipt(row).job, row["actor_id"], str(uuid4()), "failed")
+            repository.audit(
+                connection, repository.receipt(connection, row).job, row["actor_id"], str(uuid4()), "failed"
+            )
 
 
 def maintain(access: ProductAccess, stop: Event, wake: Event) -> None:

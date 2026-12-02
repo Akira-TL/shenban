@@ -128,7 +128,8 @@ def sample_row(
     found: sqlite3.Row | None = cursor.execute(
         "SELECT s.*, removed.sample_id IS NOT NULL AS removed FROM product_collection_samples s "
         "LEFT JOIN product_collection_sample_removals removed USING(sample_id) "
-        f"WHERE s.{column}=? AND (? OR removed.sample_id IS NULL)",
+        f"WHERE s.{column}=? AND (? OR removed.sample_id IS NULL) "
+        "AND NOT EXISTS (SELECT 1 FROM product_data_deletion_recordings d WHERE d.recording_id=s.recording_id)",
         (str(identifier), include_removed),
     ).fetchone()
     return found

@@ -1,10 +1,11 @@
-import json
 import secrets
 import sqlite3
 from datetime import datetime, timedelta
+from uuid import UUID
 
 from shenban.product.access import ProductAccess
 from shenban.product.deletion_requests.models import PreviewRequest, ResourceType, VerifiedDeletion, VerifyDeletion
+from shenban.product.deletion_requests.targets import fingerprint, has_adaptation
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.expression_sessions.repository import transaction
@@ -26,14 +27,6 @@ class ProofBinding(FrozenModel):
 
 
 def binding(connection: sqlite3.Connection, owner: GrantOwner, session: ActiveSession, scope: PreviewRequest) -> str:
-    targets = connection.execute(
-        "SELECT r.record_id,r.session_id, "
-        "(SELECT max(revision) FROM product_expression_record_versions WHERE record_id=r.record_id),"
-        "(SELECT max(revision) FROM product_expression_session_versions WHERE session_id=r.session_id) "
-        "FROM product_expression_records r JOIN product_expression_sessions s USING(session_id) "
-        "WHERE r.child_id=? AND s.child_id=? ORDER BY r.record_id",
-        (str(scope.child_id), str(scope.child_id)),
-    ).fetchall()
     value = ProofBinding(
         provider=owner.identity.identity_provider,
         subject=owner.identity.identity_subject,
@@ -43,26 +36,39 @@ def binding(connection: sqlite3.Connection, owner: GrantOwner, session: ActiveSe
         relationship_revision=owner.relationship_revision,
         data_origin=owner.data_origin,
         scope=scope,
-        targets_digest=secret_digest(json.dumps(targets)),
+        targets_digest=fingerprint(connection, scope),
     )
     return secret_digest(value.model_dump_json())
 
 
-def available_types(access: ProductAccess, owner: GrantOwner) -> tuple[ResourceType, ...]:
-    if (
-        access.settings.allow_synthetic_data
-        and owner.data_origin == "synthetic"
-        and owner.identity.identity_provider == "local_research"
-    ):
-        return ("expression_records",)
+def available_types(
+    access: ProductAccess, owner: GrantOwner, connection: sqlite3.Connection
+) -> tuple[ResourceType, ...]:
+    if local_disposal(access, owner):
+        audio = PreviewRequest(child_id=UUID(owner.child_id), resource_types=("recordings",))
+        if has_adaptation(connection, audio):
+            return ("expression_records",)
+        return ("expression_records", "recordings")
     return ()
 
 
-def verify_scope(access: ProductAccess, owner: GrantOwner, scope: PreviewRequest) -> None:
-    supported = available_types(access, owner)
+def local_disposal(access: ProductAccess, owner: GrantOwner) -> bool:
+    return (
+        access.settings.allow_synthetic_data
+        and owner.data_origin == "synthetic"
+        and owner.identity.identity_provider == "local_research"
+    )
+
+
+def verify_scope(
+    access: ProductAccess, owner: GrantOwner, scope: PreviewRequest, connection: sqlite3.Connection
+) -> None:
+    supported = available_types(access, owner, connection)
     if not supported:
         raise ProductError(503, "SERVICE_UNAVAILABLE", "正式删除核验及处置策略尚未接入")
     if any(resource not in supported for resource in scope.resource_types):
+        if "recordings" in scope.resource_types and "recordings" not in supported:
+            raise ProductError(409, "DELETION_MODEL_DISPOSITION_REQUIRED", "原音关联适配任务，模型处置尚未接通")
         raise ProductError(409, "DELETION_SCOPE_UNAVAILABLE", "所选资料的实际处置流程尚未就绪")
 
 
@@ -78,7 +84,7 @@ def verify(access: ProductAccess, session: ActiveSession, request: VerifyDeletio
         owner = require_owner(
             connection, access.settings, access.identities, session, str(scope.child_id), now, include_archived=True
         )
-        verify_scope(access, owner, scope)
+        verify_scope(access, owner, scope, connection)
         if consume_credential(connection, request.credential, now, user_id=owner.identity.user_id) is None:
             raise ProductError(403, "DELETION_PROOF_INVALID", "再次核验凭证无效、已使用或已过期")
         expiry = min(session.expires_at, now + timedelta(seconds=access.settings.credential_ttl_seconds))

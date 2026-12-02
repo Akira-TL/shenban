@@ -1,0 +1,88 @@
+import json
+import sqlite3
+from datetime import datetime
+
+from shenban.product.deletion_requests.inventory import TARGETS, target_parameters
+from shenban.product.deletion_requests.models import PreviewRequest
+from shenban.product.identity.store import secret_digest
+
+FROZEN_TARGETS = """
+SELECT 'recording',recording_id,revision,NULL FROM recordings
+UNION ALL SELECT 'upload',upload_id,state,NULL FROM uploads
+UNION ALL SELECT 'expression',s.session_id,
+    (SELECT max(revision) FROM product_expression_session_versions v WHERE v.session_id=s.session_id),
+    (SELECT max(revision) FROM product_expression_record_versions v JOIN product_expression_records r USING(record_id)
+        WHERE r.session_id=s.session_id)
+    FROM sessions s
+UNION ALL SELECT 'sample',sample_id,revision,NULL FROM samples
+UNION ALL SELECT 'adaptation',job_id,revision,NULL FROM adaptation
+ORDER BY 1,2
+"""
+
+
+def fingerprint(connection: sqlite3.Connection, scope: PreviewRequest) -> str:
+    cursor = connection.cursor()
+    cursor.row_factory = None
+    rows = cursor.execute(TARGETS + FROZEN_TARGETS, target_parameters(scope)).fetchall()
+    return secret_digest(json.dumps(rows))
+
+
+def has_adaptation(connection: sqlite3.Connection, scope: PreviewRequest) -> bool:
+    return (
+        connection.execute(TARGETS + "SELECT 1 FROM adaptation LIMIT 1", target_parameters(scope)).fetchone()
+        is not None
+    )
+
+
+def register(connection: sqlite3.Connection, scope: PreviewRequest, job_id: str) -> int:
+    parameters = target_parameters(scope)
+    connection.execute(
+        TARGETS + "INSERT INTO product_data_deletion_expressions(session_id,record_id,actor_id,operation_id,job_id) "
+        "SELECT s.session_id,r.record_id,s.actor_id,s.operation_id,? FROM sessions s "
+        "LEFT JOIN product_expression_records r ON r.session_id=s.session_id AND r.child_id=?",
+        (*parameters, job_id, str(scope.child_id)),
+    )
+    expressions = connection.execute("SELECT changes()").fetchone()[0]
+    connection.execute(
+        TARGETS + "INSERT INTO product_data_deletion_uploads(upload_id,job_id) SELECT upload_id,? FROM uploads",
+        (*parameters, job_id),
+    )
+    uploads = connection.execute("SELECT changes()").fetchone()[0]
+    connection.execute(
+        TARGETS
+        + "INSERT INTO product_data_deletion_recordings(recording_id,job_id) SELECT recording_id,? FROM recordings",
+        (*parameters, job_id),
+    )
+    recordings = connection.execute("SELECT changes()").fetchone()[0]
+    return int(expressions) + int(uploads) + int(recordings)
+
+
+def restrict_media(connection: sqlite3.Connection, job_id: str, child_id: str, now: datetime) -> None:
+    connection.execute(
+        "UPDATE product_recordings SET status='deleted',revision=revision+1,deleted_at=? WHERE status='ready' "
+        "AND child_id=? AND recording_id IN (SELECT recording_id FROM product_data_deletion_recordings WHERE job_id=?)",
+        (now.timestamp(), child_id, job_id),
+    )
+    connection.execute(
+        "UPDATE recording_uploads SET state='cancelled' WHERE state IN ('reserved','uploaded','queued') "
+        "AND upload_id IN (SELECT upload_id FROM product_data_deletion_uploads WHERE job_id=?)",
+        (job_id,),
+    )
+    connection.execute(
+        "UPDATE recording_processing_jobs SET status='cancelled',lease_id=NULL,lease_until=NULL,"
+        "error_code='RECORDING_DELETION_REQUESTED',revision=revision+1,updated_at=? "
+        "WHERE status IN ('queued','running') AND upload_id IN ("
+        "SELECT upload_id FROM product_data_deletion_uploads WHERE job_id=?)",
+        (now.timestamp(), job_id),
+    )
+    connection.execute(
+        "DELETE FROM recording_upload_objects WHERE upload_id IN ("
+        "SELECT upload_id FROM product_data_deletion_uploads WHERE job_id=?)",
+        (job_id,),
+    )
+    connection.execute(
+        "UPDATE product_collection_samples SET status='failed',error_code='RECORDING_DELETION_REQUESTED',"
+        "revision=revision+1,updated_at=?,lease_id=NULL,lease_until=NULL WHERE status IN ('queued','running') "
+        "AND child_id=? AND recording_id IN (SELECT recording_id FROM product_data_deletion_recordings WHERE job_id=?)",
+        (now.timestamp(), child_id, job_id),
+    )
