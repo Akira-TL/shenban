@@ -2,14 +2,19 @@
 set -euo pipefail
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 cd "$project_root"
-pid_file="$project_root/logs/inference-api.pid"
+instance="${SHENBAN_API_INSTANCE:-inference-api}"
+if [[ ! "$instance" =~ ^[a-z][a-z0-9-]{0,47}$ ]]; then
+  printf '%s\n' '本地实例名无效' >&2
+  exit 1
+fi
+pid_file="$project_root/logs/$instance.pid"
 if [[ ! -f "$pid_file" ]]; then
   printf '%s\n' '本项目没有运行中的接口记录'
   exit 0
 fi
 server_pid="$(< "$pid_file")"
 if [[ ! "$server_pid" =~ ^[0-9]+$ ]]; then
-  printf '%s\n' '运行记录无效，请检查 logs/inference-api.pid' >&2
+  printf '运行记录无效，请检查 logs/%s.pid\n' "$instance" >&2
   exit 1
 fi
 if ! kill -0 "$server_pid" 2>/dev/null; then

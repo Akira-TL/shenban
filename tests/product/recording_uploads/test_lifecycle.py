@@ -15,7 +15,13 @@ from .support import UploadCase
 class LifecycleTests(UploadCase):
     def test_bound_child_approved_nonfixture_audio_round_trip_and_retention(self) -> None:
         self.enter_child()
+        ordinary = self.device.get("/api/v1/session/child")
+        self.assertEqual(ordinary.status_code, 200)
+        self.assertNotIn("expression.audio", ordinary.json()["data"]["capabilities"])
         self.approve()
+        authorized = self.device.get("/api/v1/session/child")
+        self.assertEqual(authorized.status_code, 200)
+        self.assertIn("expression.audio", authorized.json()["data"]["capabilities"])
         payload = self.payload[:44] + b"\x03\x00" * ((len(self.payload) - 44) // 2)
         body = self.request(payload)
         self.assertFalse(self.context_for("service").fixture_only)
@@ -44,6 +50,10 @@ class LifecycleTests(UploadCase):
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
         self.now = view.retention_until
+        expired = self.device.get("/api/v1/session/child")
+        self.assertEqual(expired.status_code, 200)
+        self.assertNotIn("expression.audio", expired.json()["data"]["capabilities"])
+        self.assertIn("expression.text", expired.json()["data"]["capabilities"])
         self.assertNotEqual(self.device.get(view.media_path).status_code, 200)
         clean(ProductAccess(self.settings, lambda: self.now))
         self.assertFalse(path.exists())

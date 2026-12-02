@@ -1,0 +1,251 @@
+import { RecordingFlow } from "./flow.ts";
+import { RecordingHold } from "./hold.ts";
+import { RecordingView } from "./view.ts";
+import "./style.css";
+
+export interface ChildRecordingOptions {
+  readonly currentChildId: () => string | null;
+  readonly currentScene?: () => string | undefined;
+  readonly beforeOpen?: () => void;
+  readonly onText: () => void;
+  readonly onPhrases: () => void;
+  readonly onReady?: (result: { childId: string; jobId: string; recordingId: string }) => void;
+}
+
+export class ChildRecordingDialog {
+  private readonly view = new RecordingView();
+  private readonly flow: RecordingFlow;
+  private readonly lifetime = new AbortController();
+  private readonly bindings = new Map<HTMLElement, () => void>();
+  private opener: HTMLElement | null = null;
+  private readonly hold = new RecordingHold();
+  private confirming = false;
+  private opening: Promise<void> = Promise.resolve();
+
+  constructor(private readonly options: ChildRecordingOptions) {
+    const view = this.view;
+    this.flow = new RecordingFlow(options.currentChildId, () => {
+      if (this.flow.phase === "closed") this.hide();
+      else view.render(this.flow, this.hold.sliding);
+    });
+    const events = this.lifetime;
+    view.back.addEventListener("click", () => this.requestClose(), events);
+    view.dialog.addEventListener(
+      "cancel",
+      (event) => {
+        event.preventDefault();
+        this.requestClose();
+      },
+      events,
+    );
+    view.dialog.addEventListener(
+      "close",
+      () => {
+        if (!view.dialog.open && this.flow.active) this.suspend();
+      },
+      events,
+    );
+    view.hold.addEventListener("pointerdown", (event) => this.press(event), events);
+    view.hold.addEventListener(
+      "click",
+      (event) => {
+        if (event.detail === 0) this.action(true);
+      },
+      events,
+    );
+    view.hold.addEventListener("lostpointercapture", (event) => this.release(event, true), events);
+    view.action.addEventListener("click", () => this.action(false), events);
+    view.cancel.addEventListener("click", () => void this.flow.cancel(), events);
+    view.text.addEventListener(
+      "click",
+      () => {
+        if (this.requestClose()) options.onText();
+      },
+      events,
+    );
+    view.phrases.addEventListener(
+      "click",
+      () => {
+        if (this.requestClose()) options.onPhrases();
+      },
+      events,
+    );
+    window.addEventListener(
+      "pointermove",
+      (event) => {
+        if (this.hold.move(event)) view.render(this.flow, this.hold.sliding);
+      },
+      events,
+    );
+    window.addEventListener("pointerup", (event) => this.release(event, false), events);
+    window.addEventListener("pointercancel", (event) => this.release(event, true), events);
+    for (const name of ["pagehide", "popstate", "offline"])
+      window.addEventListener(name, () => this.suspend(), events);
+    window.addEventListener(
+      "blur",
+      () => {
+        if (!this.confirming && (this.hold.active || this.flow.phase === "recording")) {
+          this.hold.clear();
+          this.flow.interrupt("录音被打断，请准备好后重新开始。");
+        }
+      },
+      events,
+    );
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) this.suspend();
+      },
+      events,
+    );
+    window.addEventListener(
+      "beforeunload",
+      (event) => {
+        if (this.flow.needsConfirmation) {
+          event.preventDefault();
+          event.returnValue = "";
+        }
+      },
+      events,
+    );
+  }
+
+  get active(): boolean {
+    return this.flow.active;
+  }
+
+  bind(button: HTMLButtonElement): () => void {
+    this.bindings.get(button)?.();
+    const events = new AbortController();
+    button.classList.add("c02-trigger");
+    button.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (this.options.currentChildId() && !button.disabled) this.press(event, button);
+      },
+      events,
+    );
+    button.addEventListener(
+      "click",
+      (event) => {
+        if (
+          !button.disabled &&
+          this.options.currentChildId() &&
+          (event.detail === 0 || !this.active)
+        )
+          void this.open(button);
+      },
+      events,
+    );
+    const unbind = () => {
+      events.abort();
+      button.classList.remove("c02-trigger");
+      this.bindings.delete(button);
+    };
+    this.bindings.set(button, unbind);
+    return unbind;
+  }
+
+  open(opener?: HTMLElement): Promise<void> {
+    if (this.lifetime.signal.aborted || document.hidden) return Promise.resolve();
+    if (this.view.dialog.open) return this.opening;
+    this.options.beforeOpen?.();
+    this.view.setScene(this.options.currentScene?.() ?? "");
+    this.opening = this.flow.open();
+    this.opener =
+      opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    document.body.append(this.view.dialog);
+    this.view.dialog.showModal();
+    this.view.focus();
+    return this.opening;
+  }
+
+  private press(event: PointerEvent, opener?: HTMLButtonElement): void {
+    if (
+      !event.isPrimary ||
+      event.button !== 0 ||
+      this.hold.active ||
+      (!opener && !["ready", "interrupted", "cancelled", "failed"].includes(this.flow.phase))
+    )
+      return;
+    event.preventDefault();
+    const loaded = opener ? this.open(opener) : Promise.resolve();
+    this.flow.prepare();
+    this.hold.begin(event, loaded, () => {
+      if (this.view.dialog.open) void this.flow.start();
+    });
+    try {
+      this.view.hold.setPointerCapture(event.pointerId);
+    } catch {}
+  }
+
+  private release(event: PointerEvent, cancelled: boolean): void {
+    const action = this.hold.release(event, cancelled);
+    if (!action) return;
+    if (action === "discard") this.flow.interrupt();
+    else void this.flow.finish();
+    if (this.view.hold.hasPointerCapture(event.pointerId))
+      this.view.hold.releasePointerCapture(event.pointerId);
+  }
+
+  private action(mic: boolean): void {
+    const flow = this.flow;
+    if (["ready", "failed", "interrupted", "cancelled"].includes(flow.phase)) void flow.start();
+    else if (flow.phase === "recording") {
+      this.hold.clear();
+      void flow.finish();
+    } else if (mic) return;
+    else if (flow.phase === "review" || flow.phase === "upload-error") void flow.submit();
+    else if (flow.phase === "job-error") void flow.queryJob();
+    else if (flow.phase === "cancel-error") void flow.cancel();
+    else if (flow.phase === "unavailable") this.opening = flow.open();
+    else if (flow.phase === "succeeded" && flow.job?.resultRef) {
+      const job = flow.job;
+      const result = { childId: job.childId, jobId: job.jobId, recordingId: flow.job.resultRef };
+      if (this.options.currentChildId() !== result.childId) {
+        this.suspend();
+        return;
+      }
+      if (this.requestClose()) this.options.onReady?.(result);
+    }
+  }
+
+  requestClose(): boolean {
+    if (this.flow.needsConfirmation) {
+      this.confirming = true;
+      try {
+        if (
+          !window.confirm(
+            this.flow.hasReservation
+              ? "要离开录音页吗？已受理的处理任务仍以服务端状态为准。"
+              : "要丢弃本页录音并返回吗？",
+          )
+        )
+          return false;
+      } finally {
+        this.confirming = false;
+      }
+    }
+    const opener = this.opener;
+    this.suspend();
+    if (opener?.isConnected && !opener.matches(":disabled")) opener.focus({ preventScroll: true });
+    return true;
+  }
+
+  private hide(): void {
+    this.hold.clear();
+    if (this.view.dialog.open) this.view.dialog.close();
+    this.view.dialog.remove();
+    this.opener = null;
+  }
+
+  suspend(): void {
+    this.flow.suspend();
+  }
+
+  dispose(): void {
+    this.lifetime.abort();
+    for (const unbind of this.bindings.values()) unbind();
+    this.suspend();
+  }
+}

@@ -40,7 +40,7 @@ function describeContext(state: ChildContextState): readonly [string, string] {
     ["expression.text", "文字"],
     ["expression.phrase", "常用表达"],
     ["research.example", "研究示例"],
-    ["expression.audio", "录音与上传"],
+    ["expression.audio", "录音"],
   ];
   const available = capabilities
     .filter(([capability]) => child.capabilities.includes(capability))
@@ -48,7 +48,7 @@ function describeContext(state: ChildContextState): readonly [string, string] {
   const access = available.length
     ? `当前可用：${available.join("、")}。`
     : "当前暂无可用的表达方式。";
-  const audio = child.capabilities.includes("expression.audio") ? "" : "录音和上传暂未开放。";
+  const audio = child.capabilities.includes("expression.audio") ? "" : "录音暂未开放。";
   return [`当前儿童：${child.nickname}`, `${origin}。${access}${audio}`];
 }
 
@@ -58,6 +58,7 @@ export function renderChildContext(
   allowed: Allowed,
   mode: RecordMode,
   source: InputSource | null,
+  recordingApproved: boolean,
 ): void {
   const panel = required<HTMLElement>("#child-context");
   panel.hidden = !selected;
@@ -78,11 +79,12 @@ export function renderChildContext(
   required<HTMLAnchorElement>("#child-context-children").hidden = !selected;
 
   const idle = mode === "idle";
-  const audio = allowed("expression.audio");
+  const research = state.kind === "research" && allowed("expression.audio");
+  const audio = research || recordingApproved;
   elements.record.disabled = mode === "busy" || !audio;
   elements.orb.disabled = mode === "busy" || !audio;
-  elements.upload.disabled = !idle || !audio;
-  elements.file.disabled = !idle || !audio;
+  elements.upload.disabled = !idle || !research;
+  elements.file.disabled = !idle || !research;
   elements.type.disabled = !idle || !allowed("expression.text");
   elements.example.disabled = !idle || !allowed("research.example");
   document.querySelectorAll<HTMLButtonElement>("[data-phrase]").forEach((button) => {
@@ -102,7 +104,7 @@ export function renderChildContext(
       : state.kind === "empty"
         ? "请先在儿童管理中选择或创建档案"
         : state.kind === "ready"
-          ? "当前儿童暂未开放录音和上传，请使用已开放的表达方式"
+          ? "当前儿童暂未开放录音，可以直接打字或使用快捷短语"
           : "儿童访问权限尚未确认，请先完成核验";
     elements.orb.setAttribute("aria-label", loading ? "正在核验儿童访问权限" : "录音暂未开放");
   }

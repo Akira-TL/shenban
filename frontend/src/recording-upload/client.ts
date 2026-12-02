@@ -1,0 +1,259 @@
+import { readChildMode } from "../child-workspace/session.ts";
+import { fetchChild } from "../child-context/contracts.ts";
+import { isEmptyGrantMeta, isGrantReadMeta, isGrantReply } from "../grants/api/metadata.ts";
+import { isUuid, noLaterThan, sameId } from "../grants/api/primitives.ts";
+import type { ApiMeta } from "../member-invitations/contracts.ts";
+import { isAccepted, isContext, isJob, isReservation, RecordingError } from "./contracts.ts";
+import type { RecordingScope, Reservation } from "./contracts.ts";
+
+const base = "/api/v1/recordings/uploads";
+const invalid = () => new RecordingError("录音服务返回的对象、版本或内容不完整，请重新核对。");
+
+async function exchange(
+  url: string,
+  status: number,
+  signal: AbortSignal,
+  method = "GET",
+  csrf?: string,
+  body?: Blob | string,
+  key?: string,
+): Promise<Response> {
+  const headers = new Headers({ Accept: "application/json" });
+  if (method !== "GET") {
+    if (!csrf || !/^[\x21-\x7e]{1,4096}$/.test(csrf)) throw invalid();
+    headers.set("X-CSRF-Token", csrf);
+  }
+  if (key) headers.set("Idempotency-Key", key);
+  if (body !== undefined)
+    headers.set("Content-Type", body instanceof Blob ? "audio/wav" : "application/json");
+  const response = await fetch(url, {
+    method,
+    body,
+    headers,
+    credentials: "same-origin",
+    mode: "same-origin",
+    cache: "no-store",
+    redirect: "error",
+    keepalive: method === "DELETE",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  });
+  if (response.redirected) throw invalid();
+  if (response.status !== status) {
+    const errors: Readonly<Record<number, string>> = {
+      401: "会话已失效，请重新进入儿童工作区。",
+      403: "当前孩子或用途的录音授权已不可用。",
+      404: "当前录音对象或任务不可读取。",
+      409: "服务端状态已变化，请核对原任务。",
+      410: "这次录音上传已到期。",
+      413: "录音超过允许的大小。",
+      415: "录音格式无法处理。",
+      422: "录音内容、时长或摘要未通过校验。",
+      429: "录音请求过于频繁，请稍后再试。",
+      503: "录音用途、保留配置或处理服务暂不可用。",
+    };
+    throw new RecordingError(
+      errors[response.status] ?? "录音服务未返回预期结果。",
+      response.status,
+    );
+  }
+  return response;
+}
+
+async function envelope<T, M extends ApiMeta>(
+  response: Response,
+  guard: (value: unknown) => value is T,
+  meta: (value: unknown) => value is M,
+) {
+  if (
+    response.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase() !== "application/json"
+  )
+    throw invalid();
+  const value: unknown = await response.json();
+  if (
+    !isGrantReply(value, guard, meta) ||
+    response.headers.get("X-Request-ID") !== value.meta.requestId
+  )
+    throw invalid();
+  return value;
+}
+
+export async function recordingScope(
+  childId: string,
+  signal: AbortSignal,
+): Promise<RecordingScope> {
+  if (!isUuid(childId)) throw new RecordingError("请先选择当前儿童。", 403);
+  const workspace = await readChildMode(signal);
+  const child = workspace.data ?? (await fetchChild(childId, signal));
+  if (!sameId(child.childId, childId))
+    throw new RecordingError("请由监护人进入这个孩子的儿童工作区。", 403);
+  if (!child.capabilities.includes("expression.audio"))
+    throw new RecordingError("当前孩子尚未启用录音，可以打字或使用快捷短语。", 403);
+  const path = `/api/v1/children/${childId}/recording-upload-context?purpose=service`;
+  const reply = await envelope(await exchange(path, 200, signal), isContext, isEmptyGrantMeta);
+  const context = reply.data;
+  if (!sameId(context.childId, childId)) throw invalid();
+  if (!context.available || context.fixtureOnly)
+    throw new RecordingError(
+      context.reason ?? "当前尚未开放麦克风采集。可以继续打字或使用快捷短语。",
+      403,
+    );
+  const checked = await readChildMode(signal);
+  if (
+    (checked.data === null) !== (workspace.data === null) ||
+    (checked.data &&
+      (!sameId(checked.data.childId, childId) ||
+        checked.data.dataOrigin !== child.dataOrigin ||
+        !checked.data.capabilities.includes("expression.audio"))) ||
+    !sameId(checked.meta.sessionId, workspace.meta.sessionId)
+  )
+    throw new RecordingError("核验期间儿童会话已变化。", 403);
+  const expires =
+    Date.parse(checked.meta.sessionExpiresAt) -
+    Math.max(Date.parse(checked.meta.serverTime), Date.parse(reply.meta.serverTime));
+  if (expires <= 0) throw new RecordingError("儿童会话已到期。", 401);
+  return {
+    childId,
+    sessionId: checked.meta.sessionId,
+    csrf: checked.meta.csrfToken,
+    context,
+    origin: child.dataOrigin,
+    expires: performance.now() + expires,
+  };
+}
+
+export interface UploadPayload {
+  readonly wav: Blob;
+  readonly durationMs: number;
+  readonly sha256: string;
+}
+
+export async function prepareUpload(wav: Blob, scope: RecordingScope): Promise<UploadPayload> {
+  const bytes = await wav.arrayBuffer();
+  const frames = (bytes.byteLength - 44) / 2;
+  const durationMs = Math.round(frames / 16);
+  const { context } = scope;
+  if (
+    wav.type !== context.mime ||
+    !Number.isInteger(frames) ||
+    frames < context.minDurationMs * 16 ||
+    frames > context.maxDurationMs * 16 ||
+    wav.size > context.maxBytes
+  )
+    throw new RecordingError("录音过短或超出允许时长，请重新录制。");
+  const header = new DataView(bytes);
+  if (
+    header.getUint32(0) !== 0x52494646 ||
+    header.getUint32(4, true) !== wav.size - 8 ||
+    header.getUint32(8) !== 0x57415645 ||
+    header.getUint32(12) !== 0x666d7420 ||
+    header.getUint32(16, true) !== 16 ||
+    header.getUint16(20, true) !== 1 ||
+    header.getUint16(22, true) !== 1 ||
+    header.getUint32(24, true) !== 16000 ||
+    header.getUint32(28, true) !== 32000 ||
+    header.getUint16(32, true) !== 2 ||
+    header.getUint16(34, true) !== 16 ||
+    header.getUint32(36) !== 0x64617461 ||
+    header.getUint32(40, true) !== wav.size - 44
+  )
+    throw new RecordingError("录音格式无效，请重新录制。");
+  if (!new Uint8Array(bytes, 44).some((sample) => sample !== 0))
+    throw new RecordingError("本段录音只有静音，请重新录制。");
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return {
+    wav,
+    durationMs,
+    sha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
+      "",
+    ),
+  };
+}
+
+export async function reserveUpload(
+  scope: RecordingScope,
+  clip: UploadPayload,
+  key: string,
+  signal: AbortSignal,
+) {
+  const body = {
+    childId: scope.childId,
+    purpose: "service",
+    consentId: scope.context.consentId,
+    mime: scope.context.mime,
+    byteSize: clip.wav.size,
+    expectedDurationMs: clip.durationMs,
+    sha256: clip.sha256,
+  };
+  const reply = await envelope(
+    await exchange(base, 201, signal, "POST", scope.csrf, JSON.stringify(body), key),
+    isReservation,
+    isEmptyGrantMeta,
+  );
+  if (noLaterThan(reply.data.expiresAt, reply.meta.serverTime))
+    throw new RecordingError("录音预留已到期。", 410);
+  return reply.data;
+}
+
+export async function putUpload(
+  scope: RecordingScope,
+  item: Reservation,
+  wav: Blob,
+  signal: AbortSignal,
+) {
+  if (!isReservation(item)) throw invalid();
+  await exchange(item.uploadUrl, 204, signal, "PUT", scope.csrf, wav);
+}
+
+export async function completeUpload(
+  scope: RecordingScope,
+  id: string,
+  sha256: string,
+  key: string,
+  signal: AbortSignal,
+) {
+  if (!isUuid(id)) throw invalid();
+  const reply = await envelope(
+    await exchange(
+      `${base}/${id}/complete`,
+      202,
+      signal,
+      "POST",
+      scope.csrf,
+      JSON.stringify({ sha256 }),
+      key,
+    ),
+    isAccepted,
+    isEmptyGrantMeta,
+  );
+  return reply.data.jobId;
+}
+
+export async function readProcessingJob(
+  scope: RecordingScope,
+  upload: string,
+  id: string,
+  signal: AbortSignal,
+) {
+  if (!isUuid(id) || !isUuid(upload)) throw invalid();
+  const reply = await envelope(
+    await exchange(`/api/v1/jobs/${id}`, 200, signal),
+    isJob,
+    isGrantReadMeta,
+  );
+  const job = reply.data;
+  if (
+    !sameId(job.jobId, id) ||
+    !sameId(job.childId, scope.childId) ||
+    !sameId(job.inputSnapshot.uploadId, upload) ||
+    job.dataOrigin !== scope.origin ||
+    reply.meta.revision !== job.revision ||
+    !noLaterThan(job.updatedAt, reply.meta.serverTime)
+  )
+    throw invalid();
+  return job;
+}
+
+export async function cancelUpload(scope: RecordingScope, upload: string, signal: AbortSignal) {
+  if (!isUuid(upload)) throw invalid();
+  await exchange(`${base}/${upload}`, 204, signal, "DELETE", scope.csrf);
+}

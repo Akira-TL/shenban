@@ -29,6 +29,7 @@ from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
 from shenban.product.reading.routes import mount_reading
 from shenban.product.recording_uploads import mount_recording_uploads
+from shenban.product.recording_uploads.service import UploadService
 from shenban.product.recordings import mount_recording_media
 from shenban.product.scenes import mount_scenes
 
@@ -96,7 +97,7 @@ def mount_product(
     expressions = ExpressionSessions(access)
     recognition = ExpressionRecognition(access, expressions, engine)
     mount_consents(router, access, recognition)
-    mount_child_workspace(router, access)
+    mount_child_workspace(router, access, UploadService(access).capture_allowed)
     mount_scenes(router, access)
     mount_contents(router, access)
     mount_reading(router, access)

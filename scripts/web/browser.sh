@@ -20,6 +20,21 @@ if [[ ! -x "$browser_binary" ]]; then
   exit 1
 fi
 browser_root="$output_root/communication-browser"
+debug_port="${SHENBAN_BROWSER_DEBUG_PORT:-9234}"
+if [[ ! "$debug_port" =~ ^[1-9][0-9]{3,4}$ ]] || ((debug_port < 1024 || debug_port > 65535)); then
+  printf '%s\n' '浏览器调试端口无效' >&2
+  exit 1
+fi
+fixture_args=()
+if [[ -n "${SHENBAN_BROWSER_FIXTURE_WAV:-}" ]]; then
+  fixture_path="$(realpath -e -- "$SHENBAN_BROWSER_FIXTURE_WAV")"
+  if [[ "$fixture_path" != "$output_root/"*.wav || ! -f "$fixture_path" ]]; then
+    printf '%s\n' '采音测试音频必须位于本项目 outputs 内' >&2
+    exit 1
+  fi
+  browser_root="$output_root/communication-browser-recording-fixture"
+  fixture_args=(--use-fake-device-for-media-stream "--use-file-for-fake-audio-capture=$fixture_path")
+fi
 mkdir -p "$browser_root/cache" "$browser_root/config" "$browser_root/data" logs
 export XDG_CACHE_HOME="$browser_root/cache"
 export XDG_CONFIG_HOME="$browser_root/config"
@@ -33,6 +48,6 @@ esac
 exec "$browser_binary" --ozone-platform=x11 --no-first-run --no-default-browser-check \
   --disable-background-networking --disable-component-update --disable-sync \
   --disable-gpu --disable-features=Vulkan,WebGPU \
-  --enable-automation --remote-debugging-address=127.0.0.1 --remote-debugging-port=9234 \
+  --enable-automation --remote-debugging-address=127.0.0.1 --remote-debugging-port="$debug_port" \
   --user-data-dir="$browser_root/profile" --window-size=1487,1058 \
-  "$browser_url" >> logs/communication-browser.log 2>&1
+  "${fixture_args[@]}" "$browser_url" >> logs/communication-browser.log 2>&1

@@ -1,0 +1,188 @@
+import {
+  isObject,
+  isPositiveInteger,
+  isTimestamp,
+  isUuid,
+  noLaterThan,
+  onlyKeys,
+} from "../grants/api/primitives.ts";
+
+export type RecordingPhase =
+  | "closed"
+  | "checking"
+  | "unavailable"
+  | "ready"
+  | "starting"
+  | "recording"
+  | "encoding"
+  | "review"
+  | "reserving"
+  | "uploading"
+  | "completing"
+  | "processing"
+  | "upload-error"
+  | "job-error"
+  | "cancelling"
+  | "cancel-error"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "interrupted";
+
+export interface UploadContext {
+  readonly childId: string;
+  readonly purpose: "service";
+  readonly consentId: string;
+  readonly available: boolean;
+  readonly fixtureOnly: boolean;
+  readonly reason: string | null;
+  readonly mime: "audio/wav";
+  readonly maxBytes: number;
+  readonly minDurationMs: number;
+  readonly maxDurationMs: number;
+  readonly sampleRate: 16000;
+  readonly channels: 1;
+}
+
+export interface RecordingScope {
+  readonly childId: string;
+  readonly sessionId: string;
+  readonly csrf: string;
+  readonly expires: number;
+  readonly origin: "synthetic" | "real";
+  readonly context: UploadContext;
+}
+
+export interface Reservation {
+  readonly uploadId: string;
+  readonly uploadUrl: string;
+  readonly expiresAt: string;
+}
+
+export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export interface RecordingJob {
+  readonly jobId: string;
+  readonly childId: string;
+  readonly kind: "recording_processing";
+  readonly inputSnapshot: { readonly uploadId: string; readonly purpose: "service" };
+  readonly status: JobStatus;
+  readonly resultRef: string | null;
+  readonly errorCode: string | null;
+  readonly progress: null;
+  readonly parentJobId: null;
+  readonly revision: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly createdBy: string;
+  readonly dataOrigin: "synthetic";
+}
+
+function fields<const K extends readonly string[]>(
+  value: unknown,
+  keys: K,
+): value is { [P in K[number]]: unknown } {
+  return isObject(value) && onlyKeys(value, keys) && keys.every((key) => Object.hasOwn(value, key));
+}
+
+export function isContext(value: unknown): value is UploadContext {
+  return (
+    fields(value, [
+      "childId",
+      "purpose",
+      "consentId",
+      "available",
+      "fixtureOnly",
+      "reason",
+      "mime",
+      "maxBytes",
+      "minDurationMs",
+      "maxDurationMs",
+      "sampleRate",
+      "channels",
+    ]) &&
+    isUuid(value.childId) &&
+    value.purpose === "service" &&
+    isUuid(value.consentId) &&
+    typeof value.available === "boolean" &&
+    typeof value.fixtureOnly === "boolean" &&
+    (value.reason === null ||
+      (typeof value.reason === "string" && value.reason.trim().length > 0)) &&
+    value.mime === "audio/wav" &&
+    value.sampleRate === 16000 &&
+    value.channels === 1 &&
+    isPositiveInteger(value.maxBytes) &&
+    value.maxBytes <= 960044 &&
+    value.maxBytes >= 3244 &&
+    isPositiveInteger(value.minDurationMs) &&
+    value.minDurationMs >= 100 &&
+    isPositiveInteger(value.maxDurationMs) &&
+    value.maxDurationMs >= value.minDurationMs &&
+    value.maxDurationMs <= 30000
+  );
+}
+
+export function isReservation(value: unknown): value is Reservation {
+  return (
+    fields(value, ["uploadId", "uploadUrl", "expiresAt"]) &&
+    isUuid(value.uploadId) &&
+    value.uploadUrl === `/api/v1/recordings/uploads/${value.uploadId}/content` &&
+    isTimestamp(value.expiresAt)
+  );
+}
+
+export function isAccepted(value: unknown): value is { readonly jobId: string } {
+  return fields(value, ["jobId"]) && isUuid(value.jobId);
+}
+
+export function isJob(value: unknown): value is RecordingJob {
+  return (
+    fields(value, [
+      "jobId",
+      "childId",
+      "kind",
+      "inputSnapshot",
+      "status",
+      "progress",
+      "parentJobId",
+      "resultRef",
+      "errorCode",
+      "revision",
+      "createdAt",
+      "updatedAt",
+      "createdBy",
+      "dataOrigin",
+    ]) &&
+    isUuid(value.jobId) &&
+    isUuid(value.childId) &&
+    value.kind === "recording_processing" &&
+    fields(value.inputSnapshot, ["uploadId", "purpose"]) &&
+    isUuid(value.inputSnapshot.uploadId) &&
+    value.inputSnapshot.purpose === "service" &&
+    value.progress === null &&
+    value.parentJobId === null &&
+    (value.status === "succeeded" ? isUuid(value.resultRef) : value.resultRef === null) &&
+    (value.status === "failed"
+      ? typeof value.errorCode === "string" && value.errorCode.length > 0
+      : value.errorCode === null) &&
+    (value.status === "queued" ||
+      value.status === "running" ||
+      value.status === "succeeded" ||
+      value.status === "failed" ||
+      value.status === "cancelled") &&
+    isPositiveInteger(value.revision) &&
+    isTimestamp(value.createdAt) &&
+    isTimestamp(value.updatedAt) &&
+    noLaterThan(value.createdAt, value.updatedAt) &&
+    isUuid(value.createdBy) &&
+    value.dataOrigin === "synthetic"
+  );
+}
+
+export class RecordingError extends Error {
+  readonly status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.status = status;
+  }
+}

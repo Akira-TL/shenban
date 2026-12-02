@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid4
 
@@ -7,7 +8,7 @@ from pydantic import StrictBool, field_validator
 from shenban.product.child_workspace.service import ChildWorkspace, WorkspaceSession
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.grants.models import DataOrigin
-from shenban.product.identity.models import SessionMeta
+from shenban.product.identity.models import ActiveSession, SessionMeta
 from shenban.product.identity.store import csrf_token, expired
 
 if TYPE_CHECKING:
@@ -26,15 +27,15 @@ class ActivateChild(ApiModel):
         return value
 
 
+Capability = Literal["expression.text", "expression.phrase", "expression.audio", "reading"]
+BASE_CAPABILITIES: tuple[Capability, ...] = ("expression.text", "expression.phrase", "reading")
+
+
 class ChildWorkspaceView(ApiModel):
     child_id: str
     nickname: str
     timezone: str
-    capabilities: tuple[Literal["expression.text", "expression.phrase", "reading"], ...] = (
-        "expression.text",
-        "expression.phrase",
-        "reading",
-    )
+    capabilities: tuple[Capability, ...] = BASE_CAPABILITIES
     data_origin: DataOrigin
 
 
@@ -43,7 +44,9 @@ class ChildWorkspaceReply(ApiModel):
     meta: SessionMeta
 
 
-def mount_child_workspace(router: APIRouter, access: "ProductAccess") -> None:
+def mount_child_workspace(
+    router: APIRouter, access: "ProductAccess", capture_allowed: Callable[[ActiveSession, str], bool]
+) -> None:
     workspace = ChildWorkspace(access.settings, access.identities, access.clock)
 
     def reply(result: WorkspaceSession, response: Response) -> ChildWorkspaceReply:
@@ -53,11 +56,16 @@ def mount_child_workspace(router: APIRouter, access: "ProductAccess") -> None:
         if authority is not None:
             if authority.expires_at is not None:
                 expires_at = min(expires_at, authority.expires_at)
+            child_id = authority.activity.child_id
+            capabilities = BASE_CAPABILITIES
+            if capture_allowed(session, child_id):
+                capabilities = (*capabilities, "expression.audio")
             view = ChildWorkspaceView(
-                child_id=authority.activity.child_id,
+                child_id=child_id,
                 nickname=authority.nickname,
                 timezone=authority.activity.timezone,
                 data_origin=authority.activity.data_origin,
+                capabilities=capabilities,
             )
         now = access.clock()
         if expires_at <= now:

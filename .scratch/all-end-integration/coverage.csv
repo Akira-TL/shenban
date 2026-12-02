@@ -102,7 +102,7 @@
 接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,未实现或未验收,
 接口,API-15,,"GET/POST /children/{childId}/scenes；POST name,phrases；GET无；Scene[]或201 Scene；系统八场景，自定义名不重复；1至4条短语；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
 接口,API-16,,"PATCH/DELETE /scenes/{sceneId}；PATCH name?,phrases?,expectedRevision；DELETE expectedRevision；Scene或204；只改本人自定义；系统场景只读；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
-接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,隔离接口通过；采集页面和正式条件待验,docs/product/recording-uploads.md
+接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,隔离接口与C02浏览器合成输入验证通过；其他采集页面和正式条件待验,docs/product/recording-uploads.md；docs/product/child-recording-page.md
 接口,API-18,,POST /recordings/uploads/{uploadId}/complete；sha256；202 jobId；校验实际文件、解码、时长、病毒/格式安全；处理完成产生Recording；B04 C03 G03 H07 T04,08,真实解码、处理与拒绝分支通过；正式扫描部署待验,docs/product/recording-uploads.md
 接口,API-19,,"GET/DELETE /recordings/{recordingId}；GET无；DELETE reason,expectedRevision；Recording元数据或202 deletionJobId；原音访问另走media；删除关联关系与用途影响检查；B05 H07 T05",08,实际元数据与普通删除通过；各引用页面及正式处置待验,docs/product/recording-uploads.md
 接口,API-20,,GET /recordings/{recordingId}/media；query purpose；Range可选；音频流；每次取流实时验权；不返回不可撤销的长期直链；B05 H08 T05 T06,08,未实现或未验收,
@@ -323,14 +323,14 @@
 补充状态,B06-S2,B06,适配暂未完成；网络或服务暂不可用，样本不会丢失。；保留已确认样本；重试使用同一任务标识；离开后可继续查看进度；重新查询 → B06；返回首页,18,未实现或未验收,
 页面,REQ-C01,C01,表达首页·待录音,07,场景和快捷短语已联动；录音、建档业务及完整底栏待验,docs/product/expression-scenes-page.md；docs/product/recording-uploads.md
 模块,CH-C01-01,C01,C01-M01 交流场景选择与管理；点击场景下拉/齿轮；选择日常/学校/家庭/购物/医院/公园/交通/就餐；支持新增场景，切换后回表达首页；目标 C01-S1；场景仅辅助识别，不强行改写原意,07,接口与隔离浏览器通过,docs/product/expression-scenes-page.md
-模块,CH-C01-02,C01,C01-M02 按住说话主控；按住麦克风；进入正在录音，触感确认；目标 C02；权限拒绝转文字与快捷短语,07,后端上传和处理已接线；实际录音联动待验,docs/product/recording-uploads.md
+模块,CH-C01-02,C01,C01-M02 按住说话主控；按住麦克风；进入正在录音，触感确认；目标 C02；权限拒绝转文字与快捷短语,07,录音入口已接线；浏览器键盘进入和合成采音已验；物理设备及触感待验,docs/product/child-recording-page.md
 模块,CH-C01-03,C01,C01-M03 快捷短语卡；点击我要喝水等；直接带入待确认短语，用户决定播报；目标 C04；不得误触后立即高声自动播报,07,真实浏览器只进入待确认；已创建原文一致的会话,docs/product/expression-scenes-page.md；docs/product/expression-sessions.md
 模块,CH-C01-04,C01,C01-M05 底部导航；点击训练/绘本/成长/我的；分别进入D01/E01/F05/F01；目标 D01；统一导航口径，原图各页标签有差异,63,对话和绘本导航已联动；训练、成长和我的待验,docs/product/expression-scenes-page.md
 模块,CH-C01-05,C01,C01-M05 语音档案独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 B01；不增加介绍中间页；按来源返回；触控面积至少48px,15,C01 首屏直达 B01 及键盘返回通过；建档业务待验,docs/product/expression-scenes-page.md
 模块,CH-C01-06,C01,C01-M06 声线建档独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 G01；不增加介绍中间页；按来源返回；触控面积至少48px,20,C01 首屏直达 G01 及键盘返回通过；建档业务待验,docs/product/expression-scenes-page.md
 补充状态,C01-S1,C01,交流场景；选择当前场景，声伴会提供相关的常用表达。；日常交流 / 在学校 / 在家里 / 去购物；去医院 / 在公园 / 乘坐交通 / 就餐；新增场景：填写名称和常用表达；选择后回到首页，不自动录音或播报；使用此场景 → C01；取消,07,实现并通过隔离浏览器与真实接口验证,docs/product/expression-scenes-page.md
 补充状态,C01-S3,C01,新增交流场景；用熟悉的名字，让表达更轻松。；场景名称；常用表达（每行一条）；仅保存为本人的场景；不自动共享；保存场景 → C01-S1；取消,07,实现并通过隔离浏览器与真实接口验证,docs/product/expression-scenes-page.md
-页面,REQ-C02,C02,正在录音,08,未实现或未验收,
+页面,REQ-C02,C02,正在录音,08,隔离浏览器已实测采样、取消和提交；目标真机和完整识别联动待验,docs/product/child-recording-page.md
 模块,CH-C02-01,C02,C02-M01 录音状态与计时；按住进入；计时从0开始，按真实输入驱动；目标 C02；演示动画不代表真实麦克风在工作,08,未实现或未验收,
 模块,CH-C02-02,C02,C02-M02 实时音量波形；收到音频帧；波形高度随幅值变化；目标 C02；静音显示低幅并提示,08,未实现或未验收,
 模块,CH-C02-03,C02,C02-M03 松开结束；松开指针/结束按钮；停止收音并提交识别；目标 C03；触摸与键盘均有开始/结束替代,08,未实现或未验收,

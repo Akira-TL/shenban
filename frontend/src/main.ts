@@ -11,6 +11,7 @@ import { mountSceneNavigation } from "./expression-scenes/navigation.ts";
 import { mountSceneView } from "./expression-scenes/view.ts";
 import { SceneWorkspace } from "./expression-scenes/workspace.ts";
 import "./expression-scenes/styles.css";
+import { ChildRecordingDialog } from "./recording-upload/index.ts";
 import { beginDraft, confirmDraft, revise } from "./state.ts";
 import type { InputSource, Session } from "./state.ts";
 import { elements, notify, setRecordMode, showBusy, showSession, showSpeaking } from "./view.ts";
@@ -25,12 +26,14 @@ let speaking = false;
 const recorder = new AudioCapture();
 const speech = new StandardSpeech();
 const childContext = new ChildContext(() => {
+  childRecording.suspend();
   void scenes.bind();
   clearSession();
   navigate(true, false);
 });
 const currentScenes = () => sceneScope(location.search, childContext.allows("expression.phrase"));
-const inputIdle = () => session.screen === "speak" && !busy && !recorder.running;
+const inputIdle = () =>
+  session.screen === "speak" && !busy && !recorder.running && !childRecording.active;
 const scenes = new SceneWorkspace(currentScenes, () => renderScenes());
 const renderScenes = mountSceneView(scenes, inputIdle, (draft) => {
   if (!inputIdle() || !childContext.allows("expression.phrase")) return;
@@ -41,6 +44,13 @@ const renderScenes = mountSceneView(scenes, inputIdle, (draft) => {
   navigate();
 });
 const renderNavigation = mountSceneNavigation(currentScenes, inputIdle, notify);
+const childRecording = new ChildRecordingDialog({
+  currentChildId: () => childContext.recordingChild(),
+  currentScene: () => scenes.active?.name,
+  beforeOpen: stopPlayback,
+  onText: () => elements.type.click(),
+  onPhrases: () => document.querySelector<HTMLButtonElement>("#scene-phrases button")?.focus(),
+});
 
 function updateInputMode(mode: "idle" | "recording" | "busy"): void {
   setRecordMode(mode);
@@ -122,7 +132,7 @@ async function recognize(
   load: (signal: AbortSignal) => Promise<Blob>,
   source: InputSource,
 ): Promise<void> {
-  if (busy || !childContext.allowsSource(source)) return;
+  if (busy || !childContext.researchAudio() || !childContext.allowsSource(source)) return;
   const current = ++operation;
   request?.abort();
   const controller = new AbortController();
@@ -135,12 +145,27 @@ async function recognize(
   showBusy(true, "正在准备录音，请稍候…");
   try {
     const audio = await load(controller.signal);
-    if (current !== operation || !childContext.allowsSource(source)) return;
+    if (
+      current !== operation ||
+      !childContext.researchAudio() ||
+      !childContext.allowsSource(source)
+    )
+      return;
     const wav = await normalizeAudio(audio);
-    if (current !== operation || !childContext.allowsSource(source)) return;
+    if (
+      current !== operation ||
+      !childContext.researchAudio() ||
+      !childContext.allowsSource(source)
+    )
+      return;
     showBusy(true);
     const result = await recognizeWav(wav, controller.signal);
-    if (current !== operation || !childContext.allowsSource(source)) return;
+    if (
+      current !== operation ||
+      !childContext.researchAudio() ||
+      !childContext.allowsSource(source)
+    )
+      return;
     clearAudio();
     audioUrl = URL.createObjectURL(wav);
     elements.audio.src = audioUrl;
@@ -159,7 +184,7 @@ async function recognize(
 }
 
 async function toggleRecording(): Promise<void> {
-  if (busy || !childContext.allows("expression.audio")) return;
+  if (busy || !childContext.researchAudio()) return;
   if (recorder.running) {
     await recognize(() => recorder.finish(), "recognition");
     return;
@@ -192,14 +217,18 @@ async function toggleRecording(): Promise<void> {
 }
 
 elements.record.addEventListener("click", () => void toggleRecording());
-elements.orb.addEventListener("click", () => elements.record.click());
+elements.orb.addEventListener("click", () => {
+  if (childContext.researchAudio()) elements.record.click();
+});
+childRecording.bind(elements.record);
+childRecording.bind(elements.orb);
 elements.upload.addEventListener("click", () => {
-  if (!busy && !recorder.running && childContext.allows("expression.audio")) elements.file.click();
+  if (!busy && !recorder.running && childContext.researchAudio()) elements.file.click();
 });
 elements.file.addEventListener("change", () => {
   const file = elements.file.files?.[0];
   elements.file.value = "";
-  if (!file || busy || recorder.running || !childContext.allows("expression.audio")) return;
+  if (!file || busy || recorder.running || !childContext.researchAudio()) return;
   if (file.size > 20_000_000) {
     notify("请选择一段30秒以内的短录音，或直接打字表达");
     return;

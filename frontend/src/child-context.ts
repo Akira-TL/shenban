@@ -6,6 +6,7 @@ import { parseChildSelection, selectionPath, validChildId } from "./child-contex
 
 export class ChildContext {
   private state: ChildContextState = { kind: "inactive" };
+  private bound: string | null = null;
   private selection: string | null = null;
   private active = false;
   private generation = 0;
@@ -59,6 +60,18 @@ export class ChildContext {
     return this.allows(sourceCapability(source));
   }
 
+  recordingChild(): string | null {
+    return this.state.kind === "ready" &&
+      this.state.child.childId === this.bound &&
+      this.allows("expression.audio")
+      ? this.bound
+      : null;
+  }
+
+  researchAudio(): boolean {
+    return this.state.kind === "research" && this.allows("expression.audio");
+  }
+
   path(pathname: string): string {
     return `${pathname}${location.search}${location.hash}`;
   }
@@ -72,6 +85,7 @@ export class ChildContext {
       (capability) => this.allows(capability),
       mode,
       source,
+      this.recordingChild() !== null,
     );
   }
 
@@ -159,6 +173,7 @@ export class ChildContext {
         this.selection = location.search;
       }
       this.state = result.state;
+      this.bound = result.boundChildId;
       if (result.remainingMs !== null) {
         this.expires = performance.now() + result.remainingMs;
         this.expiryTimer = window.setTimeout(

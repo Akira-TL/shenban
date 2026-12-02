@@ -80,6 +80,13 @@ class UploadService:
     def __init__(self, access: ProductAccess) -> None:
         self.access = access
 
+    def capture_allowed(self, session: ActiveSession, child: str) -> bool:
+        try:
+            context = self.context(session, child, "service")
+            return context.available and not context.fixture_only
+        except ProductError:
+            return False
+
     def context(self, session: ActiveSession, child: str, purpose: ConsentPurpose) -> UploadContext:
         with transaction(self.access.settings) as connection:
             scope = request_binding(connection, self.access, session, child, purpose)
