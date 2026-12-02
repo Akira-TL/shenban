@@ -14,6 +14,7 @@ from shenban.product.plans.content import resolve_tasks
 from shenban.product.plans.models import CreateDraft, PlanContext, PlanStatus, PlanVersion, ReplaceDraft
 from shenban.product.plans.paging import PlanFilter, read_page
 from shenban.product.plans.permissions import PlanPermissions
+from shenban.product.plans.publication_store import PUBLICATION_SCHEMA
 from shenban.product.plans.schema import SCHEMA
 from shenban.product.plans.store import (
     DraftOperation,
@@ -36,7 +37,7 @@ class Plans:
         self.permissions = PlanPermissions(access)
         self.catalog = ContentCatalog(self.settings, self.clock)
         with connect(self.settings) as conn:
-            conn.executescript(AUDIT_SCHEMA + SCHEMA)
+            conn.executescript(AUDIT_SCHEMA + SCHEMA + PUBLICATION_SCHEMA)
 
     @contextmanager
     def transaction(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
@@ -60,13 +61,16 @@ class Plans:
     ) -> tuple[tuple[PlanVersion, ...], PlanContext, str | None]:
         with self.transaction() as conn:
             access = self.permissions.authorize(conn, session, child_id, org_id)
-            selection = PlanFilter(actor_id=access.permit.actor_id, child_id=child_id, org_id=org_id, status=status)
+            today = self.clock().astimezone(ZoneInfo(access.timezone)).date()
+            selection = PlanFilter(
+                actor_id=access.permit.actor_id, child_id=child_id, org_id=org_id, status=status, as_of=today
+            )
             plans, following = read_page(conn, selection, cursor, limit)
             context = PlanContext(
                 child_id=child_id,
                 nickname=access.nickname,
                 timezone=access.timezone,
-                today=self.clock().astimezone(ZoneInfo(access.timezone)).date(),
+                today=today,
                 can_edit=access.editor is not None,
                 source=access.editor,
             )

@@ -15,6 +15,8 @@ def resolve_tasks(
     origin: DataOrigin,
     tasks: tuple[TaskInput, ...],
     previous: tuple[PlanTask, ...],
+    *,
+    ages: tuple[int, int] | None = None,
 ) -> tuple[PlanTask, ...]:
     known = {task.plan_task_id for task in previous}
     policies: dict[UUID, UUID] = {}
@@ -29,6 +31,10 @@ def resolve_tasks(
             summary = entry.summary
             if summary.data_origin != origin or summary.version_id != version:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "没有该儿童可引用的已发布内容版本")
+            if ages is not None and not (
+                summary.age_range.min_years <= ages[0] <= ages[1] <= summary.age_range.max_years
+            ):
+                raise invalid_task(index, "contentVersionId", "儿童在本计划区间内的年龄与该内容适用范围不符")
             policy = summary.completion_policy
             if policy is None:
                 raise invalid_task(index, "contentVersionId", "该内容版本没有获准的任务完成规则")

@@ -78,7 +78,7 @@ def plan_for_update(conn: sqlite3.Connection, plan_id: UUID) -> sqlite3.Row:
 
 def derived_version(conn: sqlite3.Connection, child_id: UUID, version_id: UUID) -> PlanVersion:
     row = conn.execute(
-        "SELECT * FROM product_plan_versions WHERE child_id=? AND plan_version_id=? AND status<>'draft'",
+        "SELECT * FROM product_plan_versions WHERE child_id=? AND plan_version_id=? AND version>0 AND status<>'draft'",
         (str(child_id), str(version_id)),
     ).fetchone()
     if row is None:

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BeforeValidator, Field, StrictInt, ValidationInfo, field_validator
 
-from shenban.product.contents.models import normalized
+from shenban.product.contents.models import Digest, Instant, normalized
 from shenban.product.errors import ApiModel
 from shenban.product.responses import ApiMeta, ApiReply
 
@@ -109,6 +109,7 @@ class PlanVersion(ApiModel):
     tasks: tuple[PlanTask, ...]
     status: PlanStatus
     weekly_minutes: int
+    delivery_id: UUID | None = None
 
 
 class PlanContext(ApiModel):
@@ -126,3 +127,35 @@ class PlanListMeta(ApiMeta):
 
 class PlanListReply(ApiReply[tuple[PlanVersion, ...]]):
     meta: PlanListMeta
+
+
+class PublishPlan(ApiModel):
+    expected_revision: Annotated[StrictInt, Field(ge=1, le=2**63 - 1)]
+    effective_at: Instant
+    preview_hash: Digest
+
+
+class PublishPreview(ApiModel):
+    plan_id: UUID
+    draft_version_id: UUID
+    child_id: UUID
+    nickname: str
+    revision: int
+    next_version: int
+    timezone: str
+    today: date
+    effective_date: date
+    effective_at: Instant
+    coverage_start: date
+    coverage_end: date
+    weekly_minutes: int
+    tasks: tuple[PlanTask, ...]
+    preview_hash: Digest
+
+
+class PublicationReceipt(ApiModel):
+    plan_version_id: UUID
+    version: int
+    delivery_id: UUID
+    effective_at: Instant
+    scheduled_count: int

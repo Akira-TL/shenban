@@ -1,6 +1,6 @@
 import base64
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from pydantic import AwareDatetime
@@ -15,6 +15,7 @@ class PlanFilter(ApiModel):
     child_id: UUID
     org_id: str | None
     status: PlanStatus | None
+    as_of: date
 
 
 class PlanCursor(ApiModel):
@@ -51,10 +52,18 @@ def read_page(
     cursor = PlanCursor.read(token, selection) if token is not None else None
     boundary = cursor.created_at.timestamp() if cursor is not None else None
     rows = conn.execute(
-        "SELECT * FROM product_plan_versions WHERE child_id=? "
-        "AND (? IS NULL OR status=?) AND (? IS NULL OR (created_at,plan_version_id)<(?,?)) "
+        "WITH visible AS (SELECT v.*,CASE "
+        "WHEN p.plan_version_id IS NULL OR v.status<>'published' THEN v.status "
+        "WHEN p.superseded_on<=? OR p.superseded_on<=p.effective_on THEN 'superseded' "
+        "WHEN p.effective_on<=? THEN 'active' ELSE 'published' END AS projected_status,p.delivery_id "
+        "FROM product_plan_versions v LEFT JOIN product_plan_publications p USING(plan_version_id) "
+        "WHERE v.child_id=? AND (v.version>0 OR v.status='draft')) "
+        "SELECT * FROM visible WHERE (? IS NULL OR projected_status=?) "
+        "AND (? IS NULL OR (created_at,plan_version_id)<(?,?)) "
         "ORDER BY created_at DESC,plan_version_id DESC LIMIT ?",
         (
+            selection.as_of.isoformat(),
+            selection.as_of.isoformat(),
             str(selection.child_id),
             selection.status,
             selection.status,
@@ -64,7 +73,15 @@ def read_page(
             limit + 1,
         ),
     ).fetchall()
-    plans = tuple(stored_version(row) for row in rows[:limit])
+    plans = tuple(
+        stored_version(row).model_copy(
+            update={
+                "status": row["projected_status"],
+                "delivery_id": UUID(row["delivery_id"]) if row["delivery_id"] is not None else None,
+            }
+        )
+        for row in rows[:limit]
+    )
     if len(rows) <= limit:
         return plans, None
     last = rows[limit - 1]

@@ -33,6 +33,7 @@ from shenban.product.families.relationships.routes import mount_family_relations
 from shenban.product.grants.routes import mount_grants
 from shenban.product.identity.models import ActiveSession, IdentityResponse, LoginRequest, LogoutRequest, SessionMeta
 from shenban.product.identity.store import csrf_token
+from shenban.product.notifications import mount_notifications
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
@@ -46,6 +47,7 @@ from shenban.product.recordings import mount_recording_media
 from shenban.product.recovery.lease import store_lease
 from shenban.product.recovery.ledger import initialize
 from shenban.product.scenes import mount_scenes
+from shenban.product.training_tasks import mount_training_tasks
 
 
 def mount_product(
@@ -139,6 +141,8 @@ def mount_product(
     mount_profiles(router, profiles)
     recognition = ExpressionRecognition(access, expressions, engine, profiles, personal_engine)
     mount_consents(router, access, recognition, removals, samples, adaptation)
+    mount_notifications(router, access)
+    mount_training_tasks(router, access)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)

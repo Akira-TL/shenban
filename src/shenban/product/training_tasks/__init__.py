@@ -1,0 +1,3 @@
+from shenban.product.training_tasks.routes import mount_training_tasks as mount_training_tasks
+from shenban.product.training_tasks.schedule import schedule_plan as schedule_plan
+from shenban.product.training_tasks.schedule import unstarted_plan_tasks as unstarted_plan_tasks

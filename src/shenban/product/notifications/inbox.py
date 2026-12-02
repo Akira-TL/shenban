@@ -1,0 +1,140 @@
+import sqlite3
+from base64 import b64decode, urlsafe_b64encode
+from collections.abc import Iterator
+from datetime import datetime
+from itertools import islice
+from typing import Self
+
+from pydantic import AwareDatetime, StrictBool
+
+from shenban.product.access import ProductAccess
+from shenban.product.child_workspace.access import guardian_authority
+from shenban.product.errors import ApiModel, ProductError
+from shenban.product.identity.models import IdentityView
+from shenban.product.notifications.models import MarkRead, Notification
+from shenban.product.notifications.store import DELIVERY_JOINS, EPOCH, OPEN_DELIVERY, instant_us, timestamp_us
+
+INBOX = (
+    "SELECT n.notification_id,n.recipient_id,n.created_at_us,n.read_at_us,"
+    "o.event_id,o.event_type,o.child_id,o.resource_id,o.resource_version FROM product_plan_deliveries d "
+    + DELIVERY_JOINS
+    + " JOIN product_notifications n ON n.event_id=d.event_id WHERE "
+    + OPEN_DELIVERY
+    + " AND n.recipient_id=? AND f.primary_guardian_id=n.recipient_id "
+    "AND d.state IN ('delivered','acknowledged') AND d.delivered_at=o.delivered_at"
+)
+
+
+class InboxCursor(ApiModel):
+    recipient_id: str
+    unread_only: StrictBool
+    as_of: AwareDatetime
+    before: AwareDatetime
+
+    def encode(self) -> str:
+        return urlsafe_b64encode(self.model_dump_json().encode()).decode()
+
+    @classmethod
+    def parse(cls, value: str, identity: IdentityView, unread_only: bool) -> Self:
+        try:
+            cursor = cls.model_validate_json(b64decode(value, altchars=b"-_", validate=True))
+            if (
+                cursor.recipient_id != identity.user_id
+                or cursor.unread_only != unread_only
+                or not EPOCH < cursor.before <= cursor.as_of
+            ):
+                raise ValueError
+        except ValueError:
+            raise ProductError(422, "VALIDATION_FAILED", "消息分页游标已失效，请重新打开列表") from None
+        return cursor
+
+
+def authorized_rows(
+    conn: sqlite3.Connection,
+    access: ProductAccess,
+    identity: IdentityView,
+    now: datetime,
+    rows: sqlite3.Cursor,
+) -> Iterator[sqlite3.Row]:
+    allowed: set[str] = set()
+    denied: set[str] = set()
+    for row in rows:
+        child_id = row["child_id"]
+        if child_id in denied:
+            continue
+        if child_id not in allowed:
+            try:
+                guardian_authority(conn, access.settings, identity, child_id, identity.user_id, now)
+            except ProductError as error:
+                if error.status not in (401, 403, 404):
+                    raise
+                denied.add(child_id)
+                continue
+            allowed.add(child_id)
+        yield row
+
+
+def notification(row: sqlite3.Row) -> Notification:
+    read_at = row["read_at_us"]
+    return Notification(
+        notification_id=row["notification_id"],
+        recipient_id=row["recipient_id"],
+        event_id=row["event_id"],
+        event_type=row["event_type"],
+        child_id=row["child_id"],
+        resource_id=row["resource_id"],
+        resource_version=row["resource_version"],
+        read_at=instant_us(read_at) if read_at is not None else None,
+        created_at=instant_us(row["created_at_us"]),
+    )
+
+
+def page(
+    conn: sqlite3.Connection,
+    access: ProductAccess,
+    identity: IdentityView,
+    now: datetime,
+    *,
+    cursor: str | None,
+    unread_only: bool,
+    limit: int,
+) -> tuple[tuple[Notification, ...], datetime, str | None]:
+    position = InboxCursor.parse(cursor, identity, unread_only) if cursor is not None else None
+    before = timestamp_us(position.before) if position is not None else None
+    rows = conn.execute(
+        INBOX + " AND (? IS NULL OR n.created_at_us<?) AND (?=0 OR n.read_at_us IS NULL) ORDER BY n.created_at_us DESC",
+        (identity.user_id, before, before, unread_only),
+    )
+    visible = tuple(islice(authorized_rows(conn, access, identity, now, rows), limit + 1))
+    messages = tuple(notification(row) for row in visible[:limit])
+    as_of = messages[0].created_at if messages else EPOCH
+    if position is not None:
+        as_of = position.as_of
+    following = None
+    if len(visible) > limit:
+        following = InboxCursor(
+            recipient_id=identity.user_id,
+            unread_only=unread_only,
+            as_of=as_of,
+            before=messages[-1].created_at,
+        ).encode()
+    return messages, as_of, following
+
+
+def mark_read(
+    conn: sqlite3.Connection, access: ProductAccess, identity: IdentityView, now: datetime, body: MarkRead
+) -> int:
+    query = INBOX + " AND n.read_at_us IS NULL"
+    if body.ids is not None:
+        slots = ",".join("?" for _ in body.ids)
+        rows = conn.execute(query + f" AND n.notification_id IN ({slots})", (identity.user_id, *map(str, body.ids)))
+    else:
+        assert body.all_before is not None
+        rows = conn.execute(query + " AND n.created_at_us<=?", (identity.user_id, timestamp_us(body.all_before)))
+    read_at = timestamp_us(now)
+    identifiers = tuple(row["notification_id"] for row in authorized_rows(conn, access, identity, now, rows))
+    return conn.executemany(
+        "UPDATE product_notifications SET read_at_us=MAX(?,created_at_us) "
+        "WHERE recipient_id=? AND notification_id=? AND read_at_us IS NULL",
+        ((read_at, identity.user_id, identifier) for identifier in identifiers),
+    ).rowcount

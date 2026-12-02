@@ -1,24 +1,16 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 
 from shenban.product.access import ProductAccess
-from shenban.product.errors import FieldError, ProductError
+from shenban.product.errors import ProductError
 from shenban.product.organizations.access import organization_selection
 from shenban.product.plans.models import CreateDraft, PlanListMeta, PlanListReply, PlanStatus, PlanVersion, ReplaceDraft
+from shenban.product.plans.publication_routes import mount_publications
 from shenban.product.plans.service import Plans
-from shenban.product.plans.validation import PlanRoute
+from shenban.product.plans.validation import IdempotencyKey, Organization, PlanRoute, require_unique_key
 from shenban.product.responses import ApiReply, response_meta
-
-Organization = Annotated[UUID | None, Header(alias="X-Organization-ID")]
-IdempotencyKey = Annotated[UUID, Header(alias="Idempotency-Key")]
-
-
-def require_unique_key(request: Request) -> None:
-    if len(request.headers.getlist("idempotency-key")) != 1:
-        error = FieldError(field="Idempotency-Key", code="INVALID_FIELD", message="请提供唯一的操作编号")
-        raise ProductError(422, "VALIDATION_FAILED", "请提供唯一的计划操作编号", (error,))
 
 
 def mount_plans(router: APIRouter, access: ProductAccess) -> None:
@@ -89,4 +81,5 @@ def mount_plans(router: APIRouter, access: ProductAccess) -> None:
         meta.operation_id, meta.revision, meta.server_time = str(idempotency_key), result.revision, access.clock()
         return ApiReply(data=result, meta=meta)
 
+    mount_publications(routes, access, service)
     router.include_router(routes)
