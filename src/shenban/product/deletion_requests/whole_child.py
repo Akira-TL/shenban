@@ -12,6 +12,7 @@ from shenban.product.deletion_requests.models import ChildDisposition, PreviewRe
 from shenban.product.errors import ProductError
 from shenban.product.plans.store import erase_child_plans
 from shenban.product.recordings.files import private_directory
+from shenban.product.training_practice.schema import erase_child_training
 
 ACTORS = "SELECT actor_id FROM product_child_principals WHERE child_id=?"
 CONSENTS = "SELECT consent_id FROM product_consents WHERE child_id=?"
@@ -211,6 +212,7 @@ def erase_consent_rows(connection: sqlite3.Connection, child: str, job_id: str) 
 
 def erase(connection: sqlite3.Connection, child: str, job_id: str, now: datetime) -> int:
     with mutable_history(connection):
+        erase_child_training(connection, child)
         erase_child_plans(connection, child)
         for table in (
             "product_child_sessions",

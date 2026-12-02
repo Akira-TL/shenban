@@ -47,6 +47,7 @@ from shenban.product.recordings import mount_recording_media
 from shenban.product.recovery.lease import store_lease
 from shenban.product.recovery.ledger import initialize
 from shenban.product.scenes import mount_scenes
+from shenban.product.training_practice.routes import mount_training_practice
 from shenban.product.training_tasks import mount_training_tasks
 
 
@@ -143,6 +144,7 @@ def mount_product(
     mount_consents(router, access, recognition, removals, samples, adaptation)
     mount_notifications(router, access)
     mount_training_tasks(router, access)
+    mount_training_practice(router, access)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)
