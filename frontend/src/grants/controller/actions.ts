@@ -9,6 +9,7 @@ import type { FamilyInvitationList } from "../family-invitations/list.ts";
 import type { FamilyInvitationEditor } from "../family-invitations/editor.ts";
 import { FAMILY_REVOCATION_QUERY_ACTION } from "../family-revocations/index.ts";
 import type { FamilyRevocationEditor } from "../family-revocations/index.ts";
+import { fromGuardianHome, guardianHomePath } from "../../guardian-home/routes.ts";
 import { familyReturn } from "./navigation.ts";
 
 interface Host {
@@ -86,19 +87,34 @@ export class FamilyActions {
         await consents.queryPending();
       return;
     }
-    if (
-      action === "account" ||
-      (action === "navigate" && button.dataset.destination === "profile")
-    ) {
-      if (await this.host.prepare("进入账号页面"))
-        location.assign(`/account?next=${encodeURIComponent(familyReturn(workspace.selectedId))}`);
+    const profile = action === "navigate" && button.dataset.destination === "profile";
+    if (action === "account" || profile) {
+      if (!(await this.host.prepare(profile ? "进入「我的」" : "进入账号页面"))) return;
+      const session = workspace.session;
+      const openHome =
+        profile &&
+        workspace.state.phase === "ready" &&
+        session?.data.status === "active" &&
+        session.data.roles.includes("guardian") &&
+        Date.parse(session.meta.sessionExpiresAt) > workspace.now();
+      location.assign(
+        openHome
+          ? guardianHomePath(workspace.scope()?.childId)
+          : `/account?next=${encodeURIComponent(familyReturn(workspace.selectedId))}`,
+      );
       return;
     }
     if (action === "back") {
-      if (await this.host.prepare("返回儿童档案"))
-        location.assign(
-          `/children${workspace.selectedId ? `?childId=${encodeURIComponent(workspace.selectedId)}` : ""}`,
-        );
+      const fromHome = fromGuardianHome(location.search);
+      if (!(await this.host.prepare(fromHome ? "返回「我的」" : "返回儿童档案"))) return;
+      const childId = workspace.selectedId;
+      location.assign(
+        fromHome
+          ? guardianHomePath(workspace.scope()?.childId)
+          : childId
+            ? `/children?childId=${encodeURIComponent(childId)}`
+            : "/children",
+      );
       return;
     }
     if (action === "page-retry") {

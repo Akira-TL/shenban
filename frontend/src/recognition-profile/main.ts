@@ -3,6 +3,7 @@ import "@phosphor-icons/web/bold/style.css";
 import "./styles.css";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { isUuid, sameId } from "../grants/api/primitives.ts";
+import { fromGuardianHome, guardianHomePath } from "../guardian-home/routes.ts";
 import { parentCollectionPath } from "../recognition-collection/routes.ts";
 import type { SessionMetadata } from "../account/contracts.ts";
 import { childChoices, guardianSession, problem, sessionLifetime } from "./access.ts";
@@ -92,11 +93,10 @@ class ProfilePage {
   private select(childId: string | null, publish: boolean): void {
     if (childId === this.childId) return;
     this.pending = null;
-    history.replaceState(
-      null,
-      "",
-      childId ? recognitionProfilePath(childId) : "/recognition-profile",
-    );
+    const path = childId ? recognitionProfilePath(childId) : "/recognition-profile";
+    const url = new URL(path, location.origin);
+    if (fromGuardianHome(location.search)) url.searchParams.set("source", "HME");
+    history.replaceState(null, "", url);
     void this.load(publish);
     if (publish) this.channel?.postMessage({ type: "child-selection", childId });
   }
@@ -304,7 +304,9 @@ class ProfilePage {
     const busy = !!this.request;
     const available = navigator.onLine && !busy;
     const query = childId ? "?" + new URLSearchParams({ childId }) : "";
-    controls.back.href = "/children" + query;
+    const fromHome = fromGuardianHome(location.search);
+    controls.back.href = fromHome ? guardianHomePath(binding?.childId) : "/children" + query;
+    controls.back.setAttribute("aria-label", fromHome ? "返回「我的」" : "返回孩子管理");
     controls.nav.hidden = !binding;
     if (binding) {
       controls.manageChildren.href = "/children" + query;

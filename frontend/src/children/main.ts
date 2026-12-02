@@ -1,6 +1,7 @@
 import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/duotone/style.css";
 import { AccountError, restoreSession } from "../account/api.ts";
+import { fromGuardianHome, guardianHomePath } from "../guardian-home/routes.ts";
 import { ChildrenError, listChildren, readChild, readContext } from "./api.ts";
 import { isUuid } from "./contracts.ts";
 import type { Child, ChildAction } from "./contracts.ts";
@@ -348,6 +349,7 @@ class ChildrenPage {
   private location(childId: string | null): void {
     const params = new URLSearchParams();
     if (childId) params.set("childId", childId);
+    if (fromGuardianHome(location.search)) params.set("source", "HME");
     history.replaceState(null, "", `${location.pathname}${params.size ? `?${params}` : ""}`);
   }
 
@@ -568,7 +570,12 @@ class ChildrenPage {
       void this.selectChild(this.state.selectedId);
     if (action === "back")
       this.guard(() => {
-        if (history.length > 1) history.back();
+        if (fromGuardianHome(location.search)) {
+          const { access, online, child, selectedId } = this.state;
+          const childId =
+            access === "ready" && online && child?.childId === selectedId ? selectedId : null;
+          location.assign(guardianHomePath(childId));
+        } else if (history.length > 1) history.back();
         else location.assign("/account?next=/children");
       });
   }

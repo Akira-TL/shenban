@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef0fc" />
+    <title>我的 · 声伴</title>
+  </head>
+  <body>
+    <main id="home-page" class="guardian-page" aria-labelledby="home-heading" aria-busy="true">
+      <header class="guardian-header">
+        <h1 id="home-heading">我的</h1>
+        <a id="home-account" href="/account?next=%2Fparent%2Fme" class="guardian-account">
+          <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+          <span>账号</span>
+        </a>
+      </header>
+
+      <section id="home-family" class="guardian-family" aria-labelledby="home-family-title" hidden>
+        <span class="guardian-avatar" aria-hidden="true">
+          <i class="ph-duotone ph-users-three"></i>
+        </span>
+        <div class="guardian-family-content">
+          <h2 id="home-family-title">家庭管理</h2>
+          <label id="home-child-label" class="guardian-selector" hidden>
+            <span>当前儿童</span>
+            <select id="home-child"></select>
+          </label>
+          <p id="home-family-empty" hidden>还没有可管理的儿童。</p>
+        </div>
+      </section>
+
+      <nav id="home-navigation" class="guardian-navigation" aria-label="家庭管理" hidden>
+        <a id="home-children" class="guardian-link">
+          <span class="guardian-link-icon children" aria-hidden="true"
+            ><i class="ph-duotone ph-identification-card"></i
+          ></span>
+          <span>孩子管理</span><i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+        </a>
+        <a id="home-profile" class="guardian-link" hidden>
+          <span class="guardian-link-icon voice" aria-hidden="true"
+            ><i class="ph-duotone ph-waveform"></i
+          ></span>
+          <span>语音档案</span><i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+        </a>
+        <a id="home-records" class="guardian-link" hidden>
+          <span class="guardian-link-icon records" aria-hidden="true"
+            ><i class="ph-duotone ph-chats-circle"></i
+          ></span>
+          <span>表达记录</span><i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+        </a>
+        <a id="home-grants" class="guardian-link" hidden>
+          <span class="guardian-link-icon grants" aria-hidden="true"
+            ><i class="ph-duotone ph-shield-check"></i
+          ></span>
+          <span>家庭与授权</span><i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+        </a>
+      </nav>
+
+      <section id="home-feedback" class="guardian-feedback" aria-labelledby="home-message">
+        <p id="home-message" role="status">正在核对账号和孩子资料…</p>
+        <button id="home-retry" type="button" hidden>重新读取</button>
+      </section>
+    </main>
+    <script type="module" src="/src/guardian-home/main.ts"></script>
+  </body>
+</html>

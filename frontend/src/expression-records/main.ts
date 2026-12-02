@@ -10,6 +10,7 @@ import type { Child } from "../children/contracts.ts";
 import { GrantError } from "../grants/api/errors.ts";
 import { readGrantManagementContext } from "../grants/api/management.ts";
 import { sameId } from "../grants/api/primitives.ts";
+import { fromGuardianHome, guardianHomePath } from "../guardian-home/routes.ts";
 import { isUuid } from "../member-invitations/primitives.ts";
 import { isAccessError, RecordsError } from "./api.ts";
 import { RecordDetail } from "./detail.ts";
@@ -145,7 +146,15 @@ class ExpressionRecordsPage {
     this.detail.close();
     this.exporter.bind(null);
     this.list.bind(null);
-    this.back.href = "/children";
+    this.renderBack();
+  }
+
+  private renderBack(): void {
+    const childId = this.activeChild?.childId;
+    const fromHome = fromGuardianHome(location.search);
+    const childrenPath = childId ? `/children?childId=${encodeURIComponent(childId)}` : "/children";
+    this.back.href = fromHome ? guardianHomePath(childId) : childrenPath;
+    this.back.setAttribute("aria-label", fromHome ? "返回「我的」" : "返回孩子管理");
   }
 
   private clear(): void {
@@ -280,7 +289,7 @@ class ExpressionRecordsPage {
         requesterId: session.data.userId,
       };
       this.activeChild = selection;
-      this.back.href = `/children?childId=${encodeURIComponent(childId)}`;
+      this.renderBack();
       this.showAccess("");
       this.list.bind(selection);
       this.exporter.bind({

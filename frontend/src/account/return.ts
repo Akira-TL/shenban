@@ -1,5 +1,19 @@
 import { isUuid } from "../children/contracts.ts";
 
+function guardianHomeReturn(value: string): string | null {
+  const origin = "https://return.invalid";
+  const url = new URL(value, origin);
+  if (url.origin !== origin || url.pathname !== "/parent/me" || value !== url.pathname + url.search)
+    return null;
+  const keys = [...url.searchParams.keys()];
+  if (
+    keys.length &&
+    (keys.length !== 1 || keys[0] !== "childId" || !isUuid(url.searchParams.get("childId")))
+  )
+    return null;
+  return value;
+}
+
 function familyReturn(value: string): string | null {
   const origin = "https://return.invalid";
   const url = new URL(value, origin);
@@ -42,6 +56,8 @@ export function onboardingReturnPath(search: string): string | null {
     return null;
   }
   const destination = parameters.get("next");
+  if (destination?.startsWith("/parent/me"))
+    return [...parameters.keys()].length === 1 ? guardianHomeReturn(destination) : null;
   if (destination?.startsWith("/family"))
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
   if (

@@ -7,6 +7,7 @@ export default defineConfig({
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
         account: fileURLToPath(new URL("./account.html", import.meta.url)),
+        guardianHome: fileURLToPath(new URL("./pages/guardian-home/index.html", import.meta.url)),
         onboarding: fileURLToPath(new URL("./onboarding.html", import.meta.url)),
         children: fileURLToPath(new URL("./children.html", import.meta.url)),
         records: fileURLToPath(new URL("./expression-records.html", import.meta.url)),

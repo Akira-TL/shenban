@@ -112,6 +112,8 @@ function showIdentity(session: IdentityResponse, enabled: boolean): void {
     identity.verifiedAt ? formatTime(identity.verifiedAt) : "尚未完成身份核验",
   );
   setText("session-expiry", `${formatTime(session.meta.sessionExpiresAt)}（本地时间）`);
+  const home = required("account-guardian-home", HTMLAnchorElement);
+  home.hidden = !(enabled && identity.status === "active" && identity.roles.includes("guardian"));
 
   const roles = required("identity-roles", HTMLUListElement);
   roles.replaceChildren(...identity.roles.map((role) => listItem(roleNames[role])));
@@ -182,18 +184,16 @@ function setButton(id: string, icon: string, label: string, loading: boolean): v
 function showReturn(state: AccountState): void {
   const returnPath = onboardingReturnPath(window.location.search);
   const destination = returnPath ?? "/";
-  const label =
-    destination === "/children"
-      ? "返回孩子管理"
-      : destination === "/team"
-        ? "返回权限与成员"
-        : destination === "/invitations/accept"
-          ? "返回接受邀请"
-          : destination.startsWith("/family")
-            ? "返回家庭与授权"
-            : returnPath
-              ? "返回引导"
-              : "返回表达";
+  const labels: Readonly<Record<string, string>> = {
+    "/children": "返回孩子管理",
+    "/team": "返回权限与成员",
+    "/invitations/accept": "返回接受邀请",
+    "/family": "返回家庭与授权",
+    "/parent/me": "返回我的",
+    "/onboarding": "返回引导",
+    "/": "返回表达",
+  };
+  const label = labels[destination.split("?", 1)[0] ?? "/"] ?? "返回表达";
   required("account-back", HTMLAnchorElement).href = destination;
   setText("account-back-label", label);
   const unavailableBack = required("unavailable-back", HTMLAnchorElement);

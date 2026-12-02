@@ -101,3 +101,23 @@ test("成员与接受邀请仅可返回固定页面，不携带邀请或身份�
   ])
     assert.equal(onboardingReturnPath(query), null, query);
 });
+
+test("家长我的返回只保留本站页面及一个合法儿童标识", () => {
+  const childId = "b22c1a20-869c-4b7e-8d73-50c4fe28499e";
+  const search = (target: string) => "?" + new URLSearchParams({ next: target });
+  for (const target of ["/parent/me", `/parent/me?childId=${childId}`]) {
+    assert.equal(onboardingReturnPath(search(target)), target);
+  }
+  for (const target of [
+    `/parent/me?childId=${childId}&childId=${childId}`,
+    "/parent/me?childId=other",
+    "/parent/me?orgId=other",
+    "/parent/me#childId=other",
+    "/parent/me/extra",
+    "//example.com/parent/me",
+    "https://example.com/parent/me",
+  ]) {
+    assert.equal(onboardingReturnPath(search(target)), null);
+  }
+  assert.equal(onboardingReturnPath(search("/parent/me") + "&role=guardian"), null);
+});
