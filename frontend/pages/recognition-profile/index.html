@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef0fc" />
+    <title>语音档案 · 声伴</title>
+  </head>
+  <body>
+    <main class="profile-page">
+      <header class="profile-heading">
+        <a id="profile-back" class="profile-back" href="/children" aria-label="返回孩子管理">
+          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+        </a>
+        <h1>语音档案</h1>
+      </header>
+
+      <div id="profile-picker" class="profile-picker" hidden>
+        <span class="profile-wave" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </span>
+        <select id="profile-child" aria-label="当前儿童"></select>
+        <i class="ph-bold ph-caret-down" aria-hidden="true"></i>
+      </div>
+
+      <div id="profile-content" hidden>
+        <section class="profile-hero" aria-labelledby="profile-title">
+          <div class="profile-emblem" aria-hidden="true"></div>
+          <div class="profile-intro">
+            <h2 id="profile-title">个人识别档案</h2>
+            <p class="profile-status" id="profile-status" role="status"></p>
+          </div>
+        </section>
+
+        <dl class="profile-facts" id="profile-facts" hidden>
+          <div id="profile-version-row">
+            <dt>档案版本</dt>
+            <dd>
+              <span id="profile-version"></span>
+              <details class="profile-model" id="profile-model">
+                <summary>模型标识</summary>
+                <span id="profile-model-id"></span>
+              </details>
+            </dd>
+          </div>
+          <div id="profile-active-row" hidden>
+            <dt>正在使用</dt>
+            <dd id="profile-active-version"></dd>
+          </div>
+          <div id="profile-samples-row">
+            <dt>已确认样本</dt>
+            <dd id="profile-samples"></dd>
+          </div>
+          <div id="profile-verified-row">
+            <dt>上次验证</dt>
+            <dd><time id="profile-verified"></time></dd>
+          </div>
+        </dl>
+
+        <p class="profile-detail-notice" id="profile-reason" hidden></p>
+
+        <div class="profile-actions">
+          <a class="button" id="profile-collect">补充采集</a>
+          <a class="button" id="profile-adapt">更新适配</a>
+          <button class="button primary" id="profile-toggle" type="button" hidden></button>
+          <button class="button full" id="profile-stop" type="button" hidden>停用当前档案</button>
+        </div>
+      </div>
+
+      <section class="profile-feedback" id="profile-feedback">
+        <p id="profile-message" role="status">正在核对当前儿童…</p>
+        <div class="profile-feedback-actions">
+          <button class="button" id="profile-reload" type="button" hidden>重新读取</button>
+          <button class="button" id="profile-retry-toggle" type="button" hidden>
+            重试本次提交
+          </button>
+          <a class="button" id="profile-sign-in" href="/account?next=/children" hidden>重新登录</a>
+        </div>
+      </section>
+    </main>
+
+    <nav class="profile-nav" id="profile-nav" aria-label="家长端" hidden>
+      <a id="profile-children"><i class="ph-bold ph-users" aria-hidden="true"></i>孩子管理</a>
+      <a id="profile-records"><i class="ph-bold ph-list-bullets" aria-hidden="true"></i>表达记录</a>
+      <a id="profile-family"><i class="ph-bold ph-shield-check" aria-hidden="true"></i>家庭授权</a>
+      <span aria-current="page">
+        <i class="ph-bold ph-user-circle" aria-hidden="true"></i>语音档案
+      </span>
+    </nav>
+
+    <dialog class="profile-dialog" id="profile-dialog" aria-labelledby="profile-dialog-title">
+      <h2 id="profile-dialog-title"></h2>
+      <p id="profile-dialog-description"></p>
+      <div class="profile-dialog-actions">
+        <button class="button" id="profile-cancel" type="button" autofocus>取消</button>
+        <button class="button primary" id="profile-confirm" type="button"></button>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/recognition-profile/main.ts"></script>
+  </body>
+</html>

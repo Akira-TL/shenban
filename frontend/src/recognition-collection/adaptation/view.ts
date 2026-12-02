@@ -127,7 +127,12 @@ export class JobView {
   private readonly refresh: HTMLButtonElement;
   private previous: AdaptationJob | null = null;
 
-  constructor(leave: () => void, operate: () => void, refresh: () => void) {
+  constructor(
+    leave: () => void,
+    private readonly leaveLabel: string,
+    operate: () => void,
+    refresh: () => void,
+  ) {
     const ringCenter = el("span", undefined, "adaptation-wave");
     ringCenter.setAttribute("aria-hidden", "true");
     for (let index = 0; index < 5; index++) ringCenter.append(el("span"));
@@ -141,7 +146,7 @@ export class JobView {
     this.stages.setAttribute("aria-label", "适配阶段");
     this.details.append(el("summary", "查看任务详情"), this.facts);
     this.feedback.setAttribute("role", "status");
-    this.leave = action("返回表达首页", leave, "primary");
+    this.leave = action(leaveLabel, leave, "primary");
     this.operate = action("", operate, "adaptation-outline");
     this.refresh = action("重新读取任务", refresh, "adaptation-outline");
     const actions = el("div", undefined, "adaptation-job-actions");
@@ -158,7 +163,8 @@ export class JobView {
         : ["正在读取适配任务…", ""];
     updateText(this.headline, title);
     updateText(this.description, description);
-    updateText(this.leave, job && enabled ? "体验实时表达" : "返回表达首页");
+    const experience = !!job && enabled && this.leaveLabel === "返回表达首页";
+    updateText(this.leave, experience ? "体验实时表达" : this.leaveLabel);
     this.description.hidden = !description;
     const active =
       job?.status === "queued" || job?.status === "running" || job?.status === "cancelling";

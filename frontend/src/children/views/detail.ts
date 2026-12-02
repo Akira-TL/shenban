@@ -2,6 +2,7 @@ import { displayAge } from "../data/profile.ts";
 import { busy, canEdit } from "../state.ts";
 import type { ChildrenState } from "../state.ts";
 import { avatar, button, escape, icon, notice, origin } from "./components.ts";
+import { recognitionProfilePath } from "../../recognition-profile/routes.ts";
 
 export function childDetail(state: ChildrenState): string {
   if (state.detailPhase === "loading") {
@@ -65,7 +66,14 @@ export function childDetail(state: ChildrenState): string {
       ${icon("users")}家庭与授权</a>
     <a class="ch-secondary" data-leave href="/expression-records?childId=${encodeURIComponent(child.childId)}"
       ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
-      ${icon("list-bullets")}表达记录</a></div>
+      ${icon("list-bullets")}表达记录</a>
+    ${
+      child.capabilities.includes("expression.text")
+        ? `<a class="ch-secondary" data-leave href="${recognitionProfilePath(child.childId)}"
+          ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
+          ${icon("waveform")}语音档案</a>`
+        : ""
+    }</div>
     <a class="ch-primary ch-expression" data-leave href="/?childId=${encodeURIComponent(child.childId)}"
       ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
       ${icon("chat-circle-dots")}为这位孩子继续表达${icon("arrow-right")}</a>

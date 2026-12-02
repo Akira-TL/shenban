@@ -24,6 +24,7 @@ interface RecordingAuthorization {
   readonly purpose: RecordingPurpose;
   readonly sessionId?: string;
   readonly consentId?: string;
+  readonly localMaximumMs?: number;
 }
 
 interface Submission {
@@ -87,6 +88,20 @@ export class RecordingFlow {
   }
   get hasReservation(): boolean {
     return Boolean(this.submission?.reservation);
+  }
+
+  get reviewAudio(): Blob | null {
+    return this.phase === "review" ? this.wav : null;
+  }
+
+  get fitsUpload(): boolean {
+    const limits = this.scope?.context;
+    return (
+      !!this.wav &&
+      !!limits &&
+      this.wav.size <= limits.maxBytes &&
+      (this.wav.size - 44) / 32 <= limits.maxDurationMs
+    );
   }
 
   private show(phase: RecordingPhase, message = ""): void {
@@ -211,7 +226,7 @@ export class RecordingFlow {
     if (!scope || !this.current(request)) return;
     try {
       const started = await this.capture.start({
-        maximumMs: scope.context.maxDurationMs,
+        maximumMs: this.authorization.localMaximumMs ?? scope.context.maxDurationMs,
         preserveLevels: scope.context.purpose !== "service",
         frame: (frame: CaptureFrame) => {
           if (!this.current(request)) return;
@@ -279,7 +294,13 @@ export class RecordingFlow {
         throw new Error("没有录到足够的声音，请重新录音。");
       this.wav = wav;
       this.durationMs = Math.round(frames / 16);
-      this.show("review", "录音仅在本页。确认提交后才会上传。");
+      const limitSeconds = Math.floor(this.scope.context.maxDurationMs / 1000);
+      this.show(
+        "review",
+        this.fitsUpload
+          ? "录音仅在本页。确认提交后才会上传。"
+          : `录音仅在本页，可试听。当前服务最多接收 ${limitSeconds} 秒，请缩短后重录。`,
+      );
     } catch (error: unknown) {
       if (this.current(request))
         this.interrupt(error instanceof Error ? error.message : "录音整理失败。");
@@ -287,7 +308,7 @@ export class RecordingFlow {
   }
 
   async submit(): Promise<void> {
-    if ((this.phase !== "review" && this.phase !== "upload-error") || !this.wav || !this.scope)
+    if ((this.phase !== "review" && this.phase !== "upload-error") || !this.wav || !this.fitsUpload)
       return;
     const request = this.begin();
     const wav = this.wav;

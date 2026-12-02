@@ -6,6 +6,7 @@ import { parseChildSelection, selectionPath } from "../child-context/selection.t
 import { WorkspaceError } from "../child-workspace/session.ts";
 import { sameId } from "../grants/api/primitives.ts";
 import { isUuid } from "../member-invitations/primitives.ts";
+import { recognitionProfilePath } from "../recognition-profile/routes.ts";
 import { AdaptationPanel } from "./adaptation/job.ts";
 import { clearAdaptationRecovery } from "./adaptation/recovery.ts";
 import { checkSession, CollectionError, loadCollection, writeCollection } from "./api.ts";
@@ -19,13 +20,16 @@ import {
   captureSelection,
   collectionChild,
   collectionOrigin,
+  fromRecognitionProfile,
   isSampleRetake,
+  needsParentDraft,
   openAdaptation,
   pushCapture,
   pushPlan,
   pushSampleReview,
+  resolveParentReview,
   returnFromCollectionView,
-  returnToExpression,
+  returnToCollectionSource,
   returnToPlan,
   returnToProfile,
   setCaptureItem,
@@ -109,10 +113,12 @@ class CollectionPage {
         if (event.origin !== location.origin || !selection) return;
         const id = isUuid(selection.childId) ? selection.childId.toLowerCase() : null;
         if (id === collectionChild(location.search)) return;
+        const parent = fromRecognitionProfile(location.search);
         this.reviewRecovery = null;
         clearAdaptationRecovery();
         this.suspend();
-        location.replace(selectionPath(id));
+        if (parent) location.replace(id ? recognitionProfilePath(id) : "/children");
+        else location.replace(selectionPath(id));
       });
       window.addEventListener("pagehide", (event) => {
         if (!event.persisted) channel.close();
@@ -208,9 +214,13 @@ class CollectionPage {
     const childId = collectionChild(location.search);
     const target = captureSelection(location.search);
     const adaptation = adaptationSelection(location.search);
-    this.plan = showingPlan(childId) || Boolean(childId && (target || adaptation));
+    const parent = fromRecognitionProfile(location.search);
+    this.plan = showingPlan(childId) || Boolean(childId && (target || adaptation || parent));
     if (!childId || document.hidden) {
-      if (!childId) this.message = "请从已核对儿童的对话页打开语音档案。";
+      if (!childId)
+        this.message = parent
+          ? "请从语音档案选择儿童后开始采集。"
+          : "请从已核对儿童的对话页打开语音档案。";
       this.render(focus);
       return;
     }
@@ -243,6 +253,18 @@ class CollectionPage {
         this.draftPlan?.collectionPlanVersionId ??
         snapshot.directory.plans[0]?.collectionPlanVersionId ??
         null;
+      if (needsParentDraft(location.search)) {
+        resolveParentReview(snapshot.draft?.collectionId ?? null);
+        if (snapshot.draft) {
+          await this.enterReview(snapshot.draft, binding, snapshot);
+          return;
+        }
+        this.message = snapshot.directory.consentId
+          ? "暂无可用于适配的采集草稿，请先采集并确认样本。"
+          : "当前儿童没有有效的识别采集授权。";
+        this.render(focus);
+        return;
+      }
       if (target) {
         const { draft } = snapshot;
         if (draft && sameId(draft.collectionId, target.collectionId)) {
@@ -288,11 +310,14 @@ class CollectionPage {
   }
 
   private back(): void {
+    const childId = collectionChild(location.search);
+    const parent = fromRecognitionProfile(location.search);
     if (adaptationSelection(location.search) || captureSelection(location.search)) {
-      this.finishCapture();
+      if (parent && childId && !collectionOrigin(childId)) this.leave();
+      else this.finishCapture();
       return;
     }
-    if (!this.plan) {
+    if (!this.plan || parent) {
       this.leave();
       return;
     }
@@ -319,7 +344,7 @@ class CollectionPage {
     if (this.leaving) return;
     this.leaving = true;
     this.suspend();
-    returnToExpression(collectionChild(location.search), this.plan);
+    returnToCollectionSource(collectionChild(location.search), this.plan);
   }
 
   private requestDiscard(draft: CollectionView): void {
@@ -426,6 +451,7 @@ class CollectionPage {
         leave: () => this.finishCapture(),
         finished: (fresh) => this.openSamples(fresh.collection, fromSamples),
         returnAfterItem: isSampleRetake(binding.childId),
+        parentSupplement: fromRecognitionProfile(location.search),
         backLabel,
         invalid: (error) => this.fail(error),
         itemChanged: setCaptureItem,
@@ -492,6 +518,7 @@ class CollectionPage {
         current,
         invalid: (error) => this.fail(error),
         leave: () => this.leave(),
+        leaveLabel: fromRecognitionProfile(search) ? "返回语音档案" : "返回表达首页",
         open: (job) => this.openJob(binding, job.collectionId, job.jobId, true),
       },
     );
@@ -632,6 +659,8 @@ class CollectionPage {
       showScreen("adaptation", focus);
       if (childId && collectionOrigin(childId) === "samples")
         controls.back.setAttribute("aria-label", "返回样本确认");
+      else if (fromRecognitionProfile(location.search))
+        controls.back.setAttribute("aria-label", "返回语音档案");
       showFeedback(this.message, this.retryRead);
       return;
     }
@@ -639,6 +668,8 @@ class CollectionPage {
       showScreen("samples", focus);
       if (collectionOrigin(childId) === "capture")
         controls.back.setAttribute("aria-label", "返回录音质量检查");
+      else if (fromRecognitionProfile(location.search) && !collectionOrigin(childId))
+        controls.back.setAttribute("aria-label", "返回语音档案");
       showFeedback(this.message, this.retryRead);
       const label = this.review?.primaryLabel ?? "";
       controls.primary.textContent = label;

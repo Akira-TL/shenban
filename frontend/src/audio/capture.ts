@@ -1,5 +1,7 @@
 import { MAX_RECORDING_MS, recordedWave } from "./wav.ts";
 
+export const MAX_LOCAL_CAPTURE_MS = 60_000;
+
 export interface CaptureFrame {
   readonly durationMs: number;
   readonly amplitude: number;
@@ -139,7 +141,7 @@ export class AudioCapture {
     if (!navigator.mediaDevices?.getUserMedia || typeof AudioContext === "undefined")
       throw new Error("当前浏览器无法打开麦克风，可以打字或使用快捷短语。");
     const maximumMs = options.maximumMs ?? MAX_RECORDING_MS;
-    if (!Number.isFinite(maximumMs) || maximumMs <= 0 || maximumMs > MAX_RECORDING_MS)
+    if (!Number.isFinite(maximumMs) || maximumMs <= 0 || maximumMs > MAX_LOCAL_CAPTURE_MS)
       throw new Error("录音时长配置无效。");
     const prepared = this.prepared;
     this.prepared = null;

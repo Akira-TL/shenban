@@ -1,5 +1,6 @@
 import { selectionPath } from "../child-context/selection.ts";
 import { isObject, isUuid } from "../member-invitations/primitives.ts";
+import { recognitionProfilePath } from "../recognition-profile/routes.ts";
 
 function queryId(search: string, key: string): string | null {
   const ids = new URLSearchParams(search).getAll(key);
@@ -38,6 +39,36 @@ export function adaptationSelection(search: string) {
 export function recognitionCollectionPath(childId: string | null | undefined): string | null {
   if (!isUuid(childId)) return null;
   return "/recognition-collection?" + new URLSearchParams({ childId, source: "C01" });
+}
+
+export function parentCollectionPath(childId: string, samples = false): string {
+  const query = new URLSearchParams({ childId, source: "H07" });
+  if (samples) query.set("view", "samples");
+  return "/recognition-collection?" + query;
+}
+
+export function fromRecognitionProfile(search: string): boolean {
+  const source = new URLSearchParams(search).getAll("source");
+  return source.length === 1 && source[0] === "H07";
+}
+
+export function needsParentDraft(search: string): boolean {
+  const query = new URLSearchParams(search);
+  return (
+    fromRecognitionProfile(search) &&
+    query.getAll("view").length === 1 &&
+    query.get("view") === "samples" &&
+    !query.has("collectionId") &&
+    !query.has("itemId") &&
+    !query.has("jobId")
+  );
+}
+
+export function resolveParentReview(collectionId: string | null): void {
+  const url = new URL(location.href);
+  if (collectionId) url.searchParams.set("collectionId", collectionId);
+  else url.searchParams.delete("view");
+  history.replaceState(history.state, "", url);
 }
 
 export function showingPlan(childId: string | null): boolean {
@@ -191,7 +222,11 @@ function matchesExpression(url: string | null | undefined, childId: string): boo
   );
 }
 
-export function returnToExpression(childId: string | null, plan: boolean): void {
+export function returnToCollectionSource(childId: string | null, plan: boolean): void {
+  if (fromRecognitionProfile(location.search)) {
+    location.replace(childId ? recognitionProfilePath(childId) : "/children");
+    return;
+  }
   const source = new URLSearchParams(location.search).getAll("source");
   if (childId && source.length === 1 && source[0] === "C01") {
     const steps = plan && history.state?.directPlan !== true ? 2 + distanceToPlan(childId) : 1;

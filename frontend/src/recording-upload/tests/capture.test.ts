@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { AudioCapture, type CaptureFrame } from "../../audio/capture.ts";
+import { AudioCapture, MAX_LOCAL_CAPTURE_MS, type CaptureFrame } from "../../audio/capture.ts";
 
 class Track extends EventTarget {
   stops = 0;
@@ -93,6 +93,25 @@ test("质量检查录音关闭浏览器增益、降噪和回声消除", async (t
     },
     video: false,
   });
+});
+
+test("家长补采的本机预览按实际帧数在 60 秒释放音轨", async (t) => {
+  const track = new Track();
+  const { nodes } = globals(t, async () => track);
+  const input = new AudioCapture();
+  t.after(() => input.cancel());
+  let limited = 0;
+  assert.equal(
+    await input.start({ maximumMs: MAX_LOCAL_CAPTURE_MS, limit: () => limited++ }),
+    true,
+  );
+  assert.ok(nodes[0]);
+  nodes[0].deliver(new Float32Array(60 * 16000 + 120).fill(0.1));
+  assert.equal(limited, 1);
+  assert.equal(track.readyState, "ended");
+  const wave = await input.finish();
+  assert.equal(wave.size, 44 + 60 * 16000 * 2);
+  assert.equal(track.stops, 1);
 });
 
 test("实际收到的样本决定毫秒、均方根幅值和PCM字节，结束即释放采样节点、音轨与上下文", async (t) => {

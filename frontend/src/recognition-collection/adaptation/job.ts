@@ -19,6 +19,7 @@ interface Options {
   readonly current: () => boolean;
   readonly invalid: (error: unknown) => void;
   readonly leave: () => void;
+  readonly leaveLabel: string;
   readonly open: (job: AdaptationJob) => void;
 }
 
@@ -47,6 +48,7 @@ export class AdaptationPanel {
     ]);
     this.view = new JobView(
       options.leave,
+      options.leaveLabel,
       () => this.confirm(),
       () => void this.refresh(),
     );

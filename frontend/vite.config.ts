@@ -13,6 +13,9 @@ export default defineConfig({
         recognitionCollection: fileURLToPath(
           new URL("./recognition-collection.html", import.meta.url),
         ),
+        recognitionProfile: fileURLToPath(
+          new URL("./pages/recognition-profile/index.html", import.meta.url),
+        ),
         invitationAcceptance: fileURLToPath(
           new URL("./invitation-acceptance.html", import.meta.url),
         ),

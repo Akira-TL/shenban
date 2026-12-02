@@ -35,6 +35,7 @@ interface CaptureOptions {
   readonly changed: () => void;
   readonly finished: () => void;
   readonly returnAfterItem: boolean;
+  readonly localMaximumMs?: number;
   readonly invalid: (error: unknown) => void;
 }
 
@@ -82,6 +83,7 @@ export class CaptureFlow {
       purpose,
       sessionId,
       consentId: data.collection.consentId,
+      localMaximumMs: options.localMaximumMs,
     });
   }
 
@@ -200,7 +202,7 @@ export class CaptureFlow {
   submit(): void {
     const attempt = this.attempt;
     if (!attempt || !this.current(attempt) || !attempt.attemptId || attempt.quality) return;
-    if (this.recording.phase !== "review") return;
+    if (this.recording.phase !== "review" || !this.recording.fitsUpload) return;
     void this.upload(attempt);
   }
 

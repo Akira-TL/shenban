@@ -1,4 +1,5 @@
 import { action } from "../../reading/ui/dom.ts";
+import { MAX_LOCAL_CAPTURE_MS } from "../../audio/capture.ts";
 import { replacementDetails } from "../samples/detail.ts";
 import { closeDialog, confirmRetake, showDialog } from "../view.ts";
 import type { CollectionItem } from "../contracts.ts";
@@ -14,6 +15,7 @@ interface PanelOptions {
   readonly leave: () => void;
   readonly finished: (context: CaptureContext) => void;
   readonly returnAfterItem: boolean;
+  readonly parentSupplement?: boolean;
   readonly backLabel: string;
   readonly selected: () => string | null;
   readonly invalid: (error: unknown) => void;
@@ -40,13 +42,20 @@ export class CapturePanel {
       changed: () => this.render(),
       finished: () => options.finished(this.flow.context),
       returnAfterItem: options.returnAfterItem,
+      localMaximumMs: options.parentSupplement ? MAX_LOCAL_CAPTURE_MS : undefined,
       invalid: options.invalid,
     });
     this.audio = new CaptureAudio(
       () => this.render(),
       () => void this.flow.verifyAccess(),
     );
-    this.follow = new FollowView(this.flow, this.audio, options.leave, this.events.signal);
+    this.follow = new FollowView(
+      this.flow,
+      this.audio,
+      options.leave,
+      this.events.signal,
+      options.parentSupplement,
+    );
     this.quality = new QualityView(
       this.flow,
       this.audio,
@@ -80,6 +89,7 @@ export class CapturePanel {
   dispose(): void {
     this.events.abort();
     this.follow.resetGesture();
+    this.follow.releaseReview();
     this.audio.stop();
     this.flow.dispose();
     this.root.replaceChildren();
