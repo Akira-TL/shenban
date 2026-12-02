@@ -35,9 +35,11 @@ def require_owner(
     session: ActiveSession,
     child_id: str,
     now: datetime,
+    *,
+    include_archived: bool = False,
 ) -> GrantOwner:
     identity = identities.current_identity(connection, session, now)
-    return owner_scope(connection, settings, identity, child_id, now)
+    return owner_scope(connection, settings, identity, child_id, now, include_archived=include_archived)
 
 
 def owner_scope(
@@ -46,6 +48,8 @@ def owner_scope(
     identity: IdentityView,
     child_id: str,
     now: datetime,
+    *,
+    include_archived: bool = False,
 ) -> GrantOwner:
     if Role.GUARDIAN not in identity.roles:
         raise ProductError(403, "GRANT_DENIED", "当前身份没有监护授权管理权限")
@@ -53,10 +57,11 @@ def owner_scope(
         "SELECT g.relationship_id, g.revision, c.data_origin FROM product_children c "
         "JOIN product_families f ON f.family_id = c.owner_family_id "
         "JOIN guardian_children g ON g.child_id = c.child_id AND g.guardian_id = f.primary_guardian_id "
-        "WHERE c.child_id = ? AND f.primary_guardian_id = ? AND c.status = 'active' "
-        "AND g.role = 'primary' AND g.status = 'verified' AND g.archived_at IS NULL "
+        "WHERE c.child_id = ? AND f.primary_guardian_id = ? "
+        "AND (? OR (c.status = 'active' AND g.archived_at IS NULL)) "
+        "AND g.role = 'primary' AND g.status = 'verified' "
         "AND g.verified_at IS NOT NULL AND g.verified_at <= ? AND (? OR c.data_origin = 'real')",
-        (child_id, identity.user_id, now.timestamp(), settings.allow_synthetic_data),
+        (child_id, identity.user_id, include_archived, now.timestamp(), settings.allow_synthetic_data),
     ).fetchone()
     if row is None:
         raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前监护人可管理的儿童授权")

@@ -14,6 +14,7 @@ from shenban.product.collections.samples.routes import mount_collection_samples
 from shenban.product.consents.routes import mount_consents
 from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
+from shenban.product.deletion_requests.routes import mount_deletion_requests
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
 from shenban.product.expression_exports.routes import mount_expression_exports
 from shenban.product.expression_records.routes import mount_expression_record_removals, mount_expression_records
@@ -134,6 +135,7 @@ def mount_product(
     mount_recording_media(router, access)
     mount_recording_uploads(router, access)
     mount_expression_exports(router, access, records)
+    mount_deletion_requests(router, access)
     mount_playback(router, access, expressions)
     mount_recognition(router, access, recognition)
     app.include_router(router)
