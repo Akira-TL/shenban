@@ -52,6 +52,7 @@ interface StatusOptions {
 
 export interface RecognizedAudio extends AudioSource {
   readonly expressionId: string;
+  readonly expressionRevision: number;
   readonly text: string;
 }
 
@@ -228,7 +229,12 @@ export class RecognitionDialog {
             !result.text
           )
             throw new Error("任务已变化，请重新核对这段录音。");
-          const audio = { ...attempt.api.source, expressionId: id, text: result.text };
+          const audio = {
+            ...attempt.api.source,
+            expressionId: id,
+            expressionRevision: result.revision,
+            text: result.text,
+          };
           this.suspend();
           this.ready(audio);
           return;

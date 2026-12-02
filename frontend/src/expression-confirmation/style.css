@@ -1,0 +1,29 @@
+.screen--review .hero {
+  min-block-size: 106px;
+}
+
+.screen--review .review-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.screen--review .review-panel {
+  background: linear-gradient(153deg, #f8fcff, #f1effc);
+}
+
+.screen--review #draft-text {
+  min-block-size: 6.5rem;
+  padding: 1rem;
+  font-size: clamp(1.35rem, 4vw, 2.15rem);
+  line-height: 1.55;
+}
+
+.screen--review :is(.review-actions button, .listen-button) {
+  min-block-size: 48px;
+}
+
+@media (max-width: 560px) {
+  .screen--review .review-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

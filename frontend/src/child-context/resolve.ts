@@ -6,6 +6,7 @@ export interface ResolvedExpressionContext {
   state: ChildContextState;
   boundChildId: string | null;
   remainingMs: number | null;
+  sessionId?: string;
 }
 
 export async function resolveExpressionContext(
@@ -28,6 +29,7 @@ export async function resolveExpressionContext(
       state: { kind: "ready", child: mode.data },
       boundChildId: mode.data.childId,
       remainingMs,
+      sessionId: mode.meta.sessionId,
     };
   }
   if (!childId) return { state: { kind: "empty" }, boundChildId: null, remainingMs };
@@ -35,5 +37,6 @@ export async function resolveExpressionContext(
     state: { kind: "ready", child: await fetchChild(childId, signal) },
     boundChildId: null,
     remainingMs,
+    sessionId: mode.meta.sessionId,
   };
 }

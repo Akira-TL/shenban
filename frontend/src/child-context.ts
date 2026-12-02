@@ -7,6 +7,7 @@ import { parseChildSelection, selectionPath, validChildId } from "./child-contex
 export class ChildContext {
   private state: ChildContextState = { kind: "inactive" };
   private bound: string | null = null;
+  private sessionId: string | null = null;
   private selection: string | null = null;
   private active = false;
   private generation = 0;
@@ -70,6 +71,12 @@ export class ChildContext {
 
   researchAudio(): boolean {
     return this.state.kind === "research" && this.allows("expression.audio");
+  }
+
+  expressionContext(): { childId: string; sessionId: string } | null {
+    if (this.state.kind !== "ready" || !this.sessionId || !this.allows("expression.text"))
+      return null;
+    return { childId: this.state.child.childId, sessionId: this.sessionId };
   }
 
   path(pathname: string): string {
@@ -174,6 +181,7 @@ export class ChildContext {
       }
       this.state = result.state;
       this.bound = result.boundChildId;
+      this.sessionId = result.sessionId ?? null;
       if (result.remainingMs !== null) {
         this.expires = performance.now() + result.remainingMs;
         this.expiryTimer = window.setTimeout(

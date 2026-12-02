@@ -1,11 +1,19 @@
 export type InputSource = "recognition" | "phrase" | "typed" | "example";
 
+export interface ConfirmationReceipt {
+  readonly recordId: string;
+  readonly confirmedRevision: number;
+  readonly textHash: string;
+}
+
 export interface Draft {
   readonly screen: "review";
   readonly text: string;
   readonly source: InputSource;
   readonly sceneId?: string;
   readonly expressionSessionId?: string;
+  readonly expressionRevision?: number;
+  readonly originalText?: string;
 }
 
 export interface Confirmed {
@@ -14,6 +22,9 @@ export interface Confirmed {
   readonly source: InputSource;
   readonly sceneId?: string;
   readonly expressionSessionId?: string;
+  readonly expressionRevision?: number;
+  readonly originalText?: string;
+  readonly receipt?: ConfirmationReceipt;
 }
 
 export type Session = { readonly screen: "speak" } | Draft | Confirmed;
@@ -28,5 +39,6 @@ export function confirmDraft(draft: Draft): Confirmed {
 }
 
 export function revise(confirmed: Confirmed): Draft {
-  return { ...confirmed, screen: "review" };
+  const { receipt: _, ...draft } = confirmed;
+  return { ...draft, screen: "review" };
 }

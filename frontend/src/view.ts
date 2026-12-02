@@ -74,6 +74,7 @@ export function showSession(session: Session, hasAudio: boolean, moveFocus = tru
   if (session.screen === "show") {
     elements.confirmed.textContent = session.text;
     elements.confirmed.dataset.length = session.text.length > 12 ? "long" : "short";
+    elements.speak.hidden = session.receipt !== undefined;
   } else {
     elements.confirmed.textContent = "";
   }

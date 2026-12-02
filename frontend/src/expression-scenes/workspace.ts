@@ -424,7 +424,7 @@ export class SceneWorkspace {
         );
         if (!this.current(request)) return null;
         this.phraseSubmission = null;
-        return { ...draft, expressionSessionId };
+        return { ...draft, expressionSessionId, expressionRevision: 1 };
       }
       this.notice = "这个场景的短语已变化，请重新选择。";
       return null;
