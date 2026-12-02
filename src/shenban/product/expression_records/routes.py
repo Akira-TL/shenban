@@ -12,7 +12,9 @@ from shenban.product.recordings.access import RecordingMediaAccess
 from shenban.product.responses import ApiReply, response_meta
 
 
-def mount_expression_records(router: APIRouter, access: ProductAccess, media: RecordingMediaAccess) -> None:
+def mount_expression_records(
+    router: APIRouter, access: ProductAccess, media: RecordingMediaAccess
+) -> ExpressionRecords:
     records = ExpressionRecords(access, media)
 
     @router.get("/children/{child_id}/expression-records")
@@ -53,3 +55,5 @@ def mount_expression_records(router: APIRouter, access: ProductAccess, media: Re
         data = records.update(actor, record_id, body, idempotency_key, meta.request_id)
         meta.revision, meta.operation_id, meta.server_time = data.revision, str(idempotency_key), access.clock()
         return ApiReply(data=data, meta=meta)
+
+    return records
