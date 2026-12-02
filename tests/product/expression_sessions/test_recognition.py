@@ -139,6 +139,29 @@ class RecognitionTests(RecordingCase, ExpressionCase):
                 (receipt["recordId"],),
             ).fetchone()
         self.assertEqual(saved, (current.raw_text, 1000, self.audio.recording_id))
+        record_path = "/api/v1/expression-records/" + receipt["recordId"]
+        detail = self.owner.client.get(record_path)
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json()["data"]["rawText"], current.raw_text)
+        source = detail.json()["data"]["audioUrl"]
+        self.assertEqual(source, f"/api/v1/recordings/{self.audio.recording_id}/media?purpose=service")
+        captured = self.owner.client.get(source)
+        self.assertEqual(captured.status_code, 200)
+        self.assertEqual(captured.content[:4], b"RIFF")
+        changed = self.owner.client.patch(
+            record_path,
+            json={"expectedRevision": 1, "confirmedText": "我想要一杯温水。"},
+            headers=self.owner.headers(),
+        )
+        self.assertEqual(changed.status_code, 200, changed.text)
+        self.assertEqual(changed.json()["data"]["rawText"], current.raw_text)
+        self.assertEqual(self.get_expression().confirmed_text, "我想喝温水。")
+        self.now = self.audio.retention_until
+        expired = self.owner.client.get(record_path)
+        self.assertEqual(expired.status_code, 200, expired.text)
+        self.assertIsNone(expired.json()["data"]["audioUrl"])
+        self.assertIsNone(expired.json()["data"]["recordingId"])
+        self.assertEqual(expired.json()["data"]["rawText"], current.raw_text)
 
     def test_cancel_while_recognizer_is_running_fences_late_result(self) -> None:
         accepted = self.start(str(uuid4()))
