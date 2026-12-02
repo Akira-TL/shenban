@@ -151,6 +151,21 @@ class SampleWorkflowTests(CaptureCase):
     def quality(self, child: ChildFixture, identifier: UUID) -> QualityJob:
         return ApiReply[QualityJob].model_validate_json(self.await_job(child, identifier).content).data
 
+    def test_review_keeps_an_earlier_qualified_recording_when_the_latest_attempt_failed(self) -> None:
+        child, manifest, collection = self.approved_collection()
+        self.publish_rules(manifest)
+        self.permit(child)
+        item = manifest.items[0].item_id
+        earlier = self.submit(child, collection, item, self.upload(child, collection, pcm(50)), uuid4())
+        self.assertEqual(self.quality(child, earlier.quality_job_id).sample.status, "accepted")
+        latest = self.submit(child, collection, item, self.upload(child, collection, pcm(2300)), uuid4())
+        self.assertEqual(self.quality(child, latest.quality_job_id).sample.status, "rejected")
+        review = self.capture(child, collection)
+        self.assertEqual([sample.sample_id for sample in review.samples], [latest.sample_id, earlier.sample_id])
+        self.assertEqual(review.collection.confirmed_item_ids, ())
+        self.now += timedelta(minutes=7)
+        self.assertEqual(self.capture(child, collection).samples, ())
+
     def test_removing_a_sample_decreases_the_count_without_deleting_the_uploaded_audio(self) -> None:
         child, manifest, collection = self.approved_collection()
         self.publish_rules(manifest)

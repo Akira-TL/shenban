@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.collections.sample_quality.models import QualityReport
-from shenban.product.collections.samples.links import active_samples
+from shenban.product.collections.samples.links import LIVE_SOURCE, SOURCE_AVAILABLE, active_samples
 from shenban.product.collections.samples.models import Confirmation, QualityJob, SampleStatus, SampleView
 from shenban.product.recording_uploads.models import UploadBinding
 
@@ -139,22 +139,21 @@ def collection_samples(connection: sqlite3.Connection, collection: UUID, now: da
     cursor.row_factory = sqlite3.Row
     selected = set(active_samples(connection, collection, now).values())
     rows = cursor.execute(
-        "SELECT samples.*, samples.sequence=(SELECT MAX(attempt.sequence) FROM product_collection_samples attempt "
-        "LEFT JOIN product_collection_sample_removals removed_attempt ON removed_attempt.sample_id=attempt.sample_id "
-        "WHERE attempt.collection_id=samples.collection_id AND attempt.item_id=samples.item_id "
-        "AND removed_attempt.sample_id IS NULL) AS latest "
-        "FROM product_collection_samples samples LEFT JOIN product_collection_sample_removals removed USING(sample_id) "
-        "WHERE samples.collection_id=? AND removed.sample_id IS NULL "
-        "AND (latest OR EXISTS (SELECT 1 FROM product_collection_confirmed_items c "
-        "WHERE c.sample_id=samples.sample_id)) "
-        "ORDER BY samples.sequence DESC",
-        (str(collection),),
+        "WITH available AS (SELECT s.* FROM product_collection_samples s "
+        + LIVE_SOURCE
+        + "WHERE s.collection_id=? AND "
+        + SOURCE_AVAILABLE
+        + "), "
+        "recent AS (SELECT MAX(sequence) AS sequence FROM available GROUP BY item_id), "
+        "qualified AS (SELECT MAX(sequence) AS sequence FROM available WHERE status='succeeded' "
+        "AND json_extract(report_json,'$.status')='accepted' GROUP BY item_id) "
+        "SELECT a.* FROM available a WHERE a.sequence IN (SELECT sequence FROM recent) "
+        "OR a.sequence IN (SELECT sequence FROM qualified) "
+        "OR EXISTS (SELECT 1 FROM product_collection_confirmed_items c WHERE c.sample_id=a.sample_id) "
+        "ORDER BY a.sequence DESC",
+        (str(collection), now.timestamp()),
     )
-    return tuple(
-        view(row, confirmed=UUID(row["sample_id"]) in selected)
-        for row in rows
-        if row["latest"] or UUID(row["sample_id"]) in selected
-    )
+    return tuple(view(row, confirmed=UUID(row["sample_id"]) in selected) for row in rows)
 
 
 @dataclass(frozen=True)
