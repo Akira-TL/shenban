@@ -14,6 +14,7 @@ export default defineConfig({
         ),
         team: fileURLToPath(new URL("./team.html", import.meta.url)),
         family: fileURLToPath(new URL("./family.html", import.meta.url)),
+        reading: fileURLToPath(new URL("./pages/reading/index.html", import.meta.url)),
       },
     },
   },
