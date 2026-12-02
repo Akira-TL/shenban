@@ -9,6 +9,7 @@ from shenban.product.avatars.routes import mount_avatars
 from shenban.product.child_workspace.routes import mount_child_workspace
 from shenban.product.children.routes import mount_children
 from shenban.product.collections.routes import mount_collections
+from shenban.product.collections.samples.routes import mount_collection_samples
 from shenban.product.consents.routes import mount_consents
 from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
@@ -103,11 +104,13 @@ def mount_product(
     mount_expression_sessions(router, access, expressions)
     records = mount_expression_records(router, access, expressions.media)
     removals = mount_expression_record_removals(router, access, records)
-    mount_consents(router, access, recognition, removals)
-    mount_child_workspace(router, access, UploadService(access).capture_allowed)
+    uploads = UploadService(access)
+    mount_child_workspace(router, access, uploads.capture_allowed)
     mount_scenes(router, access)
     mount_contents(router, access)
-    mount_collections(router, access)
+    collections = mount_collections(router, access)
+    samples = mount_collection_samples(router, access, collections.plans, uploads)
+    mount_consents(router, access, recognition, removals, samples)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)

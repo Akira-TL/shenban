@@ -7,6 +7,7 @@ from uuid import UUID
 from shenban.product.collections.authority import CollectionScope
 from shenban.product.collections.models import CollectionCursor, CollectionView
 from shenban.product.collections.plans.models import PlanKind
+from shenban.product.collections.samples.links import active_samples
 from shenban.product.errors import ProductError
 
 SCHEMA = """
@@ -77,19 +78,16 @@ def scope_parameters(scope: CollectionScope) -> tuple[str | int | None, ...]:
     return (*workspace_keys(scope), consent_key(scope, "recognition"), consent_key(scope, "voice"))
 
 
-def projection(connection: sqlite3.Connection, row: sqlite3.Row) -> CollectionView:
-    items = connection.execute(
-        "SELECT item_id FROM product_collection_confirmed_items WHERE collection_id=? ORDER BY item_id",
-        (row["collection_id"],),
-    )
+def projection(connection: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> CollectionView:
+    collection = UUID(row["collection_id"])
     return CollectionView(
-        collection_id=UUID(row["collection_id"]),
+        collection_id=collection,
         child_id=UUID(row["child_id"]),
         kind=row["kind"],
         collection_plan_version_id=UUID(row["collection_plan_version_id"]),
         consent_id=UUID(row["consent_id"]),
         status=row["status"],
-        confirmed_item_ids=tuple(UUID(item[0]) for item in items),
+        confirmed_item_ids=tuple(active_samples(connection, collection, now)),
         created_at=datetime.fromtimestamp(row["created_at"], UTC),
         updated_at=datetime.fromtimestamp(row["updated_at"], UTC),
         created_by=UUID(row["created_by"]),
@@ -138,6 +136,7 @@ def page(
     kind: PlanKind | None,
     after: CollectionCursor | None,
     limit: int,
+    now: datetime,
 ) -> tuple[CollectionView, ...]:
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
@@ -150,12 +149,13 @@ def page(
         "ORDER BY created_at DESC,collection_id DESC LIMIT ?",
         (*scope_parameters(scope), kind, kind, boundary, boundary, identifier, limit),
     )
-    return tuple(projection(connection, row) for row in rows)
+    return tuple(projection(connection, row, now) for row in rows)
 
 
 def find(
     connection: sqlite3.Connection,
     scope: CollectionScope,
+    now: datetime,
     *,
     identifier: UUID | None = None,
     draft_kind: PlanKind | None = None,
@@ -171,4 +171,4 @@ def find(
     row = cursor.execute(
         "SELECT * FROM product_collections " + MATCH + query, (*scope_parameters(scope), key)
     ).fetchone()
-    return projection(connection, row) if row is not None else None
+    return projection(connection, row, now) if row is not None else None

@@ -17,7 +17,7 @@ def operation_key(request: Request, key: UUID) -> UUID:
     return key
 
 
-def mount_collections(router: APIRouter, access: ProductAccess) -> None:
+def mount_collections(router: APIRouter, access: ProductAccess) -> Collections:
     service = Collections(access)
 
     @router.get("/children/{child_id}/collection-plans")
@@ -73,3 +73,5 @@ def mount_collections(router: APIRouter, access: ProductAccess) -> None:
         result = service.discard(actor, collection_id, body, key, meta.request_id)
         meta.revision, meta.operation_id, meta.server_time = result.revision, str(key), access.clock()
         return ApiReply(data=result, meta=meta)
+
+    return service

@@ -1,5 +1,6 @@
 import hashlib
 import sqlite3
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
@@ -40,7 +41,7 @@ def audit(connection: sqlite3.Connection, actor: str, view: CollectionView, acti
 
 
 def original(
-    connection: sqlite3.Connection, scope: CollectionScope, key: UUID, action: str, digest: str
+    connection: sqlite3.Connection, scope: CollectionScope, key: UUID, action: str, digest: str, now: datetime
 ) -> CollectionView | None:
     operation = connection.execute(
         "SELECT action,request_digest,collection_id FROM product_collection_operations "
@@ -51,7 +52,7 @@ def original(
         return None
     if operation[:2] != (action, digest):
         raise ProductError(409, "IDEMPOTENCY_MISMATCH", "此操作编号已用于另一项采集批次更新。")
-    view = repository.find(connection, scope, identifier=UUID(operation[2]))
+    view = repository.find(connection, scope, now, identifier=UUID(operation[2]))
     if view is None:
         raise missing()
     return view
@@ -76,10 +77,11 @@ class Collections:
 
     def directory(self, session: ActiveSession, child: UUID, kind: PlanKind) -> CollectionDirectory:
         with transaction(self.access.settings) as connection:
-            scope = scope_for(connection, self.access, session, child, self.access.clock())
+            now = self.access.clock()
+            scope = scope_for(connection, self.access, session, child, now)
             origin = scope.workspace.activity.data_origin
             plans = self.plans.available(session, kind, origin, scope.age_years, connection=connection)
-            draft = repository.find(connection, scope, draft_kind=kind)
+            draft = repository.find(connection, scope, now, draft_kind=kind)
             if draft is not None and all(
                 plan.collection_plan_version_id != draft.collection_plan_version_id for plan in plans
             ):
@@ -103,11 +105,12 @@ class Collections:
         self, session: ActiveSession, child: UUID, kind: PlanKind | None, token: str | None, limit: int
     ) -> tuple[tuple[CollectionView, ...], str | None]:
         with transaction(self.access.settings) as connection:
-            scope = scope_for(connection, self.access, session, child, self.access.clock())
+            now = self.access.clock()
+            scope = scope_for(connection, self.access, session, child, now)
             if kind is not None and scope.consent(kind) is None:
                 raise denied()
             boundary = repository.decode_cursor(token, scope, kind)
-            loaded = repository.page(connection, scope, kind, boundary, limit + 1)
+            loaded = repository.page(connection, scope, kind, boundary, limit + 1, now)
             visible = loaded[:limit]
             continuation = repository.encode_cursor(visible[-1], scope, kind) if len(loaded) > limit else None
             return visible, continuation
@@ -130,10 +133,10 @@ class Collections:
                 scope.age_years,
                 connection=connection,
             )
-            replay = original(connection, scope, key, "create", digest)
+            replay = original(connection, scope, key, "create", digest, now)
             if replay is not None:
                 return replay
-            draft = repository.find(connection, scope, draft_kind=body.kind)
+            draft = repository.find(connection, scope, now, draft_kind=body.kind)
             if draft is not None:
                 if draft.collection_plan_version_id != body.collection_plan_version_id:
                     raise ProductError(409, "STATE_TRANSITION_INVALID", "已有未完成的采集草稿，请继续或确认清除。")
@@ -155,7 +158,7 @@ class Collections:
                         activity.actor_id,
                     ),
                 )
-                draft = repository.find(connection, scope, identifier=identifier)
+                draft = repository.find(connection, scope, now, identifier=identifier)
                 if draft is None:
                     raise ProductError(503, "SERVICE_UNAVAILABLE", "采集草稿未能保存。")
                 audit(connection, activity.actor_id, draft, "created", request_id)
@@ -179,10 +182,10 @@ class Collections:
                 if error.status in (403, 404):
                     raise missing() from None
                 raise
-            replay = original(connection, scope, key, "discard", digest)
+            replay = original(connection, scope, key, "discard", digest, now)
             if replay is not None:
                 return replay
-            current = repository.find(connection, scope, identifier=identifier)
+            current = repository.find(connection, scope, now, identifier=identifier)
             if current is None:
                 raise missing()
             if current.status != "draft" or current.revision != body.expected_revision:

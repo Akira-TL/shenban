@@ -89,24 +89,29 @@ class UploadService:
 
     def context(self, session: ActiveSession, child: str, purpose: ConsentPurpose) -> UploadContext:
         with transaction(self.access.settings) as connection:
-            scope = request_binding(connection, self.access, session, child, purpose)
-            consent = next(item.consent_id for item in scope.consent_bindings if item.purpose == purpose)
-            fixture_only = permit(connection, scope, self.access.clock()) is None
-            reason = None
-            try:
-                scanner_path()
-                if fixture_only:
-                    fixture_retention()
-            except ProductError as error:
-                reason = error.message
-            return UploadContext(
-                child_id=child,
-                purpose=purpose,
-                consent_id=consent,
-                available=reason is None,
-                fixture_only=fixture_only,
-                reason=reason,
-            )
+            return self.context_in(connection, session, child, purpose)
+
+    def context_in(
+        self, connection: sqlite3.Connection, session: ActiveSession, child: str, purpose: ConsentPurpose
+    ) -> UploadContext:
+        scope = request_binding(connection, self.access, session, child, purpose)
+        consent = next(item.consent_id for item in scope.consent_bindings if item.purpose == purpose)
+        fixture_only = permit(connection, scope, self.access.clock()) is None
+        reason = None
+        try:
+            scanner_path()
+            if fixture_only:
+                fixture_retention()
+        except ProductError as error:
+            reason = error.message
+        return UploadContext(
+            child_id=child,
+            purpose=purpose,
+            consent_id=consent,
+            available=reason is None,
+            fixture_only=fixture_only,
+            reason=reason,
+        )
 
     def reserve(self, session: ActiveSession, body: ReserveUpload, key: str | None) -> UploadReservation:
         operation = key_digest(key)

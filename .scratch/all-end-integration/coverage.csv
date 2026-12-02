@@ -115,8 +115,8 @@
 接口,API-27,,"GET /children/{childId}/expression-records；query category?,q?,start?,end?,cursor?,limit?；ExpressionRecord[]；按时间倒序稳定分页；H08",12,真实家长查询、分页、搜词、家庭日期和分类已通过实际接口与页面,docs/product/expression-records.md
 接口,API-28,,"PATCH/DELETE /expression-records/{recordId}；PATCH confirmedText?,category?,expectedRevision；DELETE reason,expectedRevision；ExpressionRecord或202 deletionJobId；禁止更新rawText；保留安全修订历史；H08",12,PATCH 与 DELETE 均通过实际接口与隔离浏览器；单条删除由14号联动,docs/product/expression-records.md
 接口,API-29,,"GET/POST /children/{childId}/collections；POST kind,collectionPlanVersionId,consentId；Collection[]或201 Collection；已审核采集计划版本；续采返回真实样本进度；B01 B02 G01 G02",15,识别批次的实际创建续采分页和撤权已验；有效样本和声线流程待验,docs/product/recognition-collections.md
-接口,API-30,,"POST /collections/{collectionId}/samples；itemId,attemptId,recordingId；202 sampleId,qualityJobId；录音归属校验；质量异步，不立即显示通过；B03 B04 G02 G03",16,未实现或未验收,
-接口,API-31,,"POST /samples/{sampleId}/confirm；expectedRevision,replacesSampleId?；Sample+confirmedCount；accepted才可确认；替换原样本与计数同事务；B04 B05 G03",17,未实现或未验收,
+接口,API-30,,"POST /collections/{collectionId}/samples；itemId,attemptId,recordingId；202 sampleId,qualityJobId；录音归属校验；质量异步，不立即显示通过；B03 B04 G02 G03",16,识别采集实际 WAV 和任务回执已验；声线流程及正式门槛待验,docs/product/collection-samples.md
+接口,API-31,,"POST /samples/{sampleId}/confirm；expectedRevision,replacesSampleId?；Sample+confirmedCount；accepted才可确认；替换原样本与计数同事务；B04 B05 G03",17,合格确认失败保护与实际替换通过接口；B05 和声线页面待验,docs/product/collection-samples.md
 接口,API-32,,"POST /collections/{collectionId}/build；purpose,consentId,expectedRevision；202 jobId；最低有效样本规则来自已批准配置；用途再次检查；B05 B06 G03 H07",18,未实现或未验收,
 接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,同意处置、录音处理和表达识别已验；建档与其他类型待验,docs/reviews/authorization-flow.md；docs/product/recording-uploads.md；docs/product/expression-recognition.md
 接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,识别失败后关联重试接口通过；建档等任务待实现,docs/product/expression-recognition.md

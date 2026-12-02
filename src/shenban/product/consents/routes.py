@@ -4,6 +4,8 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Request, Response
 
 from shenban.product.access import ProductAccess
+from shenban.product.collections.samples.models import QualityJob
+from shenban.product.collections.samples.service import Samples
 from shenban.product.consents.issuance.models import ConsentPolicySnapshot
 from shenban.product.consents.issuance.routes import mount_consent_issuance
 from shenban.product.consents.models import ConsentImpactJob, RevokeConsent, RevokedConsent
@@ -21,6 +23,7 @@ def mount_consents(
     access: ProductAccess,
     recognition: ExpressionRecognition,
     record_removals: ExpressionRecordRemovals,
+    samples: Samples,
 ) -> None:
     service = ConsentService(access.settings, access.clock)
     mount_consent_issuance(router, access)
@@ -43,11 +46,14 @@ def mount_consents(
     @router.get("/jobs/{job_id}")
     def impact_job(
         job_id: UUID, request: Request, response: Response
-    ) -> ApiReply[ConsentImpactJob | RecordingJob | RecordingDeletionJob | RecognitionJob | RecordRemovalJob]:
+    ) -> ApiReply[
+        ConsentImpactJob | RecordingJob | RecordingDeletionJob | RecognitionJob | RecordRemovalJob | QualityJob
+    ]:
         session = access.session(request)
         value = (
             recognition.job(session, job_id)
             or record_removals.job(session, job_id)
+            or samples.job(session, job_id)
             or read_job(access, service, session, str(job_id))
         )
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))

@@ -18,7 +18,7 @@ from shenban.product.contents.storage import object_root
 from shenban.product.database import Clock, ProductSettings, connect
 from shenban.product.errors import ProductError
 from shenban.product.grants.models import DataOrigin
-from shenban.product.identity.models import ActiveSession
+from shenban.product.identity.models import ActiveSession, IdentityView
 
 PUBLICATIONS = (
     "SELECT p.*, w.version_id AS withdrawn FROM collection_plan_versions p "
@@ -41,9 +41,9 @@ class CollectionPlanCatalog:
         self.root = object_root(settings)
         initialize(settings)
 
-    def _visible(self, session: ActiveSession, origin: DataOrigin) -> bool:
+    def _visible(self, identity: IdentityView, origin: DataOrigin) -> bool:
         return origin == "real" or (
-            self.settings.allow_synthetic_data and session.identity.identity_provider == "local_research"
+            self.settings.allow_synthetic_data and identity.identity_provider == "local_research"
         )
 
     @contextmanager
@@ -102,7 +102,7 @@ class CollectionPlanCatalog:
         *,
         connection: sqlite3.Connection | None = None,
     ) -> tuple[CollectionPlanVersion, ...]:
-        if not self._visible(session, origin):
+        if not self._visible(session.identity, origin):
             return ()
         plans: list[CollectionPlanVersion] = []
         with self._reading(connection) as database:
@@ -130,7 +130,21 @@ class CollectionPlanCatalog:
         *,
         connection: sqlite3.Connection | None = None,
     ) -> CollectionPlanVersion:
-        if not self._visible(session, origin):
+        return self.require_for_identity(
+            session.identity, plan_version_id, kind, origin, age_years, connection=connection
+        )
+
+    def require_for_identity(
+        self,
+        identity: IdentityView,
+        plan_version_id: UUID,
+        kind: PlanKind,
+        origin: DataOrigin,
+        age_years: int,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> CollectionPlanVersion:
+        if not self._visible(identity, origin):
             raise _not_found()
         with self._reading(connection) as database:
             row = database.execute(

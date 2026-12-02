@@ -70,7 +70,7 @@ def request_binding(
     return binding(connection, identity, session.session_id, scope, purpose, now)
 
 
-def verify_worker(connection: sqlite3.Connection, access: ProductAccess, original: UploadBinding) -> None:
+def verify_worker(connection: sqlite3.Connection, access: ProductAccess, original: UploadBinding) -> ActivityAuthority:
     now = access.clock()
     session = connection.execute(
         "SELECT 1 FROM identity_sessions WHERE session_id = ? AND user_id = ? "
@@ -125,3 +125,4 @@ def verify_worker(connection: sqlite3.Connection, access: ProductAccess, origina
     scope = guardian_authority(connection, access.settings, guardian, original.child_id, identity.user_id, now)
     if binding(connection, identity, original.session_id, scope, original.purpose, now) != original:
         raise denied()
+    return scope

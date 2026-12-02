@@ -6,6 +6,7 @@ from uuid import UUID
 from shenban.product.access import ProductAccess
 from shenban.product.child_workspace.access import (
     ActivityAuthority,
+    ChildActivity,
     bound_authority,
     guardian_authority,
     principal_child,
@@ -25,6 +26,24 @@ def purpose_for(kind: PlanKind) -> ConsentPurpose:
 
 def denied() -> ProductError:
     return ProductError(403, "GRANT_DENIED", "所选儿童和采集用途当前无有效授权。")
+
+
+def age_for(connection: sqlite3.Connection, activity: ChildActivity, now: datetime) -> int:
+    facts = connection.execute(
+        "SELECT birth_date,age_years FROM product_children WHERE child_id=? AND owner_family_id=? AND data_origin=?",
+        (activity.child_id, activity.family_id, activity.data_origin),
+    ).fetchone()
+    if facts is None:
+        raise denied()
+    birth, years = facts
+    try:
+        if birth is not None:
+            years = age_in_timezone(date.fromisoformat(birth), now, activity.timezone)
+    except (ValueError, TypeError):
+        years = None
+    if not isinstance(years, int) or years < 0:
+        raise ProductError(503, "SERVICE_UNAVAILABLE", "当前儿童的适用年龄无法核对。")
+    return years
 
 
 @dataclass(frozen=True)
@@ -56,16 +75,5 @@ def scope_for(
     else:
         raise denied()
     activity = workspace.activity
-    facts = connection.execute(
-        "SELECT birth_date,age_years FROM product_children WHERE child_id=? AND owner_family_id=? AND data_origin=?",
-        (child, activity.family_id, activity.data_origin),
-    ).fetchone()
-    if facts is None:
-        raise denied()
-    birth, years = facts
-    if birth is not None:
-        years = age_in_timezone(date.fromisoformat(birth), now, activity.timezone)
-    if not isinstance(years, int) or years < 0:
-        raise ProductError(503, "SERVICE_UNAVAILABLE", "当前儿童的适用年龄无法核对。")
     consents = current_consents(connection, activity.primary_guardian_id, child, activity.data_origin, now)
-    return CollectionScope(workspace, years, consents)
+    return CollectionScope(workspace, age_for(connection, activity, now), consents)

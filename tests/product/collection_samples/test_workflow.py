@@ -1,0 +1,272 @@
+import hashlib
+import io
+import os
+import struct
+import wave
+from datetime import timedelta
+from threading import Event
+from time import monotonic, sleep
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+from httpx import Response
+
+from shenban.product.collections.models import CollectionView
+from shenban.product.collections.plans.models import CollectionPlanManifest
+from shenban.product.collections.sample_quality.models import (
+    QualityPolicy,
+    QualityPolicyApproval,
+    QualityPolicyWithdrawal,
+    QualityReport,
+)
+from shenban.product.collections.sample_quality.policy import QualityPolicyStore
+from shenban.product.collections.sample_quality.signal import assess_recording
+from shenban.product.collections.samples.models import CaptureContext, Confirmation, QualityJob, SampleAccepted
+from shenban.product.recording_uploads.models import JobAccepted, RecordingJob, ReserveUpload, UploadReservation
+from shenban.product.recording_uploads.policy import approve_test_capture
+from shenban.product.responses import ApiReply
+from tests.product.collection_sample_quality.support import sample_policy
+from tests.product.recording_uploads.support import ScannerPeer
+from tests.product.support import ChildFixture
+
+from .test_capture import CaptureCase
+
+
+def pcm(quiet: int, strong: int = 8192, duration: int = 1000) -> bytes:
+    out = io.BytesIO()
+    lead = duration // 4
+    quiet_pair = struct.pack("<hh", quiet, -quiet)
+    strong_pair = struct.pack("<hh", strong, -strong)
+    with wave.open(out, "wb") as stream:
+        stream.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+        stream.writeframes(quiet_pair * (8 * lead) + strong_pair * (8 * (duration - lead)))
+    return out.getvalue()
+
+
+class SampleWorkflowTests(CaptureCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.scanner = ScannerPeer()
+        self.enterContext(patch.dict(os.environ, {"SHENBAN_RECORDING_CLAMD_SOCKET": "/controlled/scan.sock"}))
+        self.enterContext(patch("shenban.product.recording_uploads.scanner.connect_scanner", self.scanner.connect))
+        self.addCleanup(self.scanner.join)
+
+    def publish_rules(self, manifest: CollectionPlanManifest) -> QualityPolicy:
+        policy = sample_policy().model_copy(
+            update={"policy_ref": manifest.quality_policy_ref, "version": manifest.quality_policy_version}
+        )
+        approval = QualityPolicyApproval(
+            policy=policy,
+            source_ref="仅供采集联动的合成质量审核",
+            review_ref=uuid4(),
+            review_version="synthetic-review-1",
+            reviewed_by=uuid4(),
+            review_status="approved",
+            reviewed_at=self.now - timedelta(minutes=1),
+            expires_at=self.now + timedelta(hours=1),
+        )
+        policy_path, approval_path = self.root / "quality.json", self.root / "quality-approval.json"
+        policy_path.write_text(policy.model_dump_json(by_alias=True), encoding="utf-8")
+        approval_path.write_text(approval.model_dump_json(by_alias=True), encoding="utf-8")
+        return QualityPolicyStore(self.settings, self.clock).publish(policy_path, approval_path)
+
+    def permit(self, child: ChildFixture) -> None:
+        approve_test_capture(
+            self.settings,
+            UUID(child.actor_id),
+            UUID(child.child.child_id),
+            "recognition_adaptation",
+            "仅供隔离联动的合成录音许可",
+            self.now + timedelta(minutes=4),
+            self.now + timedelta(minutes=6),
+            clock=self.clock,
+        )
+
+    def upload(self, child: ChildFixture, collection: CollectionView, payload: bytes) -> UUID:
+        body = ReserveUpload(
+            child_id=collection.child_id,
+            purpose="recognition_adaptation",
+            consent_id=collection.consent_id,
+            mime="audio/wav",
+            byte_size=len(payload),
+            expected_duration_ms=(len(payload) - 44) // 32,
+            sha256=hashlib.sha256(payload).hexdigest(),
+        )
+        started = child.client.post(
+            "/api/v1/recordings/uploads",
+            json=body.model_dump(mode="json", by_alias=True),
+            headers=child.headers(),
+        )
+        self.assertEqual(started.status_code, 201, started.text)
+        upload = ApiReply[UploadReservation].model_validate_json(started.content).data
+        put = child.client.put(
+            upload.upload_url, content=payload, headers={"X-CSRF-Token": child.csrf, "Content-Type": "audio/wav"}
+        )
+        self.assertEqual(put.status_code, 204, put.text)
+        closed = child.client.post(
+            f"/api/v1/recordings/uploads/{upload.upload_id}/complete",
+            json={"sha256": body.sha256},
+            headers=child.headers(),
+        )
+        self.assertEqual(closed.status_code, 202, closed.text)
+        job_id = ApiReply[JobAccepted].model_validate_json(closed.content).data.job_id
+        processed = ApiReply[RecordingJob].model_validate_json(self.await_job(child, job_id).content).data
+        self.assertEqual(processed.status, "succeeded", processed.error_code)
+        assert processed.result_ref is not None
+        return UUID(processed.result_ref)
+
+    def await_job(self, child: ChildFixture, identifier: str | UUID) -> Response:
+        stop = monotonic() + 7
+        while monotonic() < stop:
+            response: Response = child.client.get(f"/api/v1/jobs/{identifier}")
+            self.assertEqual(response.status_code, 200, response.text)
+            if response.json()["data"]["status"] not in ("queued", "running"):
+                return response
+            sleep(0.025)
+        self.fail("未在等待窗口内取得实际终态")
+
+    def submit(
+        self,
+        child: ChildFixture,
+        collection: CollectionView,
+        item: UUID,
+        recording: UUID,
+        attempt: UUID,
+        key: str | None = None,
+    ) -> SampleAccepted:
+        response = child.client.post(
+            f"/api/v1/collections/{collection.collection_id}/samples",
+            json={"itemId": str(item), "attemptId": str(attempt), "recordingId": str(recording)},
+            headers=child.headers(key),
+        )
+        self.assertEqual(response.status_code, 202, response.text)
+        self.assertEqual(set(response.json()["data"]), {"sampleId", "qualityJobId"})
+        return ApiReply[SampleAccepted].model_validate_json(response.content).data
+
+    def capture(self, child: ChildFixture, collection: CollectionView) -> CaptureContext:
+        response = child.client.get(f"/api/v1/collections/{collection.collection_id}/capture")
+        self.assertEqual(response.status_code, 200, response.text)
+        return ApiReply[CaptureContext].model_validate_json(response.content).data
+
+    def quality(self, child: ChildFixture, identifier: UUID) -> QualityJob:
+        return ApiReply[QualityJob].model_validate_json(self.await_job(child, identifier).content).data
+
+    def test_passed_check_requires_explicit_confirmation_and_failed_retake_preserves_prior_sample(self) -> None:
+        child, manifest, collection = self.approved_collection()
+        self.publish_rules(manifest)
+        self.assertFalse(self.capture(child, collection).recording_available)
+        self.permit(child)
+        self.assertTrue(self.capture(child, collection).recording_available)
+        item = manifest.items[0].item_id
+        good = pcm(50)
+        trusted = self.upload(child, collection, good)
+        attempt, key = uuid4(), str(uuid4())
+        initial = self.submit(child, collection, item, trusted, attempt, key)
+        self.assertEqual(self.submit(child, collection, item, trusted, attempt, key), initial)
+        self.assertEqual(self.submit(child, collection, item, trusted, attempt), initial)
+        job = self.quality(child, initial.quality_job_id)
+        self.assertEqual((job.status, job.sample.status, job.sample.confirmed), ("succeeded", "accepted", False))
+        report = job.sample.quality
+        assert report is not None
+        self.assertEqual(report.metrics.duration_ms, 1000)
+        self.assertEqual((report.checks.volume, report.checks.noise, report.checks.duration), ("pass", "pass", "pass"))
+        self.assertEqual(self.capture(child, collection).collection.confirmed_item_ids, ())
+        self.assertEqual(
+            child.client.get(f"/api/v1/recordings/{trusted}/media?purpose=recognition_adaptation").content,
+            good,
+        )
+
+        confirmation_url = f"/api/v1/samples/{initial.sample_id}/confirm"
+        confirm_key = str(uuid4())
+        body = {"expectedRevision": job.sample.revision}
+        response = child.client.post(confirmation_url, json=body, headers=child.headers(confirm_key))
+        self.assertEqual(response.status_code, 200, response.text)
+        original = ApiReply[Confirmation].model_validate_json(response.content).data
+        self.assertTrue(original.sample.confirmed)
+        self.assertEqual((original.confirmed_count, original.collection_revision), (1, 2))
+        replay = child.client.post(confirmation_url, json=body, headers=child.headers(confirm_key))
+        self.assertEqual(replay.json()["data"], response.json()["data"])
+
+        noisy = self.upload(child, collection, pcm(2300))
+        retry = self.submit(child, collection, item, noisy, uuid4())
+        quality = self.quality(child, retry.quality_job_id)
+        self.assertEqual((quality.status, quality.sample.status), ("succeeded", "rejected"))
+        report = quality.sample.quality
+        assert report is not None
+        self.assertEqual(report.checks.noise, "fail")
+        self.assertIn("BACKGROUND_NOISE_HIGH", report.reasons)
+        blocked = child.client.post(
+            f"/api/v1/samples/{retry.sample_id}/confirm",
+            json={"expectedRevision": quality.sample.revision, "replacesSampleId": str(initial.sample_id)},
+            headers=child.headers(),
+        )
+        self.assertEqual(blocked.status_code, 409, blocked.text)
+        scope = self.capture(child, collection)
+        self.assertEqual(scope.collection.confirmed_item_ids, (item,))
+        self.assertEqual({value.sample_id for value in scope.samples if value.confirmed}, {initial.sample_id})
+        self.assertEqual({value.sample_id for value in scope.samples}, {initial.sample_id, retry.sample_id})
+
+        short = self.upload(child, collection, pcm(50, duration=120))
+        short_attempt = self.submit(child, collection, item, short, uuid4())
+        checked = self.quality(child, short_attempt.quality_job_id).sample.quality
+        assert checked is not None
+        self.assertEqual((checked.metrics.duration_ms, checked.checks.duration), (120, "fail"))
+        self.assertEqual(self.capture(child, collection).collection.confirmed_item_ids, (item,))
+
+        replacement_audio = self.upload(child, collection, pcm(60, strong=7000))
+        replacement = self.submit(child, collection, item, replacement_audio, uuid4())
+        current = self.quality(child, replacement.quality_job_id).sample
+        self.assertFalse(current.confirmed)
+        self.assertEqual(current.status, "accepted")
+        endpoint = f"/api/v1/samples/{replacement.sample_id}/confirm"
+        stale = child.client.post(endpoint, json={"expectedRevision": current.revision}, headers=child.headers())
+        self.assertEqual(stale.status_code, 409, stale.text)
+        replaced = child.client.post(
+            endpoint,
+            json={"expectedRevision": current.revision, "replacesSampleId": str(initial.sample_id)},
+            headers=child.headers(),
+        )
+        self.assertEqual(replaced.status_code, 200, replaced.text)
+        evidence = ApiReply[Confirmation].model_validate_json(replaced.content).data
+        self.assertEqual((evidence.confirmed_count, evidence.collection_revision), (1, 3))
+        self.assertEqual(
+            {value.sample_id for value in self.capture(child, collection).samples if value.confirmed},
+            {replacement.sample_id},
+        )
+        self.assertFalse(self.quality(child, initial.quality_job_id).sample.confirmed)
+        self.now += timedelta(minutes=7)
+        self.assertEqual(self.capture(child, collection).collection.confirmed_item_ids, ())
+
+    def test_quality_policy_withdrawn_during_measurement_prevents_the_result_from_being_published(self) -> None:
+        child, manifest, collection = self.approved_collection()
+        policy = self.publish_rules(manifest)
+        self.permit(child)
+        audio = self.upload(child, collection, pcm(50))
+        measuring, release = Event(), Event()
+
+        def wait_after_measuring(payload: bytes, rules: QualityPolicy) -> QualityReport:
+            result = assess_recording(payload, rules)
+            measuring.set()
+            if not release.wait(6):
+                raise OSError("未能完成并发撤回用例")
+            return result
+
+        with patch("shenban.product.collections.samples.worker.assess_recording", side_effect=wait_after_measuring):
+            accepted = self.submit(child, collection, manifest.items[0].item_id, audio, uuid4())
+            try:
+                self.assertTrue(measuring.wait(5))
+                QualityPolicyStore(self.settings, self.clock).withdraw(
+                    QualityPolicyWithdrawal(
+                        policy_ref=policy.policy_ref,
+                        version=policy.version,
+                        withdrawn_by=uuid4(),
+                        reason="验证审批撤回",
+                    )
+                )
+            finally:
+                release.set()
+            job = self.quality(child, accepted.quality_job_id)
+        self.assertEqual((job.status, job.error_code), ("failed", "QUALITY_POLICY_WITHDRAWN"))
+        self.assertEqual(job.sample.status, "quality_failed")
+        self.assertIsNone(job.sample.quality)
+        self.assertFalse(self.capture(child, collection).recording_available)
