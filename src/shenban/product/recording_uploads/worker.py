@@ -95,7 +95,6 @@ def write_private(settings: ProductSettings, recording_id: str, payload: bytes) 
 
 def publish(access: ProductAccess, work: Claim, payload: bytes, measured: DecodedWave, job_id: str) -> None:
     audio = None
-    committed = False
     try:
         with transaction(access.settings, write=True) as connection:
             row = authorized(connection, access, work)
@@ -150,14 +149,9 @@ def publish(access: ProductAccess, work: Claim, payload: bytes, measured: Decode
                 (str(uuid4()), work.recording_id, scope.child_id, now, diff),
             )
             connection.execute("DELETE FROM recording_publish_intents WHERE recording_id=?", (work.recording_id,))
-        committed = True
     finally:
         if audio is not None:
-            try:
-                if not committed:
-                    audio.discard()
-            finally:
-                audio.close()
+            audio.close()
 
 
 def process(access: ProductAccess, job_id: str) -> None:
