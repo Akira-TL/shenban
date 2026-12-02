@@ -22,16 +22,23 @@ def read_job(
             removed = connection.execute(
                 "SELECT * FROM recording_deletion_jobs WHERE job_id=?", (identifier,)
             ).fetchone()
+            replayed = connection.execute(
+                "SELECT *, 'succeeded' AS status, NULL AS error_code, 2 AS revision "
+                "FROM recording_replayed_deletions WHERE job_id=?",
+                (identifier,),
+            ).fetchone()
             row = connection.execute(
                 "SELECT j.*,u.actor_id,u.child_id,u.binding_json FROM recording_processing_jobs j "
                 "JOIN recording_uploads u USING(upload_id) WHERE job_id=?",
                 (identifier,),
             ).fetchone()
             impact = connection.execute("SELECT 1 FROM product_consent_jobs WHERE job_id=?", (identifier,)).fetchone()
-            if sum(value is not None for value in (removed, row, impact)) > 1:
+            if sum(value is not None for value in (removed, replayed, row, impact)) > 1:
                 raise ProductError(409, "STATE_TRANSITION_INVALID", "任务标识冲突，请联系服务负责人")
             if removed is not None:
                 return deletion_view(connection, access, session, removed)
+            if replayed is not None:
+                return deletion_view(connection, access, session, replayed, replayed_before_publication=True)
             if row is not None:
                 if row["actor_id"] != session.identity.user_id:
                     raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可读取的录音任务")

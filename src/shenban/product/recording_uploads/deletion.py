@@ -21,17 +21,27 @@ from shenban.product.recording_uploads.service import key_digest, mismatch
 from shenban.product.recordings.files import PrivateAudio, open_audio, storage_root
 from shenban.product.recordings.models import RecordingRecord
 from shenban.product.recordings.repository import load_recording
+from shenban.product.recovery.ledger import deletion_transaction, remember_recording
 
 
-def owner(connection: sqlite3.Connection, access: ProductAccess, actor_id: str, record: RecordingRecord) -> GrantOwner:
+def child_owner(connection: sqlite3.Connection, access: ProductAccess, actor_id: str, child_id: str) -> GrantOwner:
     now = access.clock()
     identity = access.identities.identity(connection, actor_id, now=now)
     if identity.identity_provider != "local_research" or Role.CHILD in identity.roles:
         raise denied()
-    value = owner_scope(connection, access.settings, identity, record.view.child_id, now)
+    return owner_scope(connection, access.settings, identity, child_id, now)
+
+
+def owner(connection: sqlite3.Connection, access: ProductAccess, actor_id: str, record: RecordingRecord) -> GrantOwner:
+    value = child_owner(connection, access, actor_id, record.view.child_id)
     if value.data_origin != record.view.data_origin:
         raise denied()
     return value
+
+
+def require_job_owner(row: sqlite3.Row, scope: GrantOwner) -> None:
+    if (scope.relationship_id, scope.relationship_revision) != (row["owner_relationship_id"], row["owner_revision"]):
+        raise denied()
 
 
 def require_unreferenced(connection: sqlite3.Connection, identifier: str) -> None:
@@ -58,9 +68,21 @@ def request_deletion(
 ) -> DeletionAccepted:
     operation = key_digest(key)
     digest = hashlib.sha256((identifier + "/" + body.model_dump_json()).encode()).hexdigest()
-    with transaction(access.settings, write=True) as connection:
+    with deletion_transaction(access.settings) as connection:
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA secure_delete=ON")
         now = access.clock()
         identity = access.identities.current_identity(connection, session, now)
+        restored = connection.execute(
+            "SELECT * FROM recording_replayed_deletions WHERE actor_id=? AND operation_key=?",
+            (identity.user_id, operation),
+        ).fetchone()
+        if restored is not None:
+            scope = child_owner(connection, access, identity.user_id, restored["child_id"])
+            require_job_owner(restored, scope)
+            if (restored["recording_id"], restored["request_digest"]) != (identifier, digest):
+                raise mismatch()
+            return DeletionAccepted(deletion_job_id=restored["job_id"])
         record = load_recording(connection, identifier)
         scope = owner(connection, access, identity.user_id, record)
         previous = connection.execute(
@@ -128,6 +150,7 @@ def request_deletion(
             "occurred_at,payload_json) VALUES (?,'recording.deletion_requested',?,?,?,?,?)",
             (str(uuid4()), identifier, scope.child_id, body.expected_revision + 1, now.timestamp(), diff),
         )
+        remember_recording(connection, job)
         return DeletionAccepted(deletion_job_id=job)
 
 
@@ -179,11 +202,7 @@ def dispose(access: ProductAccess, identifier: str) -> None:
         try:
             record = load_recording(connection, row["recording_id"])
             scope = owner(connection, access, row["actor_id"], record)
-            if (scope.relationship_id, scope.relationship_revision) != (
-                row["owner_relationship_id"],
-                row["owner_revision"],
-            ):
-                raise denied()
+            require_job_owner(row, scope)
             require_unreferenced(connection, row["recording_id"])
             unlink_record(access, record)
         except (ProductError, OSError) as error:
@@ -202,15 +221,21 @@ def dispose(access: ProductAccess, identifier: str) -> None:
 
 
 def deletion_view(
-    connection: sqlite3.Connection, access: ProductAccess, session: ActiveSession, row: sqlite3.Row
+    connection: sqlite3.Connection,
+    access: ProductAccess,
+    session: ActiveSession,
+    row: sqlite3.Row,
+    *,
+    replayed_before_publication: bool = False,
 ) -> RecordingDeletionJob:
     identity = access.identities.current_identity(connection, session, access.clock())
     if identity.user_id != row["actor_id"]:
         raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可读取的录音删除任务")
-    record = load_recording(connection, row["recording_id"])
-    scope = owner(connection, access, identity.user_id, record)
-    if (scope.relationship_id, scope.relationship_revision) != (row["owner_relationship_id"], row["owner_revision"]):
-        raise denied()
+    if replayed_before_publication:
+        scope = child_owner(connection, access, identity.user_id, row["child_id"])
+    else:
+        scope = owner(connection, access, identity.user_id, load_recording(connection, row["recording_id"]))
+    require_job_owner(row, scope)
     return RecordingDeletionJob(
         job_id=row["job_id"],
         child_id=scope.child_id,
@@ -218,7 +243,7 @@ def deletion_view(
         input_snapshot=RecordingDeletionInput.model_validate_json(row["input_json"]),
         status=row["status"],
         error_code=row["error_code"],
-        result_ref=record.view.recording_id if row["status"] == "succeeded" else None,
+        result_ref=row["recording_id"] if row["status"] == "succeeded" else None,
         created_at=datetime.fromtimestamp(row["created_at"], UTC),
         updated_at=datetime.fromtimestamp(row["updated_at"], UTC),
         revision=row["revision"],

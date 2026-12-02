@@ -8,8 +8,15 @@ from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.deletion_requests import repository
 from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.worker import erase_step
+from shenban.product.recording_uploads.schema import REPLAYED_DELETIONS
 from shenban.product.recordings.files import storage_root as recording_root
-from shenban.product.recovery.events import AcceptedErasure, ErasureEntry, ExpressionRecordErasure, LedgerEntry
+from shenban.product.recovery.events import (
+    AcceptedErasure,
+    ErasureEntry,
+    ExpressionRecordErasure,
+    LedgerEntry,
+    RecordingErasure,
+)
 from shenban.product.recovery.expression_record import restore_record
 from shenban.product.recovery.lease import store_lease
 from shenban.product.recovery.ledger import (
@@ -21,6 +28,7 @@ from shenban.product.recovery.ledger import (
     require_synthetic_store,
     stage_restore,
 )
+from shenban.product.recovery.recording import restore_recording
 from shenban.product.recovery.targets import register, require_scope
 
 
@@ -87,6 +95,9 @@ def apply_event(access: ProductAccess, event: ErasureEntry) -> None:
     if isinstance(event, ExpressionRecordErasure):
         restore_record(access.settings, event, access.clock())
         return
+    if isinstance(event, RecordingErasure):
+        restore_recording(access, event)
+        return
     if prepare(access, event):
         while True:
             with connect(access.settings) as connection:
@@ -111,9 +122,11 @@ def begin_replay(settings: ProductSettings) -> tuple[int, int, tuple[int, ...]]:
         applied, latest = matching_sequences(connection)
         require_synthetic_store(connection)
         stage_restore(connection)
+        connection.execute(REPLAYED_DELETIONS)
         pending = connection.execute(
-            "SELECT e.seq FROM product_data_deletion_jobs j LEFT JOIN erasure.erasure_events e ON j.job_id=e.event_id "
-            "WHERE j.status!='succeeded' ORDER BY e.seq"
+            "WITH pending(job_id) AS (SELECT job_id FROM product_data_deletion_jobs WHERE status!='succeeded' "
+            "UNION ALL SELECT job_id FROM recording_deletion_jobs WHERE status!='succeeded') "
+            "SELECT e.seq FROM pending p LEFT JOIN erasure.erasure_events e ON p.job_id=e.event_id ORDER BY e.seq"
         ).fetchall()
     if any(sequence is None for (sequence,) in pending):
         raise RecoveryError("旧快照含有无法核对的未结束删除申请")

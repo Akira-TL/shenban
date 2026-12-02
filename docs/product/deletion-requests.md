@@ -70,7 +70,7 @@
 
 `scripts/api/start.sh` 默认在资料库旁创建 `<资料库路径>.erasure.sqlite3`。通过 `SHENBAN_ERASURE_LEDGER` 可指定运行账号拥有的独立私有文件。保存或恢复业务备份时须单独保管这份持续更新的删除清单。初次绑定会补录业务库现存的 API-74 受理任务。绑定之前的业务快照需要另行核对历史覆盖。
 
-受理 API-74 和 H08 单条表达删除时，SQLite 在一个附加数据库事务内持久保存任务、业务封锁及独立清单。清单保存范围、目标标识、请求校验摘要和处置关联。两个文件均采用磁盘回滚日志和 `EXTRA` 同步级别。清单写入失败时，申请、封锁和适用的证明消费均回滚，原操作可重试。已绑定的资料库启动时须核对清单标识和序号，旧快照须先完成删除重放。已有的单条表达删除回执在启用清单时补录。[SQLite 附加数据库](https://www.sqlite.org/lang_attach.html) · [SQLite 同步级别](https://www.sqlite.org/pragma.html#pragma_synchronous)
+受理 API-74、API-19 单条录音和 H08 单条表达删除时，SQLite 在一个附加数据库事务内持久保存任务、业务封锁及独立清单。清单保存范围、目标标识、请求校验摘要和处置关联。两个文件均采用磁盘回滚日志和 `EXTRA` 同步级别。清单写入失败时，申请、封锁和适用的证明消费均回滚，原操作可重试。已绑定的资料库启动时须核对清单标识和序号，旧快照须先完成删除重放。既有单条删除回执在启用清单时补录。[SQLite 附加数据库](https://www.sqlite.org/lang_attach.html) · [SQLite 同步级别](https://www.sqlite.org/pragma.html#pragma_synchronous)
 
 ### 本机隔离恢复
 
@@ -94,7 +94,7 @@ SHENBAN_ERASURE_LEDGER=/path/to/current/erasure.sqlite3 \
 bash scripts/product/replay-deletions.sh --staged
 ```
 
-脚本独占恢复目录。重放包括快照中已受理但尚未处置的任务，以及快照之后的 API-74 和 H08 删除。先核对原受理的儿童与家庭归属，再按清单定位旧对象和可核实的派生关联。整档申请覆盖旧版本中同一儿童的整份档案。重放过程中副本拒绝启动。完成后再次核对清单序号及数据库外键。若失败，修复原处置故障后可对同一副本重新执行。
+脚本独占恢复目录。重放包括快照中已受理但尚未完成处置的任务，以及快照之后的 API-74、API-19 和 H08 删除。先核对原受理的儿童与家庭归属，再按清单定位旧对象和可核实的派生关联。整档申请覆盖旧版本中同一儿童的整份档案。重放过程中副本拒绝启动。完成后再次核对清单序号及数据库外键。若失败，修复原处置故障后可对同一副本重新执行。
 
 2026-12-03 使用删除前的 SQLite 实际快照执行重放。故意阻断一次删除时，旧库持续拒绝启动，序号保留。解除故障后，旧表达链接返回 404，旧导出下载返回 410，另一位儿童的记录和附件可读。重复重放没有新增处置。验证见 `logs/erasure-replay-verification.log`。
 
@@ -102,4 +102,6 @@ bash scripts/product/replay-deletions.sh --staged
 
 同日用 H08 的同一个实际删除请求恢复两份旧 SQLite 副本。确认后的快照恢复目标记录、会话和已生成附件的访问封锁。同一儿童的另一条表达仍可读取。确认前的快照实际清除旧会话版本及关联资料，旧链接和原创建操作均返回 404。两份恢复副本都能由原监护身份查询旧回执，同键提交返回原任务。证据见 `logs/erasure-single-record-final-dec03.log`。[单条表达记录](expression-records.md)
 
-单条录音删除、个人识别权重从备份重放，以及生产备份加密、留存期限和外部副本恢复仍需进一步验收。[64 号议题](../../.scratch/all-end-integration/issues/64-operations-recovery.md) · [66 号议题](../../.scratch/all-end-integration/issues/66-privacy-evidence.md)
+API-19 已验证从旧备份实际清除已发布的原音、待处理的上传字节和登记了待发布意图的任务，并保留原任务回执以及对照录音。[单条录音恢复实测](recording-uploads.md#从旧快照重放单条录音删除)
+
+个人识别权重从备份重放，以及生产备份加密、留存期限和外部副本恢复仍需进一步验收。[64 号议题](../../.scratch/all-end-integration/issues/64-operations-recovery.md) · [66 号议题](../../.scratch/all-end-integration/issues/66-privacy-evidence.md)

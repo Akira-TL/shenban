@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
-from shenban.product.recovery.events import ErasureEntry, capture, capture_record
+from shenban.product.recovery.events import ErasureEntry, capture, capture_record, capture_recording
 
 ROLLBACK_JOURNALS = frozenset(("delete", "truncate", "persist"))
 
@@ -133,6 +133,11 @@ def remember_record(connection: sqlite3.Connection, job_id: UUID) -> None:
         append(connection, capture_record(connection, str(job_id)))
 
 
+def remember_recording(connection: sqlite3.Connection, job_id: str) -> None:
+    if binding(connection) is not None:
+        append(connection, capture_recording(connection, job_id))
+
+
 def append(connection: sqlite3.Connection, command: ErasureEntry) -> None:
     inserted = connection.execute(
         "INSERT INTO erasure.erasure_events (event_id,command_json) VALUES (?,?) RETURNING seq",
@@ -166,6 +171,12 @@ def initialize(settings: ProductSettings) -> None:
             "ORDER BY d.created_at,d.rowid"
         ):
             append(connection, capture_record(connection, job_id))
+        for (job_id,) in connection.execute(
+            "SELECT d.job_id FROM main.recording_deletion_jobs d "
+            "WHERE NOT EXISTS (SELECT 1 FROM erasure.erasure_events e WHERE e.event_id=d.job_id) "
+            "ORDER BY d.created_at,d.rowid"
+        ):
+            append(connection, capture_recording(connection, job_id))
 
 
 def create_binding(connection: sqlite3.Connection) -> None:

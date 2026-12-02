@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, RootModel
 
+from shenban.product.children.models import ConsentPurpose
 from shenban.product.deletion_requests.models import ImpactSummary, PreviewRequest
 from shenban.product.expression_sessions.models import FrozenModel
 
@@ -63,7 +64,32 @@ class ExpressionRecordErasure(FrozenModel):
     created_at: AwareDatetime
 
 
-ErasureEntry = AcceptedErasure | ExpressionRecordErasure
+class RecordingTarget(FrozenModel):
+    action: Literal["recording_deletion"] = "recording_deletion"
+    recording_id: UUID
+    purpose: ConsentPurpose
+    consent_ids: tuple[UUID, ...]
+    recording_revision: int
+
+
+class RecordingUploadTarget(FrozenModel):
+    upload_id: UUID
+    processing_id: UUID
+
+
+class RecordingErasure(FrozenModel):
+    kind: Literal["recording"] = "recording"
+    job_id: UUID
+    child_id: UUID
+    owner: AcceptedOwner
+    target: RecordingTarget
+    upload: RecordingUploadTarget | None
+    operation_key: str
+    request_digest: str
+    created_at: AwareDatetime
+
+
+ErasureEntry = AcceptedErasure | ExpressionRecordErasure | RecordingErasure
 
 
 class LedgerEntry(RootModel[Annotated[ErasureEntry, Field(discriminator="kind")]]):
@@ -152,6 +178,41 @@ def capture_record(connection: sqlite3.Connection, job_id: str) -> ExpressionRec
         consent_revision=row["consent_revision"],
         expected_revision=row["expected_revision"],
         operation_id=row["operation_id"],
+        request_digest=row["request_digest"],
+        created_at=datetime.fromtimestamp(row["created_at"], UTC),
+    )
+
+
+def capture_recording(connection: sqlite3.Connection, job_id: str) -> RecordingErasure:
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
+    row = cursor.execute(
+        "SELECT d.*,c.owner_family_id,p.upload_id,p.job_id AS processing_id FROM recording_deletion_jobs d "
+        "JOIN product_children c USING(child_id) LEFT JOIN recording_processing_jobs p USING(recording_id) "
+        "WHERE d.job_id=?",
+        (job_id,),
+    ).fetchone()
+    if row is None:
+        raise ValueError("无法绑定单条录音删除")
+    target = RecordingTarget.model_validate_json(row["input_json"])
+    if str(target.recording_id) != row["recording_id"]:
+        raise ValueError("录音删除回执与录音标识不一致")
+    return RecordingErasure(
+        job_id=UUID(job_id),
+        child_id=row["child_id"],
+        owner=AcceptedOwner(
+            actor_id=row["actor_id"],
+            family_id=row["owner_family_id"],
+            relationship_id=row["owner_relationship_id"],
+            relationship_revision=row["owner_revision"],
+        ),
+        target=target,
+        upload=(
+            RecordingUploadTarget(upload_id=row["upload_id"], processing_id=row["processing_id"])
+            if row["upload_id"] is not None
+            else None
+        ),
+        operation_key=row["operation_key"],
         request_digest=row["request_digest"],
         created_at=datetime.fromtimestamp(row["created_at"], UTC),
     )

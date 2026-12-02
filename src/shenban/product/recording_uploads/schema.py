@@ -4,6 +4,23 @@ from contextlib import contextmanager
 
 from shenban.product.database import ProductSettings, connect
 
+REPLAYED_DELETIONS = """
+CREATE TABLE IF NOT EXISTS recording_replayed_deletions (
+    job_id TEXT PRIMARY KEY,
+    recording_id TEXT NOT NULL UNIQUE,
+    child_id TEXT NOT NULL REFERENCES product_children(child_id),
+    actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    owner_relationship_id TEXT NOT NULL,
+    owner_revision INTEGER NOT NULL,
+    input_json TEXT NOT NULL,
+    operation_key TEXT NOT NULL,
+    request_digest TEXT NOT NULL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    UNIQUE(actor_id,operation_key)
+)
+"""
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recording_test_capture_permits (
     permit_id TEXT PRIMARY KEY,
@@ -62,6 +79,7 @@ BEGIN SELECT RAISE(ABORT, 'immutable upload binding'); END;
 def initialize(settings: ProductSettings) -> None:
     with connect(settings) as connection:
         connection.executescript(SCHEMA)
+        connection.execute(REPLAYED_DELETIONS)
 
 
 @contextmanager
