@@ -53,10 +53,15 @@ def read_page(
     boundary = cursor.created_at.timestamp() if cursor is not None else None
     rows = conn.execute(
         "WITH visible AS (SELECT v.*,CASE "
+        "WHEN w.status='succeeded' THEN 'withdrawn' "
+        "WHEN w.status='queued' THEN 'withdrawing' "
         "WHEN p.plan_version_id IS NULL OR v.status<>'published' THEN v.status "
         "WHEN p.superseded_on<=? OR p.superseded_on<=p.effective_on THEN 'superseded' "
-        "WHEN p.effective_on<=? THEN 'active' ELSE 'published' END AS projected_status,p.delivery_id "
+        "WHEN p.effective_on<=? THEN 'active' ELSE 'published' END AS projected_status,p.delivery_id,w.withdrawal_id "
         "FROM product_plan_versions v LEFT JOIN product_plan_publications p USING(plan_version_id) "
+        "LEFT JOIN product_plan_withdrawals w ON w.sequence=("
+        "SELECT j.sequence FROM product_plan_withdrawals j WHERE j.plan_version_id=v.plan_version_id "
+        "ORDER BY j.sequence DESC LIMIT 1) "
         "WHERE v.child_id=? AND (v.version>0 OR v.status='draft')) "
         "SELECT * FROM visible WHERE (? IS NULL OR projected_status=?) "
         "AND (? IS NULL OR (created_at,plan_version_id)<(?,?)) "
@@ -78,6 +83,7 @@ def read_page(
             update={
                 "status": row["projected_status"],
                 "delivery_id": UUID(row["delivery_id"]) if row["delivery_id"] is not None else None,
+                "withdrawal_id": UUID(row["withdrawal_id"]) if row["withdrawal_id"] is not None else None,
             }
         )
         for row in rows[:limit]

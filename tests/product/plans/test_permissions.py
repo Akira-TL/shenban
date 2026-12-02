@@ -1,19 +1,24 @@
+import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from threading import Barrier
+from time import monotonic, sleep
 from typing import Literal
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from httpx import Response
 
 from shenban.product.children.models import ConsentView
+from shenban.product.database import connect
 from shenban.product.grants.models import GrantScope, GrantView, SaveGrant
 from shenban.product.identity.store import IdentityStore
 from shenban.product.responses import ApiReply
 from tests.product.grants.test_person_organization_change import PersonOrganizationChangeCase
 from tests.product.plans.support import PlanRouteCase
 from tests.product.support import ChildFixture
+from tests.product.training_tasks.support import insert_published, published_plan
 
 
 class PlanPermissionTests(PlanRouteCase, PersonOrganizationChangeCase):
@@ -196,3 +201,48 @@ class PlanPermissionTests(PlanRouteCase, PersonOrganizationChangeCase):
         self.assertEqual(owner.client.get(path).status_code, 403)
         self.assertEqual(owner.client.post(path, json=self.plan_body(), headers=headers).status_code, 403)
         self.assertEqual(owner.client.put(draft, json=self.replacement(1), headers=headers).status_code, 403)
+
+    def test_async_withdrawal_rechecks_the_exact_org_grant_before_executing(self) -> None:
+        self.enterContext(patch.dict(os.environ, {"SHENBAN_SYNTHETIC_PLAN_PUBLISH": "1"}))
+        self.prepare_organizations(self.now + timedelta(days=1))
+        self.join(self.org_id, ("plan.read", "plan.write"))
+        owner = self.registered_child()
+        day = self.now.date()
+        plan = published_plan(UUID(owner.child.child_id), day, day + timedelta(days=3), author_id=UUID(owner.actor_id))
+        with connect(self.settings) as connection:
+            insert_published(connection, plan, self.now)
+        scopes: tuple[GrantScope, ...] = ("plan.read", "plan.write")
+        grant = self.save_org_grant(owner, scopes, 0, "configured")
+        grant = self.save_org_grant(owner, scopes, grant.revision, "active")
+        effective_at = self.now + timedelta(minutes=1)
+        command = {
+            "effectiveAt": effective_at.isoformat().replace("+00:00", "Z"),
+            "reason": "调整训练安排",
+            "expectedRevision": 1,
+        }
+        path = f"/api/v1/plan-versions/{plan.plan_version_id}/withdraw"
+        headers = self.therapist_headers()
+        accepted = self.receiver.post(path, json=command, headers=headers)
+        self.assertEqual(accepted.status_code, 202, accepted.text)
+        receipt = accepted.json()["data"]["withdrawalId"]
+        url = f"/api/v1/plan-withdrawals/{receipt}"
+        self.assertEqual(self.receiver.get(url, headers=headers).json()["data"]["status"], "queued")
+
+        self.save_org_grant(owner, scopes, grant.revision, "revoked")
+        self.assertEqual(self.receiver.get(url, headers=headers).status_code, 403)
+        self.assertEqual(self.receiver.post(path, json=command, headers=headers).status_code, 403)
+        self.now = effective_at
+        deadline = monotonic() + 8
+        while monotonic() < deadline:
+            response = owner.client.get(url)
+            self.assertEqual(response.status_code, 200, response.text)
+            data = response.json()["data"]
+            if data["status"] != "queued":
+                self.assertEqual((data["status"], data["failureCode"]), ("failed", "AUTHORITY_CHANGED"))
+                break
+            sleep(0.08)
+        else:
+            self.fail("撤权后未收到实际撤回失败回执")
+        versions = owner.client.get(f"/api/v1/children/{owner.child.child_id}/plans")
+        self.assertEqual(versions.status_code, 200, versions.text)
+        self.assertEqual(versions.json()["data"][0]["status"], "published")

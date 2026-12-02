@@ -10,6 +10,7 @@ from shenban.product.contents.catalog import ContentCatalog
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
+from shenban.product.plan_withdrawals.schema import SCHEMA as WITHDRAWAL_SCHEMA
 from shenban.product.plans.content import resolve_tasks
 from shenban.product.plans.models import CreateDraft, PlanContext, PlanStatus, PlanVersion, ReplaceDraft
 from shenban.product.plans.paging import PlanFilter, read_page
@@ -37,7 +38,7 @@ class Plans:
         self.permissions = PlanPermissions(access)
         self.catalog = ContentCatalog(self.settings, self.clock)
         with connect(self.settings) as conn:
-            conn.executescript(AUDIT_SCHEMA + SCHEMA + PUBLICATION_SCHEMA)
+            conn.executescript(AUDIT_SCHEMA + SCHEMA + PUBLICATION_SCHEMA + WITHDRAWAL_SCHEMA)
 
     @contextmanager
     def transaction(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:

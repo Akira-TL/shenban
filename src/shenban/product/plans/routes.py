@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Request, Response
 from shenban.product.access import ProductAccess
 from shenban.product.errors import ProductError
 from shenban.product.organizations.access import organization_selection
+from shenban.product.plan_withdrawals.routes import mount_withdrawals
 from shenban.product.plans.models import CreateDraft, PlanListMeta, PlanListReply, PlanStatus, PlanVersion, ReplaceDraft
 from shenban.product.plans.publication_routes import mount_publications
 from shenban.product.plans.service import Plans
@@ -82,4 +83,5 @@ def mount_plans(router: APIRouter, access: ProductAccess) -> None:
         return ApiReply(data=result, meta=meta)
 
     mount_publications(routes, access, service)
+    mount_withdrawals(routes, access, service)
     router.include_router(routes)

@@ -42,3 +42,9 @@
 联动证据在 `logs/plan-publication-browser-dec03.log` 首个发布步骤，以及 `logs/plan-publication-browser-resume-dec03.log`、`logs/plan-publication-therapist-dec03.log`、`logs/plan-publication-history-dec03.log`。截图位于 `outputs/product/plan-publication-dec03/`。本机接口回归另核对相同发布请求只写一条事件、提交失败的原子回滚、未生效任务不可见、已开始任务保留、送达失败重试、会话与机构许可、整档删除及旧快照重放。日志为 `logs/plan-publication-tests-final-dec03.log`、`logs/plan-publication-no-slot-green-dec03.log` 和 `logs/plan-publication-atomic-dec03.log`。计划撤回由 27 号验收，实际训练过程与完成证据由 28 号验收。
 
 重登返回家长消息、儿童首页进入对应训练中心后的重复签收查询均实测通过。入口证据为 `logs/plan-publication-entry-dec03.log`。
+
+## 撤回指定版本
+
+提交 `POST /api/v1/plan-versions/{planVersionId}/withdraw` 时需指定预期修订、明确的生效时间及撤回原因。原因去除首尾空白后须为 1 至 500 字符。接口以 202 返回撤回标识，之后用 `GET /api/v1/plan-withdrawals/{withdrawalId}` 读取回执。读取和提交均须核对当前儿童、身份及选择的机构。机构提交需要独立授予的 `plan.write`。本机合成授权政策下，协同角色仅有读取范围，机构批次入口及其写权限验收仍按 48、71 号记录。
+
+待执行的撤回显示为撤回中。到达所选时间时，后台重验原授权，按确认时的家庭当地生效日，仅更新目标版本当天及其后尚未开始的任务。已开始、已完成任务和完成事件标识保持可查。撤回结果与任务更新同事务保存。失败会留下独立回执，有效版本恢复对应的发布状态。使用相同幂等键重试会返回原回执，请求内容变动须重新确认。当前操作门禁沿用本机合成档案的显式启用配置。

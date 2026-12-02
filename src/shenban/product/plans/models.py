@@ -110,6 +110,7 @@ class PlanVersion(ApiModel):
     status: PlanStatus
     weekly_minutes: int
     delivery_id: UUID | None = None
+    withdrawal_id: UUID | None = None
 
 
 class PlanContext(ApiModel):

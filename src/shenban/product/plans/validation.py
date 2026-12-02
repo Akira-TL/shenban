@@ -8,6 +8,7 @@ from fastapi.routing import APIRoute
 from pydantic.alias_generators import to_camel
 
 from shenban.product.errors import ApiModel, FieldError, ProductError
+from shenban.product.plan_withdrawals.models import WithdrawPlan
 from shenban.product.plans.models import CreateDraft, PublishPlan, ReplaceDraft, TaskInput
 
 Organization = Annotated[UUID | None, Header(alias="X-Organization-ID")]
@@ -38,9 +39,10 @@ def validation_field(location: tuple[str | int, ...]) -> str:
                 public_alias(CreateDraft, name)
                 or public_alias(ReplaceDraft, name)
                 or public_alias(PublishPlan, name)
+                or public_alias(WithdrawPlan, name)
                 or "request"
             )
-        case ("path", ("child_id" | "plan_id") as name):
+        case ("path", ("child_id" | "plan_id" | "plan_version_id" | "withdrawal_id") as name):
             return to_camel(name)
         case ("query", ("cursor" | "limit" | "status" | "effectiveDate") as name):
             return name

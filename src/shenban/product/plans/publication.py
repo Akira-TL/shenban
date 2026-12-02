@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.children.age import age_in_timezone
 from shenban.product.errors import FieldError, ProductError
+from shenban.product.grants.access import ChildResource
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.notifications import stage_plan_delivery
@@ -26,8 +27,8 @@ def invalid(field: str, message: str) -> ProductError:
     )
 
 
-def require_release(access: PlanAccess) -> None:
-    if access.child.data_origin != "synthetic" or os.environ.get("SHENBAN_SYNTHETIC_PLAN_PUBLISH") != "1":
+def require_release(child: ChildResource) -> None:
+    if child.data_origin != "synthetic" or os.environ.get("SHENBAN_SYNTHETIC_PLAN_PUBLISH") != "1":
         raise ProductError(503, "SERVICE_UNAVAILABLE", "当前没有启用或获准的训练计划发布条件")
 
 
@@ -76,7 +77,7 @@ class Publications:
         selected: date | None,
         now: datetime,
     ) -> PublishPreview:
-        require_release(access)
+        require_release(access.child)
         require_draft(draft)
         zone = ZoneInfo(access.timezone)
         if draft.timezone != zone.key:
@@ -154,7 +155,7 @@ class Publications:
             access = self.plans.permissions.authorize(connection, session, draft.child_id, org_id, write=True)
             if (original := operation_receipt(connection, plan_id, access.permit, key, body)) is not None:
                 return original
-            require_release(access)
+            require_release(access.child)
             require_draft(draft)
             if draft.revision != body.expected_revision:
                 raise revision_conflict(draft.revision)
