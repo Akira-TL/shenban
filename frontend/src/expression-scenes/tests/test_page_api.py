@@ -21,6 +21,7 @@ class ScenePageIntegrationTests(WorkspaceCase):
         owner = self.owner()
         sibling = self.sibling(owner)
         self.child_mode(owner)
+        owner_path = f"/api/v1/children/{owner.child.child_id}"
         frontend = Path(__file__).resolve().parents[3]
         args = [
             "node",
@@ -40,6 +41,11 @@ class ScenePageIntegrationTests(WorkspaceCase):
                         or call.path.startswith("/api/v1/scenes/")
                         or call.path
                         in {f"/api/v1/children/{key}/scenes" for key in (owner.child.child_id, sibling.child_id)}
+                        or (call.method == "POST" and call.path == owner_path + "/expression-sessions")
+                        or (
+                            call.method == "GET"
+                            and call.path.startswith(owner_path + "/expression-session-operations/")
+                        )
                     )
                     headers = {"Accept": "application/json"}
                     if call.body is not None:

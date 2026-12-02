@@ -5,6 +5,7 @@ export interface Draft {
   readonly text: string;
   readonly source: InputSource;
   readonly sceneId?: string;
+  readonly expressionSessionId?: string;
 }
 
 export interface Confirmed {
@@ -12,6 +13,7 @@ export interface Confirmed {
   readonly text: string;
   readonly source: InputSource;
   readonly sceneId?: string;
+  readonly expressionSessionId?: string;
 }
 
 export type Session = { readonly screen: "speak" } | Draft | Confirmed;
@@ -26,5 +28,5 @@ export function confirmDraft(draft: Draft): Confirmed {
 }
 
 export function revise(confirmed: Confirmed): Draft {
-  return beginDraft(confirmed.text, confirmed.source, confirmed.sceneId);
+  return { ...confirmed, screen: "review" };
 }

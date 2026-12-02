@@ -77,4 +77,4 @@ MYPYPATH=src uv run --no-cache --offline --frozen --no-sync mypy --strict --expl
 uv run --no-cache --offline --frozen --no-sync python -m unittest -v tests.product.scenes.test_child_session.ChildSessionSceneTests
 ```
 
-07号的页面联动还需验证场景选择与取消，以及快捷短语通过API-21进入待确认表达。
+07 号的场景选择、取消与快捷短语进入真实待确认会话已通过联动。其他 C01 业务入口在各自议题继续完成。[页面联动证据](expression-scenes-page.md)

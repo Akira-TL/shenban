@@ -12,6 +12,8 @@ const lines = createInterface({ input: process.stdin });
 const replies = lines[Symbol.asyncIterator]();
 const writes: string[] = [];
 let loseCreate = false;
+let loseExpression = false;
+let checkedExpression = 0;
 let pauseList = false;
 let unblock = () => {};
 let arrived = () => {};
@@ -62,6 +64,16 @@ globalThis.fetch = async (url, init = {}) => {
     loseCreate = false;
     throw new Error("本用例在真实提交后丢弃返回连接");
   }
+  if (
+    loseExpression &&
+    method === "POST" &&
+    path.endsWith("/expression-sessions") &&
+    value.status === 201
+  ) {
+    loseExpression = false;
+    throw new Error("真实表达创建成功后中断应答");
+  }
+  if (method === "GET" && path.includes("/expression-session-operations/")) checkedExpression++;
   return new Response(value.status === 204 ? null : value.body, {
     status: value.status,
     headers: {
@@ -131,9 +143,14 @@ assert.ok(custom?.source === "custom" && custom.childId === childId);
 assert.equal(workspace.scenes.length, 9);
 assert.equal(workspace.active?.name, "日常交流");
 workspace.use();
+loseExpression = true;
 const selected = await workspace.usePhrase("请帮我找书");
 assert.ok(selected?.screen === "review" && selected.sceneId === custom.sceneId);
+assert.match(selected.expressionSessionId ?? "", /^[0-9a-f-]{36}$/);
+assert.equal(checkedExpression, 1);
+assert.equal(writes.length, 3);
 assert.equal(revise(confirmDraft(selected)).sceneId, custom.sceneId);
+assert.equal(revise(confirmDraft(selected)).expressionSessionId, selected.expressionSessionId);
 workspace.open();
 workspace.edit("update");
 workspace.input("我的阅读角", "我想再读一页");

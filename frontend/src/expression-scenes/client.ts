@@ -30,7 +30,36 @@ interface Meta {
   readonly hasMore: false;
 }
 
-type WireKey = keyof Scene | keyof Meta | "data" | "meta" | "error" | "code";
+interface SceneActor {
+  readonly userId: string;
+  readonly csrfToken: string;
+}
+
+export interface PhraseSubmission {
+  readonly childId: string;
+  readonly sceneId: string;
+  readonly text: string;
+  readonly key: string;
+}
+
+type WireKey =
+  | keyof Scene
+  | keyof Meta
+  | "data"
+  | "meta"
+  | "error"
+  | "code"
+  | "sessionId"
+  | "sourceText"
+  | "editDraft"
+  | "phraseId"
+  | "rawText"
+  | "candidates"
+  | "recordingId"
+  | "confirmedText"
+  | "confirmedRevision"
+  | "status"
+  | "result";
 
 function record(value: unknown): value is Partial<Readonly<Record<WireKey, unknown>>> {
   return isObject(value);
@@ -192,7 +221,7 @@ export async function writeScene(
   childId: string,
   change: SceneChange,
   key: string,
-  actor: { readonly userId: string; readonly csrfToken: string },
+  actor: SceneActor,
   signal: AbortSignal,
 ): Promise<Scene | null> {
   if (
@@ -243,4 +272,95 @@ export async function writeScene(
   )
     throw new SceneError("保存回执与提交不符，请核对原操作。", 0, "CONTRACT", true);
   return data;
+}
+
+function phraseReceipt(
+  data: unknown,
+  meta: Meta | null,
+  input: PhraseSubmission,
+  actor: SceneActor,
+): string {
+  if (
+    !record(data) ||
+    !isUuid(data.sessionId) ||
+    data.childId !== input.childId ||
+    data.sceneId !== input.sceneId ||
+    data.createdBy !== actor.userId ||
+    data.source !== "phrase" ||
+    data.sourceText !== input.text ||
+    data.editDraft !== input.text ||
+    !isUuid(data.phraseId) ||
+    data.rawText !== null ||
+    !Array.isArray(data.candidates) ||
+    data.candidates.length !== 0 ||
+    data.recordingId !== null ||
+    data.confirmedText !== null ||
+    data.confirmedRevision !== null ||
+    data.status !== "awaiting_confirmation" ||
+    data.revision !== 1 ||
+    meta?.revision !== 1 ||
+    meta.operationId !== input.key
+  )
+    throw new SceneError("表达会话的回执无法核对，请重新点选这一句。", 0, "CONTRACT", true);
+  return data.sessionId;
+}
+
+export async function startPhraseSession(
+  input: PhraseSubmission,
+  actor: SceneActor,
+  signal: AbortSignal,
+  recovering: boolean,
+): Promise<string> {
+  const { childId, sceneId, text, key } = input;
+  if (
+    !isUuid(childId) ||
+    !isUuid(sceneId) ||
+    !isUuid(key) ||
+    !isUuid(actor.userId) ||
+    !actor.csrfToken
+  )
+    throw new SceneError("请重新核对当前儿童和要表达的短语。");
+  const path = `/children/${childId}`;
+  const lookup = async (): Promise<string | null> => {
+    try {
+      const { data, meta } = await request(
+        `${path}/expression-session-operations/${key}`,
+        "GET",
+        signal,
+      );
+      if (!record(data) || data.operationId !== key || data.childId !== childId)
+        throw new SceneError("原表达提交的回执无法核对。", 0, "CONTRACT", true);
+      return phraseReceipt(data.result, meta, input, actor);
+    } catch (error) {
+      if (error instanceof SceneError && error.status === 404) return null;
+      if (error instanceof SceneError && (error.status === 401 || error.status === 403))
+        throw error;
+      throw new SceneError("原表达提交仍待核对，请重新点选这一句。", 0, "", true);
+    }
+  };
+  if (recovering) {
+    const existing = await lookup();
+    if (existing) return existing;
+  }
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "Idempotency-Key": key,
+    "X-CSRF-Token": actor.csrfToken,
+  });
+  try {
+    const { data, meta } = await request(
+      `${path}/expression-sessions`,
+      "POST",
+      signal,
+      headers,
+      JSON.stringify({ source: "phrase", sceneId, text }),
+    );
+    return phraseReceipt(data, meta, input, actor);
+  } catch (error) {
+    if (signal.aborted || !(error instanceof SceneError) || !error.unknownOutcome) throw error;
+    const existing = await lookup();
+    if (existing) return existing;
+    throw new SceneError("表达提交暂未确认，请重新点选这一句。", 0, "", true);
+  }
 }

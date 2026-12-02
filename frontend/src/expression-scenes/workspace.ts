@@ -1,6 +1,13 @@
 import { AccountError, restoreSession } from "../account/api.ts";
 import { beginDraft, type Draft } from "../state.ts";
-import { SceneError, readBasicPhrases, readScenes, writeScene } from "./client.ts";
+import {
+  SceneError,
+  readBasicPhrases,
+  readScenes,
+  startPhraseSession,
+  writeScene,
+  type PhraseSubmission,
+} from "./client.ts";
 import { sceneContent, type Scene, type SceneChange, type SceneScope } from "./contracts.ts";
 
 type Panel = "closed" | "choose" | "edit" | "delete";
@@ -30,6 +37,7 @@ export class SceneWorkspace {
   pending: Pending | null = null;
   private request: AbortController | null = null;
   private owner = "";
+  private phraseSubmission: PhraseSubmission | null = null;
 
   constructor(
     private readonly live: () => SceneScope | null,
@@ -57,6 +65,7 @@ export class SceneWorkspace {
     this.basic = [];
     this.activeId = this.candidate = this.owner = this.notice = "";
     this.busy = false;
+    this.phraseSubmission = null;
     this.dismiss();
   }
 
@@ -130,6 +139,7 @@ export class SceneWorkspace {
       this.scenes = [];
       this.basic = [];
       this.activeId = this.candidate = this.owner = "";
+      this.phraseSubmission = null;
       this.dismiss();
     }
     this.notice = message(error);
@@ -398,12 +408,31 @@ export class SceneWorkspace {
         this.active?.sceneId === scene.sceneId &&
         this.active.revision === scene.revision &&
         this.active.phrases.includes(text)
-      )
-        return draft;
+      ) {
+        const identity = await this.identity(request);
+        const prior = this.phraseSubmission;
+        const resuming = prior?.sceneId === scene.sceneId && prior.text === text;
+        const submission = resuming
+          ? prior
+          : { childId: scope.childId, sceneId: scene.sceneId, text, key: crypto.randomUUID() };
+        this.phraseSubmission = submission;
+        const expressionSessionId = await startPhraseSession(
+          submission,
+          { userId: identity.data.userId, csrfToken: identity.meta.csrfToken },
+          request.signal,
+          resuming,
+        );
+        if (!this.current(request)) return null;
+        this.phraseSubmission = null;
+        return { ...draft, expressionSessionId };
+      }
       this.notice = "这个场景的短语已变化，请重新选择。";
       return null;
     } catch (error) {
-      if (this.current(request)) this.fail(error);
+      if (this.current(request)) {
+        if (!(error instanceof SceneError && error.unknownOutcome)) this.phraseSubmission = null;
+        this.fail(error);
+      }
       return null;
     } finally {
       this.end(request);
