@@ -107,19 +107,19 @@
 接口,API-19,,"GET/DELETE /recordings/{recordingId}；GET无；DELETE reason,expectedRevision；Recording元数据或202 deletionJobId；原音访问另走media；删除关联关系与用途影响检查；B05 H07 T05",08,实际元数据与普通删除通过；各引用页面及正式处置待验,docs/product/recording-uploads.md
 接口,API-20,,GET /recordings/{recordingId}/media；query purpose；Range可选；音频流；每次取流实时验权；不返回不可撤销的长期直链；B05 H08 T05 T06,08,未实现或未验收,
 接口,API-21,,"POST /children/{childId}/expression-sessions；source,sceneId,recordingId?或text?或phraseId?；201 ExpressionSession；source条件校验；audio引用只能为当前孩子且处理完成；C01 C03",09,后端三种来源通过；C01短语浏览器联动通过；识别和确认继续,docs/product/expression-sessions.md；docs/product/expression-scenes-page.md
-接口,API-22,,POST /expression-sessions/{sessionId}/recognize；expectedRevision；202 inferenceJobId；仅submitted音频；jobId可查询，取消后拒迟到结果；C03,09,未实现或未验收,
+接口,API-22,,POST /expression-sessions/{sessionId}/recognize；expectedRevision；202 inferenceJobId；仅submitted音频；jobId可查询，取消后拒迟到结果；C03,09,接口和真实权重贯通合成音频；浏览器及效果待验,docs/product/expression-recognition.md
 接口,API-23,,"POST /expression-sessions/{sessionId}/confirm；confirmedText,selectedCandidateId?,expectedRevision；confirmedRevision,recordId,textHash；trim后1至500字；原识别不覆盖；不在此接口自动播放；C04 C05 H08",10,未实现或未验收,
 接口,API-24,,"POST /expression-sessions/{sessionId}/playbacks；confirmedRevision,voiceId,voiceVersion,target,deviceId?；202 playbackId,status；强制确认版本，个人声线实时验授权及ready；C06 G04",11,未实现或未验收,
 接口,API-25,,"POST /playbacks/{playbackId}/events；eventId,type=started\|paused\|resumed\|ended\|failed,positionMs,deviceReceipt?；PlaybackAttempt；客户端事件带会话校验，硬件播放成功优先设备回执；缺回执标未知；C06 G06",11,未实现或未验收,
-接口,API-26,,POST /expression-sessions/{sessionId}/cancel；expectedRevision；ExpressionSession；取消服务任务及媒体；保留明确已提交的记录，不再自动播报；C02 C03,09,未实现或未验收,
+接口,API-26,,POST /expression-sessions/{sessionId}/cancel；expectedRevision；ExpressionSession；取消服务任务及媒体；保留明确已提交的记录，不再自动播报；C02 C03,09,在途和迟到结果拒绝已通过接口；页面和设备联动待验,docs/product/expression-recognition.md
 接口,API-27,,"GET /children/{childId}/expression-records；query category?,q?,start?,end?,cursor?,limit?；ExpressionRecord[]；按时间倒序稳定分页；H08",12,未实现或未验收,
 接口,API-28,,"PATCH/DELETE /expression-records/{recordId}；PATCH confirmedText?,category?,expectedRevision；DELETE reason,expectedRevision；ExpressionRecord或202 deletionJobId；禁止更新rawText；保留安全修订历史；H08",12,未实现或未验收,
 接口,API-29,,"GET/POST /children/{childId}/collections；POST kind,collectionPlanVersionId,consentId；Collection[]或201 Collection；已审核采集计划版本；续采返回真实样本进度；B01 B02 G01 G02",15,未实现或未验收,
 接口,API-30,,"POST /collections/{collectionId}/samples；itemId,attemptId,recordingId；202 sampleId,qualityJobId；录音归属校验；质量异步，不立即显示通过；B03 B04 G02 G03",16,未实现或未验收,
 接口,API-31,,"POST /samples/{sampleId}/confirm；expectedRevision,replacesSampleId?；Sample+confirmedCount；accepted才可确认；替换原样本与计数同事务；B04 B05 G03",17,未实现或未验收,
 接口,API-32,,"POST /collections/{collectionId}/build；purpose,consentId,expectedRevision；202 jobId；最低有效样本规则来自已批准配置；用途再次检查；B05 B06 G03 H07",18,未实现或未验收,
-接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,同意处置任务查询已验证；其余任务类型未完成,docs/reviews/authorization-flow.md；e6e92c1
-接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,未实现或未验收,
+接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,同意处置、录音处理和表达识别已验；建档与其他类型待验,docs/reviews/authorization-flow.md；docs/product/recording-uploads.md；docs/product/expression-recognition.md
+接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,识别失败后关联重试接口通过；建档等任务待实现,docs/product/expression-recognition.md
 接口,API-35,,"GET/PATCH /children/{childId}/recognition-profile；PATCH active,expectedRevision；RecognitionProfile；停用不删样本；授权失效不可恢复；H07 B06 K02",19,未实现或未验收,
 接口,API-36,,GET /children/{childId}/voices；无；VoiceProfile[]+selectedVoiceId；仅本人个人声线与预设；未ready返回disabledReason；G04,23,未实现或未验收,
 接口,API-37,,"PUT /children/{childId}/selected-voice；voiceId,voiceVersion,expectedRevision；voiceId,voiceVersion,revision；试听不触发此接口；拒绝不可用/失权声线；G04",23,未实现或未验收,
@@ -202,7 +202,7 @@
 跨端验收,AT-05,,P0；A03 H02；昵称空白、12/13码点；17/18岁；5MiB边界和伪装PNG；按INT-01至03统一校验；原图EXIF不出现在产物；非法文件拒绝,77,未实现或未验收,
 跨端验收,AT-06,,P0；C01至C06；快捷短语、低/高置信识别及修改后分别操作；均停C04确认；未经确认无TTS播放请求；取消修改恢复原值,77,未实现或未验收,
 跨端验收,AT-07,,P0；C02 B03 G02 T04；拒权限、来电、切后台、离页、连续启停；不生成假录音；音轨释放；未提交片段不上传；不并行示范和录音,77,未实现或未验收,
-跨端验收,AT-08,,P0；C03 C06；识别超时后新建表达，旧响应再返回；播放设备断开；旧响应不替换新文；不自动外放；保留确认文本和真实失败态,77,未实现或未验收,
+跨端验收,AT-08,,P0；C03 C06；识别超时后新建表达，旧响应再返回；播放设备断开；旧响应不替换新文；不自动外放；保留确认文本和真实失败态,77,接口通过期限和在途取消隔离；浏览器流程及播放设备未验,docs/product/expression-recognition.md
 跨端验收,AT-09,,P0；H08；修正文字、换类别、导出、删除取消和确认；rawText不变；分类更新；导出明确当前儿童全部类别；删除走确认与审计,77,未实现或未验收,
 跨端验收,AT-10,,P1；B01至B06 H07；无声/噪声/短音；重录后失败；不足样本提交；无效不计数；旧确认样本仍在；未达条件不可建模；无假进度,77,未实现或未验收,
 跨端验收,AT-11,,P0；G01至G04；将B样本直接用于G；未ready或已撤回声线被选择；缺合成用途拒绝；ready前禁选；试听不改变默认声线,77,未实现或未验收,

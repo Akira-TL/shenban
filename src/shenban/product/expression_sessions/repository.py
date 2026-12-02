@@ -89,6 +89,13 @@ def read_version(
         raise unavailable() from None
 
 
+def append_version(connection: sqlite3.Connection, view: ExpressionSession) -> None:
+    connection.execute(
+        "INSERT INTO product_expression_session_versions (session_id,revision,snapshot_json) VALUES (?,?,?)",
+        (str(view.session_id), view.revision, view.model_dump_json(by_alias=True)),
+    )
+
+
 def save(
     connection: sqlite3.Connection,
     scope: AccessScope,
@@ -115,10 +122,7 @@ def save(
             digest,
         ),
     )
-    connection.execute(
-        "INSERT INTO product_expression_session_versions (session_id,revision,snapshot_json) VALUES (?,?,?)",
-        (str(view.session_id), view.revision, view.model_dump_json(by_alias=True)),
-    )
+    append_version(connection, view)
     if view.recording_id is not None:
         connection.execute(
             "INSERT INTO product_expression_recording_sources (session_id,recording_id) VALUES (?,?)",

@@ -7,6 +7,7 @@ from shenban.product.errors import ApiModel
 from shenban.product.scenes.models import Name, Origin, Phrases, Revision, normalized_text
 
 Source = Literal["text", "phrase", "audio"]
+ExpressionStatus = Literal["submitted", "recognizing", "awaiting_confirmation", "failed", "cancelled"]
 Text = Annotated[str, BeforeValidator(normalized_text), Field(min_length=1, max_length=500)]
 ExactPhrase = Annotated[str, Field(strict=True, min_length=1, max_length=30)]
 
@@ -84,9 +85,12 @@ class ExpressionSession(FrozenModel):
     raw_text: str | None = None
     candidates: tuple[str, ...] = ()
     edit_draft: str | None
+    inference_job_id: UUID | None = None
+    model_version: str | None = None
+    confidence: Annotated[float, Field(ge=0, le=1)] | None = None
     confirmed_text: str | None = None
     confirmed_revision: Revision | None = None
-    status: Literal["submitted", "awaiting_confirmation"]
+    status: ExpressionStatus
     revision: Revision
     created_at: AwareDatetime
     updated_at: AwareDatetime
@@ -102,10 +106,26 @@ class ExpressionSession(FrozenModel):
                 raise ValueError("音频来源缺少匹配的录音快照")
             if self.source_text is not None or self.phrase_id is not None:
                 raise ValueError("音频来源含有不属于录音的输入")
+            if self.status in ("recognizing", "failed", "awaiting_confirmation") and self.inference_job_id is None:
+                raise ValueError("音频识别状态缺少任务标识")
+            if self.status == "awaiting_confirmation" and not (
+                self.raw_text and self.candidates and self.model_version
+            ):
+                raise ValueError("进入核对前需要实际识别结果")
+            if self.status in ("submitted", "recognizing", "failed") and (
+                self.raw_text is not None or self.candidates or self.model_version is not None
+            ):
+                raise ValueError("未完成的识别不能带有转写结果")
         else:
             if not self.source_text or self.recording_id is not None or self.recording_snapshot is not None:
                 raise ValueError("文字或短语来源需要独立的原输入")
-            if self.raw_text is not None or self.candidates:
+            if (
+                self.raw_text is not None
+                or self.candidates
+                or self.inference_job_id is not None
+                or self.model_version is not None
+                or self.confidence is not None
+            ):
                 raise ValueError("文字或快捷短语不能带有识别结果")
             if (self.source == "phrase") != (self.phrase_id is not None):
                 raise ValueError("来源与选中的短语标识不一致")
@@ -114,6 +134,9 @@ class ExpressionSession(FrozenModel):
             or self.edit_draft != self.source_text
             or self.raw_text is not None
             or self.candidates
+            or self.inference_job_id is not None
+            or self.model_version is not None
+            or self.confidence is not None
             or self.confirmed_text is not None
             or self.confirmed_revision is not None
         ):

@@ -88,7 +88,7 @@ def create_app(
         result = active.transcribe(payload, model)
         return HTMLResponse(render_page(result.response), status_code=result.status_code)
 
-    mount_product(app, product_settings or ProductSettings.from_environment(), product_clock)
+    mount_product(app, product_settings or ProductSettings.from_environment(), product_clock, engine=active.transcribe)
     mount_web(app, example_audio, frontend_dist=frontend_dist)
     return app
 

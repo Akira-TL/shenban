@@ -14,9 +14,7 @@ from shenban.product.expression_sessions.service import ExpressionSessions
 from shenban.product.responses import ApiReply, response_meta
 
 
-def mount_expression_sessions(router: APIRouter, access: ProductAccess) -> None:
-    service = ExpressionSessions(access)
-
+def mount_expression_sessions(router: APIRouter, access: ProductAccess, service: ExpressionSessions) -> None:
     @router.get("/children/{child_id}/scenes/{scene_id}/phrases")
     def phrases(child_id: UUID, scene_id: UUID, request: Request, response: Response) -> ApiReply[SceneChoices]:
         choices = service.choices(access.session(request), child_id, scene_id)

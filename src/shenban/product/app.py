@@ -13,6 +13,10 @@ from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
 from shenban.product.expression_sessions import mount_expression_sessions
+from shenban.product.expression_sessions.recognition.models import InferenceEngine
+from shenban.product.expression_sessions.recognition.routes import mount_recognition
+from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
+from shenban.product.expression_sessions.service import ExpressionSessions
 from shenban.product.families.invitation_revocations.routes import mount_family_invitation_revocations
 from shenban.product.families.invitations.routes import mount_family_invitations
 from shenban.product.families.members import mount_family_members
@@ -29,7 +33,9 @@ from shenban.product.recordings import mount_recording_media
 from shenban.product.scenes import mount_scenes
 
 
-def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_now) -> None:
+def mount_product(
+    app: FastAPI, settings: ProductSettings, clock: Clock = utc_now, *, engine: InferenceEngine | None = None
+) -> None:
     router = APIRouter(
         prefix="/api/v1",
         responses={
@@ -87,7 +93,9 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
     mount_children(router, access)
     mount_family_members(router, access)
     mount_avatars(router, access)
-    mount_consents(router, access)
+    expressions = ExpressionSessions(access)
+    recognition = ExpressionRecognition(access, expressions, engine)
+    mount_consents(router, access, recognition)
     mount_child_workspace(router, access)
     mount_scenes(router, access)
     mount_contents(router, access)
@@ -102,5 +110,6 @@ def mount_product(app: FastAPI, settings: ProductSettings, clock: Clock = utc_no
     mount_audits(router, access)
     mount_recording_media(router, access)
     mount_recording_uploads(router, access)
-    mount_expression_sessions(router, access)
+    mount_expression_sessions(router, access, expressions)
+    mount_recognition(router, access, recognition)
     app.include_router(router)
