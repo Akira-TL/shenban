@@ -109,8 +109,8 @@
 接口,API-21,,"POST /children/{childId}/expression-sessions；source,sceneId,recordingId?或text?或phraseId?；201 ExpressionSession；source条件校验；audio引用只能为当前孩子且处理完成；C01 C03",09,后端三种来源通过；C01短语浏览器联动通过；识别和确认继续,docs/product/expression-sessions.md；docs/product/expression-scenes-page.md
 接口,API-22,,POST /expression-sessions/{sessionId}/recognize；expectedRevision；202 inferenceJobId；仅submitted音频；jobId可查询，取消后拒迟到结果；C03,09,接口和隔离浏览器已贯通真实权重；正式识别效果待验,docs/product/expression-recognition.md
 接口,API-23,,"POST /expression-sessions/{sessionId}/confirm；confirmedText,selectedCandidateId?,expectedRevision；confirmedRevision,recordId,textHash；trim后1至500字；原识别不覆盖；不在此接口自动播放；C04 C05 H08",10,接口通过三种来源和版本回滚；浏览器通过手动与短语的重试和冲突；完整音频和播报待验,docs/product/expression-confirmation.md
-接口,API-24,,"POST /expression-sessions/{sessionId}/playbacks；confirmedRevision,voiceId,voiceVersion,target,deviceId?；202 playbackId,status；强制确认版本，个人声线实时验授权及ready；C06 G04",11,未实现或未验收,
-接口,API-25,,"POST /playbacks/{playbackId}/events；eventId,type=started\|paused\|resumed\|ended\|failed,positionMs,deviceReceipt?；PlaybackAttempt；客户端事件带会话校验，硬件播放成功优先设备回执；缺回执标未知；C06 G06",11,未实现或未验收,
+接口,API-24,,"POST /expression-sessions/{sessionId}/playbacks；confirmedRevision,voiceId,voiceVersion,target,deviceId?；202 playbackId,status；强制确认版本，个人声线实时验授权及ready；C06 G04",11,实际普通话预设和有效确认版本已通过接口；个人声线及浏览器播放待验,docs/product/expression-playback.md
+接口,API-25,,"POST /playbacks/{playbackId}/events；eventId,type=started\|paused\|resumed\|ended\|failed,positionMs,deviceReceipt?；PlaybackAttempt；客户端事件带会话校验，硬件播放成功优先设备回执；缺回执标未知；C06 G06",11,手机事件顺序、开始前音频校验和服务器记录已通过；实际媒体回调与硬件待验,docs/product/expression-playback.md
 接口,API-26,,POST /expression-sessions/{sessionId}/cancel；expectedRevision；ExpressionSession；取消服务任务及媒体；保留明确已提交的记录，不再自动播报；C02 C03,09,在途与迟到结果拒绝通过；隔离浏览器改用文字后实际取消原任务,docs/product/expression-recognition.md
 接口,API-27,,"GET /children/{childId}/expression-records；query category?,q?,start?,end?,cursor?,limit?；ExpressionRecord[]；按时间倒序稳定分页；H08",12,未实现或未验收,
 接口,API-28,,"PATCH/DELETE /expression-records/{recordId}；PATCH confirmedText?,category?,expectedRevision；DELETE reason,expectedRevision；ExpressionRecord或202 deletionJobId；禁止更新rawText；保留安全修订历史；H08",12,未实现或未验收,
@@ -121,7 +121,7 @@
 接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,同意处置、录音处理和表达识别已验；建档与其他类型待验,docs/reviews/authorization-flow.md；docs/product/recording-uploads.md；docs/product/expression-recognition.md
 接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,识别失败后关联重试接口通过；建档等任务待实现,docs/product/expression-recognition.md
 接口,API-35,,"GET/PATCH /children/{childId}/recognition-profile；PATCH active,expectedRevision；RecognitionProfile；停用不删样本；授权失效不可恢复；H07 B06 K02",19,未实现或未验收,
-接口,API-36,,GET /children/{childId}/voices；无；VoiceProfile[]+selectedVoiceId；仅本人个人声线与预设；未ready返回disabledReason；G04,23,未实现或未验收,
+接口,API-36,,GET /children/{childId}/voices；无；VoiceProfile[]+selectedVoiceId；仅本人个人声线与预设；未ready返回disabledReason；G04,23,已有真实可用性驱动的普通话预设；个人声线待验,docs/product/expression-playback.md
 接口,API-37,,"PUT /children/{childId}/selected-voice；voiceId,voiceVersion,expectedRevision；voiceId,voiceVersion,revision；试听不触发此接口；拒绝不可用/失权声线；G04",23,未实现或未验收,
 接口,API-38,,"GET/POST /children/{childId}/plans；GET status?,cursor?；POST goal,tasks,startDate,endDate,timezone,derivedFrom?；PlanVersion[]或201 draft；所有端共用同一计划服务；创建不发布；H05 T08 K03",25,未实现或未验收,
 接口,API-39,,"PUT /plans/{planId}/draft；goal,tasks,startDate,endDate,timezone,expectedRevision；PlanVersion+weeklyMinutes；全量草稿替换；任务名/整数/资源和days一致性校验；H05 T08 K03",25,未实现或未验收,
@@ -358,7 +358,7 @@
 模块,CH-C05-04,C05,C05-M04 清空与撤销；点击清空；清空并短暂提供撤销；目标 C05-S2；空白文本不能播报,10,浏览器清空、撤销和长度边界通过,docs/product/expression-confirmation.md#c05-独立编辑
 补充状态,C05-S1,C05,手动修改文字；修改完成后，还会请你确认。；表达内容：我想喝温水；光标可移动，支持系统键盘；底部操作区跟随键盘上移；确认修改 → C04；取消修改,10,浏览器键盘及缩小视口通过；系统输入法待验,docs/product/expression-confirmation.md#c05-独立编辑
 补充状态,C05-S2,C05,内容为空；先写下一句话，再确认表达。；清空后短暂提供撤销入口；不允许把空文本提交给播报服务；撤销清空 → C05；继续编辑,10,浏览器清空、撤销与空白禁用通过,docs/product/expression-confirmation.md#c05-独立编辑
-页面,REQ-C06,C06,清晰播报,11,未实现或未验收,
+页面,REQ-C06,C06,清晰播报,11,实际预设音频与服务回执通过；浏览器播放器和外接设备待验,docs/product/expression-playback.md
 模块,CH-C06-01,C06,C06-M01 播报声场动效；TTS开始播放；声波随音量变化，显示正在播报；目标 C06；需用户确认后播放，不自动录音,11,未实现或未验收,
 模块,CH-C06-02,C06,C06-M02 当前文本与波形；点击文本卡；暂停/继续播放，保留文本；目标 C06-S1；切到后台按音频会话策略处理,11,未实现或未验收,
 模块,CH-C06-03,C06,C06-M03 表达完成；播放结束回调；显示完成，再提供重新表达；目标 C01；原图同时出现播报/完成，开发需互斥,11,未实现或未验收,

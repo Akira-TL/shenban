@@ -13,6 +13,7 @@ from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
 from shenban.product.expression_sessions import mount_expression_sessions
+from shenban.product.expression_sessions.playback.routes import mount_playback
 from shenban.product.expression_sessions.recognition.models import InferenceEngine
 from shenban.product.expression_sessions.recognition.routes import mount_recognition
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
@@ -112,5 +113,6 @@ def mount_product(
     mount_recording_media(router, access)
     mount_recording_uploads(router, access)
     mount_expression_sessions(router, access, expressions)
+    mount_playback(router, access, expressions)
     mount_recognition(router, access, recognition)
     app.include_router(router)
