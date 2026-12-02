@@ -3,7 +3,13 @@ import { registerHooks } from "node:module";
 import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { deferredResponse, ids, metadata, response } from "../src/grants/api/tests/fixtures.ts";
-import { fromGuardianHome, guardianHomePath } from "../src/guardian-home/routes.ts";
+import {
+  fromGuardianHome,
+  guardianHomePath,
+  privacyEntryPath,
+  privacyReturnPath,
+  readPrivacyEntry,
+} from "../src/guardian-home/routes.ts";
 import "../src/grants/controller/test-loader.ts";
 
 const { child, defaultResponse, errorResponse, MemoryStorage, pathOf, setupFamily } =
@@ -241,6 +247,21 @@ test("H07 使用已核对的语音档案儿童，保留采集入口", async (t) 
   page.window.dispatchEvent(new Event("popstate"));
   await setImmediate();
   assert.equal(back.href, `/children?childId=${ids.child}`);
+});
+
+test("删除影响入口按预定来源及已核对的儿童返回", () => {
+  assert.equal(readPrivacyEntry("?privacyFrom=https%3A%2F%2Fforeign.test"), null);
+  assert.equal(readPrivacyEntry("?privacyFrom=H02&privacyFrom=H07"), null);
+  const children = new URL(privacyEntryPath(ids.child, "H02", true), "http://local.test");
+  const entry = readPrivacyEntry(children.search);
+  assert.deepEqual(entry, { page: "H02", fromHome: true });
+  if (!entry) throw new Error("孩子管理入口应可读");
+  assert.equal(privacyReturnPath(entry, ids.child), `/children?childId=${ids.child}&source=HME`);
+  assert.equal(privacyReturnPath(entry, null), "/children?source=HME");
+  assert.equal(
+    privacyReturnPath({ page: "H07", fromHome: false }, ids.child),
+    `/recognition-profile?childId=${ids.child}`,
+  );
 });
 
 test("H08 切换儿童或表达记录失权时同步更新返回地址", async (t) => {

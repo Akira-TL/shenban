@@ -27,6 +27,7 @@ export const controls = {
   reason: element("reason"),
   collect: element<HTMLAnchorElement>("collect"),
   adapt: element<HTMLAnchorElement>("adapt"),
+  privacy: element<HTMLAnchorElement>("privacy"),
   toggle: element<HTMLButtonElement>("toggle"),
   stop: element<HTMLButtonElement>("stop"),
   feedback: element("feedback"),

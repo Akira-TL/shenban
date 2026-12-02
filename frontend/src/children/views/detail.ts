@@ -3,6 +3,7 @@ import { busy, canEdit } from "../state.ts";
 import type { ChildrenState } from "../state.ts";
 import { avatar, button, escape, icon, notice, origin } from "./components.ts";
 import { recognitionProfilePath } from "../../recognition-profile/routes.ts";
+import { fromGuardianHome, privacyEntryPath } from "../../guardian-home/routes.ts";
 
 export function childDetail(state: ChildrenState): string {
   if (state.detailPhase === "loading") {
@@ -61,6 +62,10 @@ export function childDetail(state: ChildrenState): string {
       "ch-quiet",
       child.childId,
     )}<a class="ch-secondary" data-leave
+      href="${escape(privacyEntryPath(child.childId, "H02", fromGuardianHome(location.search)))}"
+      ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
+      查看档案删除影响</a>
+    <a class="ch-secondary" data-leave
       href="/family?childId=${encodeURIComponent(child.childId)}"
       ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
       ${icon("users")}家庭与授权</a>

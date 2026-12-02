@@ -8,7 +8,8 @@ import { parseChildSelection } from "../child-context/selection.ts";
 import { isUuid } from "../grants/api/primitives.ts";
 import { readGuardianHome, type GuardianHome } from "./access.ts";
 import { DeletionDialog } from "./deletion-dialog.ts";
-import { guardianHomePath } from "./routes.ts";
+import { guardianHomePath, readPrivacyEntry } from "./routes.ts";
+import type { PrivacyEntry } from "./routes.ts";
 
 function control<T extends HTMLElement>(id: string, type: new () => T): T {
   const node = document.getElementById(`home-${id}`);
@@ -38,7 +39,8 @@ const deletion = new DeletionDialog(
     trigger: control("deletion-open", HTMLButtonElement),
     dialog: control("deletion-dialog", HTMLDialogElement),
     form: control("deletion-form", HTMLFormElement),
-    child: control("deletion-child", HTMLParagraphElement),
+    subject: control("deletion-subject", HTMLSelectElement),
+    subjectLabel: control("deletion-subject-label", HTMLLabelElement),
     submit: control("deletion-submit", HTMLButtonElement),
     close: control("deletion-close", HTMLButtonElement),
     message: control("deletion-message", HTMLParagraphElement),
@@ -110,7 +112,7 @@ function clear(): void {
   account.href = accountPath(null);
 }
 
-function display(home: GuardianHome, requested: string | null): void {
+function display(home: GuardianHome, requested: string | null, entry: PrivacyEntry | null): void {
   const childId = home.selected?.childId ?? null;
   familyTitle.textContent = home.selected ? `${home.selected.nickname}的家庭` : "家庭管理";
   childSelect.replaceChildren(
@@ -128,19 +130,14 @@ function display(home: GuardianHome, requested: string | null): void {
     }
   }
   account.href = accountPath(childId);
-  if (home.selected && home.canManage) {
-    deletion.bind({
-      childId: home.selected.childId,
-      nickname: home.selected.nickname,
-      csrfToken: home.csrfToken,
-    });
-  }
+  deletion.bind({ preferredChild: requested, verifiedChild: childId, csrfToken: home.csrfToken });
   navigation.hidden = family.hidden = false;
   page.setAttribute("aria-busy", "false");
   if (requested !== null && childId === null) notice("当前儿童无法核对，请重新选择。");
   else if (childId && !home.canManage) notice("当前儿童的档案、记录及授权由主监护人管理。");
   else notice("");
   openAt(childId);
+  if (entry) void deletion.open(entry);
 }
 
 async function load(publish = false): Promise<void> {
@@ -161,7 +158,7 @@ async function load(publish = false): Promise<void> {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]);
     const home = await readGuardianHome(requested, signal);
     if (!isCurrent()) return;
-    display(home, requested);
+    display(home, requested, readPrivacyEntry(search));
     const childId = home.selected?.childId ?? null;
     if (publish && (childId !== null || requested === null))
       channel?.postMessage({ type: "child-selection", childId });

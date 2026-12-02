@@ -5,20 +5,29 @@ import {
   inventoryLabels,
   isResourceType,
   readDeletionImpact,
+  readDeletionSubjects,
   reviewLabels,
 } from "./deletion-preview.ts";
-import type { ImpactSummary, ResourceType } from "./deletion-preview.ts";
+import type { DeletionSubject, ImpactSummary, ResourceType } from "./deletion-preview.ts";
+import { privacyReturnPath } from "./routes.ts";
+import type { PrivacyEntry } from "./routes.ts";
 
 interface DeletionContext {
   readonly childId: string;
-  readonly nickname: string;
+  readonly csrfToken: string;
+}
+
+interface GuardianContext {
+  readonly preferredChild: string | null;
+  readonly verifiedChild: string | null;
   readonly csrfToken: string;
 }
 
 interface DeletionControls {
   readonly trigger: HTMLButtonElement;
   readonly dialog: HTMLDialogElement;
-  readonly child: HTMLParagraphElement;
+  readonly subject: HTMLSelectElement;
+  readonly subjectLabel: HTMLLabelElement;
   readonly form: HTMLFormElement;
   readonly submit: HTMLButtonElement;
   readonly close: HTMLButtonElement;
@@ -30,7 +39,11 @@ interface DeletionControls {
 }
 
 export class DeletionDialog {
+  private guardian: GuardianContext | null = null;
   private context: DeletionContext | null = null;
+  private subjects: readonly DeletionSubject[] = [];
+  private directoryRead: AbortController | null = null;
+  private returnTo: string | null = null;
   private reading: AbortController | null = null;
   private readonly application: DeletionApplication;
 
@@ -40,18 +53,13 @@ export class DeletionDialog {
     application: DeletionApplicationControls,
   ) {
     this.application = new DeletionApplication(application, () => this.clearResult());
-    ui.trigger.addEventListener("click", () => {
-      if (!this.context || ui.dialog.open) return;
-      this.reset();
-      ui.child.textContent = `当前儿童：${this.context.nickname}`;
-      ui.dialog.showModal();
-      this.application.bind(this.context);
-    });
-    ui.close.addEventListener("click", () => this.close());
+    ui.trigger.addEventListener("click", () => void this.open());
+    ui.close.addEventListener("click", () => this.close(true));
     ui.dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
-      this.close();
+      this.close(true);
     });
+    ui.subject.addEventListener("change", () => this.selectSubject(ui.subject.value));
     ui.form.addEventListener("change", () => this.clearResult());
     ui.form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -59,10 +67,74 @@ export class DeletionDialog {
     });
   }
 
-  bind(context: DeletionContext | null): void {
-    this.context = context;
-    this.ui.trigger.hidden = context === null;
+  bind(guardian: GuardianContext | null): void {
+    this.guardian = guardian;
+    this.ui.trigger.hidden = guardian === null;
     this.close();
+  }
+
+  async open(entry?: PrivacyEntry): Promise<void> {
+    const guardian = this.guardian;
+    if (!guardian || this.ui.dialog.open) return;
+    this.close();
+    this.returnTo = entry ? privacyReturnPath(entry, guardian.verifiedChild) : null;
+    this.ui.dialog.showModal();
+    this.ui.message.textContent = "正在核对可申请处置的档案…";
+    const request = new AbortController();
+    this.directoryRead = request;
+    try {
+      const subjects = await readDeletionSubjects(request.signal);
+      if (this.directoryRead !== request || !this.ui.dialog.open) return;
+      this.subjects = subjects;
+      const initial = subjects.find((subject) => subject.childId === guardian.preferredChild);
+      if (entry && initial) this.returnTo = privacyReturnPath(entry, initial.childId);
+      this.ui.subject.replaceChildren(
+        new Option("请选择档案", ""),
+        ...subjects.map(
+          (item) =>
+            new Option(
+              item.state === "archived" ? `${item.nickname}（已归档）` : item.nickname,
+              item.childId,
+            ),
+        ),
+      );
+      this.ui.subjectLabel.hidden = subjects.length === 0;
+      this.ui.subject.value = initial?.childId ?? "";
+      this.selectSubject(
+        initial?.childId ?? "",
+        initial && entry
+          ? entry.page === "H02"
+            ? "child_profile"
+            : "recognition_profiles"
+          : undefined,
+      );
+    } catch (error) {
+      if (this.directoryRead !== request || !this.ui.dialog.open) return;
+      if (error instanceof MemberInvitationError && [401, 403].includes(error.status)) {
+        this.refreshAccess();
+        return;
+      }
+      this.ui.message.textContent = "暂时无法读取可处置的档案。请关闭后重新打开。";
+    } finally {
+      if (this.directoryRead === request) this.directoryRead = null;
+    }
+  }
+
+  private selectSubject(childId: string, scope?: ResourceType): void {
+    const child = this.subjects.find((subject) => subject.childId === childId);
+    this.context = child && this.guardian ? { childId, csrfToken: this.guardian.csrfToken } : null;
+    this.application.bind(this.context);
+    this.ui.form.reset();
+    if (scope) {
+      const option = this.ui.form.querySelector<HTMLInputElement>(`input[value="${scope}"]`);
+      if (option) option.checked = true;
+    }
+    this.ui.form.hidden = !this.context;
+    this.clearResult();
+    if (!this.context)
+      this.ui.message.textContent = this.subjects.length
+        ? "请选择要核对的档案。"
+        : "暂无可处置的儿童档案。";
   }
 
   private scopes() {
@@ -73,7 +145,7 @@ export class DeletionDialog {
     this.reading?.abort();
     this.reading = null;
     this.ui.form.setAttribute("aria-busy", "false");
-    this.ui.submit.disabled = this.scopes().length === 0;
+    this.ui.submit.disabled = !this.context || this.scopes().length === 0;
     this.ui.message.textContent = "";
     this.ui.result.hidden = true;
     this.ui.inventory.replaceChildren();
@@ -81,16 +153,25 @@ export class DeletionDialog {
     this.application.select(null);
   }
 
-  private reset(): void {
+  private close(returnToSource = false): void {
+    this.directoryRead?.abort();
+    this.directoryRead = null;
+    this.subjects = [];
+    this.context = null;
+    this.ui.subjectLabel.hidden = true;
+    this.ui.subject.replaceChildren();
+    this.ui.form.hidden = true;
     this.application.bind(null);
     this.ui.form.reset();
     this.clearResult();
-    this.ui.child.textContent = "";
-  }
-
-  private close(): void {
-    this.reset();
     if (this.ui.dialog.open) this.ui.dialog.close();
+    const destination = this.returnTo;
+    this.returnTo = null;
+    if (returnToSource && destination) {
+      if (document.referrer === new URL(destination, location.origin).href && history.length > 1)
+        history.back();
+      else location.replace(destination);
+    }
   }
 
   private render(summary: ImpactSummary, scopes: readonly ResourceType[]): void {

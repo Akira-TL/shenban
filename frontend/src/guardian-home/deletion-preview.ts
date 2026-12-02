@@ -60,10 +60,46 @@ export interface ImpactSummary {
   readonly pendingReview: readonly (keyof typeof reviewLabels)[];
 }
 
+export interface DeletionSubject {
+  readonly childId: string;
+  readonly nickname: string;
+  readonly state: "active" | "archived";
+}
+
 interface DeletionPreview {
   readonly childId: string;
   readonly resourceTypes: readonly ResourceType[];
   readonly impactSummary: ImpactSummary;
+}
+
+function isDeletionSubject(value: unknown): value is DeletionSubject {
+  return (
+    isObject(value) &&
+    onlyKeys(value, ["childId", "nickname", "state"]) &&
+    "childId" in value &&
+    isUuid(value.childId) &&
+    "nickname" in value &&
+    typeof value.nickname === "string" &&
+    value.nickname.length > 0 &&
+    "state" in value &&
+    (value.state === "active" || value.state === "archived")
+  );
+}
+
+export async function readDeletionSubjects(
+  signal: AbortSignal,
+): Promise<readonly DeletionSubject[]> {
+  const { data } = await memberInvitationRequest(
+    "/deletion-requests/subjects",
+    (value): value is readonly DeletionSubject[] =>
+      isList(value, isDeletionSubject) &&
+      unique(value.map((subject) => subject.childId.toLowerCase())),
+    new Headers(),
+    signal,
+    undefined,
+    { metaGuard: isEmptyGrantMeta },
+  );
+  return data;
 }
 
 export function isResourceType(value: unknown): value is ResourceType {

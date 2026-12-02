@@ -3,7 +3,7 @@ import "@phosphor-icons/web/bold/style.css";
 import "./styles.css";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { isUuid, sameId } from "../grants/api/primitives.ts";
-import { fromGuardianHome, guardianHomePath } from "../guardian-home/routes.ts";
+import { fromGuardianHome, guardianHomePath, privacyEntryPath } from "../guardian-home/routes.ts";
 import { parentCollectionPath } from "../recognition-collection/routes.ts";
 import type { SessionMetadata } from "../account/contracts.ts";
 import { childChoices, guardianSession, problem, sessionLifetime } from "./access.ts";
@@ -308,6 +308,10 @@ class ProfilePage {
     controls.back.href = fromHome ? guardianHomePath(binding?.childId) : "/children" + query;
     controls.back.setAttribute("aria-label", fromHome ? "返回「我的」" : "返回孩子管理");
     controls.nav.hidden = !binding;
+    controls.privacy.hidden = !binding || !available || this.pending !== null;
+    if (!controls.privacy.hidden && binding)
+      controls.privacy.href = privacyEntryPath(binding.childId, "H07", fromHome);
+    else controls.privacy.removeAttribute("href");
     if (binding) {
       controls.manageChildren.href = "/children" + query;
       controls.records.href = "/expression-records" + query;
