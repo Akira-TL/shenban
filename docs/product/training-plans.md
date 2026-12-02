@@ -40,3 +40,5 @@
 发布联动在同一隔离服务完成。家长在 390 × 844 像素浏览器先取消确认，复查草稿仍在，再明确选择当天发布第 1 版。HMSG 的站内消息打开该儿童的准确版本。儿童绑定会话在 D01 读取真实安排后签收，家长返回同一版本读到签收。获授权康复师随后在 1366 × 900 像素浏览器从第 1 版派生并发布次日生效的第 2 版，当天第 1 版仍然有效。家长按查询快照标记两条消息已读，刷新后分别打开新旧版本。将另一儿童与旧版本混用的链接只显示无法读取。家长随后从康复师的第 2 版创建独立派生草稿，重新查询仍保留原作者和原专业版本。
 
 联动证据在 `logs/plan-publication-browser-dec03.log` 首个发布步骤，以及 `logs/plan-publication-browser-resume-dec03.log`、`logs/plan-publication-therapist-dec03.log`、`logs/plan-publication-history-dec03.log`。截图位于 `outputs/product/plan-publication-dec03/`。本机接口回归另核对相同发布请求只写一条事件、提交失败的原子回滚、未生效任务不可见、已开始任务保留、送达失败重试、会话与机构许可、整档删除及旧快照重放。日志为 `logs/plan-publication-tests-final-dec03.log`、`logs/plan-publication-no-slot-green-dec03.log` 和 `logs/plan-publication-atomic-dec03.log`。计划撤回由 27 号验收，实际训练过程与完成证据由 28 号验收。
+
+重登返回家长消息、儿童首页进入对应训练中心后的重复签收查询均实测通过。入口证据为 `logs/plan-publication-entry-dec03.log`。
