@@ -17,6 +17,18 @@ CREATE TABLE IF NOT EXISTS product_expression_session_versions (
     snapshot_json TEXT NOT NULL,
     PRIMARY KEY(session_id, revision)
 );
+CREATE TABLE IF NOT EXISTS product_expression_recording_sources (
+    session_id TEXT PRIMARY KEY REFERENCES product_expression_sessions(session_id),
+    recording_id TEXT NOT NULL REFERENCES product_recordings(recording_id)
+);
+CREATE INDEX IF NOT EXISTS product_expression_recording_sources_recording
+    ON product_expression_recording_sources(recording_id);
+INSERT OR IGNORE INTO product_expression_recording_sources (session_id, recording_id)
+    SELECT versions.session_id, recordings.recording_id
+    FROM product_expression_session_versions versions
+    JOIN product_recordings recordings
+      ON recordings.recording_id = json_extract(versions.snapshot_json, '$.recordingId')
+    WHERE versions.revision = 1;
 CREATE TRIGGER IF NOT EXISTS product_expression_session_binding_no_update
     BEFORE UPDATE ON product_expression_sessions BEGIN
     SELECT RAISE(ABORT, 'expression session binding is immutable');

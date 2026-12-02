@@ -1,5 +1,6 @@
 from uuid import UUID, uuid4
 
+from shenban.product.database import connect
 from shenban.product.recordings.files import storage_root
 from tests.product.expression_sessions.support import ExpressionBody, ExpressionCase, operation, path
 from tests.product.recordings.support import RecordingCase
@@ -7,6 +8,21 @@ from tests.product.recordings.support import RecordingCase
 
 class ExpressionAudioTests(RecordingCase, ExpressionCase):
     include_model_improvement = True
+
+    def test_existing_expression_backfills_its_original_recording_relation(self) -> None:
+        source = self.stage()
+        body = ExpressionBody(
+            source="audio", sceneId=str(self.daily(self.owner).scene_id), recordingId=source.recording_id
+        )
+        created = self.created(self.owner, body)
+        link = (str(created.session_id), source.recording_id)
+        query = "SELECT session_id, recording_id FROM product_expression_recording_sources"
+        with connect(self.settings) as connection:
+            self.assertEqual(connection.execute(query).fetchall(), [link])
+            connection.execute("DROP TABLE product_expression_recording_sources")
+        with self.client(), connect(self.settings) as connection:
+            self.assertEqual(connection.execute(query).fetchall(), [link])
+            self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
     def test_ready_recording_is_submitted_without_transcription_and_expiry_blocks_reads_and_replay(self) -> None:
         source = self.stage()

@@ -119,6 +119,11 @@ def save(
         "INSERT INTO product_expression_session_versions (session_id,revision,snapshot_json) VALUES (?,?,?)",
         (str(view.session_id), view.revision, view.model_dump_json(by_alias=True)),
     )
+    if view.recording_id is not None:
+        connection.execute(
+            "INSERT INTO product_expression_recording_sources (session_id,recording_id) VALUES (?,?)",
+            (str(view.session_id), str(view.recording_id)),
+        )
     diff = AuditDiff(fields=("source", "sceneId", "status"), revision=view.revision)
     connection.execute(
         "INSERT INTO product_audit_events (audit_id,actor_id,org_id,child_id,resource_type,resource_id,action,diff,"
