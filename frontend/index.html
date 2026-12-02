@@ -317,8 +317,7 @@
           <section id="screen-show" class="screen screen--show" aria-labelledby="show-title" hidden>
             <div class="hero">
               <div class="hero-copy">
-                <h1 id="show-title" tabindex="-1">这是我想说的</h1>
-                <p>把确认好的表达，清楚地给对方看。</p>
+                <h1 id="show-title" tabindex="-1">已确认这句话</h1>
               </div>
               <img
                 class="hero-art"
@@ -330,39 +329,31 @@
             </div>
 
             <section class="panel show-panel" aria-label="已确认的表达">
-              <span class="status-badge status-badge--confirmed row">
-                <i class="ph-duotone ph-check-circle" aria-hidden="true"></i>
-                已由你确认
-              </span>
               <p id="confirmed-text" class="confirmed-text" dir="auto"></p>
-              <p class="voice-badge row">
-                <i class="ph-duotone ph-speaker-high" aria-hidden="true"></i>
-                设备标准音色
-              </p>
               <button id="speak-button" class="primary-button speak-button" type="button">
                 <span id="speak-icon" aria-hidden="true">
                   <i class="ph-duotone ph-speaker-high"></i>
                 </span>
                 <span id="speak-label">播放标准语音</span>
               </button>
+              <div id="product-playback-details" hidden>
+                <p id="product-playback-status" role="status"></p>
+                <p id="product-playback-time" hidden></p>
+              </div>
               <div class="show-actions">
+                <button id="stop-playback" class="secondary-button" type="button" hidden>
+                  停止播报
+                </button>
                 <button id="edit-button" class="secondary-button" type="button">
                   <i class="ph-duotone ph-pencil-simple" aria-hidden="true"></i>
                   修改文字
                 </button>
                 <button id="new-button" class="secondary-button" type="button">
                   <i class="ph-duotone ph-arrow-counter-clockwise" aria-hidden="true"></i>
-                  再说一句
+                  再表达一句
                 </button>
               </div>
             </section>
-
-            <footer class="footer-tip row">
-              <span class="footer-brand" aria-hidden="true"
-                ><img src="/assets/brand/logo.png" alt="" width="220" height="82"
-              /></span>
-              <p>只有你点击，才会播放。</p>
-            </footer>
           </section>
         </main>
       </div>
@@ -408,8 +399,8 @@
       </div>
       <ol class="help-steps">
         <li>点“开始录音”说一句话，再点一下结束。也可以上传录音、直接打字或选择常用表达。</li>
-        <li>核对文字，点文字就能修改。确认是自己的意思后，点“确认这句话”。</li>
-        <li>把文字给对方看；需要发声时，点“播放标准语音”。</li>
+        <li>核对文字，需要修改时点“修改文字”。确定是自己的意思后，点“确认这句话”。</li>
+        <li>把文字给对方看。预设可用时，点播放按钮可以发声。</li>
       </ol>
       <p class="help-boundary">
         播放使用设备标准音色。个人音色、训练和设备联动在此演示中尚未接入。
@@ -417,6 +408,7 @@
       <p><a href="/account">账号与身份</a></p>
     </dialog>
     <audio id="recording-audio" preload="none" hidden></audio>
+    <audio id="product-playback-audio" preload="none" hidden></audio>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

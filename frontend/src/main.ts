@@ -14,6 +14,7 @@ import "./expression-scenes/styles.css";
 import { RecognitionDialog } from "./expression-recognition/dialog.ts";
 import { ConfirmationControls } from "./expression-confirmation/controls.ts";
 import { ExpressionEditor } from "./expression-confirmation/editor.ts";
+import { PlaybackControls } from "./expression-playback/controls.ts";
 import { ChildRecordingDialog } from "./recording-upload/index.ts";
 import { beginDraft, revise } from "./state.ts";
 import type { InputSource, Session } from "./state.ts";
@@ -125,6 +126,10 @@ const editor = new ExpressionEditor({
     navigate();
   },
 });
+const playback = new PlaybackControls(
+  () => (session.screen === "show" ? session : null),
+  () => childContext.expressionContext(),
+);
 
 function updateInputMode(mode: "idle" | "recording" | "busy"): void {
   setRecordMode(mode);
@@ -147,6 +152,7 @@ function navigate(replace = false, focus = true): void {
   );
   confirmation.render();
   elements.home.href = childContext.path("/");
+  playback.sync();
   renderScenes();
   renderNavigation();
   if (focus) window.scrollTo({ top: 0, behavior: "instant" });
@@ -158,6 +164,7 @@ function stopTimer(): void {
 }
 
 function stopPlayback(): void {
+  playback.clear();
   speech.stop();
   elements.audio.pause();
   speaking = false;
@@ -356,8 +363,8 @@ elements.edit.addEventListener("click", () => {
   editor.open(session);
 });
 elements.speak.addEventListener("click", async () => {
-  if (session.screen !== "show" || session.receipt || !childContext.allowsSource(session.source))
-    return;
+  if (session.screen !== "show" || !childContext.allowsSource(session.source)) return;
+  if (session.receipt) return void playback.toggle();
   if (speaking) {
     stopPlayback();
     return;

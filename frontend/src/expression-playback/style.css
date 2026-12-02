@@ -1,0 +1,18 @@
+.screen--show :is(#speak-button, #stop-playback, #edit-button, #new-button) {
+  min-height: 48px;
+}
+
+#product-playback-details {
+  padding: 0.75rem 1rem;
+  border-radius: 18px;
+  background: #eef4ff;
+  color: #234170;
+}
+
+#product-playback-details p {
+  margin: 0;
+}
+
+#product-playback-time {
+  font-variant-numeric: tabular-nums;
+}

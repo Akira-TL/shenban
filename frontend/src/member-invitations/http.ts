@@ -46,7 +46,7 @@ const unknownOutcome =
 
 interface MemberInvitationRequestOptions {
   readonly method?: "GET" | "POST";
-  readonly expectedStatus?: 200 | 201;
+  readonly expectedStatus?: 200 | 201 | 202;
   readonly metaGuard?: (meta: unknown) => meta is ApiMeta;
 }
 
