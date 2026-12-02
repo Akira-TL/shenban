@@ -7999,6 +7999,357 @@
         }
       }
     },
+    "/api/v1/children/{child_id}/voices": {
+      "get": {
+        "summary": "Voices",
+        "operationId": "voices_api_v1_children__child_id__voices_get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_VoiceDirectory_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/expression-sessions/{session_id}/playbacks": {
+      "post": {
+        "summary": "Create",
+        "operationId": "create_api_v1_expression_sessions__session_id__playbacks_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_PlaybackReceipt_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/playbacks/{playback_id}/audio": {
+      "get": {
+        "summary": "Audio",
+        "operationId": "audio_api_v1_playbacks__playback_id__audio_get",
+        "parameters": [
+          {
+            "name": "playback_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Playback Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/playbacks/{playback_id}/events": {
+      "post": {
+        "summary": "Event",
+        "operationId": "event_api_v1_playbacks__playback_id__events_post",
+        "parameters": [
+          {
+            "name": "playback_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Playback Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaybackEvent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_PlaybackAttempt_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/expression-sessions/{session_id}/recognize": {
       "post": {
         "summary": "Recognize",
@@ -9119,6 +9470,40 @@
         ],
         "title": "ApiReply[OnboardingOperation]"
       },
+      "ApiReply_PlaybackAttempt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlaybackAttempt"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[PlaybackAttempt]"
+      },
+      "ApiReply_PlaybackReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PlaybackReceipt"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[PlaybackReceipt]"
+      },
       "ApiReply_PreparedConsentView_": {
         "properties": {
           "data": {
@@ -9327,6 +9712,23 @@
           "meta"
         ],
         "title": "ApiReply[UploadReservation]"
+      },
+      "ApiReply_VoiceDirectory_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/VoiceDirectory"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[VoiceDirectory]"
       },
       "ApiReply_tuple_AuditView__________": {
         "properties": {
@@ -14974,6 +15376,252 @@
         ],
         "title": "PhraseInput"
       },
+      "PlaybackAttempt": {
+        "properties": {
+          "playbackId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Playbackid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sessionid"
+          },
+          "confirmedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Confirmedrevision"
+          },
+          "voiceId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Voiceid"
+          },
+          "voiceVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Voiceversionid"
+          },
+          "target": {
+            "type": "string",
+            "const": "phone",
+            "title": "Target",
+            "default": "phone"
+          },
+          "deviceId": {
+            "type": "null",
+            "title": "Deviceid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "playing",
+              "paused",
+              "ended",
+              "stopped",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "positionMs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Positionms",
+            "default": 0
+          },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durationms"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "PLAYBACK_FAILED"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "playbackId",
+          "childId",
+          "sessionId",
+          "confirmedRevision",
+          "voiceId",
+          "voiceVersionId",
+          "status",
+          "createdAt",
+          "revision"
+        ],
+        "title": "PlaybackAttempt"
+      },
+      "PlaybackEvent": {
+        "properties": {
+          "eventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Eventid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "started",
+              "paused",
+              "resumed",
+              "ended",
+              "stopped",
+              "failed"
+            ],
+            "title": "Type"
+          },
+          "positionMs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Positionms"
+          },
+          "deviceReceipt": {
+            "type": "null",
+            "title": "Devicereceipt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "eventId",
+          "type",
+          "positionMs"
+        ],
+        "title": "PlaybackEvent"
+      },
+      "PlaybackInput": {
+        "properties": {
+          "confirmedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Confirmedrevision"
+          },
+          "voiceId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Voiceid"
+          },
+          "voiceVersion": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Voiceversion"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "phone",
+              "device"
+            ],
+            "title": "Target"
+          },
+          "deviceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deviceid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmedRevision",
+          "voiceId",
+          "voiceVersion",
+          "target"
+        ],
+        "title": "PlaybackInput"
+      },
+      "PlaybackReceipt": {
+        "properties": {
+          "playbackId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Playbackid"
+          },
+          "status": {
+            "type": "string",
+            "const": "requested",
+            "title": "Status",
+            "default": "requested"
+          },
+          "audioUrl": {
+            "type": "string",
+            "title": "Audiourl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "playbackId",
+          "audioUrl"
+        ],
+        "title": "PlaybackReceipt"
+      },
       "PolicyDocument": {
         "properties": {
           "documentId": {
@@ -15166,6 +15814,91 @@
           "expiresAt"
         ],
         "title": "PreparedConsentView"
+      },
+      "PresetVoice": {
+        "properties": {
+          "voiceId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Voiceid"
+          },
+          "childId": {
+            "type": "null",
+            "title": "Childid"
+          },
+          "versionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Versionid"
+          },
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version",
+            "default": 1
+          },
+          "kind": {
+            "type": "string",
+            "const": "preset",
+            "title": "Kind",
+            "default": "preset"
+          },
+          "consentId": {
+            "type": "null",
+            "title": "Consentid"
+          },
+          "sourceSampleIds": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Sourcesampleids",
+            "default": []
+          },
+          "safetyReportId": {
+            "type": "null",
+            "title": "Safetyreportid"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "default": "普通话预设"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "disabledReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabledreason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "voiceId",
+          "versionId",
+          "status",
+          "enabled",
+          "disabledReason"
+        ],
+        "title": "PresetVoice"
       },
       "ProfilePatch": {
         "properties": {
@@ -17074,6 +17807,36 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VoiceDirectory": {
+        "properties": {
+          "voices": {
+            "items": {
+              "$ref": "#/components/schemas/PresetVoice"
+            },
+            "type": "array",
+            "title": "Voices"
+          },
+          "selectedVoiceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selectedvoiceid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "voices",
+          "selectedVoiceId"
+        ],
+        "title": "VoiceDirectory"
       },
       "WordBlock": {
         "properties": {
