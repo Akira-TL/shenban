@@ -6,6 +6,11 @@ import { AudioCapture } from "./audio/capture.ts";
 import { StandardSpeech } from "./audio/speech.ts";
 import { normalizeAudio } from "./audio/wav.ts";
 import { ChildContext } from "./child-context.ts";
+import { sceneScope } from "./expression-scenes/contracts.ts";
+import { mountSceneNavigation } from "./expression-scenes/navigation.ts";
+import { mountSceneView } from "./expression-scenes/view.ts";
+import { SceneWorkspace } from "./expression-scenes/workspace.ts";
+import "./expression-scenes/styles.css";
 import { beginDraft, confirmDraft, revise } from "./state.ts";
 import type { InputSource, Session } from "./state.ts";
 import { elements, notify, setRecordMode, showBusy, showSession, showSpeaking } from "./view.ts";
@@ -20,13 +25,28 @@ let speaking = false;
 const recorder = new AudioCapture();
 const speech = new StandardSpeech();
 const childContext = new ChildContext(() => {
+  void scenes.bind();
   clearSession();
   navigate(true, false);
 });
+const currentScenes = () => sceneScope(location.search, childContext.allows("expression.phrase"));
+const inputIdle = () => session.screen === "speak" && !busy && !recorder.running;
+const scenes = new SceneWorkspace(currentScenes, () => renderScenes());
+const renderScenes = mountSceneView(scenes, inputIdle, (draft) => {
+  if (!inputIdle() || !childContext.allows("expression.phrase")) return;
+  stopPlayback();
+  clearAudio();
+  session = draft;
+  notify();
+  navigate();
+});
+const renderNavigation = mountSceneNavigation(currentScenes, inputIdle, notify);
 
 function updateInputMode(mode: "idle" | "recording" | "busy"): void {
   setRecordMode(mode);
   childContext.render(mode, session.screen === "speak" ? null : session.source);
+  renderScenes();
+  renderNavigation();
 }
 
 function navigate(replace = false, focus = true): void {
@@ -41,6 +61,8 @@ function navigate(replace = false, focus = true): void {
     session.screen === "speak" ? null : session.source,
   );
   elements.home.href = childContext.path("/");
+  renderScenes();
+  renderNavigation();
   if (focus) window.scrollTo({ top: 0, behavior: "instant" });
 }
 
@@ -122,7 +144,7 @@ async function recognize(
     clearAudio();
     audioUrl = URL.createObjectURL(wav);
     elements.audio.src = audioUrl;
-    session = beginDraft(result.text, source);
+    session = beginDraft(result.text, source, scenes.active?.sceneId);
     navigate();
   } catch (error) {
     if (current === operation && !controller.signal.aborted) explain(error);
@@ -188,18 +210,10 @@ elements.example.addEventListener("click", () => void recognize(exampleRecording
 elements.cancel.addEventListener("click", () => reset());
 elements.type.addEventListener("click", () => {
   if (busy || recorder.running || !childContext.allows("expression.text")) return;
-  session = beginDraft("", "typed");
+  session = beginDraft("", "typed", scenes.active?.sceneId);
   notify();
   navigate();
   elements.draft.focus();
-});
-document.querySelectorAll<HTMLButtonElement>("[data-phrase]").forEach((button) => {
-  button.addEventListener("click", () => {
-    if (busy || recorder.running || !childContext.allows("expression.phrase")) return;
-    session = beginDraft(button.dataset.phrase ?? "", "phrase");
-    notify();
-    navigate();
-  });
 });
 elements.draft.addEventListener("input", () => {
   elements.confirm.disabled =
@@ -210,7 +224,7 @@ elements.draft.addEventListener("input", () => {
 elements.confirm.addEventListener("click", () => {
   if (session.screen !== "review" || !childContext.allowsSource(session.source)) return;
   try {
-    session = confirmDraft(beginDraft(elements.draft.value, session.source));
+    session = confirmDraft({ ...session, text: elements.draft.value });
     notify();
     stopPlayback();
     navigate();

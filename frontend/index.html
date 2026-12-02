@@ -51,6 +51,9 @@
 
       <div class="app-content">
         <header class="topbar row">
+          <a id="scene-brand" class="scene-brand" href="/" aria-label="声伴，返回对话"
+            ><img src="/assets/brand/logo.png" alt="声伴" width="220" height="82"
+          /></a>
           <p class="page-name">随时说一说</p>
           <ol class="stepper" aria-label="表达步骤">
             <li class="row" data-step="speak" aria-current="step">
@@ -98,7 +101,6 @@
             <div class="hero">
               <div class="hero-copy">
                 <h1 id="speak-title" tabindex="-1">今天，想说点什么？</h1>
-                <p>慢慢说，也可以从常用表达开始。</p>
               </div>
               <img
                 class="hero-art"
@@ -109,9 +111,34 @@
               />
             </div>
 
+            <div class="scene-toolbar" aria-label="交流场景">
+              <button id="scene-choose" type="button" aria-haspopup="dialog" disabled>
+                <span id="scene-current">交流场景</span
+                ><i class="ph-duotone ph-caret-down" aria-hidden="true"></i>
+              </button>
+              <button id="scene-manage" type="button" aria-haspopup="dialog" disabled>
+                <i class="ph-duotone ph-squares-four" aria-hidden="true"></i>管理场景
+              </button>
+            </div>
+            <p id="scene-status" class="scene-status" role="status" hidden></p>
+            <button id="scene-reload" class="scene-reload" type="button" hidden>
+              重新读取场景
+            </button>
+            <div class="scene-profiles" aria-label="建档入口">
+              <a id="scene-b01" aria-disabled="true"
+                ><i class="ph-duotone ph-music-note" aria-hidden="true"></i
+                ><span><strong>语音档案</strong><small>识别我的发音</small></span
+                ><i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+              ></a>
+              <a id="scene-g01" aria-disabled="true"
+                ><i class="ph-duotone ph-waveform" aria-hidden="true"></i
+                ><span><strong>声线建档</strong><small>用自己的声线播报</small></span
+                ><i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+              ></a>
+            </div>
             <div class="workspace speak-workspace">
               <section class="panel record-panel" aria-labelledby="record-title">
-                <h2 id="record-title">用自己的节奏，说一句话</h2>
+                <h2 id="record-title" class="scene-sr">录音表达</h2>
                 <button
                   id="record-orb"
                   class="record-orb"
@@ -178,55 +205,50 @@
                   <h2 id="phrases-title" tabindex="-1">常用表达</h2>
                   <p>点一句，再确认。</p>
                 </div>
-                <div class="phrase-grid">
-                  <button
-                    class="phrase-button phrase-button--water"
-                    type="button"
-                    data-phrase="我想喝水"
-                    data-input-action
-                  >
-                    <i class="ph-duotone ph-pint-glass" aria-hidden="true"></i>
-                    <span>我想喝水</span>
-                  </button>
-                  <button
-                    class="phrase-button phrase-button--rest"
-                    type="button"
-                    data-phrase="我想休息"
-                    data-input-action
-                  >
-                    <i class="ph-duotone ph-bed" aria-hidden="true"></i>
-                    <span>我想休息</span>
-                  </button>
-                  <button
-                    class="phrase-button phrase-button--help"
-                    type="button"
-                    data-phrase="请帮帮我"
-                    data-input-action
-                  >
-                    <i class="ph-duotone ph-hand-heart" aria-hidden="true"></i>
-                    <span>请帮帮我</span>
-                  </button>
-                  <button
-                    class="phrase-button phrase-button--unwell"
-                    type="button"
-                    data-phrase="我不舒服"
-                    data-input-action
-                  >
-                    <i class="ph-duotone ph-thermometer" aria-hidden="true"></i>
-                    <span>我不舒服</span>
-                  </button>
-                </div>
+                <div id="scene-phrases" class="phrase-grid"></div>
+                <details id="scene-basic" hidden>
+                  <summary>基础短语</summary>
+                  <div id="scene-basic-list" class="phrase-grid"></div>
+                </details>
               </section>
             </div>
 
-            <footer class="footer-tip row">
-              <span class="footer-brand" aria-hidden="true"
-                ><img src="/assets/brand/logo.png" alt="" width="220" height="82"
-              /></span>
-              <p>先核对，再给对方看。</p>
-            </footer>
+            <nav id="scene-nav" class="scene-nav" aria-label="儿童导航">
+              <a id="scene-talk" aria-current="page" href="/"
+                ><i class="ph-duotone ph-chat-circle" aria-hidden="true"></i>对话</a
+              >
+              <button
+                type="button"
+                aria-label="训练，暂未开放"
+                data-unavailable="训练课表暂未开放。"
+              >
+                <i class="ph-duotone ph-check-square" aria-hidden="true"></i>训练
+              </button>
+              <a id="scene-books" aria-disabled="true"
+                ><i class="ph-duotone ph-book-open" aria-hidden="true"></i>绘本</a
+              >
+              <button
+                type="button"
+                aria-label="成长，暂未开放"
+                data-unavailable="成长记录暂未开放。"
+              >
+                <i class="ph-duotone ph-star" aria-hidden="true"></i>成长
+              </button>
+              <button
+                type="button"
+                aria-label="我的，暂未开放"
+                data-unavailable="我的伙伴暂未开放。"
+              >
+                <i class="ph-duotone ph-user" aria-hidden="true"></i>我的
+              </button>
+            </nav>
           </section>
 
+          <section id="scene-profile" class="panel scene-profile" hidden>
+            <h1 id="scene-profile-title" tabindex="-1"></h1>
+            <p id="scene-profile-status"></p>
+            <a id="scene-profile-return" href="/">返回对话</a>
+          </section>
           <section
             id="screen-review"
             class="screen screen--review"
@@ -369,6 +391,37 @@
       </div>
     </div>
 
+    <dialog id="scene-dialog" class="scene-dialog" aria-labelledby="scene-dialog-title">
+      <h2 id="scene-dialog-title" tabindex="-1">交流场景</h2>
+      <p id="scene-dialog-status" role="status" hidden></p>
+      <section id="scene-picker">
+        <fieldset>
+          <legend class="scene-sr">选择候选场景</legend>
+          <div id="scene-options"></div>
+        </fieldset>
+        <p id="scene-preview"></p>
+        <div class="scene-tools">
+          <button type="button" data-scene-action="create">新增场景</button>
+          <button type="button" data-scene-action="update">编辑场景</button>
+          <button type="button" data-scene-action="delete">删除场景</button>
+        </div>
+        <p id="scene-public-hint">系统场景只读。在有权使用的儿童工作区可以新增自己的场景。</p>
+      </section>
+      <form id="scene-form" hidden>
+        <label for="scene-name">场景名称（1 至 12 字）</label
+        ><input id="scene-name" required autocomplete="off" />
+        <label for="scene-lines">常用表达（每行一条）</label>
+        <textarea id="scene-lines" rows="4" aria-describedby="scene-limits" required></textarea>
+        <p id="scene-limits">填写 1 至 4 条，每条最多 30 字。仅保存到当前孩子的场景。</p>
+      </form>
+      <p id="scene-delete-text" hidden></p>
+      <p id="scene-original" hidden></p>
+      <div class="scene-actions">
+        <button type="button" data-scene-action="cancel">取消</button>
+        <button type="button" data-scene-action="rebase" hidden>核对最新版本</button>
+        <button type="button" data-scene-action="submit" class="primary-button">使用此场景</button>
+      </div>
+    </dialog>
     <dialog id="help-dialog" aria-labelledby="help-title">
       <div class="dialog-heading row">
         <h2 id="help-title">慢慢来，这样就能表达</h2>
