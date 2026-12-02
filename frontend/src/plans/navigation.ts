@@ -2,7 +2,10 @@ import type { IdentityResponse, Membership } from "../account/contracts.ts";
 import { isUuid } from "../grants/api/primitives.ts";
 import type { PlanMode } from "./contracts.ts";
 
-export function parameter(key: "childId" | "orgId", search = location.search): string | null {
+export function parameter(
+  key: "childId" | "orgId" | "planVersionId",
+  search = location.search,
+): string | null {
   const values = new URLSearchParams(search).getAll(key);
   return values.length === 1 && isUuid(values[0]) ? values[0].toLowerCase() : null;
 }
@@ -12,10 +15,13 @@ export function workspacePath(
     "/parent/training" | "/therapist/plans" | "/therapist" | "/therapist/children" | "/parent/me",
   childId: string | null = null,
   organizationId: string | null = null,
+  versionId: string | null = null,
 ): string {
   const query = new URLSearchParams();
   if (childId) query.set("childId", childId);
   if (organizationId && path.startsWith("/therapist")) query.set("orgId", organizationId);
+  if (versionId && (path === "/parent/training" || path === "/therapist/plans"))
+    query.set("planVersionId", versionId);
   return query.size ? `${path}?${query}` : path;
 }
 

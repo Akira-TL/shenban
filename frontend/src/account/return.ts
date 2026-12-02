@@ -59,7 +59,8 @@ function trainingReturn(value: string): string | null {
   );
   if (url.origin !== origin || value !== url.pathname + url.search || (!guardian && !therapist))
     return null;
-  const allowed = guardian ? ["childId"] : ["childId", "orgId"];
+  const allowed = guardian ? ["childId", "planVersionId"] : ["childId", "orgId"];
+  if (url.pathname === "/therapist/plans") allowed.push("planVersionId");
   const keys = [...url.searchParams.keys()];
   if (
     new Set(keys).size !== keys.length ||
@@ -67,6 +68,7 @@ function trainingReturn(value: string): string | null {
   ) {
     return null;
   }
+  if (url.searchParams.has("planVersionId") && !url.searchParams.has("childId")) return null;
   return value;
 }
 
@@ -76,7 +78,7 @@ export function onboardingReturnPath(search: string): string | null {
     return null;
   }
   const destination = parameters.get("next");
-  if (destination?.startsWith("/parent/me"))
+  if (destination === "/parent/me" || destination?.startsWith("/parent/me?"))
     return [...parameters.keys()].length === 1 ? guardianHomeReturn(destination) : null;
   if (destination?.startsWith("/family"))
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
@@ -85,6 +87,8 @@ export function onboardingReturnPath(search: string): string | null {
   if (
     destination === "/children" ||
     destination === "/team" ||
+    destination === "/training" ||
+    destination === "/parent/messages" ||
     destination === "/invitations/accept"
   ) {
     return [...parameters.keys()].length === 1 ? destination : null;

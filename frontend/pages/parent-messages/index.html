@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f0f3ff" />
+    <title>消息 · 声伴</title>
+  </head>
+  <body class="delivery-body delivery-parent">
+    <main id="messages-root" class="delivery-page" aria-labelledby="messages-title">
+      <header class="delivery-header">
+        <a id="messages-back" class="delivery-icon-button" href="/parent/me" aria-label="返回我的">
+          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+        </a>
+        <h1 id="messages-title">消息</h1>
+        <button
+          id="messages-refresh"
+          class="delivery-icon-button"
+          type="button"
+          aria-label="刷新消息"
+        >
+          <i class="ph-bold ph-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <div id="messages-status" class="delivery-status">
+        <i class="ph-duotone ph-chats-circle" aria-hidden="true"></i>
+        <p id="messages-message" role="status">正在核对家长账号…</p>
+        <a
+          id="messages-account"
+          class="delivery-button"
+          href="/account?next=%2Fparent%2Fmessages"
+          hidden
+          >核对账号</a
+        >
+      </div>
+      <ul id="messages-list" class="delivery-list" aria-label="站内消息" hidden></ul>
+      <div id="messages-actions" class="delivery-footer" hidden>
+        <button id="messages-more" class="delivery-button" type="button" hidden>加载更多</button>
+        <button id="messages-all" class="delivery-button" type="button" hidden>全部标为已读</button>
+      </div>
+      <p id="messages-feedback" class="delivery-feedback" role="status"></p>
+    </main>
+    <script type="module" src="/src/training-delivery/messages.ts"></script>
+  </body>
+</html>

@@ -57,6 +57,7 @@ export interface Plan extends PlanInput {
   readonly status: PlanStatus;
   readonly tasks: readonly PlanTask[];
   readonly weeklyMinutes: number;
+  readonly deliveryId?: string | null;
 }
 
 export interface ResourceChoice {
@@ -158,7 +159,7 @@ export function isContext(value: unknown): value is PlanContext {
   );
 }
 
-function isTask(value: unknown): value is PlanTask {
+export function isTask(value: unknown): value is PlanTask {
   return (
     object(value) &&
     isUuid(value.planTaskId) &&
@@ -199,7 +200,8 @@ export function isPlan(value: unknown): value is Plan {
     isDay(value.endDate) &&
     value.startDate <= value.endDate &&
     tasks(value.tasks) &&
-    value.weeklyMinutes === plannedMinutes(value.tasks)
+    value.weeklyMinutes === plannedMinutes(value.tasks) &&
+    (value.deliveryId === undefined || value.deliveryId === null || isUuid(value.deliveryId))
   );
 }
 

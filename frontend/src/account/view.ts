@@ -198,6 +198,8 @@ function showReturn(state: AccountState): void {
     "/family": "返回家庭与授权",
     "/parent/me": "返回我的",
     "/parent/training": "返回训练计划",
+    "/parent/messages": "返回消息",
+    "/training": "返回训练中心",
     "/therapist": "返回康复师工作台",
     "/therapist/children": "返回儿童档案",
     "/therapist/plans": "返回康复训练计划",

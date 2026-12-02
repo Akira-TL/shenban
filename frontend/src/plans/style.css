@@ -398,6 +398,37 @@ body[data-mode="guardian"] .plan-actions {
   font-size: 0.83rem;
 }
 
+.plan-receipt {
+  display: flex;
+  gap: 0.56rem 0.8rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-block: 0 0.8rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #ccdaf2;
+  border-radius: 0.88rem;
+  background: #eaf1ff;
+}
+
+.plan-receipt p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.plan-receipt button {
+  margin-inline-start: auto;
+}
+.plan-publish-tasks {
+  margin-block: 0.72rem;
+  padding-inline-start: 1.25rem;
+}
+.plan-publish-tasks li + li {
+  margin-block-start: 0.3rem;
+}
+.plan-dialog-form .plan-publish-subject {
+  margin-block: 0.55rem;
+  font-weight: 720;
+}
+
 .plan-dialog {
   width: min(calc(100% - 1.5rem), 36rem);
   max-height: calc(100dvh - 1.5rem);

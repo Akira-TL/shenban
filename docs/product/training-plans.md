@@ -31,8 +31,12 @@
 
 ## 页面联动
 
-家长从「我的」进入 H05，康复师从授权儿童档案进入 T08。两个页面使用同一份服务端草稿。添加任务时以内容目录的可用版本为依据，选择星期及每天分钟后查看一周用量。关闭任务编辑或取消移除均不改动已保存计划。预览逐日安排和计划时长，实际发布另经核验。
+家长从「我的」进入 H05，康复师从授权儿童档案进入 T08。两个页面使用同一份服务端草稿。添加任务时以内容目录的可用版本为依据，选择星期及每天分钟后查看一周用量。关闭任务编辑或取消移除均不改动已保存计划。发布确认单独显示由服务端核对的版本、目标儿童和受影响日期。
 
 2026-12-03 在本机验收服务和隔离 Chromium 上，用临时监护人与实际获授机构权限的合成测试账号联动。家长建立一项周一、周三、周五各 5 分钟的任务。康复师先保存另一修订，家长继续提交旧修订收到 409，表单输入留在原页面，明确采用最新草稿后才替换。切换至对照儿童时未带入原草稿。康复师随后在 T08 将单次时间改为 8 分钟并保存，家长重新进入 H05 读到相同修订和每周 24 分钟。无授权儿童的直链隐藏资料。H05 核对 320、390、698 像素视口，T08 核对 1366 像素视口，均无横向溢出。
 
-浏览器证据为 `logs/plans-browser-dec03.log`、`logs/plans-therapist-browser-dec03.log` 和 `logs/plans-browser-final-dec03.log`。截图位于 `outputs/product/plans-drafts-dec03/`。真实发布后的不可变快照、送达及撤回仍按 26、27、71 号完成验收。
+草稿浏览器证据为 `logs/plans-browser-dec03.log`、`logs/plans-therapist-browser-dec03.log` 和 `logs/plans-browser-final-dec03.log`。截图位于 `outputs/product/plans-drafts-dec03/`。
+
+发布联动在同一隔离服务完成。家长在 390 × 844 像素浏览器先取消确认，复查草稿仍在，再明确选择当天发布第 1 版。HMSG 的站内消息打开该儿童的准确版本。儿童绑定会话在 D01 读取真实安排后签收，家长返回同一版本读到签收。获授权康复师随后在 1366 × 900 像素浏览器从第 1 版派生并发布次日生效的第 2 版，当天第 1 版仍然有效。家长按查询快照标记两条消息已读，刷新后分别打开新旧版本。将另一儿童与旧版本混用的链接只显示无法读取。家长随后从康复师的第 2 版创建独立派生草稿，重新查询仍保留原作者和原专业版本。
+
+联动证据在 `logs/plan-publication-browser-dec03.log` 首个发布步骤，以及 `logs/plan-publication-browser-resume-dec03.log`、`logs/plan-publication-therapist-dec03.log`、`logs/plan-publication-history-dec03.log`。截图位于 `outputs/product/plan-publication-dec03/`。本机接口回归另核对相同发布请求只写一条事件、提交失败的原子回滚、未生效任务不可见、已开始任务保留、送达失败重试、会话与机构许可、整档删除及旧快照重放。日志为 `logs/plan-publication-tests-final-dec03.log`、`logs/plan-publication-no-slot-green-dec03.log` 和 `logs/plan-publication-atomic-dec03.log`。计划撤回由 27 号验收，实际训练过程与完成证据由 28 号验收。

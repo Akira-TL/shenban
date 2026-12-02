@@ -49,7 +49,11 @@ export class PlanEditor {
   private busy = false;
   private changed = false;
 
-  constructor(onSave: () => void, onPreviewError: (error: Error) => void) {
+  constructor(
+    onSave: () => void,
+    onPreviewError: (error: Error) => void,
+    private readonly onChange: () => void,
+  ) {
     this.form.addEventListener("submit", (event) => {
       event.preventDefault();
       onSave();
@@ -159,11 +163,13 @@ export class PlanEditor {
     this.changed = false;
     this.updateControls();
     this.renderTasks();
+    this.onChange();
   }
 
   private dirtied(): void {
     if (this.writable) this.changed = true;
     this.updateControls();
+    this.onChange();
   }
 
   private updateControls(): void {

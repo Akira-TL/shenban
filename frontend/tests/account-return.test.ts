@@ -125,16 +125,25 @@ test("家长我的返回只保留本站页面及一个合法儿童标识", () =>
 test("计划工作区返回只接收明确的本站页面及儿童和机构标识", () => {
   const child = "b22c1a20-869c-4b7e-8d73-50c4fe28499e";
   const org = "bf24fba7-3cd8-4653-af9b-28b8372b08a7";
+  const version = "8eea1793-e487-445d-b486-8e2d9d8bed44";
   const search = (target: string) => "?" + new URLSearchParams({ next: target });
   for (const target of [
     `/parent/training?childId=${child}`,
+    `/parent/training?childId=${child}&planVersionId=${version}`,
+    "/parent/messages",
+    "/training",
     "/therapist",
     `/therapist/children?orgId=${org}`,
     `/therapist/plans?childId=${child}&orgId=${org}`,
+    `/therapist/plans?childId=${child}&orgId=${org}&planVersionId=${version}`,
   ])
     assert.equal(onboardingReturnPath(search(target)), target);
   for (const target of [
     `/parent/training?orgId=${org}`,
+    `/parent/training?planVersionId=${version}`,
+    `/parent/training?childId=${child}&planVersionId=${version}&planVersionId=${version}`,
+    `/parent/messages?planVersionId=${version}`,
+    `/therapist/children?childId=${child}&planVersionId=${version}`,
     `/therapist/plans?orgId=${org}&orgId=${org}`,
     "/therapist/plans?childId=non-uuid",
     "/therapist/plans?role=therapist",

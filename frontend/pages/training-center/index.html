@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f0f6ff" />
+    <title>训练中心 · 声伴</title>
+  </head>
+  <body class="delivery-body delivery-child">
+    <main id="training-root" class="delivery-page" aria-labelledby="training-title">
+      <header class="delivery-header">
+        <a id="training-back" class="delivery-icon-button" href="/" aria-label="返回对话">
+          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+        </a>
+        <h1 id="training-title">训练中心</h1>
+        <button
+          id="training-refresh"
+          class="delivery-icon-button"
+          type="button"
+          aria-label="刷新任务"
+        >
+          <i class="ph-bold ph-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <section class="delivery-hero" aria-labelledby="training-today">
+        <div class="delivery-hero-copy">
+          <h2 id="training-today">今天的任务</h2>
+          <div id="training-day" hidden>
+            <p id="training-child"></p>
+            <time id="training-date"></time>
+          </div>
+        </div>
+        <img src="/assets/brand/companion.png" width="1536" height="1024" alt="" />
+      </section>
+
+      <div id="training-status" class="delivery-status">
+        <i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>
+        <p id="training-message" role="status">正在核对儿童模式…</p>
+        <a id="training-activate" class="delivery-button" href="/children" hidden>打开孩子管理</a>
+      </div>
+      <ul id="training-tasks" class="delivery-list" aria-label="当天的训练任务" hidden></ul>
+      <p id="training-receipt" class="delivery-feedback" role="status"></p>
+    </main>
+    <script type="module" src="/src/training-delivery/training.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,290 @@
+:root {
+  color: #101e62;
+  background: #eff2fc;
+  color-scheme: light;
+  font-family: "Noto Sans SC Variable", "Noto Sans SC", sans-serif;
+  --delivery-ink: #101e62;
+  --delivery-muted: #4c5d84;
+  --delivery-accent: #344ba3;
+  --delivery-line: #d6dff3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.delivery-body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 100% 0%, #e0e8ff 0%, transparent 58%),
+    radial-gradient(ellipse at 0% 85%, #e4f1ff 0%, transparent 64%),
+    linear-gradient(150deg, #f2f8ff 0%, #f6f2ff 64%, #e9edff 100%);
+}
+
+.delivery-child {
+  background:
+    radial-gradient(ellipse at 4% 22%, #dff4ff 0%, transparent 60%),
+    radial-gradient(ellipse at 96% 89%, #e9e0ff 0%, transparent 58%), #f3f6fe;
+}
+
+.delivery-page {
+  width: min(100%, 37rem);
+  margin: 0 auto;
+  padding: max(1rem, env(safe-area-inset-top)) clamp(0.85rem, 4.8vw, 1.5rem)
+    calc(5.75rem + env(safe-area-inset-bottom));
+}
+
+.delivery-header {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+  align-items: center;
+  column-gap: 0.5rem;
+  margin-block-end: clamp(0.9rem, 4vw, 1.4rem);
+  text-align: center;
+}
+
+.delivery-header h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 5.8vw, 1.85rem);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.delivery-icon-button,
+.delivery-button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 2.75rem;
+  border: 1px solid var(--delivery-line);
+  border-radius: 0.85rem;
+  background: rgb(255 255 255 / 63%);
+  color: var(--delivery-ink);
+  font: inherit;
+  font-weight: 640;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.delivery-icon-button {
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 1.17rem;
+}
+
+.delivery-button {
+  padding: 0.5rem 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.delivery-child .delivery-button {
+  min-height: 3rem;
+}
+
+.delivery-page :where(a, button):focus-visible {
+  outline: 3px solid #415ece;
+  outline-offset: 3px;
+}
+
+.delivery-page button:disabled {
+  opacity: 0.59;
+  cursor: default;
+}
+
+.delivery-page :is(a, button):hover:where(:not(:disabled)) {
+  background-color: #eaf0ff;
+}
+
+.delivery-hero {
+  display: grid;
+  min-height: clamp(9.5rem, 44vw, 13rem);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+  overflow: hidden;
+  margin-block-end: 0.9rem;
+  border: 1px solid rgb(255 255 255 / 75%);
+  border-radius: clamp(1.35rem, 5.5vw, 1.75rem);
+  background:
+    radial-gradient(ellipse at 82% 65%, #7665d7 0%, transparent 62%),
+    linear-gradient(117deg, #20346e 0%, #273b86 50%, #434492 100%);
+  color: #fff;
+  box-shadow: 0 10px 24px rgb(55 72 142 / 16%);
+}
+
+.delivery-hero-copy {
+  z-index: 1;
+  padding: 1rem 0 1rem clamp(0.95rem, 5vw, 1.65rem);
+  overflow-wrap: anywhere;
+}
+
+.delivery-hero h2 {
+  margin: 0;
+  font-size: clamp(1.2rem, 5.3vw, 1.9rem);
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.delivery-hero p {
+  margin: 0.45rem 0 0.15rem;
+  font-weight: 650;
+}
+
+.delivery-hero time {
+  color: #edf0ff;
+  font-size: 0.94rem;
+}
+
+.delivery-hero img {
+  display: block;
+  width: 128%;
+  height: auto;
+  margin-inline-start: -16%;
+  pointer-events: none;
+}
+
+.delivery-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.delivery-card {
+  display: grid;
+  min-height: 5.4rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(0.55rem, 2.8vw, 0.9rem);
+  padding: clamp(0.7rem, 3.5vw, 1rem);
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 1.3rem;
+  background: rgb(255 255 255 / 70%);
+  box-shadow: 0 5px 18px rgb(59 78 148 / 5%);
+}
+
+.delivery-card :is(h2, h3) {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  font-weight: 760;
+}
+
+.delivery-card p {
+  margin: 0.25rem 0 0;
+  color: var(--delivery-muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.delivery-symbol {
+  display: grid;
+  width: 2.65rem;
+  height: 2.65rem;
+  place-items: center;
+  border-radius: 0.9rem;
+  background: linear-gradient(138deg, #dff4ff, #e7e5ff);
+  color: var(--delivery-accent);
+  font-size: 1.36rem;
+}
+
+.delivery-task {
+  min-height: 4.9rem;
+  background: linear-gradient(104deg, #fff0e6, #fcebf4);
+}
+
+.delivery-task:nth-child(even) {
+  background: linear-gradient(104deg, #eefaff, #ede8ff);
+}
+
+.delivery-tag {
+  max-width: 6.3rem;
+  padding: 0.25rem 0.57rem;
+  border-radius: 0.7rem;
+  background: rgb(255 255 255 / 66%);
+  color: #404b87;
+  font-size: 0.84rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.delivery-tag[data-status="completed"] {
+  color: #246448;
+}
+
+.delivery-notice[data-unread="true"] {
+  border-color: #d3dff6;
+  background: rgb(255 255 255 / 85%);
+}
+
+.delivery-notice-actions,
+.delivery-footer {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.delivery-notice-actions .delivery-button {
+  font-size: 0.87rem;
+}
+
+.delivery-mark {
+  border-color: transparent;
+  background: transparent;
+  color: var(--delivery-accent);
+}
+
+.delivery-footer {
+  gap: 0.65rem;
+  margin-block-start: 0.85rem;
+}
+
+.delivery-status {
+  display: grid;
+  justify-items: center;
+  gap: 0.65rem;
+  padding: clamp(1.3rem, 6vw, 2.1rem) 0.95rem;
+  border: 1px solid rgb(255 255 255 / 90%);
+  border-radius: 1.35rem;
+  background: rgb(255 255 255 / 61%);
+  text-align: center;
+}
+
+.delivery-status i {
+  color: var(--delivery-accent);
+  font-size: 1.8rem;
+}
+
+.delivery-status p {
+  margin: 0;
+  color: var(--delivery-muted);
+}
+
+.delivery-feedback {
+  margin: 0.8rem 0 0;
+  color: var(--delivery-muted);
+  overflow-wrap: anywhere;
+}
+
+.delivery-feedback:empty {
+  margin: 0;
+}
+
+@media (max-width: 22rem) {
+  .delivery-notice {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .delivery-notice-actions {
+    grid-column: 2;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.2rem), 1fr));
+  }
+}

@@ -80,6 +80,12 @@
               以此版本新建草稿
             </button>
           </div>
+          <section id="plan-publication-status" class="plan-receipt" aria-live="polite" hidden>
+            <p id="plan-publication-message"></p>
+            <button id="plan-delivery-refresh" class="plan-button" type="button">
+              刷新送达状态
+            </button>
+          </section>
 
           <form id="plan-form">
             <div class="plan-columns">
@@ -131,6 +137,15 @@
               <button id="plan-discard" class="plan-button" type="button">取消修改</button>
               <button id="plan-save" class="plan-button plan-primary" type="submit">
                 保存草稿
+              </button>
+              <button
+                id="plan-publish"
+                class="plan-button"
+                type="button"
+                aria-haspopup="dialog"
+                hidden
+              >
+                发布计划
               </button>
             </div>
             <div class="plan-submit-feedback" aria-live="polite">
@@ -188,10 +203,33 @@
         <h2 id="plan-preview-title">训练安排预览</h2>
         <p id="plan-preview-summary"></p>
         <ul id="plan-preview-days" class="plan-preview-days"></ul>
-        <p class="plan-caption">这里显示计划时长。计划发布需要完成额外核验，目前可保存草稿。</p>
+        <p class="plan-caption">这里显示草稿的计划时长。发布时需另外核对服务器版本和生效日。</p>
         <form class="plan-dialog-actions" method="dialog">
           <button class="plan-button plan-primary">返回编辑</button>
         </form>
+      </div>
+    </dialog>
+
+    <dialog id="plan-publish-dialog" class="plan-dialog" aria-labelledby="plan-publish-title">
+      <div class="plan-dialog-form">
+        <h2 id="plan-publish-title">核对并发布计划</h2>
+        <p id="plan-publish-message" class="plan-caption" role="status"></p>
+        <div id="plan-publish-dates" hidden>
+          <label for="plan-publish-day">生效日</label>
+          <select id="plan-publish-day"></select>
+        </div>
+        <div id="plan-publish-review" hidden>
+          <p id="plan-publish-subject" class="plan-publish-subject"></p>
+          <p id="plan-publish-range" class="plan-caption"></p>
+          <ul id="plan-publish-tasks" class="plan-publish-tasks"></ul>
+          <p id="plan-publish-load"></p>
+        </div>
+        <div class="plan-dialog-actions">
+          <button id="plan-publish-close" class="plan-button" type="button">返回计划</button>
+          <button id="plan-publish-confirm" class="plan-button plan-primary" type="button" disabled>
+            确认发布
+          </button>
+        </div>
       </div>
     </dialog>
 

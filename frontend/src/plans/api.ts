@@ -26,7 +26,7 @@ interface Reply {
   readonly meta: PageMeta & Record<string, unknown>;
 }
 
-async function request(
+export async function request(
   path: string,
   organizationId: string | null,
   signal: AbortSignal,

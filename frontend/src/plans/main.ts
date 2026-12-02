@@ -15,6 +15,9 @@ import type {
   TaskInput,
 } from "./contracts.ts";
 import { PlanEditor } from "./editor.ts";
+import { PublicationPanel } from "./publication.ts";
+import type { PublicationView } from "./publication.ts";
+import type { PublicationReceipt } from "./publication-api.ts";
 import {
   allowedRole,
   control,
@@ -83,9 +86,15 @@ class Workspace {
   private pending: PendingSave | null = null;
   private saving = false;
   private expiry: ReturnType<typeof setTimeout> | undefined;
+  private readonly publication = new PublicationPanel(
+    () => this.publicationView(),
+    (receipt, view) => void this.afterPublication(receipt, view),
+    (error) => this.fail(error),
+  );
   private readonly editor = new PlanEditor(
     () => this.prepare(),
     (error) => this.message(error.message),
+    () => this.publication.controls(),
   );
 
   constructor() {
@@ -133,8 +142,12 @@ class Workspace {
     void this.load();
   }
 
-  private locationFor(childId: string | null, orgId: string | null): void {
-    const url = workspacePath(path, childId, orgId);
+  private locationFor(
+    childId: string | null,
+    orgId: string | null,
+    versionId: string | null = null,
+  ): void {
+    const url = workspacePath(path, childId, orgId, versionId);
     if (location.pathname + location.search !== url) history.replaceState(null, "", url);
     const target =
       mode === "guardian"
@@ -168,6 +181,7 @@ class Workspace {
     this.saving = false;
     clearTimeout(this.expiry);
     this.editor.clear();
+    this.publication.clear();
     childPicker.replaceChildren();
     organization.replaceChildren();
     versionPicker.replaceChildren();
@@ -199,9 +213,11 @@ class Workspace {
   private async load(): Promise<void> {
     const wantedChild = parameter("childId");
     const wantedOrganization = mode === "therapist" ? parameter("orgId") : null;
+    const wantVersion = new URLSearchParams(location.search).has("planVersionId");
+    const wantedVersion = parameter("planVersionId");
     const childSpecified = new URLSearchParams(location.search).has("childId");
     this.reset();
-    this.locationFor(wantedChild, wantedOrganization);
+    this.locationFor(wantedChild, wantedOrganization, wantedVersion);
     const run = new AbortController();
     this.lifetime = run;
     retry.hidden = true;
@@ -247,7 +263,7 @@ class Workspace {
       childPicker.value = child?.childId ?? "";
       scopeBox.hidden = false;
       subject.textContent = child ? `${child.nickname}的训练计划` : "选择儿童";
-      this.locationFor(child?.childId ?? null, orgId);
+      this.locationFor(child?.childId ?? null, orgId, child ? wantedVersion : null);
       if (!child) {
         notice.textContent = childSpecified
           ? "当前儿童无法核对，请重新选择。"
@@ -274,8 +290,14 @@ class Workspace {
       this.scope = scope;
       this.child = child;
       this.data = planPage;
-      scopeNote.textContent = planPage.context.canEdit ? "共用训练草稿" : "当前权限可查看计划";
+      scopeNote.textContent = planPage.context.canEdit ? "可编辑草稿" : "当前权限可查看计划";
       notice.textContent = "";
+      if (wantVersion) {
+        const exact = planPage.plans.find((plan) => plan.planVersionId === wantedVersion);
+        if (exact) this.show(exact);
+        else notice.textContent = "消息关联的计划版本已无法读取，可选择儿童重新查看当前计划。";
+        return;
+      }
       this.show(
         planPage.plans.find((item) => item.status === "draft") ?? planPage.plans[0] ?? null,
       );
@@ -314,7 +336,7 @@ class Workspace {
         ? `最近保存者角色 · ${source}`
         : "";
     if (versionRegion.hidden && selected) scopeNote.textContent = `最近保存 · ${source}`;
-    else scopeNote.textContent = context.canEdit ? "共用训练草稿" : "当前权限可查看计划";
+    else scopeNote.textContent = context.canEdit ? "可编辑草稿" : "当前权限可查看计划";
     content.hidden = !editable && selected === null;
     if (content.hidden) notice.textContent = "当前儿童暂无可查看的训练计划。";
     this.editor.show(
@@ -325,6 +347,37 @@ class Workspace {
       copy,
     );
     this.message("");
+    this.publication.selected();
+  }
+
+  private publicationView(): PublicationView | null {
+    const { selected, data, session, scope, lifetime } = this;
+    if (!selected || !data || !session || !scope || !lifetime) return null;
+    return {
+      scope,
+      plan: selected,
+      session,
+      signal: lifetime.signal,
+      today: data.context.today,
+      writable: this.editor.writable && this.copyFrom === null,
+      dirty: this.editor.dirty,
+    };
+  }
+
+  private async afterPublication(result: PublicationReceipt, view: PublicationView): Promise<void> {
+    try {
+      const latest = await listPlans(view.scope, view.signal);
+      if (this.lifetime?.signal !== view.signal) return;
+      const version = latest.plans.find((entry) => entry.planVersionId === result.planVersionId);
+      if (!version) throw new PlanError("已发布的计划暂时无法重新读取，请刷新核对。", 0);
+      this.data = latest;
+      this.locationFor(view.scope.childId, view.scope.organizationId, version.planVersionId);
+      this.show(version);
+    } catch (error) {
+      if (this.lifetime?.signal !== view.signal) return;
+      if (accessFailure(error)) this.fail(error);
+      else this.message(statusText(error));
+    }
   }
 
   private message(text: string, conflict = false): void {
