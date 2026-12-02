@@ -17,14 +17,18 @@ from shenban.product.children.mutations.models import ArchiveChild, ChildOperati
 from shenban.product.children.mutations.service import ChildMutations
 from shenban.product.children.onboarding.policy import OnboardingAuthority
 from shenban.product.children.onboarding.service import RegistrationService
+from shenban.product.children.paging import ChildPage
+from shenban.product.children.staff import StaffChildDirectory, StaffChildPage, StaffChildView
 from shenban.product.children.store import ChildStore
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession, Role
+from shenban.product.organizations.access import organization_selection
 from shenban.product.responses import ApiReply, response_meta
 
 
 def mount_children(router: APIRouter, access: ProductAccess) -> None:
     store = ChildStore(access.settings, access.clock)
+    directory = StaffChildDirectory(access)
     authority = OnboardingAuthority(access.settings, access.clock)
     registration = RegistrationService(access.settings, access.clock)
     mutations = ChildMutations(access.settings, access.clock)
@@ -43,9 +47,15 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         q: Annotated[str, Query(max_length=100)] = "",
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         cursor: Annotated[str | None, Query(max_length=2048)] = None,
-    ) -> ApiReply[tuple[ChildView, ...]]:
-        session = guardian(request)
-        page = store.list(session.identity.user_id, query=q, limit=limit, cursor=cursor)
+        x_organization_id: Annotated[UUID | None, Header()] = None,
+    ) -> ApiReply[tuple[ChildView, ...] | tuple[StaffChildView, ...]]:
+        org_id = organization_selection(request, x_organization_id)
+        page: ChildPage | StaffChildPage
+        if org_id is None:
+            session = guardian(request)
+            page = store.list(session.identity.user_id, query=q, limit=limit, cursor=cursor)
+        else:
+            page = directory.list(access.session(request), org_id, query=q, limit=limit, cursor=cursor)
         meta = response_meta(response, access.clock)
         meta.next_cursor = page.next_cursor
         meta.has_more = page.next_cursor is not None
@@ -95,9 +105,19 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         return ApiReply(data=child, meta=meta)
 
     @router.get("/children/{child_id}")
-    def child(child_id: UUID, request: Request, response: Response) -> ApiReply[ChildView]:
-        session = guardian(request)
-        value = store.get(session.identity.user_id, str(child_id))
+    def child(
+        child_id: UUID,
+        request: Request,
+        response: Response,
+        x_organization_id: Annotated[UUID | None, Header()] = None,
+    ) -> ApiReply[ChildView | StaffChildView]:
+        org_id = organization_selection(request, x_organization_id)
+        value: ChildView | StaffChildView
+        if org_id is None:
+            session = guardian(request)
+            value = store.get(session.identity.user_id, str(child_id))
+        else:
+            value = directory.get(access.session(request), org_id, str(child_id))
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
 
     @router.patch("/children/{child_id}")
