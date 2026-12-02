@@ -29,10 +29,49 @@ class AdapterConfig(BaseModel):
     r: int
 
 
+def storage_root(settings: ProductSettings) -> Path:
+    database = settings.database_path.absolute()
+    return database.with_name(database.name + ".adaptations")
+
+
+@contextmanager
+def run_lock(target: Path, *, shared: bool = False) -> Iterator[int | None]:
+    descriptor = private_directory(target)
+    try:
+        try:
+            fcntl.flock(descriptor, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield None
+        else:
+            yield descriptor
+    finally:
+        os.close(descriptor)
+
+
+def purge_run(target: Path) -> bool:
+    try:
+        with run_lock(target) as descriptor:
+            if descriptor is None:
+                return False
+            parent = private_directory(target.parent)
+            try:
+                opened = os.fstat(descriptor)
+                current = os.stat(target.name, dir_fd=parent, follow_symlinks=False)
+                if (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino):
+                    raise OSError("适配目录身份已变化")
+                shutil.rmtree(target.name, dir_fd=parent)
+                os.fsync(parent)
+            finally:
+                os.close(parent)
+    except FileNotFoundError:
+        if os.path.lexists(target):
+            raise
+    return True
+
+
 @contextmanager
 def worker_lock(settings: ProductSettings, stop: Event) -> Iterator[Path | None]:
-    database = settings.database_path.absolute()
-    root = database.with_name(database.name + ".adaptations")
+    root = storage_root(settings)
     directory = private_directory(root, create=True)
     try:
         lock = os.open("worker.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=directory)

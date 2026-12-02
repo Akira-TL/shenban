@@ -13,7 +13,9 @@ recordings AS (
             WHERE j.recording_id=r.recording_id AND j.status!='succeeded')
         OR EXISTS (SELECT 1 FROM product_collection_samples s WHERE s.recording_id=r.recording_id)
         OR EXISTS (SELECT 1 FROM product_expression_recording_sources s WHERE s.recording_id=r.recording_id)
-        OR EXISTS (SELECT 1 FROM product_expression_records s WHERE s.recording_id=r.recording_id))
+        OR EXISTS (SELECT 1 FROM product_expression_records s WHERE s.recording_id=r.recording_id)
+        OR EXISTS (SELECT 1 FROM product_adaptation_jobs j,json_each(j.snapshot_json,'$.samples') sample
+            WHERE j.child_id=r.child_id AND json_extract(sample.value,'$.audio.recording_id')=r.recording_id))
 ), uploads AS (
     SELECT u.upload_id,u.state FROM recording_uploads u JOIN requested p USING(child_id)
     WHERE (p.whole_child OR p.raw_audio) AND NOT EXISTS (
@@ -37,15 +39,17 @@ recordings AS (
     SELECT r.record_id FROM product_expression_records r JOIN requested p USING(child_id)
     WHERE r.session_id IN (SELECT session_id FROM sessions) OR r.recording_id IN (SELECT recording_id FROM recordings)
 ), samples AS (
-    SELECT s.sample_id,s.revision,s.purpose FROM product_collection_samples s JOIN requested p USING(child_id)
-    WHERE p.whole_child OR (p.recognition AND s.purpose='recognition_adaptation')
-        OR (p.voice AND s.purpose='voice_synthesis') OR s.recording_id IN (SELECT recording_id FROM recordings)
+    SELECT s.sample_id,s.revision,s.purpose,s.collection_id,s.attempt_id
+    FROM product_collection_samples s JOIN requested p USING(child_id)
+    WHERE (p.whole_child OR (p.recognition AND s.purpose='recognition_adaptation')
+        OR (p.voice AND s.purpose='voice_synthesis') OR s.recording_id IN (SELECT recording_id FROM recordings))
+        AND NOT EXISTS (SELECT 1 FROM product_data_deletion_samples d WHERE d.sample_id=s.sample_id)
 ), adaptation AS (
     SELECT j.job_id,j.revision FROM product_adaptation_jobs j JOIN requested p USING(child_id)
-    WHERE p.whole_child OR p.recognition OR EXISTS (
+    WHERE (p.whole_child OR p.recognition OR EXISTS (
         SELECT 1 FROM json_each(j.snapshot_json,'$.samples') sample JOIN recordings r
         ON r.recording_id=json_extract(sample.value,'$.audio.recording_id')
-    )
+    )) AND NOT EXISTS (SELECT 1 FROM product_data_deletion_adaptations d WHERE d.adaptation_id=j.job_id)
 )
 """
 

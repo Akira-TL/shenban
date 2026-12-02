@@ -27,13 +27,6 @@ def fingerprint(connection: sqlite3.Connection, scope: PreviewRequest) -> str:
     return secret_digest(json.dumps(rows))
 
 
-def has_adaptation(connection: sqlite3.Connection, scope: PreviewRequest) -> bool:
-    return (
-        connection.execute(TARGETS + "SELECT 1 FROM adaptation LIMIT 1", target_parameters(scope)).fetchone()
-        is not None
-    )
-
-
 def register(connection: sqlite3.Connection, scope: PreviewRequest, job_id: str) -> int:
     parameters = target_parameters(scope)
     connection.execute(
@@ -49,12 +42,18 @@ def register(connection: sqlite3.Connection, scope: PreviewRequest, job_id: str)
     )
     uploads = connection.execute("SELECT changes()").fetchone()[0]
     connection.execute(
+        TARGETS + "INSERT INTO product_data_deletion_samples(sample_id,job_id,collection_id,attempt_id) "
+        "SELECT sample_id,?,collection_id,attempt_id FROM samples",
+        (*parameters, job_id),
+    )
+    samples = connection.execute("SELECT changes()").fetchone()[0]
+    connection.execute(
         TARGETS
         + "INSERT INTO product_data_deletion_recordings(recording_id,job_id) SELECT recording_id,? FROM recordings",
         (*parameters, job_id),
     )
     recordings = connection.execute("SELECT changes()").fetchone()[0]
-    return int(expressions) + int(uploads) + int(recordings)
+    return int(expressions) + int(uploads) + int(samples) + int(recordings)
 
 
 def restrict_media(connection: sqlite3.Connection, job_id: str, child_id: str, now: datetime) -> None:
@@ -83,6 +82,13 @@ def restrict_media(connection: sqlite3.Connection, job_id: str, child_id: str, n
     connection.execute(
         "UPDATE product_collection_samples SET status='failed',error_code='RECORDING_DELETION_REQUESTED',"
         "revision=revision+1,updated_at=?,lease_id=NULL,lease_until=NULL WHERE status IN ('queued','running') "
-        "AND child_id=? AND recording_id IN (SELECT recording_id FROM product_data_deletion_recordings WHERE job_id=?)",
+        "AND child_id=? AND sample_id IN (SELECT sample_id FROM product_data_deletion_samples WHERE job_id=?)",
         (now.timestamp(), child_id, job_id),
     )
+    for table in ("product_collection_sample_operations", "product_collection_sample_removals"):
+        connection.execute(
+            "INSERT OR IGNORE INTO product_data_deletion_operations(actor_id,operation_id,kind) "
+            f"SELECT actor_id,operation_id,'sample' FROM {table} WHERE sample_id IN ("
+            "SELECT sample_id FROM product_data_deletion_samples WHERE job_id=?)",
+            (job_id,),
+        )

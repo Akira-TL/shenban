@@ -53,6 +53,28 @@ CREATE TABLE IF NOT EXISTS product_data_deletion_uploads (
     disposed_at REAL
 );
 CREATE INDEX IF NOT EXISTS product_data_deletion_uploads_job ON product_data_deletion_uploads(job_id,disposed_at);
+CREATE TABLE IF NOT EXISTS product_data_deletion_samples (
+    sample_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    collection_id TEXT NOT NULL,
+    attempt_id TEXT NOT NULL,
+    UNIQUE(collection_id,attempt_id)
+);
+CREATE INDEX IF NOT EXISTS product_data_deletion_samples_job ON product_data_deletion_samples(job_id);
+CREATE TABLE IF NOT EXISTS product_data_deletion_adaptations (
+    adaptation_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    profile_id TEXT UNIQUE,
+    disposed_at REAL
+);
+CREATE INDEX IF NOT EXISTS product_data_deletion_adaptations_job
+    ON product_data_deletion_adaptations(job_id,disposed_at);
+CREATE TABLE IF NOT EXISTS product_data_deletion_operations (
+    actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    operation_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('adaptation','sample')),
+    PRIMARY KEY (actor_id,operation_id,kind)
+);
 """
 
 ERASURE_GUARD = """

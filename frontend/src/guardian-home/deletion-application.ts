@@ -92,19 +92,27 @@ export class DeletionApplication {
 
   private receiptText(job: DeletionJob): string {
     const media = job.mediaDisposition;
+    const models = job.modelDisposition;
     const details: string[] = [];
     if (media?.recordings)
       details.push(`已处置录音 ${media.recordingsDisposed}/${media.recordings}`);
     if (media?.uploads) details.push(`已清理上传暂存 ${media.uploadsDisposed}/${media.uploads}`);
+    if (models?.jobs) details.push(`已清理适配任务产物 ${models.jobsDisposed}/${models.jobs}`);
     const counts = details.length ? ` ${details.join("，")}。` : "";
     if (job.status === "queued") return "申请已受理，等待服务端处置。" + counts;
     if (!job.result) return "处置失败，受影响资料仍不可访问。" + counts;
-    const { expressionRecords, expressionSessions, expressionExports, collectionSamples } =
-      job.result;
-    if (!media)
+    const {
+      expressionRecords,
+      expressionSessions,
+      expressionExports,
+      collectionSamples,
+      profileVersions,
+    } = job.result;
+    if (!media && !models)
       return `处置完成。已删除 ${expressionRecords} 条表达记录，已清理 ${expressionExports} 份相关导出。`;
     if (expressionSessions) details.push(`关联会话 ${expressionSessions} 个`);
     if (collectionSamples) details.push(`样本 ${collectionSamples} 条`);
+    if (profileVersions) details.push(`已清理个人识别版本 ${profileVersions} 个`);
     if (expressionRecords) details.push(`表达记录 ${expressionRecords} 条`);
     if (expressionExports) details.push(`相关导出 ${expressionExports} 份`);
     return `处置完成。${details.join("，")}。`;

@@ -159,7 +159,7 @@
 接口,API-71,,"GET/PATCH /notifications；GET cursor?,unreadOnly?；PATCH ids或allBefore,read=true；Notification[]或updatedCount；仅当前收件人；全已读限定查询快照时刻；HMSG T01",40,未实现或未验收,
 接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 实际浏览器已验收全部类别和同键重试；签发报告、趋势和日志待验,docs/product/expression-exports.md
 接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 实际下载和撤权拒绝已联动验证；签发报告、趋势和日志待验,docs/product/expression-exports.md
-接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,本机合成表达和无既有适配任务的原音已联动实际申请、处置和回执。正式身份、模型和其他类别待验,docs/product/deletion-requests.md
+接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,本机表达、原音及个人识别档案完成实际处置。关联任务实际停机、权重移除和版本保留已验。其他类别及正式渠道待验,docs/product/deletion-requests.md
 接口,API-75,,"POST /device-bindings；childId,deviceId,pairingProof,protocolVersion；201 DeviceBinding；物理配对凭据由协议确定；不接收客户端自报connected；G05",58,未实现或未验收,
 接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,未实现或未验收,
 接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,未实现或未验收,
@@ -230,7 +230,7 @@
 跨端验收,AT-33,,P1；F05 F06；不同badgeId、重复进入解锁页；条件和获得时间对应勋章，奖励与庆祝不重复入账,77,未实现或未验收,
 跨端验收,AT-34,,P0；全端API；401/403/409/422/429/5xx、断网与超时重试；保留适当输入，不泄露数据；错误码与中文提示准确，幂等不重复产生资源,77,未实现或未验收,
 跨端验收,AT-35,,P1；全端UI；移动320/390/430/698与桌面1280/1440/1920；键盘及减少动态；无页面级横溢；触控/焦点/软键盘合格；动画不阻断操作,77,未实现或未验收,
-跨端验收,AT-36,,P0；隐私生命周期；删除申请、导出缓存、备份恢复、相关模型处置；有影响清单、真实处置回执和例外说明；恢复不复活已删除数据,77,合成表达、原音、在途上传暂存、关联样本与导出的实际处置已核对。模型、外部副本和备份恢复待验,docs/product/expression-records.md；docs/product/deletion-requests.md
+跨端验收,AT-36,,P0；隐私生命周期；删除申请、导出缓存、备份恢复、相关模型处置；有影响清单、真实处置回执和例外说明；恢复不复活已删除数据,77,本机合成表达、原音、在途上传、样本、导出与个人权重已实际处置。外部副本、正式模型影响和备份恢复待验,docs/product/expression-records.md；docs/product/deletion-requests.md
 跨端验收,AT-37,,P0；生产构建；无真实服务数据时打开全部73页；显示空态或不可用，不出现示例分、假成功、模拟配对或调试身份切换,77,未实现或未验收,
 跨端验收,AT-38,,P1；C01 F01；390×844首屏点击两入口分别返回；B01/G01直达，真实来源返回，卡高/触控范围满足规范且主控不遮挡,77,C01 的 B01 已联动真实计划和同儿童返回；F01 入口与 G01 建档业务待验,docs/product/expression-scenes-page.md；docs/product/recognition-collections.md
 跨端验收,AT-39,,P0；统计与调度；事件重复、乱序、消费者重启、Outbox失败重发；完成、通知、账本不重复；失序以资源版本判断，死信可人工重放,77,未实现或未验收,
@@ -581,7 +581,7 @@
 来源追溯,REQ-HMSG/states,HMSG,未读、已读、全部已读；目标页面进入动画 280ms。无消息需有空态，原型仅保留全部已读按钮。,40,原型来源，按统一规则取舍,
 来源追溯,REQ-HMSG/accept,HMSG,已读标记刷新后保留；全部已读不删除消息；正式实现中点击计划消息必须打开对应儿童及版本。,40,原型来源，按统一规则取舍,
 来源追溯,REQ-HMSG/gap,HMSG,当前点击第0条固定去 H06、其他条去 H05；新计划消息插入首位时可能误跳报告。这是已识别的待修复项，不计为计划消息准确路由已验收。推送和消息隔离待接入。,40,原型来源，按统一规则取舍,
-页面,REQ-HME,HME,我的,"01,14,61,63",四管理入口、账号和本机表达及受支持原音删除已联动。正式隐私、审计和其他导航待验,docs/reviews/identity-flow.md；8d9adc5；docs/product/guardian-home.md；9682c2a；docs/product/deletion-requests.md
+页面,REQ-HME,HME,我的,"01,14,61,63",四管理入口、账号和本机表达、原音、个人识别档案删除已联动。正式隐私、审计及其他导航待验,docs/reviews/identity-flow.md；8d9adc5；docs/product/guardian-home.md；9682c2a；docs/product/deletion-requests.md
 来源追溯,REQ-HME/rules,HME,本机日志按时间倒序，最多保存100条，弹层显示最近20条。账号登出、监护身份认证不在当前原型中；外层编辑工具不属于 App 内“我的”。,01,原型来源，按统一规则取舍,
 来源追溯,REQ-HME/states,HME,默认、变更日志空/非空；弹层进入280ms，Esc或关闭返回。,01,原型来源，按统一规则取舍,
 来源追溯,REQ-HME/accept,HME,四个管理入口均可直达；日志为空有说明；子页面返回至来源；不出现“体验设置”调试菜单。,01,四个入口直达、返回来源及无体验菜单已验；服务端变更记录空态待验,docs/product/guardian-home.md；9682c2a
@@ -1004,7 +1004,7 @@
 页面验收,PX-HMSG-05,HMSG,儿童切换和迟到响应；HMSG 消息；检查本页儿童上下文切换与迟到响应隔离；写入与原资源标识绑定。来源：docs/prd/20261129/声伴全端整合开发PRD_V1.0_20261129.md#acceptance，统一页面测试模板及#page-HMSG。关联联调议题63；页面不存在的操作须标不适用并说明理由，不能盲目判通过；验收留存构建/接口版本、测试数据标识、请求响应、截图或日志、实际结果、执行人及时间。,40,未实现或未验收,
 页面验收,PX-HMSG-06,HMSG,键盘/适配/媒体中断；HMSG 消息；检查本页键盘、规定尺寸适配及存在的媒体中断行为；离页或中断按统一策略释放媒体。来源：docs/prd/20261129/声伴全端整合开发PRD_V1.0_20261129.md#acceptance，统一页面测试模板及#page-HMSG。关联联调议题63；页面不存在的操作须标不适用并说明理由，不能盲目判通过；验收留存构建/接口版本、测试数据标识、请求响应、截图或日志、实际结果、执行人及时间。,40,未实现或未验收,
 页面验收,PX-HME-01,HME,入口/返回；HME 我的；检查本页有效入口及返回真实来源；直链无历史时按规定父页返回。来源：docs/prd/20261129/声伴全端整合开发PRD_V1.0_20261129.md#acceptance，统一页面测试模板及#page-HME。关联联调议题63；页面不存在的操作须标不适用并说明理由，不能盲目判通过；验收留存构建/接口版本、测试数据标识、请求响应、截图或日志、实际结果、执行人及时间。,01,账号、H09 底栏以及四个管理页往返已验；其他页面导航待验,docs/product/guardian-home.md；9682c2a
-页面验收,PX-HME-02,HME,主要动作和成功后果；HME 我的；执行本页存在的主要动作，核对真实接口回执、持久结果及跨端数据后果；无真实回执不标成功。来源：docs/prd/20261129/声伴全端整合开发PRD_V1.0_20261129.md#acceptance，统一页面测试模板及#page-HME。关联联调议题63；页面不存在的操作须标不适用并说明理由，不能盲目判通过；验收留存构建/接口版本、测试数据标识、请求响应、截图或日志、实际结果、执行人及时间。,01,真实接口已核对本机表达与受支持原音的提交和实际处置。模型与正式条件及审计待验,docs/product/guardian-home.md；9682c2a；docs/product/deletion-requests.md
+页面验收,PX-HME-02,HME,主要动作和成功后果；HME 我的；执行本页存在的主要动作，核对真实接口回执、持久结果及跨端数据后果；无真实回执不标成功。来源：docs/prd/20261129/声伴全端整合开发PRD_V1.0_20261129.md#acceptance，统一页面测试模板及#page-HME。关联联调议题63；页面不存在的操作须标不适用并说明理由，不能盲目判通过；验收留存构建/接口版本、测试数据标识、请求响应、截图或日志、实际结果、执行人及时间。,01,本机表达、原音及个人识别档案提交和实际处置已联动。其他类别、正式条件和审计待验,docs/product/guardian-home.md；9682c2a；docs/product/deletion-requests.md
 页面验收,PX-HME-03,HME,字段边界及取消；HME 我的；验证本页存在的字段边界及取消操作；取消不提交，错误保留合适输入。来源：docs/prd/20261129/声伴全端整合开发PRD_V1.0_20261129.md#acceptance，统一页面测试模板及#page-HME。关联联调议题63；页面不存在的操作须标不适用并说明理由，不能盲目判通过；验收留存构建/接口版本、测试数据标识、请求响应、截图或日志、实际结果、执行人及时间。,01,未选范围、再次核验及关闭删除确认已验。关闭确认保留服务端原资料,docs/product/deletion-requests.md
 页面验收,PX-HME-04,HME,空态/错误/失权；HME 我的；分别检查本页空数据、请求失败和权限失效，不使用示例数值替代实际状态。来源：docs/prd/20261129/声伴全端整合开发PRD_V1.0_20261129.md#acceptance，统一页面测试模板及#page-HME。关联联调议题63；页面不存在的操作须标不适用并说明理由，不能盲目判通过；验收留存构建/接口版本、测试数据标识、请求响应、截图或日志、实际结果、执行人及时间。,01,无权儿童、断网清屏、预览空态和删除回执恢复已验。无儿童与审计状态待验,docs/product/guardian-home.md；9682c2a；docs/product/deletion-requests.md
 页面验收,PX-HME-05,HME,儿童切换和迟到响应；HME 我的；检查本页儿童上下文切换与迟到响应隔离；写入与原资源标识绑定。来源：docs/prd/20261129/声伴全端整合开发PRD_V1.0_20261129.md#acceptance，统一页面测试模板及#page-HME。关联联调议题63；页面不存在的操作须标不适用并说明理由，不能盲目判通过；验收留存构建/接口版本、测试数据标识、请求响应、截图或日志、实际结果、执行人及时间。,01,实际儿童切换、子页失权返回和关闭弹层后的迟到预览清理已验,docs/product/guardian-home.md；9682c2a；docs/product/deletion-requests.md

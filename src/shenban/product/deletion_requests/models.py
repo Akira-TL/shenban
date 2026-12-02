@@ -42,6 +42,10 @@ class PreviewRequest(FrozenModel):
     child_id: UUID
     resource_types: Annotated[tuple[ResourceType, ...], Field(min_length=1, max_length=5)]
 
+    @property
+    def includes_models(self) -> bool:
+        return "recordings" in self.resource_types or "recognition_profiles" in self.resource_types
+
     @field_validator("resource_types")
     @classmethod
     def distinct(cls, value: tuple[ResourceType, ...]) -> tuple[ResourceType, ...]:
@@ -93,6 +97,8 @@ class DeletionResult(FrozenModel):
     recordings: Count = 0
     recording_uploads: Count = 0
     collection_samples: Count = 0
+    adaptation_jobs: Count = 0
+    profile_versions: Count = 0
 
 
 class MediaDisposition(FrozenModel):
@@ -100,6 +106,12 @@ class MediaDisposition(FrozenModel):
     recordings_disposed: Count
     uploads: Count
     uploads_disposed: Count
+
+
+class ModelDisposition(FrozenModel):
+    jobs: Count
+    jobs_disposed: Count
+    profiles: Count
 
 
 class DeletionJob(FrozenModel):
@@ -112,6 +124,7 @@ class DeletionJob(FrozenModel):
     revision: Annotated[StrictInt, Field(ge=1)]
     result: DeletionResult | None = None
     media_disposition: MediaDisposition | None = None
+    model_disposition: ModelDisposition | None = None
     error_code: str | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime

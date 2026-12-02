@@ -8,6 +8,7 @@ from shenban.product.audit_schema import AuditDiff
 from shenban.product.collections.sample_quality.models import QualityReport
 from shenban.product.collections.samples.links import LIVE_SOURCE, SOURCE_AVAILABLE, active_samples
 from shenban.product.collections.samples.models import Confirmation, QualityJob, SampleStatus, SampleView
+from shenban.product.errors import ProductError
 from shenban.product.recording_uploads.models import UploadBinding
 
 SCHEMA = """
@@ -129,7 +130,8 @@ def sample_row(
         "SELECT s.*, removed.sample_id IS NOT NULL AS removed FROM product_collection_samples s "
         "LEFT JOIN product_collection_sample_removals removed USING(sample_id) "
         f"WHERE s.{column}=? AND (? OR removed.sample_id IS NULL) "
-        "AND NOT EXISTS (SELECT 1 FROM product_data_deletion_recordings d WHERE d.recording_id=s.recording_id)",
+        "AND NOT EXISTS (SELECT 1 FROM product_data_deletion_recordings d WHERE d.recording_id=s.recording_id) "
+        "AND NOT EXISTS (SELECT 1 FROM product_data_deletion_samples d WHERE d.sample_id=s.sample_id)",
         (str(identifier), include_removed),
     ).fetchone()
     return found
@@ -166,6 +168,11 @@ class Operation:
 
 
 def operation(connection: sqlite3.Connection, actor: str, key: UUID) -> Operation | None:
+    if connection.execute(
+        "SELECT 1 FROM product_data_deletion_operations WHERE actor_id=? AND operation_id=? AND kind='sample'",
+        (actor, str(key)),
+    ).fetchone():
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "本次样本操作已进入资料处置")
     row = connection.execute(
         "SELECT action,request_digest,sample_id,confirmation_json "
         "FROM product_collection_sample_operations WHERE actor_id=? AND operation_id=?",

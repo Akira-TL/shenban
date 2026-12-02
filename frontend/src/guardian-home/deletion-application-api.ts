@@ -33,6 +33,8 @@ interface DeletionResult {
   readonly recordings: number;
   readonly recordingUploads: number;
   readonly collectionSamples: number;
+  readonly adaptationJobs: number;
+  readonly profileVersions: number;
 }
 
 interface MediaDisposition {
@@ -40,6 +42,12 @@ interface MediaDisposition {
   readonly recordingsDisposed: number;
   readonly uploads: number;
   readonly uploadsDisposed: number;
+}
+
+interface ModelDisposition {
+  readonly jobs: number;
+  readonly jobsDisposed: number;
+  readonly profiles: number;
 }
 
 export interface DeletionJob {
@@ -52,6 +60,7 @@ export interface DeletionJob {
   readonly revision: number;
   readonly result: DeletionResult | null;
   readonly mediaDisposition: MediaDisposition | null;
+  readonly modelDisposition: ModelDisposition | null;
   readonly errorCode: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -111,6 +120,8 @@ function isResult(value: unknown): value is DeletionResult {
     "recordings",
     "recordingUploads",
     "collectionSamples",
+    "adaptationJobs",
+    "profileVersions",
   ] as const;
   return fields(value, keys) && keys.every((key) => count(value[key]));
 }
@@ -127,6 +138,17 @@ function isMediaDisposition(value: unknown): value is MediaDisposition {
   );
 }
 
+function isModelDisposition(value: unknown): value is ModelDisposition {
+  return (
+    fields(value, ["jobs", "jobsDisposed", "profiles"]) &&
+    count(value.jobs) &&
+    count(value.jobsDisposed) &&
+    value.jobsDisposed <= value.jobs &&
+    count(value.profiles) &&
+    value.profiles <= value.jobs
+  );
+}
+
 function isJob(value: unknown): value is DeletionJob {
   if (
     !fields(value, [
@@ -139,6 +161,7 @@ function isJob(value: unknown): value is DeletionJob {
       "revision",
       "result",
       "mediaDisposition",
+      "modelDisposition",
       "errorCode",
       "createdAt",
       "updatedAt",
@@ -155,6 +178,9 @@ function isJob(value: unknown): value is DeletionJob {
     (value.resourceTypes.includes("recordings")
       ? isMediaDisposition(value.mediaDisposition)
       : value.mediaDisposition === null) &&
+    (value.resourceTypes.some((scope) => scope === "recordings" || scope === "recognition_profiles")
+      ? isModelDisposition(value.modelDisposition)
+      : value.modelDisposition === null) &&
     count(value.revision) &&
     value.revision > 0 &&
     value.progress === null &&

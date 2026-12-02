@@ -2,7 +2,7 @@ import json
 from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
-from shenban.product.deletion_requests import repository, targets
+from shenban.product.deletion_requests import adaptations, repository, targets
 from shenban.product.deletion_requests.inventory import impact_summary
 from shenban.product.deletion_requests.models import DeletionReceipt, SubmitDeletion
 from shenban.product.deletion_requests.proofs import binding, consume, scope_for, verify_scope
@@ -33,7 +33,7 @@ def submit(
                 raise ProductError(409, "IDEMPOTENCY_MISMATCH", "此操作标识已用于不同的删除申请")
             repository.require_request_owner(earlier, owner)
             return repository.receipt(connection, earlier)
-        verify_scope(access, owner, scope, connection)
+        verify_scope(access, owner, scope)
         consume(connection, body.guardian_proof_ref, binding(connection, owner, session, scope), now)
         pending = connection.execute(
             "SELECT 1 FROM product_data_deletion_jobs WHERE child_id=? AND status IN ('queued','running','failed')",
@@ -62,11 +62,14 @@ def submit(
                 now.timestamp(),
             ),
         )
-        if not targets.register(connection, scope, job_id):
+        models = adaptations.register(connection, scope, job_id) if scope.includes_models else 0
+        if not (targets.register(connection, scope, job_id) + models):
             raise ProductError(409, "DELETION_SCOPE_EMPTY", "当前范围内已没有可处置的资料")
         connection.execute("PRAGMA secure_delete=ON")
-        if "recordings" in scope.resource_types:
+        if scope.includes_models:
             targets.restrict_media(connection, job_id, child_id, now)
+        if models:
+            adaptations.restrict(connection, job_id, child_id, now)
         expired = invalidate_deletion_exports(connection, scope.child_id, job_id, now)
         connection.execute(
             "UPDATE product_data_deletion_jobs SET invalidated_exports=? WHERE job_id=?", (expired, job_id)

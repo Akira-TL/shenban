@@ -73,22 +73,23 @@ def dispose_upload(
 
 def erase_samples(connection: sqlite3.Connection, job_id: str, child_id: str, now: datetime) -> int:
     samples = (
-        "SELECT sample_id FROM product_collection_samples WHERE child_id=? AND recording_id IN ("
-        "SELECT recording_id FROM product_data_deletion_recordings WHERE job_id=?)"
+        "SELECT sample_id FROM product_collection_samples WHERE child_id=? AND (recording_id IN ("
+        "SELECT recording_id FROM product_data_deletion_recordings WHERE job_id=?) OR sample_id IN ("
+        "SELECT sample_id FROM product_data_deletion_samples WHERE job_id=?))"
     )
     connection.execute(
         "UPDATE product_collections SET revision=revision+1,updated_at=? "
         "WHERE collection_id IN (SELECT collection_id FROM product_collection_samples "
         f"WHERE sample_id IN ({samples}))",
-        (now.timestamp(), child_id, job_id),
+        (now.timestamp(), child_id, job_id, job_id),
     )
     for table in (
         "product_collection_confirmed_items",
         "product_collection_sample_operations",
         "product_collection_sample_removals",
     ):
-        connection.execute(f"DELETE FROM {table} WHERE sample_id IN ({samples})", (child_id, job_id))
+        connection.execute(f"DELETE FROM {table} WHERE sample_id IN ({samples})", (child_id, job_id, job_id))
     removed = connection.execute(
-        f"DELETE FROM product_collection_samples WHERE sample_id IN ({samples})", (child_id, job_id)
+        f"DELETE FROM product_collection_samples WHERE sample_id IN ({samples})", (child_id, job_id, job_id)
     )
     return removed.rowcount

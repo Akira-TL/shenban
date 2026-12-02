@@ -14,7 +14,7 @@ from shenban.product.grants.access import ChildResource, GrantAccess
 from shenban.product.grants.consents import bind_consents, current_consents
 from shenban.product.grants.models import PurposeConsent
 from shenban.product.identity.models import ActiveSession
-from shenban.product.recognition_profiles import artifacts, repository
+from shenban.product.recognition_profiles import artifacts, repository, versions
 from shenban.product.recognition_profiles.models import (
     ProfileStatus,
     ProfileSummary,
@@ -129,7 +129,7 @@ class Profiles:
             status = "revoked"
         elif state.disabled_id == candidate.profile_id:
             status = "disabled"
-        view = self.summary(latest, status, selected == latest, latest.version + state.changes)
+        view = self.summary(latest, status, selected == latest, versions.maximum(connection, child) + state.changes)
         return RecognitionProfile(
             **view.model_dump(),
             source_sample_ids=tuple(sample.audio.sample_id for sample in latest.frozen.samples) if authorized else (),
@@ -202,7 +202,7 @@ class Profiles:
             if latest is None:
                 raise missing()
             state = repository.activation(connection, child)
-            revision = latest.version + state.changes
+            revision = versions.maximum(connection, child) + state.changes
             repeated = repository.previous(
                 connection, activity.actor_id, key, child, body.expected_revision, body.active
             )

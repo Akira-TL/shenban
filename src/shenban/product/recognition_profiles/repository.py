@@ -54,7 +54,10 @@ class Activation:
 
 
 def profile(connection: sqlite3.Connection, child: UUID, identifier: UUID | None = None) -> ProfileRecord | None:
-    query = SELECT_PROFILE + "WHERE v.child_id=? "
+    query = SELECT_PROFILE + (
+        "WHERE v.child_id=? AND NOT EXISTS ("
+        "SELECT 1 FROM product_data_deletion_adaptations d WHERE d.adaptation_id=j.job_id) "
+    )
     values: tuple[str, ...] = (str(child),)
     if identifier is not None:
         query += "AND v.profile_id=? "

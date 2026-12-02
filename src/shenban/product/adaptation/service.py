@@ -139,6 +139,8 @@ class Adaptation:
     def owned(
         self, connection: sqlite3.Connection, session: ActiveSession, job: StoredJob, now: datetime
     ) -> tuple[CollectionScope, CollectionView]:
+        if repository.erasing(connection, job.view.job_id):
+            raise missing()
         scope, collection = authorized_collection(connection, self.access, session, job.view.collection_id, now)
         if collection.child_id != job.view.child_id or collection.consent_id != job.view.consent_id:
             raise missing()
@@ -258,6 +260,8 @@ class Adaptation:
 
     def verify(self, connection: sqlite3.Connection, stored: StoredJob, now: datetime) -> None:
         frozen, view = stored.frozen, stored.view
+        if repository.erasing(connection, view.job_id):
+            raise denied()
         authority = frozen.authority
         workspace = verify_worker(connection, self.access, authority)
         age = age_for(connection, workspace.activity, now)

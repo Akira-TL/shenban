@@ -59,7 +59,7 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
                 access.clock(),
                 include_archived=True,
             )
-            supported = available_types(access, owner, connection)
+            supported = available_types(access, owner)
         return ApiReply(
             data=DeletionAvailability(
                 child_id=child_id,

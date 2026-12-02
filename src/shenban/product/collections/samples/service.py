@@ -111,6 +111,11 @@ class Samples:
                 connection, self.access, session, str(collection.child_id), purpose_for(collection.kind)
             )
             actor = authority.actor_id
+            if connection.execute(
+                "SELECT 1 FROM product_data_deletion_samples WHERE collection_id=? AND attempt_id=?",
+                (str(identifier), str(body.attempt_id)),
+            ).fetchone():
+                raise missing()
             if repository.removal_operation(connection, actor, key) is not None:
                 raise mismatch()
             previous = repository.operation(connection, actor, key)

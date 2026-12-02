@@ -64,3 +64,22 @@ class ProfileVersionTests(unittest.TestCase):
         self.connection.rollback()
         self.assertEqual(self.registered(), [])
         self.assertIsNone(self.connection.execute("SELECT profile_id FROM product_recognition_candidates").fetchone())
+
+    def test_deleted_latest_version_does_not_reuse_its_number(self) -> None:
+        child = UUID(int=1)
+        first, second, after = (UUID(int=value) for value in (11, 12, 13))
+        with self.connection:
+            initialize(self.connection)
+            self.candidate(1, child, first)
+            register(self.connection, first)
+            self.candidate(2, child, second)
+            register(self.connection, second)
+            self.connection.execute(
+                "DELETE FROM product_recognition_profile_versions WHERE profile_id=?", (str(second),)
+            )
+            self.connection.execute("DELETE FROM product_recognition_candidates WHERE profile_id=?", (str(second),))
+        with self.connection:
+            initialize(self.connection)
+            self.candidate(3, child, after)
+            register(self.connection, after)
+        self.assertEqual(self.registered(), [(str(first), str(child), 1), (str(after), str(child), 3)])

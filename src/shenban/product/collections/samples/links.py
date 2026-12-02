@@ -15,6 +15,7 @@ r.status='ready' AND r.retention_until>? AND r.revision=s.recording_revision
 AND r.child_id=s.child_id AND r.actor_id=s.created_by AND r.purpose=s.purpose
 AND j.status='succeeded' AND u.state='ready' AND removed.sample_id IS NULL
 AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL))
+AND NOT EXISTS (SELECT 1 FROM product_data_deletion_samples d WHERE d.sample_id=s.sample_id)
 """
 
 

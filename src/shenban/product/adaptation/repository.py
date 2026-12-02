@@ -7,6 +7,7 @@ from shenban.asr.personal.contracts import PersonalResult
 from shenban.product.adaptation.models import Action, AdaptationJob, Candidate, FrozenJobInput, Phase, Status
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.collections.models import CollectionView
+from shenban.product.errors import ProductError
 from shenban.product.recognition_profiles import versions
 
 SCHEMA = """
@@ -106,12 +107,25 @@ def lookup(connection: sqlite3.Connection, identifier: UUID) -> StoredJob | None
     return entry(row) if row is not None else None
 
 
+def erasing(connection: sqlite3.Connection, identifier: UUID) -> bool:
+    return (
+        connection.execute(
+            "SELECT 1 FROM product_data_deletion_adaptations WHERE adaptation_id=?", (str(identifier),)
+        ).fetchone()
+        is not None
+    )
+
+
 def latest(connection: sqlite3.Connection, collection: UUID, *, active: bool = False) -> StoredJob | None:
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
-    clause = "AND status IN ('queued','running','cancelling') " if active else ""
+    clause = (
+        "AND status IN ('queued','running','cancelling') "
+        if active
+        else "AND NOT EXISTS (SELECT 1 FROM product_data_deletion_adaptations d WHERE d.adaptation_id=j.job_id) "
+    )
     row = cursor.execute(
-        "SELECT * FROM product_adaptation_jobs WHERE collection_id=? " + clause + "ORDER BY sequence DESC LIMIT 1",
+        "SELECT j.* FROM product_adaptation_jobs j WHERE collection_id=? " + clause + "ORDER BY sequence DESC LIMIT 1",
         (str(collection),),
     ).fetchone()
     return entry(row) if row is not None else None
@@ -119,7 +133,8 @@ def latest(connection: sqlite3.Connection, collection: UUID, *, active: bool = F
 
 def equivalent_candidate(connection: sqlite3.Connection, collection: UUID, frozen: FrozenJobInput) -> bool:
     rows = connection.execute(
-        "SELECT snapshot_json FROM product_adaptation_jobs WHERE collection_id=? AND status='succeeded'",
+        "SELECT snapshot_json FROM product_adaptation_jobs j WHERE collection_id=? AND status='succeeded' "
+        "AND NOT EXISTS (SELECT 1 FROM product_data_deletion_adaptations d WHERE d.adaptation_id=j.job_id)",
         (str(collection),),
     )
     for row in rows:
@@ -162,6 +177,11 @@ def insert(
 
 
 def operation(connection: sqlite3.Connection, actor: str, key: UUID) -> Operation | None:
+    if connection.execute(
+        "SELECT 1 FROM product_data_deletion_operations WHERE actor_id=? AND operation_id=? AND kind='adaptation'",
+        (actor, str(key)),
+    ).fetchone():
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "本次适配操作已进入资料处置")
     row = connection.execute(
         "SELECT action,target_id,request_digest,job_id FROM product_adaptation_operations "
         "WHERE actor_id=? AND operation_id=?",

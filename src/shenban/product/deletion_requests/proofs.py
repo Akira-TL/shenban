@@ -1,11 +1,10 @@
 import secrets
 import sqlite3
 from datetime import datetime, timedelta
-from uuid import UUID
 
 from shenban.product.access import ProductAccess
 from shenban.product.deletion_requests.models import PreviewRequest, ResourceType, VerifiedDeletion, VerifyDeletion
-from shenban.product.deletion_requests.targets import fingerprint, has_adaptation
+from shenban.product.deletion_requests.targets import fingerprint
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.expression_sessions.repository import transaction
@@ -41,15 +40,8 @@ def binding(connection: sqlite3.Connection, owner: GrantOwner, session: ActiveSe
     return secret_digest(value.model_dump_json())
 
 
-def available_types(
-    access: ProductAccess, owner: GrantOwner, connection: sqlite3.Connection
-) -> tuple[ResourceType, ...]:
-    if local_disposal(access, owner):
-        audio = PreviewRequest(child_id=UUID(owner.child_id), resource_types=("recordings",))
-        if has_adaptation(connection, audio):
-            return ("expression_records",)
-        return ("expression_records", "recordings")
-    return ()
+def available_types(access: ProductAccess, owner: GrantOwner) -> tuple[ResourceType, ...]:
+    return ("expression_records", "recordings", "recognition_profiles") if local_disposal(access, owner) else ()
 
 
 def local_disposal(access: ProductAccess, owner: GrantOwner) -> bool:
@@ -60,15 +52,11 @@ def local_disposal(access: ProductAccess, owner: GrantOwner) -> bool:
     )
 
 
-def verify_scope(
-    access: ProductAccess, owner: GrantOwner, scope: PreviewRequest, connection: sqlite3.Connection
-) -> None:
-    supported = available_types(access, owner, connection)
+def verify_scope(access: ProductAccess, owner: GrantOwner, scope: PreviewRequest) -> None:
+    supported = available_types(access, owner)
     if not supported:
         raise ProductError(503, "SERVICE_UNAVAILABLE", "正式删除核验及处置策略尚未接入")
     if any(resource not in supported for resource in scope.resource_types):
-        if "recordings" in scope.resource_types and "recordings" not in supported:
-            raise ProductError(409, "DELETION_MODEL_DISPOSITION_REQUIRED", "原音关联适配任务，模型处置尚未接通")
         raise ProductError(409, "DELETION_SCOPE_UNAVAILABLE", "所选资料的实际处置流程尚未就绪")
 
 
@@ -84,7 +72,7 @@ def verify(access: ProductAccess, session: ActiveSession, request: VerifyDeletio
         owner = require_owner(
             connection, access.settings, access.identities, session, str(scope.child_id), now, include_archived=True
         )
-        verify_scope(access, owner, scope, connection)
+        verify_scope(access, owner, scope)
         if consume_credential(connection, request.credential, now, user_id=owner.identity.user_id) is None:
             raise ProductError(403, "DELETION_PROOF_INVALID", "再次核验凭证无效、已使用或已过期")
         expiry = min(session.expires_at, now + timedelta(seconds=access.settings.credential_ttl_seconds))

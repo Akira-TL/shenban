@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from shenban.product.access import ProductAccess
 from shenban.product.database import connect
-from shenban.product.deletion_requests import repository
+from shenban.product.deletion_requests import adaptations, repository
 from shenban.product.deletion_requests.disposal import erase_expressions
 from shenban.product.deletion_requests.media import dispose_next, disposition, erase_samples
 from shenban.product.deletion_requests.models import DeletionResult, PreviewRequest
@@ -41,7 +41,15 @@ def advance(access: ProductAccess, identifier: str) -> bool:
             raise ProductError(503, "SERVICE_UNAVAILABLE", "当前处置环境已变化")
         scope = PreviewRequest.model_validate_json(row["scope_json"])
         raw_audio = "recordings" in scope.resource_types
-        if raw_audio and dispose_next(connection, access, identifier, str(scope.child_id)):
+        child_id = str(scope.child_id)
+        step = (
+            adaptations.dispose_next(connection, access.settings, identifier, child_id, now)
+            if scope.includes_models
+            else "idle"
+        )
+        if step == "waiting":
+            return False
+        if step == "completed" or (raw_audio and dispose_next(connection, access, identifier, child_id)):
             connection.execute(
                 "UPDATE product_data_deletion_jobs SET revision=revision+1,updated_at=? WHERE job_id=?",
                 (access.clock().timestamp(), identifier),
@@ -50,15 +58,18 @@ def advance(access: ProductAccess, identifier: str) -> bool:
 
         connection.execute("UPDATE product_data_deletion_jobs SET status='running' WHERE job_id=?", (identifier,))
         expressions = erase_expressions(connection, identifier, row["invalidated_exports"])
-        if raw_audio:
+        if scope.includes_models:
             files = disposition(connection, identifier)
+            adapted, versions = adaptations.erase_rows(connection, identifier, child_id)
             result = DeletionResult(
                 expression_records=expressions.expression_records,
                 expression_sessions=expressions.expression_sessions,
                 expression_exports=expressions.expression_exports,
                 recordings=files.recordings_disposed,
                 recording_uploads=files.uploads_disposed,
-                collection_samples=erase_samples(connection, identifier, str(scope.child_id), now),
+                collection_samples=erase_samples(connection, identifier, child_id, now),
+                adaptation_jobs=adapted,
+                profile_versions=versions,
             )
         else:
             result = expressions

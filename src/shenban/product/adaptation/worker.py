@@ -1,5 +1,4 @@
 import logging
-import shutil
 import subprocess
 from pathlib import Path
 from threading import Event
@@ -24,15 +23,15 @@ def preserve_failure(error: ProductError) -> str:
 
 def remove_run(target: Path) -> None:
     try:
-        shutil.rmtree(target, ignore_errors=False)
-    except FileNotFoundError:
-        return
-    except OSError:
+        if not process.purge_run(target):
+            LOG.warning("个人识别适配过程目录仍在使用。")
+    except (OSError, ProductError):
         LOG.warning("无法完全清除一个个人识别适配过程目录。")
 
 
-def recover(service: Adaptation, root: Path) -> None:
+def recover(service: Adaptation, root: Path) -> bool:
     access = service.access
+    waiting = False
     with transaction(access.settings, write=True) as connection:
         rows = connection.execute(
             "SELECT job_id FROM product_adaptation_jobs WHERE status IN ('running','cancelling')"
@@ -41,15 +40,23 @@ def recover(service: Adaptation, root: Path) -> None:
             old = repository.lookup(connection, UUID(row[0]))
             if old is None or old.claim is None:
                 continue
-            remove_run(process.run_directory(root, old.view.job_id, old.claim))
+            target = process.run_directory(root, old.view.job_id, old.claim)
+            try:
+                if not process.purge_run(target):
+                    waiting = True
+                    continue
+                error = "ADAPTATION_WORKER_INTERRUPTED"
+            except (OSError, ProductError):
+                error = "ADAPTATION_STOP_UNCONFIRMED"
             repository.transition(
                 connection,
                 old,
                 "failed",
                 access.clock(),
                 phase=old.view.phase,
-                error="ADAPTATION_WORKER_INTERRUPTED",
+                error=error,
             )
+    return not waiting
 
 
 def claim(service: Adaptation) -> StoredJob | None:
@@ -118,11 +125,14 @@ def execute(
         with transaction(access.settings) as connection:
             service.verify(connection, work, access.clock())
             process.prepare(connection, access.settings, target, work.frozen)
-        if not current_state(service, work):
-            return None, "ADAPTATION_STOP_REQUESTED"
-        if stop.is_set():
-            return None, "ADAPTATION_WORKER_INTERRUPTED"
-        child = process.launch(target, work.view.job_id)
+        with transaction(access.settings, write=True) as connection:
+            current = repository.lookup(connection, work.view.job_id)
+            if current is None or current.claim != work.claim or stop.is_set():
+                return None, "ADAPTATION_WORKER_INTERRUPTED"
+            if current.view.status == "cancelling":
+                return None, "ADAPTATION_STOP_REQUESTED"
+            service.verify(connection, current, access.clock())
+            child = process.launch(target, work.view.job_id)
         failure = await_process(service, work, child, target, stop)
         if failure is not None:
             return None, failure
@@ -215,13 +225,14 @@ def settle(
             if stop.wait(1):
                 return
         else:
-            if not published:
+            if not published and error != "ADAPTATION_STOP_UNCONFIRMED":
                 remove_run(target)
             return
 
 
 def schedule(service: Adaptation, root: Path, stop: Event, wake: Event) -> None:
-    recover(service, root)
+    while not stop.is_set() and not recover(service, root):
+        stop.wait(0.25)
     while not stop.is_set():
         wake.clear()
         try:

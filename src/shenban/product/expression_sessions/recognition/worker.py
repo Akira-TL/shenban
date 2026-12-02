@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from shenban.api.models import ServiceResult
 from shenban.asr.personal.inference import PersonalInferenceTarget
+from shenban.product.adaptation.process import run_lock
 from shenban.product.child_workspace.access import ActivityAuthority
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import ExpressionSession, candidate_ids
@@ -187,7 +188,22 @@ def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine,
             elif stop.is_set():
                 return
             elif target is not None and service.personal_engine is not None:
-                result = interpret(service.personal_engine(payload, target))
+                with run_lock(target.adapter_directory.parent, shared=True) as held:
+                    if held is None:
+                        result = "INFERENCE_ACCESS_LOST"
+                    else:
+                        with transaction(access.settings) as connection:
+                            if not active(connection, work):
+                                return
+                            _, _, workspace = verify_source(connection, service, work)
+                            eligible = service.profiles and service.profiles.for_expression(
+                                connection, workspace, access.clock()
+                            )
+                        result = (
+                            interpret(service.personal_engine(payload, target))
+                            if eligible == target
+                            else "INFERENCE_ACCESS_LOST"
+                        )
             else:
                 result = interpret(engine(payload))
         except ProductError as error:
