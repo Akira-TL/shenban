@@ -74,7 +74,18 @@
 
 ### 本机隔离恢复
 
-在独立私有目录保留待恢复的合成资料副本，并准备同一次快照的媒体目录。待恢复目录权限设为 `0700`，SQLite 文件和独立删除清单权限设为 `0600`。保留已有快照，另取副本供重放使用。运行账号须能访问原绑定且持续更新的删除清单。
+本机恢复使用同一次快照的 SQLite 资料库和媒体目录。源实例的资料目录和恢复目录由当前运行账号独占，权限为 `0700`，SQLite 文件和独立删除清单权限为 `0600`。保留原绑定且持续更新的删除清单。
+
+通过维护脚本停止源合成服务后，从私有运行目录生成独立副本。目标父目录须已存在，目标目录由程序创建。备份同时复制应用保存的录音、头像、内容媒体和本机个人适配产物。在复制并核对原登记文件后，程序将副本里的录音登记绑定到新文件。新副本带有待重放标记。
+
+```bash
+SHENBAN_ALLOW_SYNTHETIC_DATA=1 \
+SHENBAN_PRODUCT_DATABASE=/path/to/source/state.sqlite3 \
+SHENBAN_ERASURE_LEDGER=/path/to/current/erasure.sqlite3 \
+bash scripts/product/replay-deletions.sh --snapshot /path/to/staged
+```
+
+恢复前在隔离目录准备待重放副本。上面的命令可以直接生成这份副本，已有旧快照则保留原件。普通文件复制会改变录音的索引节点号，须使用工具生成的录音登记与媒体组合。
 
 ```bash
 SHENBAN_ALLOW_SYNTHETIC_DATA=1 \
@@ -87,4 +98,6 @@ bash scripts/product/replay-deletions.sh --staged
 
 2026-12-03 使用删除前的 SQLite 实际快照执行重放。故意阻断一次删除时，旧库持续拒绝启动，序号保留。解除故障后，旧表达链接返回 404，旧导出下载返回 410，另一位儿童的记录和附件可读。重复重放没有新增处置。验证见 `logs/erasure-replay-verification.log`。
 
-录音文件仍使用主库登记的设备号、索引节点号和修改时间核对。普通文件复制需要受控的身份重绑定。独立的单条表达删除、单条录音删除，以及生产备份加密、留存期限和外部副本恢复仍需进一步验收。[64 号议题](../../.scratch/all-end-integration/issues/64-operations-recovery.md) · [66 号议题](../../.scratch/all-end-integration/issues/66-privacy-evidence.md)
+同日使用维护脚本启停两套隔离的本机服务，实际备份两名合成儿童的档案、头像和录音。删除目标儿童后，从旧副本重放，磁盘上的目标头像和 WAV 消失，三项旧请求返回 404，原处置回执仍可查询。对照儿童的档案与头像返回 200，分段读取录音返回 206 并交付 WAV。测试另验证了服务运行期间拒绝备份和未重放的副本拒绝启动。证据见 `logs/erasure-snapshot-live-dec03.log` 和 `logs/erasure-snapshot-verification.log`。
+
+独立的单条表达删除、单条录音删除、个人识别权重从备份重放，以及生产备份加密、留存期限和外部副本恢复仍需进一步验收。[64 号议题](../../.scratch/all-end-integration/issues/64-operations-recovery.md) · [66 号议题](../../.scratch/all-end-integration/issues/66-privacy-evidence.md)

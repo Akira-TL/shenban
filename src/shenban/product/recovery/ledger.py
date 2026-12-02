@@ -93,6 +93,27 @@ def require_current(connection: sqlite3.Connection) -> None:
         raise RecoveryError("恢复副本中的删除清单重放还未完成")
 
 
+def stage_restore(connection: sqlite3.Connection) -> None:
+    connection.execute("CREATE TABLE IF NOT EXISTS main.product_erasure_restore (active INTEGER NOT NULL)")
+
+
+def require_synthetic_store(connection: sqlite3.Connection) -> None:
+    sources = connection.execute(
+        "SELECT t.name FROM main.sqlite_master t,pragma_table_info(t.name,'main') c "
+        "WHERE t.type='table' AND c.name='data_origin'"
+    ).fetchall()
+    for (name,) in sources:
+        table = name.replace('"', '""')
+        if connection.execute(f'SELECT 1 FROM main."{table}" WHERE data_origin=? LIMIT 1', ("real",)).fetchone():
+            raise RecoveryError("本机工具只处理合成资料")
+    other = connection.execute(
+        "SELECT 1 FROM main.content_versions WHERE origin='real' UNION ALL "
+        "SELECT 1 FROM main.identity_users WHERE identity_provider<>'local_research' LIMIT 1"
+    ).fetchone()
+    if other is not None:
+        raise RecoveryError("本机工具只处理合成资料")
+
+
 def acknowledge(connection: sqlite3.Connection, sequence: int) -> None:
     updated = connection.execute(
         "UPDATE main.product_erasure_binding SET applied_sequence=? WHERE id=1 AND applied_sequence=?",

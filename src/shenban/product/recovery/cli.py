@@ -1,25 +1,33 @@
 import sqlite3
 import sys
+from pathlib import Path
 
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
 from shenban.product.recovery.ledger import RecoveryError
 from shenban.product.recovery.replay import replay
+from shenban.product.recovery.snapshot import snapshot
 
 
 def main() -> int:
-    if sys.argv[1:] != ["--staged"]:
-        print("在隔离目录内准备私有恢复副本后，使用 --staged 执行删除重放。", file=sys.stderr)
+    args = sys.argv[1:]
+    if args != ["--staged"] and not (len(args) == 2 and args[0] == "--snapshot"):
+        print("使用 --snapshot 目录创建隔离备份，或使用 --staged 在副本中重放删除。", file=sys.stderr)
         return 2
+    settings = ProductSettings.from_environment()
     try:
-        count = replay(ProductSettings.from_environment())
+        if args[0] == "--snapshot":
+            snapshot(settings, Path(args[1]))
+            print("已创建待重放的隔离备份。")
+        else:
+            count = replay(settings)
+            print(f"已核对并完成 {count} 项删除重放。")
     except RecoveryError as error:
-        print(f"删除重放尚未完成。{error}", file=sys.stderr)
+        print(f"操作尚未完成。{error}", file=sys.stderr)
         return 1
     except (OSError, ProductError, sqlite3.Error, ValueError):
-        print("无法核对恢复资料或清单，副本保持隔离。", file=sys.stderr)
+        print("无法核对资料库、媒体文件或删除清单。", file=sys.stderr)
         return 1
-    print(f"已核对并完成 {count} 项删除重放。")
     return 0
 
 

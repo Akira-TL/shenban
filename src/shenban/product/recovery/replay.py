@@ -11,7 +11,15 @@ from shenban.product.deletion_requests.worker import erase_step
 from shenban.product.recordings.files import storage_root as recording_root
 from shenban.product.recovery.events import AcceptedErasure
 from shenban.product.recovery.lease import store_lease
-from shenban.product.recovery.ledger import RecoveryError, acknowledge, attach, matching_sequences, require_current
+from shenban.product.recovery.ledger import (
+    RecoveryError,
+    acknowledge,
+    attach,
+    matching_sequences,
+    require_current,
+    require_synthetic_store,
+    stage_restore,
+)
 from shenban.product.recovery.targets import register, require_scope
 
 
@@ -97,7 +105,8 @@ def begin_replay(settings: ProductSettings) -> tuple[int, int, tuple[int, ...]]:
         attach(connection, settings)
         connection.execute("BEGIN IMMEDIATE")
         applied, latest = matching_sequences(connection)
-        connection.execute("CREATE TABLE IF NOT EXISTS main.product_erasure_restore (active INTEGER NOT NULL)")
+        require_synthetic_store(connection)
+        stage_restore(connection)
         pending = connection.execute(
             "SELECT e.seq FROM product_data_deletion_jobs j LEFT JOIN erasure.erasure_events e ON j.job_id=e.event_id "
             "WHERE j.status!='succeeded' ORDER BY e.seq"
