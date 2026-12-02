@@ -2,6 +2,7 @@ import type { SessionMetadata } from "../../account/contracts.ts";
 import { WorkspaceError } from "../../child-workspace/session.ts";
 import { sameId } from "../../grants/api/primitives.ts";
 import { action, el } from "../../reading/ui/dom.ts";
+import { BuildPanel } from "../adaptation/build.ts";
 import { checkSession, CollectionError } from "../api.ts";
 import {
   checkSampleMedia,
@@ -46,6 +47,7 @@ interface Options {
   readonly invalid: (error: unknown) => void;
   readonly resume: (itemId: string | null, retake: boolean) => void;
   readonly recover: (pending: SampleRecovery | null) => void;
+  readonly openAdaptation: (jobId: string) => void;
 }
 
 interface Detail {
@@ -87,6 +89,7 @@ export class SampleReview {
   private readonly events = new AbortController();
   private readonly list: SampleList;
   private readonly audio: CaptureAudio;
+  private readonly adaptation: BuildPanel;
   private readonly timer: number;
   private detail: Detail | null = null;
   private preview: HTMLButtonElement | null = null;
@@ -113,6 +116,15 @@ export class SampleReview {
     );
     this.list.show(data, (sample) => this.inspect(sample));
     if (this.pending) this.list.feedback(this.recoveryMessage(this.pending));
+    this.adaptation = new BuildPanel(data.collection, sessionId, {
+      current: () => this.current(),
+      locked: () => this.busy || !!this.pending || this.needsRead,
+      changed: options.changed,
+      invalid: options.invalid,
+      open: options.openAdaptation,
+    });
+    controls.samples.append(this.adaptation.element);
+    void this.adaptation.refresh();
     controls.dialog.addEventListener("close", () => this.dialogClosed(), this.events);
     controls.dialog.addEventListener(
       "cancel",
@@ -140,11 +152,11 @@ export class SampleReview {
   }
 
   get working(): boolean {
-    return this.busy;
+    return this.busy || this.adaptation.working;
   }
 
   primaryAction(): void {
-    if (!this.current() || this.busy) return;
+    if (!this.current() || this.working) return;
     if (this.pending) this.openRecovery();
     else if (this.needsRead) void this.refreshConflict();
     else if (this.data.recordingAvailable && nextItem(this.data)) this.options.resume(null, false);
@@ -154,6 +166,7 @@ export class SampleReview {
     this.events.abort();
     window.clearInterval(this.timer);
     this.audio.stop();
+    this.adaptation.dispose();
     controls.samples.replaceChildren();
   }
 
@@ -183,7 +196,7 @@ export class SampleReview {
   }
 
   private inspect(sample: SampleView): void {
-    if (!this.current() || this.busy) return;
+    if (!this.current() || this.working) return;
     if (this.pending) {
       this.openRecovery();
       return;
@@ -393,6 +406,7 @@ export class SampleReview {
     const before = this.data;
     this.data = data;
     this.options.updated(data, session);
+    void this.adaptation.refresh(data.collection);
     if (
       before.recordingAvailable !== data.recordingAvailable ||
       before.unavailableReason !== data.unavailableReason ||
@@ -447,9 +461,12 @@ export class SampleReview {
     } catch (error) {
       if (current()) {
         if (denied(error, true)) this.options.invalid(error);
-        else if (this.audio.active) {
-          this.audio.stop();
-          this.renderAudio("暂未核对原音访问权限，已停止试听。");
+        else {
+          this.adaptation.unverified();
+          if (this.audio.active) {
+            this.audio.stop();
+            this.renderAudio("暂未核对原音访问权限，已停止试听。");
+          }
         }
       }
     } finally {
@@ -561,6 +578,7 @@ export class SampleReview {
   private finishRendering(): void {
     this.list.feedback(this.message);
     if (controls.dialog.open) this.renderDialog();
+    this.adaptation.render();
     this.options.changed();
   }
 }

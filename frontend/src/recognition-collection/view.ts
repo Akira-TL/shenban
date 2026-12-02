@@ -50,6 +50,7 @@ export const controls = {
   selection: control<HTMLSelectElement>("collection-selection"),
   capture: capturePage,
   samples: control("collection-samples"),
+  job: control("collection-job"),
   dialog,
   heading,
 };
@@ -60,6 +61,7 @@ const screens = {
   capture: { page: "B03", title: "跟读采集", back: "返回采集计划" },
   quality: { page: "B04", title: "录音质量检查", back: "返回采集计划" },
   samples: { page: "B05", title: "样本确认", back: "返回采集计划" },
+  adaptation: { page: "B06", title: "语音档案适配", back: "返回采集计划" },
 };
 
 export function showScreen(screen: keyof typeof screens, focus: boolean): void {
@@ -68,12 +70,14 @@ export function showScreen(screen: keyof typeof screens, focus: boolean): void {
   page.classList.toggle("capture-screen", screen === "capture");
   page.classList.toggle("quality-screen", screen === "quality");
   page.classList.toggle("samples-screen", screen === "samples");
+  page.classList.toggle("adaptation-screen", screen === "adaptation");
   page.dataset.page = screens[screen].page;
   profile.hidden = screen !== "profile";
   planPage.hidden = screen !== "plan";
   capturePage.hidden = !capture;
   controls.samples.hidden = screen !== "samples";
-  footer.hidden = capture;
+  controls.job.hidden = screen !== "adaptation";
+  footer.hidden = capture || screen === "adaptation";
   if (capture) state.hidden = true;
   heading.textContent = screens[screen].title;
   document.title = `${heading.textContent} · 声伴`;

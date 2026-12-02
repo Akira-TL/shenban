@@ -11,6 +11,7 @@ export function collectionChild(search: string): string | null {
 }
 
 export function captureSelection(search: string) {
+  if (adaptationSelection(search)) return null;
   const collectionId = queryId(search, "collectionId");
   const views = new URLSearchParams(search).getAll("view");
   return collectionId
@@ -20,6 +21,18 @@ export function captureSelection(search: string) {
         samples: views.length === 1 && views[0] === "samples",
       }
     : null;
+}
+
+export function adaptationSelection(search: string) {
+  const query = new URLSearchParams(search);
+  const views = query.getAll("view");
+  if (!views.includes("adaptation") && (views.length || !query.has("jobId"))) return null;
+  const collectionId = queryId(search, "collectionId");
+  const valid =
+    views.length <= 1 &&
+    !query.has("itemId") &&
+    (!query.has("collectionId") || collectionId !== null);
+  return { collectionId, jobId: valid ? queryId(search, "jobId") : null };
 }
 
 export function recognitionCollectionPath(childId: string | null | undefined): string | null {
@@ -69,6 +82,7 @@ function pushCollectionView(
   const collectionPlanDistance = current && !distance ? 0 : distance + 1;
   const url = new URL(location.href);
   url.searchParams.set("collectionId", collectionId);
+  url.searchParams.delete("jobId");
   if (itemId) url.searchParams.set("itemId", itemId);
   else url.searchParams.delete("itemId");
   if (view === "samples") url.searchParams.set("view", view);
@@ -93,6 +107,38 @@ export function pushSampleReview(childId: string, collectionId: string): void {
   pushCollectionView(childId, collectionId, "samples", null);
 }
 
+export function adaptationUrl(collectionId: string, jobId: string): URL {
+  const url = new URL(location.href);
+  url.searchParams.set("collectionId", collectionId);
+  url.searchParams.set("view", "adaptation");
+  url.searchParams.set("jobId", jobId);
+  url.searchParams.delete("itemId");
+  return url;
+}
+
+export function openAdaptation(
+  childId: string,
+  collectionId: string,
+  jobId: string,
+  replace: boolean,
+): void {
+  const url = adaptationUrl(collectionId, jobId);
+  if (replace) {
+    history.replaceState(history.state, "", url);
+    return;
+  }
+  const distance = distanceToPlan(childId);
+  history.pushState(
+    {
+      collectionPlanFor: childId,
+      collectionFrom: "samples",
+      collectionPlanDistance: distance ? distance + 1 : 0,
+    },
+    "",
+    url,
+  );
+}
+
 export function isSampleRetake(childId: string): boolean {
   return collectionOrigin(childId) === "samples" && history.state.reviewRetake === true;
 }
@@ -113,6 +159,7 @@ export function returnToPlan(childId: string): boolean {
   const url = new URL(location.href);
   url.searchParams.delete("collectionId");
   url.searchParams.delete("itemId");
+  url.searchParams.delete("jobId");
   url.searchParams.delete("view");
   history.replaceState({ collectionPlanFor: childId, directPlan: true }, "", url);
   return false;
@@ -147,7 +194,7 @@ function matchesExpression(url: string | null | undefined, childId: string): boo
 export function returnToExpression(childId: string | null, plan: boolean): void {
   const source = new URLSearchParams(location.search).getAll("source");
   if (childId && source.length === 1 && source[0] === "C01") {
-    const steps = plan && history.state?.directPlan !== true ? 2 : 1;
+    const steps = plan && history.state?.directPlan !== true ? 2 + distanceToPlan(childId) : 1;
     const navigation = window.navigation;
     const current = navigation?.currentEntry;
     const fromExpression = current

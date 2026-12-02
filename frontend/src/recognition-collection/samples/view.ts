@@ -41,8 +41,7 @@ export class SampleList {
     this.count.setAttribute("role", "status");
     this.notice.setAttribute("role", "status");
     this.list.setAttribute("aria-label", "可查看的合格样本");
-    const limit = el("p", "适配任务服务尚未接入，最低样本条件仍待批准。", "sample-notice");
-    root.replaceChildren(intro, this.list, this.empty, this.notice, this.availability, limit);
+    root.replaceChildren(intro, this.list, this.empty, this.notice, this.availability);
   }
 
   show(context: CaptureContext, inspect: (sample: SampleView) => void): void {

@@ -6,6 +6,8 @@ import { parseChildSelection, selectionPath } from "../child-context/selection.t
 import { WorkspaceError } from "../child-workspace/session.ts";
 import { sameId } from "../grants/api/primitives.ts";
 import { isUuid } from "../member-invitations/primitives.ts";
+import { AdaptationPanel } from "./adaptation/job.ts";
+import { clearAdaptationRecovery } from "./adaptation/recovery.ts";
 import { checkSession, CollectionError, loadCollection, writeCollection } from "./api.ts";
 import type { CollectionSnapshot } from "./api.ts";
 import { readCapture } from "./capture/api.ts";
@@ -13,10 +15,12 @@ import { nextItem } from "./capture/flow.ts";
 import { CapturePanel } from "./capture/panel.ts";
 import type { CollectionMutation, CollectionView } from "./contracts.ts";
 import {
+  adaptationSelection,
   captureSelection,
   collectionChild,
   collectionOrigin,
   isSampleRetake,
+  openAdaptation,
   pushCapture,
   pushPlan,
   pushSampleReview,
@@ -59,6 +63,7 @@ class CollectionPage {
   private snapshot: CollectionSnapshot | null = null;
   private capture: CapturePanel | null = null;
   private review: SampleReview | null = null;
+  private job: AdaptationPanel | null = null;
   private reviewRecovery: SampleRecovery | null = null;
   private selectedPlanId: string | null = null;
   private pending: CollectionMutation | null = null;
@@ -105,6 +110,7 @@ class CollectionPage {
         const id = isUuid(selection.childId) ? selection.childId.toLowerCase() : null;
         if (id === collectionChild(location.search)) return;
         this.reviewRecovery = null;
+        clearAdaptationRecovery();
         this.suspend();
         location.replace(selectionPath(id));
       });
@@ -128,6 +134,8 @@ class CollectionPage {
     this.capture = null;
     this.review?.dispose();
     this.review = null;
+    this.job?.dispose();
+    this.job = null;
     this.binding?.request.abort();
     this.binding = null;
     this.snapshot = null;
@@ -147,13 +155,20 @@ class CollectionPage {
 
   private result(snapshot: CollectionSnapshot): void {
     this.snapshot = snapshot;
+    this.scheduleSessionCheck(snapshot.session);
+  }
+
+  private scheduleSessionCheck(session: CollectionSnapshot["session"]): void {
     window.clearTimeout(this.timer);
-    const delay =
-      Date.parse(snapshot.session.sessionExpiresAt) - Date.parse(snapshot.session.serverTime);
+    const delay = Date.parse(session.sessionExpiresAt) - Date.parse(session.serverTime);
     this.timer = window.setTimeout(() => void this.load(), Math.min(delay, 2147483647));
   }
 
   private async verifySession(): Promise<void> {
+    if (this.job) {
+      await this.job.refresh();
+      return;
+    }
     if (this.review) {
       await this.review.verifyAccess();
       return;
@@ -175,11 +190,14 @@ class CollectionPage {
   private fail(error: unknown): void {
     const status = statusOf(error);
     if ([401, 403, 404, 409, 410].includes(status)) this.reviewRecovery = null;
+    if ([401, 403, 404, 410].includes(status)) clearAdaptationRecovery();
     this.clear();
     this.message =
-      status === 404 && captureSelection(location.search)?.samples
-        ? "当前会话已无法查看这份草稿的样本，请核对采集授权。"
-        : messageOf(error);
+      [404, 410].includes(status) && adaptationSelection(location.search)
+        ? "当前会话无法查看适配任务，请核对儿童和适配授权。"
+        : status === 404 && captureSelection(location.search)?.samples
+          ? "当前会话已无法查看这份草稿的样本，请核对采集授权。"
+          : messageOf(error);
     this.retryRead = true;
     this.render();
   }
@@ -189,9 +207,15 @@ class CollectionPage {
     this.leaving = false;
     const childId = collectionChild(location.search);
     const target = captureSelection(location.search);
-    this.plan = showingPlan(childId) || Boolean(childId && target);
+    const adaptation = adaptationSelection(location.search);
+    this.plan = showingPlan(childId) || Boolean(childId && (target || adaptation));
     if (!childId || document.hidden) {
       if (!childId) this.message = "请从已核对儿童的对话页打开语音档案。";
+      this.render(focus);
+      return;
+    }
+    if (adaptation && !adaptation.jobId) {
+      this.message = "适配任务链接无效，请返回采集计划。";
       this.render(focus);
       return;
     }
@@ -200,6 +224,10 @@ class CollectionPage {
     this.message = "正在核对当前儿童的语音档案…";
     this.render(focus);
     try {
+      if (adaptation?.jobId) {
+        await this.enterAdaptation(binding, adaptation.collectionId, adaptation.jobId);
+        return;
+      }
       const snapshot = await loadCollection(childId, binding.request.signal);
       if (!this.current(binding)) return;
       const recovery = this.reviewRecovery;
@@ -260,7 +288,7 @@ class CollectionPage {
   }
 
   private back(): void {
-    if (captureSelection(location.search)) {
+    if (adaptationSelection(location.search) || captureSelection(location.search)) {
       this.finishCapture();
       return;
     }
@@ -439,6 +467,38 @@ class CollectionPage {
     void this.load(true);
   }
 
+  private openJob(binding: Binding, collectionId: string, jobId: string, replace = false): void {
+    if (!this.current(binding) || this.leaving) return;
+    openAdaptation(binding.childId, collectionId, jobId, replace);
+    void this.load(true);
+  }
+
+  private async enterAdaptation(
+    binding: Binding,
+    collectionId: string | null,
+    jobId: string,
+  ): Promise<void> {
+    const search = location.search;
+    const current = () => this.current(binding) && location.search === search;
+    const session = await checkSession(binding.childId, binding.request.signal);
+    if (!current()) return;
+    this.scheduleSessionCheck(session);
+    this.message = "";
+    this.job = new AdaptationPanel(
+      controls.job,
+      { childId: binding.childId, collectionId, jobId },
+      session.sessionId,
+      {
+        current,
+        invalid: (error) => this.fail(error),
+        leave: () => this.leave(),
+        open: (job) => this.openJob(binding, job.collectionId, job.jobId, true),
+      },
+    );
+    this.render();
+    void this.job.refresh();
+  }
+
   private async enterReview(
     draft: CollectionView,
     binding: Binding,
@@ -476,6 +536,7 @@ class CollectionPage {
         recover: (pending) => {
           this.reviewRecovery = pending;
         },
+        openAdaptation: (jobId) => this.openJob(binding, context.collection.collectionId, jobId),
       },
       this.reviewRecovery,
     );
@@ -567,6 +628,13 @@ class CollectionPage {
     if (this.capture) return;
     const target = captureSelection(location.search);
     const childId = collectionChild(location.search);
+    if (adaptationSelection(location.search)) {
+      showScreen("adaptation", focus);
+      if (childId && collectionOrigin(childId) === "samples")
+        controls.back.setAttribute("aria-label", "返回样本确认");
+      showFeedback(this.message, this.retryRead);
+      return;
+    }
     if (target?.samples && childId) {
       showScreen("samples", focus);
       if (collectionOrigin(childId) === "capture")
