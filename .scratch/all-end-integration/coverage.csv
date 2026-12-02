@@ -17,7 +17,7 @@
 统一规则,INT-16,,冻结/批准/灰度状态用本地布尔和复选框模拟；后台用资源版本、独立审核人、证据快照、调度器回执和审计；复选框不能代替检测；上线阻断,54,未实现或未验收,
 业务流程,FL-01,,A01→A02→A03→A04→A05→C01；成人认证→监护关系验证→必要同意→创建档案及关系事务；任一步失败保留非敏感草稿，不显示完成；拒绝可选用途仍可用基础表达,02,未实现或未验收,
 业务流程,FL-02,,C01→C02→C03→C04↔C05→C06→H08；上传已提交片段→ASR原文→用户确认文本版本→TTS播放回执→记录；取消不接受迟到识别；断连不自动外放；rawText永不被纠正覆盖,11,未实现或未验收,
-业务流程,FL-03,,B01至B06↔H07→M03/M02；采集批次→质量检查→样本确认→适配Job→验证→候选RecognitionProfile→启用；样本不足不可提交；任务失败保留合格样本；停用模型不等于删除样本,19,儿童采集至实际候选档案已联动；H07、启用、派生端和正式儿童样本待验,docs/product/personal-adaptation.md
+业务流程,FL-03,,B01至B06↔H07→M03/M02；采集批次→质量检查→样本确认→适配Job→验证→候选RecognitionProfile→启用；样本不足不可提交；任务失败保留合格样本；停用模型不等于删除样本,19,儿童采集、实际候选、监护人启停和真实表达推理已联动；H07页面、派生端和正式儿童条件待验,docs/product/personal-adaptation.md；docs/product/recognition-profiles.md
 业务流程,FL-04,,G01→G02→G03→G04→可选G05/G06；独立合成同意→样本→VoiceJob→安全验证→ready→监护人启用→保存默认声线；未ready不可选；拒绝或撤回仍有预设声线；复用B音频再次验用途,23,未实现或未验收,
 业务流程,FL-05,,T08/H05/K03→D01至D08/E03→H01/H04/T01/K04；草稿→发布快照→排程实例→儿童接收→会话/题目结果→完成事件→统计及奖励；编辑冲突409；部分分发逐人记录；未同步不能发已到账奖励,30,未实现或未验收,
 业务流程,FL-06,,T03→T04→T05/T06→T07→H06/K02；评估任务→逐题答案→计算结果→草稿→独立复核→签发不可变快照→通知；取消终态；不把示例五题结果折算为临床评分；家长记录另存,46,未实现或未验收,
@@ -120,7 +120,7 @@
 接口,API-32,,"POST /collections/{collectionId}/build；purpose,consentId,expectedRevision；202 jobId；最低有效样本规则来自已批准配置；用途再次检查；B05 B06 G03 H07",18,识别适配样本策略、确认提交与实际入队通过；声线用途和正式门槛待验,docs/product/personal-adaptation.md
 接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,识别适配实际阶段、终态和撤回限制已联动；声线及其他未接类型待验,docs/reviews/authorization-flow.md；docs/product/recording-uploads.md；docs/product/expression-recognition.md；docs/product/personal-adaptation.md
 接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,表达识别重试和档案取消、关联重试、失权拒绝已验；其余任务类型继续覆盖,docs/product/expression-recognition.md；docs/product/personal-adaptation.md
-接口,API-35,,"GET/PATCH /children/{childId}/recognition-profile；PATCH active,expectedRevision；RecognitionProfile；停用不删样本；授权失效不可恢复；H07 B06 K02",19,未实现或未验收,
+接口,API-35,,"GET/PATCH /children/{childId}/recognition-profile；PATCH active,expectedRevision；RecognitionProfile；停用不删样本；授权失效不可恢复；H07 B06 K02",19,监护人启停、真实推理切换及撤回拒绝通过；H07与K02页面及机构真实授权待验,docs/product/recognition-profiles.md
 接口,API-36,,GET /children/{childId}/voices；无；VoiceProfile[]+selectedVoiceId；仅本人个人声线与预设；未ready返回disabledReason；G04,23,已有真实可用性驱动的普通话预设；个人声线待验,docs/product/expression-playback.md
 接口,API-37,,"PUT /children/{childId}/selected-voice；voiceId,voiceVersion,expectedRevision；voiceId,voiceVersion,revision；试听不触发此接口；拒绝不可用/失权声线；G04",23,未实现或未验收,
 接口,API-38,,"GET/POST /children/{childId}/plans；GET status?,cursor?；POST goal,tasks,startDate,endDate,timezone,derivedFrom?；PlanVersion[]或201 draft；所有端共用同一计划服务；创建不发布；H05 T08 K03",25,未实现或未验收,
@@ -314,12 +314,12 @@
 模块,CH-B05-04,B05,B05-M04 继续采集；点击继续采集；回到下一条未完成任务；目标 B03；不足条件时提示还需采集,17,未实现或未验收,
 补充状态,B05-S1,B05,试听当前样本；妈妈 · 2.4秒（原图示例）；播放 / 暂停互斥；可重录此条或移除；移除后合格样本数减少；确认这条 → B05；重新录制,17,实际原音的播放暂停继续以及移除重算已联动,docs/product/collection-samples.md
 补充状态,B05-S2,B05,还需要更多合格样本；达到算法要求后才能启动适配。；当前：12 / 60（参考图）；最低启动条件：待算法确认；可以保存进度，稍后继续；继续采集 → B03；保存稍后,17,接口验证无策略及样本不足均不可建模；样本不足页面和正式儿童策略待验,docs/product/personal-adaptation.md
-页面,REQ-B06,B06,模型适配中,18,真实任务、返回恢复、取消重试和失权通过联动；生效档案与正式儿童条件待验,docs/product/personal-adaptation.md
+页面,REQ-B06,B06,模型适配中,18,实际任务和启停就绪界面已联动；档案二级入口与正式儿童条件待验,docs/product/personal-adaptation.md；docs/product/recognition-profiles.md
 模块,CH-B06-01,B06,B06-M01 适配进度环；任务状态轮询/推送；进度只跟随服务端真实值；目标 B06-S1；无百分比时显示不确定加载，不伪造78%,18,实际训练阶段浏览器无百分比时显示未定量,docs/product/personal-adaptation.md
 模块,CH-B06-02,B06,B06-M02 分阶段状态；阶段回执更新；分析→建模→适配→验证；目标 B06；后一步不得早于前一步完成,18,实际样本、模型准备、训练和复测回执驱动界面,docs/product/personal-adaptation.md
 模块,CH-B06-03,B06,B06-M03 后台进行提示；点击返回；可后台等待，回访恢复进度；目标 C01；离开页面不取消服务端任务,18,运行中返回同一儿童的表达页，再从样本确认恢复同一任务,docs/product/personal-adaptation.md
 模块,CH-B06-04,B06,B06-M04 失败与重试（补充）；任务失败/连接中断；说明失败原因，保留样本重试；目标 B06-S2；重试幂等，不重复建档,18,实际评分失败保留样本，重试生成关联任务并重验授权；弱网回执待验,docs/product/personal-adaptation.md
-补充状态,B06-S1,B06,专属识别档案已就绪；模型完成验证后，可以开始使用。；✓ 特征分析完成；✓ 模型适配完成；✓ 服务端验证通过后启用；体验实时表达 → C01；查看档案,18,真实验证成功后写入候选；启用和正式适配效果待验,docs/product/personal-adaptation.md
+补充状态,B06-S1,B06,专属识别档案已就绪；模型完成验证后，可以开始使用。；✓ 特征分析完成；✓ 模型适配完成；✓ 服务端验证通过后启用；体验实时表达 → C01；查看档案,18,真实启用后才显示就绪并返回同一儿童表达；二级入口与正式效果待验,docs/product/recognition-profiles.md
 补充状态,B06-S2,B06,适配暂未完成；网络或服务暂不可用，样本不会丢失。；保留已确认样本；重试使用同一任务标识；离开后可继续查看进度；重新查询 → B06；返回首页,18,真实失败说明、保留样本、取消和重试联动已验；弱网回执待验,docs/product/personal-adaptation.md
 页面,REQ-C01,C01,表达首页·待录音,07,场景和快捷短语已联动；录音、建档业务及完整底栏待验,docs/product/expression-scenes-page.md；docs/product/recording-uploads.md
 模块,CH-C01-01,C01,C01-M01 交流场景选择与管理；点击场景下拉/齿轮；选择日常/学校/家庭/购物/医院/公园/交通/就餐；支持新增场景，切换后回表达首页；目标 C01-S1；场景仅辅助识别，不强行改写原意,07,接口与隔离浏览器通过,docs/product/expression-scenes-page.md
@@ -561,7 +561,7 @@
 来源追溯,REQ-H06/states,H06,默认、周期选中、家庭记录空/非空、编辑弹层、校验错误、导出。标题右侧不再显示体验设置齿轮；不提供动效调试入口。,46,原型来源，按统一规则取舍,
 来源追溯,REQ-H06/accept,H06,家庭记录保存后在相同孩子可见、切换孩子不串记录；空内容不能保存；导出文件为可读取 JSON；返回与底部导航可用。,46,原型来源，按统一规则取舍,
 来源追溯,REQ-H06/gap,H06,上周标签当前未切换真实报告，主卡仍显示本周示例；专业报告对象目前为全局样例，不是每孩子独立版本。PDF报告下载、按周期导出、签发身份与报告锁定均未接入。,46,原型来源，按统一规则取舍,
-页面,REQ-H07,H07,语音档案管理,19,未实现或未验收,
+页面,REQ-H07,H07,语音档案管理,19,版本、启停、实际推理及撤回接口已验；页面和补采联动待验,docs/product/recognition-profiles.md
 来源追溯,REQ-H07/rules,H07,不授予麦克风权限则不得生成录音；录音在当前会话中，不自动上传或跨刷新保留。停止录音释放音轨；离开页面停止媒体。更新适配仅产生待连接服务请求，不能计时伪造训练完成。,19,原型来源，按统一规则取舍,
 来源追溯,REQ-H07/states,H07,启用/停用、录音待开始/权限失败/录音中/可试听、用途未确认/请求已保存。录音脉冲每1秒；按钮有按压反馈。,19,原型来源，按统一规则取舍,
 来源追溯,REQ-H07/accept,H07,权限拒绝不生成假音频；用途未勾选不提交；停用不删除样本。真实设备录音音质与识别效果需另行联调，不以界面演示通过代替。,19,原型来源，按统一规则取舍,
@@ -637,7 +637,7 @@
 页面,REQ-K02,K02,用户详情与个体模型,47,未实现或未验收,
 模块,CO-K02-01,K02,授权儿童列表；姓名、编号、计划状态、模型状态、打开详情；列表目前来自本机 children，未按真实服务端授权过滤；打开详情设置当前 child 并跳转康复师 T02。,47,未实现或未验收,
 模块,CO-K02-02,K02,切换儿童；页头当前儿童按钮；打开孩子选择弹窗；选择后保存 child 并刷新本页摘要。取消不改变当前儿童。,47,未实现或未验收,
-模块,CO-K02-03,K02,当前儿童摘要；头像、姓名、授权范围与模型状态；显示固定“训练进度与计划摘要”及共享 profile 版本和启停状态；仅为设计展示，尚非真实逐人模型映射。,47,未实现或未验收,
+模块,CO-K02-03,K02,当前儿童摘要；头像、姓名、授权范围与模型状态；显示固定“训练进度与计划摘要”及共享 profile 版本和启停状态；仅为设计展示，尚非真实逐人模型映射。,47,服务端已提供按儿童区分的授权摘要；协同页面和机构联动待验,docs/product/recognition-profiles.md
 模块,CO-K02-04,K02,报告计划关联；查看报告、查看计划、新建跟进事项；报告入口到 T07，计划到 K03；新建事项关联当前儿童姓名并进入统一协同事项逻辑。,47,未实现或未验收,
 页面,REQ-K03,K03,训练计划管理,48,未实现或未验收,
 模块,CO-K03-01,K03,任务安排；添加、编辑、移除训练任务；修改名称、周天数、每日分钟；保存后设为草稿和自定义计划，不自动发布。移除即时修改本机计划，现无二次确认。,48,未实现或未验收,
