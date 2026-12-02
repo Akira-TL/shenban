@@ -28,6 +28,7 @@ def paired_score(runtime: WhisperRuntime, adapter: PeftModel, recordings: tuple[
 
 def execute(directory: Path, request: PersonalRun, recordings: tuple[RunAudio, ...]) -> None:
     torch.set_num_threads(request.thread_count)
+    publish(directory, "phase.json", PersonalPhase(phase="modeling"))
     runtime = WhisperRuntime(request.model, device=request.device)
     for recording in recordings:
         audio = prepare_audio(recording.path.read_bytes())

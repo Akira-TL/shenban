@@ -12,10 +12,7 @@ from shenban.product.expression_sessions.models import ExpressionSession
 from shenban.product.expression_sessions.recognition.models import (
     ExpectedVersion,
     InferenceAccepted,
-    RecognitionJob,
-    RetryVersion,
 )
-from shenban.product.expression_sessions.recognition.repository import missing
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
 from shenban.product.expression_sessions.recognition.worker import maintain
 from shenban.product.responses import ApiReply, response_meta
@@ -59,31 +56,6 @@ def mount_recognition(router: APIRouter, access: ProductAccess, service: Express
             meta.request_id,
         )
         meta.operation_id, meta.server_time = str(idempotency_key), access.clock()
-        return ApiReply(data=data, meta=meta)
-
-    @recognition.post("/jobs/{job_id}/retry", status_code=202)
-    def retry(
-        job_id: UUID,
-        body: RetryVersion,
-        request: Request,
-        response: Response,
-        idempotency_key: Operation,
-    ) -> ApiReply[RecognitionJob]:
-        session = access.write(request)
-        meta = response_meta(response, access.clock)
-        accepted, _ = service.enqueue(
-            session,
-            job_id,
-            body.expected_revision,
-            idempotency_key,
-            meta.request_id,
-            retry=True,
-            reason=body.reason,
-        )
-        data = service.job(session, accepted.inference_job_id)
-        if data is None:
-            raise missing()
-        meta.revision, meta.operation_id, meta.server_time = data.revision, str(idempotency_key), access.clock()
         return ApiReply(data=data, meta=meta)
 
     @recognition.post("/expression-sessions/{session_id}/cancel")

@@ -37,7 +37,7 @@ class PersonalRun(Record):
 
 
 class PersonalPhase(Record):
-    phase: Literal["training", "validating"]
+    phase: Literal["modeling", "training", "validating"]
 
 
 class PairedScore(Record):

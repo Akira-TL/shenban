@@ -4,6 +4,9 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Request, Response
 
 from shenban.product.access import ProductAccess
+from shenban.product.adaptation.models import AdaptationCommand, AdaptationJob
+from shenban.product.adaptation.service import Adaptation
+from shenban.product.collections.routes import operation_key
 from shenban.product.collections.samples.models import QualityJob
 from shenban.product.collections.samples.service import Samples
 from shenban.product.consents.issuance.models import ConsentPolicySnapshot
@@ -11,7 +14,8 @@ from shenban.product.consents.issuance.routes import mount_consent_issuance
 from shenban.product.consents.models import ConsentImpactJob, RevokeConsent, RevokedConsent
 from shenban.product.consents.service import ConsentService
 from shenban.product.expression_records.deletion import ExpressionRecordRemovals, RecordRemovalJob
-from shenban.product.expression_sessions.recognition.models import RecognitionJob
+from shenban.product.expression_sessions.recognition.models import RecognitionJob, RetryVersion
+from shenban.product.expression_sessions.recognition.repository import missing
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
 from shenban.product.recording_uploads.jobs import read_job
 from shenban.product.recording_uploads.models import RecordingDeletionJob, RecordingJob
@@ -24,6 +28,7 @@ def mount_consents(
     recognition: ExpressionRecognition,
     record_removals: ExpressionRecordRemovals,
     samples: Samples,
+    adaptation: Adaptation,
 ) -> None:
     service = ConsentService(access.settings, access.clock)
     mount_consent_issuance(router, access)
@@ -47,16 +52,55 @@ def mount_consents(
     def impact_job(
         job_id: UUID, request: Request, response: Response
     ) -> ApiReply[
-        ConsentImpactJob | RecordingJob | RecordingDeletionJob | RecognitionJob | RecordRemovalJob | QualityJob
+        ConsentImpactJob
+        | RecordingJob
+        | RecordingDeletionJob
+        | RecognitionJob
+        | RecordRemovalJob
+        | QualityJob
+        | AdaptationJob
     ]:
         session = access.session(request)
         value = (
             recognition.job(session, job_id)
             or record_removals.job(session, job_id)
             or samples.job(session, job_id)
+            or adaptation.job(session, job_id)
             or read_job(access, service, session, str(job_id))
         )
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
+
+    @router.post("/jobs/{job_id}/retry", status_code=202)
+    def retry_job(
+        job_id: UUID,
+        body: RetryVersion,
+        request: Request,
+        response: Response,
+        idempotency_key: Annotated[UUID, Header()],
+    ) -> ApiReply[RecognitionJob | AdaptationJob]:
+        session = access.write(request)
+        meta = response_meta(response, access.clock)
+        data: RecognitionJob | AdaptationJob | None
+        if adaptation.job(session, job_id) is not None:
+            command = AdaptationCommand(expected_revision=body.expected_revision, reason=body.reason)
+            key = operation_key(request, idempotency_key)
+            data = adaptation.command(session, job_id, "retry", command, key, meta.request_id)
+            adaptation.wake.set()
+        else:
+            accepted, _ = recognition.enqueue(
+                session,
+                job_id,
+                body.expected_revision,
+                idempotency_key,
+                meta.request_id,
+                retry=True,
+                reason=body.reason,
+            )
+            data = recognition.job(session, accepted.inference_job_id)
+            if data is None:
+                raise missing()
+        meta.revision, meta.operation_id, meta.server_time = data.revision, str(idempotency_key), access.clock()
+        return ApiReply(data=data, meta=meta)
 
     @router.get("/consents/{consent_id}/policy")
     def policy(consent_id: UUID, request: Request, response: Response) -> ApiReply[ConsentPolicySnapshot]:
