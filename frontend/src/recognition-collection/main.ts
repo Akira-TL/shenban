@@ -1,0 +1,388 @@
+import "@fontsource-variable/noto-sans-sc";
+import "@phosphor-icons/web/duotone/style.css";
+import "./styles.css";
+import heroUrl from "../../../docs/design/child-collection/b01-hero.png?url";
+import { parseChildSelection, selectionPath } from "../child-context/selection.ts";
+import { WorkspaceError } from "../child-workspace/session.ts";
+import { sameId } from "../grants/api/primitives.ts";
+import { isUuid } from "../member-invitations/primitives.ts";
+import { checkSession, CollectionError, loadCollection, writeCollection } from "./api.ts";
+import type { CollectionSnapshot } from "./api.ts";
+import type { CollectionMutation, CollectionView } from "./contracts.ts";
+import { collectionChild, pushPlan, returnToExpression, showingPlan } from "./routes.ts";
+import {
+  closeDialog,
+  confirmDiscard,
+  controls,
+  showDraft,
+  showDraftCard,
+  showFeedback,
+  showPlans,
+  showScreen,
+} from "./view.ts";
+
+interface Binding {
+  readonly childId: string;
+  readonly request: AbortController;
+}
+
+function statusOf(error: unknown): number {
+  return error instanceof CollectionError || error instanceof WorkspaceError ? error.status : 0;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof CollectionError || error instanceof WorkspaceError
+    ? error.message
+    : "采集服务暂不可用，请检查网络后重新读取。";
+}
+
+class CollectionPage {
+  private binding: Binding | null = null;
+  private snapshot: CollectionSnapshot | null = null;
+  private selectedPlanId: string | null = null;
+  private pending: CollectionMutation | null = null;
+  private plan = false;
+  private busy = false;
+  private leaving = false;
+  private message = "";
+  private retryRead = false;
+  private timer: number | undefined;
+
+  constructor() {
+    controls.hero.src = heroUrl;
+    controls.back.addEventListener("click", () => this.back());
+    controls.later.addEventListener("click", () => this.leave());
+    controls.retry.addEventListener("click", () => void this.load());
+    controls.primary.addEventListener("click", () => this.primaryAction());
+    controls.selection.addEventListener("change", () => {
+      this.selectedPlanId = controls.selection.value;
+      this.render();
+    });
+    window.addEventListener("popstate", () => void this.load(true));
+    window.addEventListener("pagehide", () => this.suspend());
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted && !document.hidden && !this.binding) void this.load();
+    });
+    window.addEventListener("focus", () => void this.verifySession());
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.suspend();
+      else if (!this.binding) void this.load();
+    });
+    this.watchSelection();
+    void this.load();
+  }
+
+  private watchSelection(): void {
+    try {
+      const channel = new BroadcastChannel("shenban.child-context");
+      channel.addEventListener("message", (event: MessageEvent<unknown>) => {
+        const selection = parseChildSelection(event.data);
+        if (event.origin !== location.origin || !selection) return;
+        const id = isUuid(selection.childId) ? selection.childId.toLowerCase() : null;
+        if (id === collectionChild(location.search)) return;
+        this.suspend();
+        location.replace(selectionPath(id));
+      });
+      window.addEventListener("pagehide", (event) => {
+        if (!event.persisted) channel.close();
+      });
+    } catch {}
+  }
+
+  private current(binding: Binding): boolean {
+    return (
+      this.binding === binding &&
+      !document.hidden &&
+      !binding.request.signal.aborted &&
+      collectionChild(location.search) === binding.childId
+    );
+  }
+
+  private clear(): void {
+    this.binding?.request.abort();
+    this.binding = null;
+    this.snapshot = null;
+    this.selectedPlanId = null;
+    this.pending = null;
+    this.busy = false;
+    this.message = "";
+    this.retryRead = false;
+    window.clearTimeout(this.timer);
+    closeDialog();
+  }
+
+  private suspend(): void {
+    this.clear();
+    this.render();
+  }
+
+  private result(snapshot: CollectionSnapshot): void {
+    this.snapshot = snapshot;
+    window.clearTimeout(this.timer);
+    const delay =
+      Date.parse(snapshot.session.sessionExpiresAt) - Date.parse(snapshot.session.serverTime);
+    this.timer = window.setTimeout(() => void this.load(), Math.min(delay, 2147483647));
+  }
+
+  private async verifySession(): Promise<void> {
+    const binding = this.binding;
+    const snapshot = this.snapshot;
+    if (!binding || !snapshot || !this.current(binding)) return;
+    try {
+      await checkSession(binding.childId, binding.request.signal, snapshot.session.sessionId);
+    } catch (error) {
+      if (this.current(binding) && [401, 403, 404].includes(statusOf(error))) this.fail(error);
+    }
+  }
+
+  private fail(error: unknown): void {
+    this.clear();
+    this.message = messageOf(error);
+    this.retryRead = true;
+    this.render();
+  }
+
+  private async load(focus = false, message = ""): Promise<void> {
+    this.clear();
+    this.leaving = false;
+    const childId = collectionChild(location.search);
+    this.plan = showingPlan(childId);
+    showScreen(this.plan, focus);
+    if (!childId || document.hidden) {
+      if (!childId) this.message = "请从已核对儿童的对话页打开语音档案。";
+      this.render();
+      return;
+    }
+    const binding: Binding = { childId, request: new AbortController() };
+    this.binding = binding;
+    this.message = "正在核对当前儿童的语音档案…";
+    this.render();
+    try {
+      const snapshot = await loadCollection(childId, binding.request.signal);
+      if (!this.current(binding)) return;
+      this.result(snapshot);
+      this.selectedPlanId =
+        this.draftPlan?.collectionPlanVersionId ??
+        snapshot.directory.plans[0]?.collectionPlanVersionId ??
+        null;
+      this.message = message;
+      this.render();
+    } catch (error) {
+      if (this.current(binding)) this.fail(error);
+    }
+  }
+
+  private get draftPlan() {
+    const snapshot = this.snapshot;
+    const draft = snapshot?.draft;
+    return draft && snapshot
+      ? (snapshot.directory.plans.find((item) =>
+          sameId(item.collectionPlanVersionId, draft.collectionPlanVersionId),
+        ) ?? null)
+      : null;
+  }
+
+  private get selectedPlan() {
+    return (
+      this.snapshot?.directory.plans.find(
+        (item) => item.collectionPlanVersionId === this.selectedPlanId,
+      ) ?? null
+    );
+  }
+
+  private openPlan(): void {
+    const binding = this.binding;
+    if (this.plan || this.pending || !this.snapshot || !binding || !this.current(binding)) return;
+    pushPlan(binding.childId);
+    void this.load(true);
+  }
+
+  private back(): void {
+    if (!this.plan) {
+      this.leave();
+      return;
+    }
+    if (this.leaving) return;
+    this.leaving = true;
+    this.suspend();
+    history.back();
+  }
+
+  private leave(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.suspend();
+    returnToExpression(collectionChild(location.search), this.plan);
+  }
+
+  private requestDiscard(draft: CollectionView): void {
+    if (this.pending || this.busy || this.snapshot?.draft !== draft) return;
+    confirmDiscard(draft, this.draftPlan, () => {
+      void this.mutate({ action: "discard", draft, key: crypto.randomUUID() });
+    });
+  }
+
+  private primaryAction(): void {
+    if (this.busy || this.leaving) return;
+    if (this.pending) {
+      void this.mutate(this.pending);
+      return;
+    }
+    if (!this.plan) {
+      this.openPlan();
+      return;
+    }
+    if (!this.snapshot) return;
+    const { draft, directory } = this.snapshot;
+    if (draft) {
+      void this.reopenDraft(draft);
+      return;
+    }
+    const plan = this.selectedPlan;
+    if (directory.consentId && plan) {
+      void this.mutate({
+        action: "create",
+        key: crypto.randomUUID(),
+        planId: plan.collectionPlanVersionId,
+        consentId: directory.consentId,
+      });
+    }
+  }
+
+  private async reopenDraft(draft: CollectionView): Promise<void> {
+    const binding = this.binding;
+    const previous = this.snapshot;
+    if (!binding || !previous || !this.current(binding)) return;
+    this.busy = true;
+    this.message = "正在核对这份采集草稿…";
+    this.render();
+    let reopened: CollectionView | null = null;
+    try {
+      const snapshot = await loadCollection(binding.childId, binding.request.signal);
+      if (!this.current(binding)) return;
+      if (!sameId(previous.session.sessionId, snapshot.session.sessionId))
+        throw new CollectionError("会话已变化，请重新核对当前儿童。", 401);
+      this.result(snapshot);
+      this.selectedPlanId =
+        this.draftPlan?.collectionPlanVersionId ??
+        snapshot.directory.plans[0]?.collectionPlanVersionId ??
+        null;
+      const current = snapshot.draft;
+      this.message = "";
+      if (current && sameId(draft.collectionId, current.collectionId)) reopened = current;
+      else this.message = "原草稿已不可用，请核对当前采集状态。";
+    } catch (error) {
+      if (this.current(binding)) this.fail(error);
+    } finally {
+      if (this.current(binding)) {
+        this.busy = false;
+        this.render();
+        if (reopened) {
+          controls.primary.focus({ preventScroll: true });
+          showDraft(reopened, this.draftPlan);
+        }
+      }
+    }
+  }
+
+  private async mutate(operation: CollectionMutation): Promise<void> {
+    const binding = this.binding;
+    const snapshot = this.snapshot;
+    if (!binding || !snapshot || !this.current(binding) || this.busy) return;
+    const retry = this.pending === operation;
+    this.busy = true;
+    this.message = operation.action === "create" ? "正在建立采集草稿…" : "正在清除采集草稿…";
+    this.render();
+    const signal = binding.request.signal;
+    const sessionId = snapshot.session.sessionId;
+    let received = false;
+    try {
+      const session = await checkSession(binding.childId, signal, sessionId);
+      if (!this.current(binding)) return;
+      const result = await writeCollection(binding.childId, operation, session.csrfToken, signal);
+      received = true;
+      const confirmed = await checkSession(binding.childId, signal, sessionId);
+      if (!this.current(binding)) return;
+      this.pending = null;
+      if (operation.action === "create" && result.status === "discarded") {
+        void this.load(false, "原操作对应的草稿已被清除，请核对当前采集状态。");
+        return;
+      }
+      this.result({
+        ...snapshot,
+        session: confirmed,
+        draft: result.status === "draft" ? result : null,
+      });
+      this.message = operation.action === "create" ? "采集草稿已建立。" : "采集草稿已清除。";
+    } catch (error) {
+      if (!this.current(binding)) return;
+      const status = statusOf(error);
+      if (status === 401 || status === 403) this.fail(error);
+      else if ([404, 409, 410, 422].includes(status)) void this.load(false, messageOf(error));
+      else {
+        const uncertain =
+          retry || received || (error instanceof CollectionError && error.outcomeUnknown);
+        this.pending = uncertain ? operation : null;
+        this.message = uncertain
+          ? "本次操作结果暂无法核对。可以重试同一次操作。"
+          : messageOf(error);
+      }
+    } finally {
+      if (this.current(binding)) {
+        this.busy = false;
+        this.render();
+      }
+    }
+  }
+
+  private primaryLabel(): string {
+    if (this.pending) return this.pending.action === "create" ? "重试建立草稿" : "重试清除草稿";
+    if (!this.snapshot) return "";
+    if (!this.plan) return "查看采集计划";
+    if (this.snapshot.draft) return "查看采集草稿";
+    return this.snapshot.directory.consentId && this.selectedPlan ? "建立采集草稿" : "";
+  }
+
+  private availability(): string {
+    const snapshot = this.snapshot;
+    if (!snapshot) return "";
+    const missing = !snapshot.directory.plans.length;
+    if (!snapshot.directory.consentId) {
+      return missing
+        ? "当前儿童没有有效的识别采集授权，也暂无适用的已审核计划。"
+        : "当前儿童没有有效的识别采集授权。可以查看计划，请由监护人核对授权后再建立草稿。";
+    }
+    if (snapshot.draft && !this.draftPlan) return "这份草稿关联的计划版本当前不可用。";
+    if (missing) return "暂无适用于当前儿童的已审核采集计划。";
+    if (this.plan && snapshot.draft && this.selectedPlan !== this.draftPlan)
+      return "已有一份采集草稿。打开草稿可查看它所用的计划。";
+    return "";
+  }
+
+  private render(): void {
+    const draft = this.snapshot?.draft ?? null;
+    const locked = this.busy || this.pending !== null;
+    showDraftCard(
+      this.plan ? null : draft,
+      this.draftPlan,
+      locked,
+      () => this.openPlan(),
+      () => {
+        if (draft) this.requestDiscard(draft);
+      },
+    );
+    showPlans(
+      this.plan ? (this.snapshot?.directory.plans ?? null) : null,
+      this.plan ? this.selectedPlan : null,
+      draft,
+      locked,
+    );
+    showFeedback(this.message || this.availability(), this.retryRead);
+    const label = this.primaryLabel();
+    controls.primary.textContent = label;
+    controls.primary.hidden = !label;
+    controls.primary.disabled = this.busy;
+  }
+}
+
+new CollectionPage();

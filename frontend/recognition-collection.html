@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>语音档案 · 声伴</title>
+  </head>
+  <body>
+    <main id="collection-page" class="collection-shell">
+      <header class="collection-header">
+        <button id="collection-back" class="back" type="button" aria-label="返回对话">
+          <i class="ph-duotone ph-caret-left" aria-hidden="true"></i>
+        </button>
+        <h1 id="collection-heading" tabindex="-1">语音档案</h1>
+      </header>
+
+      <section id="collection-profile" aria-labelledby="profile-intro">
+        <div class="intro">
+          <h2 id="profile-intro">让声伴熟悉你的发音</h2>
+          <p>可以分几次录音，随时休息</p>
+        </div>
+        <img id="collection-hero" class="hero" width="1774" height="887" alt="" />
+        <div class="benefits" aria-label="语音档案用途">
+          <button class="entry" type="button" data-benefit="recognition" aria-haspopup="dialog">
+            <i class="entry-icon ph-duotone ph-microphone" aria-hidden="true"></i>
+            <span>识别发音</span>
+            <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+          </button>
+          <button class="entry" type="button" data-benefit="practice" aria-haspopup="dialog">
+            <i class="entry-icon ph-duotone ph-chart-bar" aria-hidden="true"></i>
+            <span>练习建议</span>
+            <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+          </button>
+          <button class="entry" type="button" data-benefit="progress" aria-haspopup="dialog">
+            <i class="entry-icon ph-duotone ph-star" aria-hidden="true"></i>
+            <span>逐步完善</span>
+            <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+          </button>
+        </div>
+        <div id="collection-draft"></div>
+      </section>
+
+      <section id="collection-plan" aria-labelledby="plan-intro" hidden>
+        <ol class="stages" aria-label="采集计划阶段">
+          <li aria-current="step">采集录音</li>
+          <li>质量核对</li>
+          <li>档案更新</li>
+        </ol>
+        <div class="intro">
+          <h2 id="plan-intro">每次录一点，也很好</h2>
+          <p>可以随时暂停，之后继续</p>
+        </div>
+        <label id="collection-picker" class="plan-picker" hidden>
+          <span>采集计划</span>
+          <select id="collection-selection"></select>
+        </label>
+        <div id="collection-catalog"></div>
+      </section>
+
+      <div id="collection-state">
+        <p id="collection-feedback" role="status">正在核对当前儿童的语音档案…</p>
+        <button id="collection-retry" class="secondary" type="button" hidden>重新读取</button>
+      </div>
+      <footer class="collection-footer">
+        <button id="collection-primary" class="primary" type="button" hidden></button>
+        <button id="collection-later" class="later" type="button">稍后再说</button>
+      </footer>
+      <noscript>请启用 JavaScript 后查看语音档案。<a href="/">返回对话</a></noscript>
+    </main>
+
+    <dialog id="collection-dialog" aria-labelledby="collection-dialog-title">
+      <h2 id="collection-dialog-title" tabindex="-1"></h2>
+      <div id="collection-dialog-content"></div>
+      <div id="collection-dialog-actions" class="dialog-actions"></div>
+    </dialog>
+    <script type="module" src="/src/recognition-collection/main.ts"></script>
+  </body>
+</html>

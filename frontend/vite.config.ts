@@ -10,6 +10,9 @@ export default defineConfig({
         onboarding: fileURLToPath(new URL("./onboarding.html", import.meta.url)),
         children: fileURLToPath(new URL("./children.html", import.meta.url)),
         records: fileURLToPath(new URL("./expression-records.html", import.meta.url)),
+        recognitionCollection: fileURLToPath(
+          new URL("./recognition-collection.html", import.meta.url),
+        ),
         invitationAcceptance: fileURLToPath(
           new URL("./invitation-acceptance.html", import.meta.url),
         ),
