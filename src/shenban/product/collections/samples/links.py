@@ -11,9 +11,11 @@ def active_samples(connection: sqlite3.Connection, collection: UUID, now: dateti
         "JOIN product_recordings r USING(recording_id) "
         "JOIN recording_processing_jobs j USING(recording_id) JOIN recording_uploads u USING(upload_id) "
         "LEFT JOIN recording_test_capture_permits p ON p.permit_id=u.permit_id "
+        "LEFT JOIN product_collection_sample_removals removed ON removed.sample_id=s.sample_id "
         "WHERE c.collection_id=? AND r.status='ready' AND r.retention_until>? AND s.status='succeeded' "
         "AND json_extract(s.report_json,'$.status')='accepted' "
         "AND j.status='succeeded' AND u.state='ready' "
+        "AND removed.sample_id IS NULL "
         "AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL)) "
         "ORDER BY c.item_id",
         (str(collection), now.timestamp()),

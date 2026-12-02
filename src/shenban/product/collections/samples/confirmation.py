@@ -35,6 +35,8 @@ def confirm(
         source = attached_source(connection, binding, sample.recording_id, now, revision=row["recording_revision"])
         open_recording(access.settings, source).close()
         actor = scope.workspace.activity.actor_id
+        if repository.removal_operation(connection, actor, key) is not None:
+            raise mismatch()
         previous = repository.operation(connection, actor, key)
         if previous is not None:
             if previous.action != "confirm" or previous.digest != digest or previous.sample_id != identifier:

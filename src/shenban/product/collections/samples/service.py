@@ -111,6 +111,8 @@ class Samples:
                 connection, self.access, session, str(collection.child_id), purpose_for(collection.kind)
             )
             actor = authority.actor_id
+            if repository.removal_operation(connection, actor, key) is not None:
+                raise mismatch()
             previous = repository.operation(connection, actor, key)
             if previous is not None:
                 if previous.action != "submit" or previous.digest != digest:
@@ -120,13 +122,17 @@ class Samples:
                     raise missing()
                 return SampleAccepted(sample_id=previous.sample_id, quality_job_id=UUID(row["quality_job_id"]))
             existing = connection.execute(
-                "SELECT sample_id,quality_job_id,item_id,recording_id,created_by FROM product_collection_samples "
+                "SELECT s.sample_id,quality_job_id,item_id,recording_id,created_by,removed.sample_id "
+                "FROM product_collection_samples s "
+                "LEFT JOIN product_collection_sample_removals removed USING(sample_id) "
                 "WHERE collection_id=? AND attempt_id=?",
                 (str(identifier), str(body.attempt_id)),
             ).fetchone()
             if existing is not None:
-                if existing[2:] != (str(body.item_id), str(body.recording_id), actor):
+                if existing[2:5] != (str(body.item_id), str(body.recording_id), actor):
                     raise mismatch()
+                if existing[5] is not None:
+                    raise missing()
                 accepted = SampleAccepted(sample_id=UUID(existing[0]), quality_job_id=UUID(existing[1]))
             else:
                 ready = attached_source(connection, authority, body.recording_id, now)

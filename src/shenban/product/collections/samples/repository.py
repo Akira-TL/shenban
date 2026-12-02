@@ -54,6 +54,15 @@ CREATE TABLE IF NOT EXISTS product_collection_sample_operations (
     PRIMARY KEY(actor_id,operation_id),
     CHECK((action='confirm')=(confirmation_json IS NOT NULL))
 );
+CREATE TABLE IF NOT EXISTS product_collection_sample_removals (
+    sample_id TEXT PRIMARY KEY REFERENCES product_collection_samples(sample_id),
+    actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
+    operation_id TEXT NOT NULL,
+    request_digest TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    removed_at REAL NOT NULL,
+    UNIQUE(actor_id,operation_id)
+);
 """
 
 
@@ -110,12 +119,17 @@ def job_view(row: sqlite3.Row, *, confirmed: bool = False) -> QualityJob:
     )
 
 
-def sample_row(connection: sqlite3.Connection, identifier: UUID, *, job: bool = False) -> sqlite3.Row | None:
+def sample_row(
+    connection: sqlite3.Connection, identifier: UUID, *, job: bool = False, include_removed: bool = False
+) -> sqlite3.Row | None:
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
     column = "quality_job_id" if job else "sample_id"
     found: sqlite3.Row | None = cursor.execute(
-        f"SELECT * FROM product_collection_samples WHERE {column}=?", (str(identifier),)
+        "SELECT s.*, removed.sample_id IS NOT NULL AS removed FROM product_collection_samples s "
+        "LEFT JOIN product_collection_sample_removals removed USING(sample_id) "
+        f"WHERE s.{column}=? AND (? OR removed.sample_id IS NULL)",
+        (str(identifier), include_removed),
     ).fetchone()
     return found
 
@@ -126,8 +140,11 @@ def collection_samples(connection: sqlite3.Connection, collection: UUID, now: da
     selected = set(active_samples(connection, collection, now).values())
     rows = cursor.execute(
         "SELECT samples.*, samples.sequence=(SELECT MAX(attempt.sequence) FROM product_collection_samples attempt "
-        "WHERE attempt.collection_id=samples.collection_id AND attempt.item_id=samples.item_id) AS latest "
-        "FROM product_collection_samples samples WHERE samples.collection_id=? "
+        "LEFT JOIN product_collection_sample_removals removed_attempt ON removed_attempt.sample_id=attempt.sample_id "
+        "WHERE attempt.collection_id=samples.collection_id AND attempt.item_id=samples.item_id "
+        "AND removed_attempt.sample_id IS NULL) AS latest "
+        "FROM product_collection_samples samples LEFT JOIN product_collection_sample_removals removed USING(sample_id) "
+        "WHERE samples.collection_id=? AND removed.sample_id IS NULL "
         "AND (latest OR EXISTS (SELECT 1 FROM product_collection_confirmed_items c "
         "WHERE c.sample_id=samples.sample_id)) "
         "ORDER BY samples.sequence DESC",
@@ -158,6 +175,14 @@ def operation(connection: sqlite3.Connection, actor: str, key: UUID) -> Operatio
         return None
     confirmation = Confirmation.model_validate_json(row[3]) if row[3] is not None else None
     return Operation(row[0], row[1], UUID(row[2]), confirmation)
+
+
+def removal_operation(connection: sqlite3.Connection, actor: str, key: UUID) -> tuple[str, str] | None:
+    row = connection.execute(
+        "SELECT sample_id,request_digest FROM product_collection_sample_removals WHERE actor_id=? AND operation_id=?",
+        (actor, str(key)),
+    ).fetchone()
+    return (str(row[0]), str(row[1])) if row is not None else None
 
 
 def remember(connection: sqlite3.Connection, actor: str, key: UUID, result: Operation) -> None:

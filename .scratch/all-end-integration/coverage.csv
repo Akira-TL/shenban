@@ -182,7 +182,7 @@
 接口,API-94,,"GET /audit-events；query resourceId?,actorId?,start,end,cursor?；AuditEvent[]；按组织和权限过滤；敏感正文不进入通用审计列表；HME K05 M08",61,机构管理员真实审计查询与分页已验证；家庭和协同权限及页面未验收,docs/reviews/member-management-flow.md；6d82b3d
 接口,API-95,,"PATCH /voice-profiles/{voiceId}；enabled,guardianProofRef,expectedRevision；VoiceProfile；仅本人监护人启停；启用须ready且合成同意有效；停用中断新合成、不删除源样本，删除走API-74；G01 G03 G04",20,未实现或未验收,
 接口,API-96,,GET /report-versions/{reportVersionId}；无；ReportVersion完整快照；家长及协同角色仅可读授权已签发版本；查询历史版本不切换当前儿童上下文；H06 T07 K02 HMSG,46,未实现或未验收,
-接口,API-97,,"DELETE /samples/{sampleId}；expectedRevision,reason；204；解除该采集批次有效确认并重算数量；被已发布版本引用时保留历史快照；录音物理删除另走生命周期任务；B05 G03 H07",17,未实现或未验收,
+接口,API-97,,"DELETE /samples/{sampleId}；expectedRevision,reason；204；解除该采集批次有效确认并重算数量；被已发布版本引用时保留历史快照；录音物理删除另走生命周期任务；B05 G03 H07",17,实际移除重算版本冲突与历史原音保留已验；家长和声线入口待验,docs/product/collection-samples.md
 非功能,NFR-01,,敏感传输TLS；原音、照片、报告与声线密钥托管加密；最小权限服务账号；安全评审、权限用例、配置检查；不将秘密写入HTML或前端包,64,未实现或未验收,
 非功能,NFR-02,,撤回/到期后立即拒绝新访问，停止新的处理；缓存撤销广播目标≤5秒；请求级实时验权不依赖5秒缓存；在途音频流尽快关闭，已接收字节无法收回,05,未实现或未验收,
 非功能,NFR-03,,隐私政策明确数据类别、目的、处理者、期限、撤回和删除；儿童原音不用于通用训练默认勾选；Q02保留/删除期限未确认前不开放持久化生产采集；试验环境仅用合成或明确授权测试资料,66,未实现或未验收,

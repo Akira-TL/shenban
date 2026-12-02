@@ -7,6 +7,7 @@ from shenban.product.children.models import ConsentPurpose
 from shenban.product.collections.models import CollectionView
 from shenban.product.collections.plans.models import CollectionPlanVersion
 from shenban.product.collections.sample_quality.models import QualityReport
+from shenban.product.contents.models import Reason
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.scenes.models import Revision
 
@@ -65,6 +66,11 @@ class CaptureContext(FrozenModel):
 class ConfirmSample(FrozenModel):
     expected_revision: Revision
     replaces_sample_id: UUID | None = None
+
+
+class RemoveSample(FrozenModel):
+    expected_revision: Revision
+    reason: Reason
 
 
 class Confirmation(FrozenModel):

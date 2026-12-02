@@ -151,6 +151,51 @@ class SampleWorkflowTests(CaptureCase):
     def quality(self, child: ChildFixture, identifier: UUID) -> QualityJob:
         return ApiReply[QualityJob].model_validate_json(self.await_job(child, identifier).content).data
 
+    def test_removing_a_sample_decreases_the_count_without_deleting_the_uploaded_audio(self) -> None:
+        child, manifest, collection = self.approved_collection()
+        self.publish_rules(manifest)
+        self.permit(child)
+        waveform = pcm(50)
+        audio = self.upload(child, collection, waveform)
+        submitted = self.submit(child, collection, manifest.items[0].item_id, audio, uuid4())
+        sample = self.quality(child, submitted.quality_job_id).sample
+        path = f"/api/v1/samples/{sample.sample_id}"
+        entered = child.client.post(
+            path + "/confirm", json={"expectedRevision": sample.revision}, headers=child.headers()
+        )
+        self.assertEqual(entered.status_code, 200, entered.text)
+        current = ApiReply[Confirmation].model_validate_json(entered.content).data
+        self.assertEqual(current.confirmed_count, 1)
+        body = {"expectedRevision": current.sample.revision, "reason": "核对后移除这条采集样本"}
+
+        outsider = self.registered_child()
+        prohibited = outsider.client.request("DELETE", path, json=body, headers=outsider.headers())
+        self.assertEqual(prohibited.status_code, 404, prohibited.text)
+        outdated = child.client.request(
+            "DELETE", path, json={**body, "expectedRevision": sample.revision}, headers=child.headers()
+        )
+        self.assertEqual(outdated.status_code, 409, outdated.text)
+        self.assertEqual(self.capture(child, collection).collection.confirmed_item_ids, (sample.item_id,))
+        key = str(uuid4())
+        for _ in range(2):
+            removed = child.client.request("DELETE", path, json=body, headers=child.headers(key))
+            self.assertEqual(removed.status_code, 204, removed.text)
+            self.assertEqual(removed.content, b"")
+        after = self.capture(child, collection)
+        self.assertEqual(after.collection.confirmed_item_ids, ())
+        self.assertEqual(after.collection.revision, current.collection_revision + 1)
+        self.assertEqual(after.samples, ())
+        self.assertEqual(child.client.get(f"/api/v1/jobs/{submitted.quality_job_id}").status_code, 404)
+        restored = child.client.post(
+            path + "/confirm",
+            json={"expectedRevision": current.sample.revision},
+            headers=child.headers(),
+        )
+        self.assertEqual(restored.status_code, 404, restored.text)
+        media = child.client.get(f"/api/v1/recordings/{audio}/media?purpose=recognition_adaptation")
+        self.assertEqual(media.status_code, 200, media.text)
+        self.assertEqual(media.content, waveform)
+
     def test_passed_check_requires_explicit_confirmation_and_failed_retake_preserves_prior_sample(self) -> None:
         child, manifest, collection = self.approved_collection()
         self.publish_rules(manifest)
