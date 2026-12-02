@@ -55,7 +55,7 @@ export class FollowView {
   private readonly hold = new RecordingHold();
   private pointerId: number | null = null;
   private held = false;
-  private ignoreClick = false;
+  private ignoredClick: { pointerId: number; at: number } | null = null;
   private demoPath = "";
   private rendered = "";
 
@@ -108,11 +108,23 @@ export class FollowView {
 
   private bind(signal: AbortSignal): void {
     const events = { signal };
-    this.mic.addEventListener(
+    window.addEventListener("pointerdown", () => (this.ignoredClick = null), {
+      capture: true,
+      signal,
+    });
+    window.addEventListener(
       "click",
       (event) => {
-        if (this.ignoreClick && event.detail > 0) event.stopImmediatePropagation();
-        this.ignoreClick = false;
+        const ended = this.ignoredClick;
+        if (!ended || event.detail === 0) return;
+        if (performance.now() - ended.at > 500) {
+          this.ignoredClick = null;
+          return;
+        }
+        if ("pointerId" in event && event.pointerId !== ended.pointerId) return;
+        this.ignoredClick = null;
+        event.preventDefault();
+        event.stopImmediatePropagation();
       },
       { capture: true, signal },
     );
@@ -151,7 +163,6 @@ export class FollowView {
 
   private press(event: PointerEvent): void {
     if (!event.isPrimary || event.button !== 0) return;
-    this.ignoreClick = false;
     if (
       this.flow.quality ||
       this.hold.active ||
@@ -176,7 +187,9 @@ export class FollowView {
     const result = this.hold.release(event, cancelled);
     if (!result) return;
     const held = this.held;
-    this.ignoreClick = held || result === "discard";
+    if (held || result === "discard") {
+      this.ignoredClick = { pointerId: event.pointerId, at: performance.now() };
+    }
     this.resetGesture();
     if (result === "discard") this.flow.recording.interrupt("已取消这段录音。", "cancelled");
     else if (held) void this.flow.recording.finish();
