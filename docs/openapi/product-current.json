@@ -1899,7 +1899,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__QualityJob__"
+                  "$ref": "#/components/schemas/ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__QualityJob__AdaptationJob__"
                 }
               }
             }
@@ -9258,7 +9258,107 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiReply_RecognitionJob_"
+                  "$ref": "#/components/schemas/ApiReply_Union_RecognitionJob__AdaptationJob__"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/cancel": {
+      "post": {
+        "summary": "Cancel",
+        "operationId": "cancel_api_v1_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdaptationCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_AdaptationJob_"
                 }
               }
             }
@@ -9916,6 +10016,184 @@
         }
       }
     },
+    "/api/v1/collections/{collection_id}/build": {
+      "get": {
+        "summary": "Preview",
+        "operationId": "preview_api_v1_collections__collection_id__build_get",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_BuildPreview_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Build",
+        "operationId": "build_api_v1_collections__collection_id__build_post",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuildRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_Accepted_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/collections/{collection_id}/samples": {
       "post": {
         "summary": "Submit",
@@ -10335,6 +10613,21 @@
         ],
         "title": "AcceptInvitation"
       },
+      "Accepted": {
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Jobid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jobId"
+        ],
+        "title": "Accepted"
+      },
       "ActivateChild": {
         "properties": {
           "childId": {
@@ -10354,6 +10647,174 @@
           "confirmed"
         ],
         "title": "ActivateChild"
+      },
+      "AdaptationCommand": {
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedRevision"
+        ],
+        "title": "AdaptationCommand"
+      },
+      "AdaptationJob": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "recognition_adaptation",
+            "title": "Kind",
+            "default": "recognition_adaptation"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Jobid"
+          },
+          "collectionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Collectionid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "consentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consentid"
+          },
+          "inputSnapshot": {
+            "$ref": "#/components/schemas/InputSummary"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "cancelling",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "preparing",
+                  "modeling",
+                  "training",
+                  "validating"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase"
+          },
+          "progress": {
+            "type": "null",
+            "title": "Progress"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "parentJobId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentjobid"
+          },
+          "resultRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resultref"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Createdby"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jobId",
+          "collectionId",
+          "childId",
+          "consentId",
+          "inputSnapshot",
+          "status",
+          "phase",
+          "revision",
+          "parentJobId",
+          "resultRef",
+          "errorCode",
+          "createdAt",
+          "updatedAt",
+          "createdBy"
+        ],
+        "title": "AdaptationJob"
       },
       "AgeRange": {
         "properties": {
@@ -10434,6 +10895,40 @@
         ],
         "title": "ApiMeta"
       },
+      "ApiReply_Accepted_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Accepted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[Accepted]"
+      },
+      "ApiReply_AdaptationJob_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AdaptationJob"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[AdaptationJob]"
+      },
       "ApiReply_AuditDetail_": {
         "properties": {
           "data": {
@@ -10467,6 +10962,23 @@
           "meta"
         ],
         "title": "ApiReply[AvatarView]"
+      },
+      "ApiReply_BuildPreview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BuildPreview"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[BuildPreview]"
       },
       "ApiReply_CaptureContext_": {
         "properties": {
@@ -11199,23 +11711,6 @@
         ],
         "title": "ApiReply[ReadingProgress]"
       },
-      "ApiReply_RecognitionJob_": {
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/RecognitionJob"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ApiMeta"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
-        "title": "ApiReply[RecognitionJob]"
-      },
       "ApiReply_RecordRemovalAccepted_": {
         "properties": {
           "data": {
@@ -11318,7 +11813,7 @@
         ],
         "title": "ApiReply[SceneView]"
       },
-      "ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__QualityJob__": {
+      "ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__QualityJob__AdaptationJob__": {
         "properties": {
           "data": {
             "anyOf": [
@@ -11339,6 +11834,9 @@
               },
               {
                 "$ref": "#/components/schemas/QualityJob"
+              },
+              {
+                "$ref": "#/components/schemas/AdaptationJob"
               }
             ],
             "title": "Data"
@@ -11353,7 +11851,7 @@
           "data",
           "meta"
         ],
-        "title": "ApiReply[Union[ConsentImpactJob, RecordingJob, RecordingDeletionJob, RecognitionJob, RecordRemovalJob, QualityJob]]"
+        "title": "ApiReply[Union[ConsentImpactJob, RecordingJob, RecordingDeletionJob, RecognitionJob, RecordRemovalJob, QualityJob, AdaptationJob]]"
       },
       "ApiReply_Union_InvitationAccepted__FamilyInvitationAccepted__": {
         "properties": {
@@ -11379,6 +11877,31 @@
           "meta"
         ],
         "title": "ApiReply[Union[InvitationAccepted, FamilyInvitationAccepted]]"
+      },
+      "ApiReply_Union_RecognitionJob__AdaptationJob__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecognitionJob"
+              },
+              {
+                "$ref": "#/components/schemas/AdaptationJob"
+              }
+            ],
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[Union[RecognitionJob, AdaptationJob]]"
       },
       "ApiReply_UploadContext_": {
         "properties": {
@@ -12145,6 +12668,175 @@
           "prompts"
         ],
         "title": "BookPage"
+      },
+      "BuildPreview": {
+        "properties": {
+          "collectionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Collectionid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "consentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consentid"
+          },
+          "collectionRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Collectionrevision"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "default": false
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "trainingSamples": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trainingsamples"
+          },
+          "validationSamples": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validationsamples"
+          },
+          "testSamples": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Testsamples"
+          },
+          "minimumTrainingSamples": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimumtrainingsamples"
+          },
+          "requiredValidationSamples": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requiredvalidationsamples"
+          },
+          "requiredTestSamples": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requiredtestsamples"
+          },
+          "latestJob": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdaptationJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "collectionId",
+          "childId",
+          "consentId",
+          "collectionRevision"
+        ],
+        "title": "BuildPreview"
+      },
+      "BuildRequest": {
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "const": "recognition_adaptation",
+            "title": "Purpose"
+          },
+          "consentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Consentid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "purpose",
+          "consentId",
+          "expectedRevision"
+        ],
+        "title": "BuildRequest"
       },
       "Candidate": {
         "properties": {
@@ -16771,6 +17463,50 @@
           "inferenceJobId"
         ],
         "title": "InferenceAccepted"
+      },
+      "InputSummary": {
+        "properties": {
+          "planVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Planversionid"
+          },
+          "policyRef": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Policyref"
+          },
+          "modelRevision": {
+            "type": "string",
+            "title": "Modelrevision"
+          },
+          "trainingSamples": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Trainingsamples"
+          },
+          "validationSamples": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Validationsamples"
+          },
+          "testSamples": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Testsamples"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "planVersionId",
+          "policyRef",
+          "modelRevision",
+          "trainingSamples",
+          "validationSamples",
+          "testSamples"
+        ],
+        "title": "InputSummary"
       },
       "InvitationAccepted": {
         "properties": {

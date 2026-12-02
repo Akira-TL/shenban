@@ -71,7 +71,7 @@ def mount_consents(
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
 
     @router.post("/jobs/{job_id}/retry", status_code=202)
-    def retry_job(
+    def retry(
         job_id: UUID,
         body: RetryVersion,
         request: Request,
