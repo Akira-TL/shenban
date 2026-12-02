@@ -57,6 +57,84 @@
         </a>
       </nav>
 
+      <button
+        id="home-deletion-open"
+        class="guardian-link guardian-privacy"
+        type="button"
+        aria-haspopup="dialog"
+        hidden
+      >
+        <span class="guardian-link-icon grants" aria-hidden="true"
+          ><i class="ph-duotone ph-lock-key"></i
+        ></span>
+        <span>查看删除影响</span><i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+      </button>
+
+      <dialog
+        id="home-deletion-dialog"
+        class="guardian-deletion"
+        aria-labelledby="home-deletion-title"
+      >
+        <header class="guardian-deletion-header">
+          <h2 id="home-deletion-title">查看删除影响</h2>
+          <button id="home-deletion-close" type="button" aria-label="关闭影响清单">
+            <i class="ph-bold ph-x" aria-hidden="true"></i>
+          </button>
+        </header>
+        <p id="home-deletion-child"></p>
+        <form id="home-deletion-form">
+          <fieldset>
+            <legend>选择要核对的资料</legend>
+            <label
+              ><input
+                type="checkbox"
+                name="resourceTypes"
+                value="child_profile"
+              />儿童档案与关联资料</label
+            >
+            <label
+              ><input type="checkbox" name="resourceTypes" value="recordings" />录音及其关联</label
+            >
+            <label
+              ><input
+                type="checkbox"
+                name="resourceTypes"
+                value="expression_records"
+              />表达记录与导出</label
+            >
+            <label
+              ><input
+                type="checkbox"
+                name="resourceTypes"
+                value="recognition_profiles"
+              />个人识别档案与样本</label
+            >
+            <label
+              ><input
+                type="checkbox"
+                name="resourceTypes"
+                value="voice_profiles"
+              />个人声线相关采集</label
+            >
+          </fieldset>
+          <button id="home-deletion-submit" class="guardian-deletion-submit" type="submit" disabled>
+            读取影响清单
+          </button>
+        </form>
+        <p id="home-deletion-message" role="status"></p>
+        <section
+          id="home-deletion-result"
+          class="guardian-deletion-result"
+          aria-labelledby="home-deletion-result-title"
+          hidden
+        >
+          <h3 id="home-deletion-result-title">关联资料</h3>
+          <p id="home-deletion-empty" hidden>所选范围内暂无登记资料。</p>
+          <dl id="home-deletion-inventory"></dl>
+          <ul id="home-deletion-review" aria-label="待核对事项"></ul>
+        </section>
+      </dialog>
+
       <section id="home-feedback" class="guardian-feedback" aria-labelledby="home-message">
         <p id="home-message" role="status">正在核对账号和孩子资料…</p>
         <button id="home-retry" type="button" hidden>重新读取</button>

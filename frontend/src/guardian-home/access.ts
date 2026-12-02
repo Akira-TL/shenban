@@ -10,6 +10,7 @@ export interface GuardianHome {
   readonly selected: ChildChoice | null;
   readonly canManage: boolean;
   readonly expiresIn: number;
+  readonly csrfToken: string;
 }
 
 function requireGuardian(session: IdentityResponse): void {
@@ -61,5 +62,6 @@ export async function readGuardianHome(
     selected,
     canManage: selected !== null && manage,
     expiresIn: sessionLifetime(current.meta),
+    csrfToken: current.meta.csrfToken,
   };
 }

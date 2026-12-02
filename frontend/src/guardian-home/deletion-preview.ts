@@ -1,0 +1,134 @@
+import { isEmptyGrantMeta } from "../grants/api/metadata.ts";
+import {
+  isList,
+  isObject,
+  isUuid,
+  onlyKeys,
+  sameId,
+  sameSet,
+  unique,
+} from "../grants/api/primitives.ts";
+import { memberInvitationRequest } from "../member-invitations/http.ts";
+
+const resourceTypes = [
+  "child_profile",
+  "recordings",
+  "expression_records",
+  "recognition_profiles",
+  "voice_profiles",
+] as const;
+type ResourceType = (typeof resourceTypes)[number];
+
+export const inventoryLabels = {
+  child_profile: "儿童档案",
+  guardian_relationships: "监护关联",
+  avatar_assets: "头像资料",
+  purpose_consents: "用途同意记录",
+  object_grants: "协同授权记录",
+  custom_scenes: "自定义场景",
+  reading_progress: "绘本阅读进度",
+  reading_drafts: "绘本工具草稿",
+  recording_entries: "登记的录音",
+  recording_uploads: "未完成的录音上传",
+  expression_sessions: "表达会话",
+  expression_recognition_jobs: "表达识别任务",
+  expression_records: "表达记录",
+  expression_record_versions: "表达记录版本",
+  playback_attempts: "播报记录",
+  expression_export_files: "已生成的表达导出",
+  active_expression_exports: "待核对的在途表达导出",
+  recognition_samples: "个人识别样本",
+  voice_samples: "个人声线样本",
+  adaptation_jobs: "个人识别适配任务",
+  recognition_model_references: "个人识别模型引用",
+} as const;
+
+export const reviewLabels = {
+  retention_policy: "保留例外须依据正式隐私政策核对。",
+  backup_recovery: "备份及恢复中的资料处置待核对。",
+  recognition_model_disposition: "个人识别模型的处置须核对训练来源。",
+  voice_model_disposition: "个人声线模型的处置待核对。",
+} as const;
+
+interface ImpactEntry {
+  readonly resource: keyof typeof inventoryLabels;
+  readonly count: number;
+}
+
+export interface ImpactSummary {
+  readonly inventory: readonly ImpactEntry[];
+  readonly pendingReview: readonly (keyof typeof reviewLabels)[];
+}
+
+interface DeletionPreview {
+  readonly childId: string;
+  readonly resourceTypes: readonly ResourceType[];
+  readonly impactSummary: ImpactSummary;
+}
+
+export function isResourceType(value: unknown): value is ResourceType {
+  return resourceTypes.some((resource) => resource === value);
+}
+
+function isImpactEntry(value: unknown): value is ImpactEntry {
+  return (
+    isObject(value) &&
+    onlyKeys(value, ["resource", "count"]) &&
+    "resource" in value &&
+    typeof value.resource === "string" &&
+    Object.hasOwn(inventoryLabels, value.resource) &&
+    "count" in value &&
+    typeof value.count === "number" &&
+    Number.isSafeInteger(value.count) &&
+    value.count >= 0
+  );
+}
+
+function isReview(value: unknown): value is keyof typeof reviewLabels {
+  return typeof value === "string" && Object.hasOwn(reviewLabels, value);
+}
+
+function isPreview(value: unknown): value is DeletionPreview {
+  if (
+    !isObject(value) ||
+    !onlyKeys(value, ["childId", "resourceTypes", "impactSummary"]) ||
+    !("childId" in value && "resourceTypes" in value && "impactSummary" in value)
+  )
+    return false;
+  const { impactSummary, resourceTypes: scopes } = value;
+  return (
+    isUuid(value.childId) &&
+    isList(scopes, isResourceType) &&
+    scopes.length > 0 &&
+    unique(scopes) &&
+    isObject(impactSummary) &&
+    onlyKeys(impactSummary, ["inventory", "pendingReview"]) &&
+    "inventory" in impactSummary &&
+    isList(impactSummary.inventory, isImpactEntry) &&
+    impactSummary.inventory.length > 0 &&
+    unique(impactSummary.inventory.map((item) => item.resource)) &&
+    "pendingReview" in impactSummary &&
+    isList(impactSummary.pendingReview, isReview) &&
+    unique(impactSummary.pendingReview)
+  );
+}
+
+export async function readDeletionImpact(
+  childId: string,
+  scopes: readonly ResourceType[],
+  csrfToken: string,
+  signal: AbortSignal,
+): Promise<ImpactSummary> {
+  const headers = new Headers({ "Content-Type": "application/json", "X-CSRF-Token": csrfToken });
+  const { data } = await memberInvitationRequest(
+    "/deletion-requests/preview",
+    isPreview,
+    headers,
+    signal,
+    { childId, resourceTypes: scopes },
+    { expectedStatus: 200, metaGuard: isEmptyGrantMeta },
+  );
+  if (!sameId(data.childId, childId) || !sameSet(data.resourceTypes, scopes))
+    throw new Error("影响清单的儿童或资料范围不一致。");
+  return data.impactSummary;
+}

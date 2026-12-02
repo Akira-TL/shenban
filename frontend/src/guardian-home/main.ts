@@ -2,10 +2,12 @@ import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/duotone/style.css";
 import "@phosphor-icons/web/bold/style.css";
 import "./style.css";
+import "./deletion-style.css";
 import { AccountError } from "../account/api.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { isUuid } from "../grants/api/primitives.ts";
 import { readGuardianHome, type GuardianHome } from "./access.ts";
+import { DeletionDialog } from "./deletion-dialog.ts";
 import { guardianHomePath } from "./routes.ts";
 
 function control<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -31,6 +33,22 @@ const childLinks = [
 const feedback = control("feedback", HTMLElement);
 const message = control("message", HTMLParagraphElement);
 const retry = control("retry", HTMLButtonElement);
+const deletion = new DeletionDialog(
+  {
+    trigger: control("deletion-open", HTMLButtonElement),
+    dialog: control("deletion-dialog", HTMLDialogElement),
+    form: control("deletion-form", HTMLFormElement),
+    child: control("deletion-child", HTMLParagraphElement),
+    submit: control("deletion-submit", HTMLButtonElement),
+    close: control("deletion-close", HTMLButtonElement),
+    message: control("deletion-message", HTMLParagraphElement),
+    result: control("deletion-result", HTMLElement),
+    inventory: control("deletion-inventory", HTMLDListElement),
+    empty: control("deletion-empty", HTMLParagraphElement),
+    review: control("deletion-review", HTMLUListElement),
+  },
+  () => void load(),
+);
 
 let reading: AbortController | null = null;
 let expiry: ReturnType<typeof setTimeout> | undefined;
@@ -68,6 +86,7 @@ function clear(): void {
   reading?.abort();
   reading = null;
   clearTimeout(expiry);
+  deletion.bind(null);
   page.setAttribute("aria-busy", "false");
   navigation.hidden = family.hidden = true;
   familyTitle.textContent = "家庭管理";
@@ -98,6 +117,13 @@ function display(home: GuardianHome, requested: string | null): void {
     }
   }
   account.href = accountPath(childId);
+  if (home.selected && home.canManage) {
+    deletion.bind({
+      childId: home.selected.childId,
+      nickname: home.selected.nickname,
+      csrfToken: home.csrfToken,
+    });
+  }
   navigation.hidden = family.hidden = false;
   page.setAttribute("aria-busy", "false");
   if (requested !== null && childId === null) notice("当前儿童无法核对，请重新选择。");
