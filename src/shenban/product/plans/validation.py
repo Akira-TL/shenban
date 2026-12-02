@@ -1,0 +1,55 @@
+from collections.abc import Callable, Coroutine
+
+from fastapi import Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from pydantic.alias_generators import to_camel
+
+from shenban.product.errors import ApiModel, FieldError, ProductError
+from shenban.product.plans.models import CreateDraft, ReplaceDraft, TaskInput
+
+
+def public_alias(model: type[ApiModel], name: str) -> str | None:
+    if (field := model.model_fields.get(name)) is not None:
+        return field.alias or name
+    return name if any(field.alias == name for field in model.model_fields.values()) else None
+
+
+def validation_field(location: tuple[str | int, ...]) -> str:
+    match location:
+        case ("body", "tasks", int(index), str(name)):
+            field = public_alias(TaskInput, name)
+            return f"tasks.{index}.{field}" if field is not None else f"tasks.{index}"
+        case ("body", "tasks", int(index)):
+            return f"tasks.{index}"
+        case ("body", str(name)):
+            return public_alias(CreateDraft, name) or public_alias(ReplaceDraft, name) or "request"
+        case ("path", ("child_id" | "plan_id") as name):
+            return to_camel(name)
+        case ("query", ("cursor" | "limit" | "status") as name):
+            return name
+        case ("header", ("Idempotency-Key" | "X-Organization-ID") as name):
+            return name
+        case _:
+            return "request"
+
+
+class PlanRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Coroutine[None, None, Response]]:
+        handler = super().get_route_handler()
+
+        async def validate(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError as error:
+                fields = tuple(
+                    FieldError(
+                        field=validation_field(item["loc"]),
+                        code="INVALID_FIELD",
+                        message="请检查此项输入",
+                    )
+                    for item in error.errors()
+                )
+                raise ProductError(422, "VALIDATION_FAILED", "请检查训练计划请求中的字段", fields) from None
+
+        return validate

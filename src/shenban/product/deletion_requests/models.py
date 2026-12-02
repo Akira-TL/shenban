@@ -17,6 +17,7 @@ InventoryResource = Literal[
     "custom_scenes",
     "reading_progress",
     "reading_drafts",
+    "training_plan_versions",
     "recording_entries",
     "recording_uploads",
     "expression_sessions",

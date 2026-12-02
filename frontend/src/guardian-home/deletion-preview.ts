@@ -28,6 +28,7 @@ export const inventoryLabels = {
   custom_scenes: "自定义场景",
   reading_progress: "绘本阅读进度",
   reading_drafts: "绘本工具草稿",
+  training_plan_versions: "训练计划版本",
   recording_entries: "登记的录音",
   recording_uploads: "未完成的录音上传",
   expression_sessions: "表达会话",

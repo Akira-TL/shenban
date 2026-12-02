@@ -114,6 +114,21 @@ def target_parameters(request: PreviewRequest) -> tuple[str, bool, bool, bool, b
     )
 
 
+def plan_versions(connection: sqlite3.Connection, child_id: str) -> tuple[tuple[str, int], ...]:
+    found = connection.execute(
+        "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_plan_versions'"
+    ).fetchone()
+    if found is None:
+        return ()
+    return tuple(
+        (str(version_id), int(revision))
+        for version_id, revision in connection.execute(
+            "SELECT plan_version_id,revision FROM product_plan_versions WHERE child_id=? ORDER BY plan_version_id",
+            (child_id,),
+        )
+    )
+
+
 def impact_summary(connection: sqlite3.Connection, request: PreviewRequest) -> ImpactSummary:
     parameters = target_parameters(request)
     _, whole_child, raw_audio, expressions, recognition, voice = parameters
@@ -132,6 +147,9 @@ def impact_summary(connection: sqlite3.Connection, request: PreviewRequest) -> I
         for resource, count in rows
         if count or whole_child or resource in expected_zero
     )
+    plans = plan_versions(connection, parameters[0]) if whole_child else ()
+    if plans:
+        inventory += (ImpactEntry(resource="training_plan_versions", count=len(plans)),)
     review: list[PendingReview] = ["retention_policy", "backup_recovery"]
     if any(item.resource in ("recognition_model_references", "adaptation_jobs") and item.count for item in inventory):
         review.append("recognition_model_disposition")

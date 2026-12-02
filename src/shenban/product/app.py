@@ -36,6 +36,7 @@ from shenban.product.identity.store import csrf_token
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
+from shenban.product.plans.routes import mount_plans
 from shenban.product.reading.routes import mount_reading
 from shenban.product.recognition_profiles.routes import mount_profiles
 from shenban.product.recognition_profiles.service import Profiles
@@ -130,6 +131,7 @@ def mount_product(
     mount_child_workspace(router, access, uploads.capture_allowed)
     mount_scenes(router, access)
     mount_contents(router, access)
+    mount_plans(router, access)
     collections = mount_collections(router, access)
     samples = mount_collection_samples(router, access, collections.plans, uploads)
     adaptation = mount_adaptation(router, samples)
