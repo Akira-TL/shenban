@@ -100,13 +100,13 @@
 接口,API-12,,"GET /children/{childId}/overview；query start,end,timezone；metrics:Metric[],activePlan,recentReportId；统一真实口径，未采集返回null；H01 T01",37,未实现或未验收,
 接口,API-13,,"GET /children/{childId}/analysis；query start,end,analysisVersion?；phonemes,errors,sampleCount,confidence,algorithmVersion,examples；原音单独验权，分数来源明确；H03",38,未实现或未验收,
 接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,未实现或未验收,
-接口,API-15,,"GET/POST /children/{childId}/scenes；POST name,phrases；GET无；Scene[]或201 Scene；系统八场景，自定义名不重复；1至4条短语；C01",07,未实现或未验收,
-接口,API-16,,"PATCH/DELETE /scenes/{sceneId}；PATCH name?,phrases?,expectedRevision；DELETE expectedRevision；Scene或204；只改本人自定义；系统场景只读；C01",07,未实现或未验收,
-接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,未实现或未验收,
-接口,API-18,,POST /recordings/uploads/{uploadId}/complete；sha256；202 jobId；校验实际文件、解码、时长、病毒/格式安全；处理完成产生Recording；B04 C03 G03 H07 T04,08,未实现或未验收,
-接口,API-19,,"GET/DELETE /recordings/{recordingId}；GET无；DELETE reason,expectedRevision；Recording元数据或202 deletionJobId；原音访问另走media；删除关联关系与用途影响检查；B05 H07 T05",08,未实现或未验收,
+接口,API-15,,"GET/POST /children/{childId}/scenes；POST name,phrases；GET无；Scene[]或201 Scene；系统八场景，自定义名不重复；1至4条短语；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
+接口,API-16,,"PATCH/DELETE /scenes/{sceneId}；PATCH name?,phrases?,expectedRevision；DELETE expectedRevision；Scene或204；只改本人自定义；系统场景只读；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
+接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,隔离接口通过；采集页面和正式条件待验,docs/product/recording-uploads.md
+接口,API-18,,POST /recordings/uploads/{uploadId}/complete；sha256；202 jobId；校验实际文件、解码、时长、病毒/格式安全；处理完成产生Recording；B04 C03 G03 H07 T04,08,真实解码、处理与拒绝分支通过；正式扫描部署待验,docs/product/recording-uploads.md
+接口,API-19,,"GET/DELETE /recordings/{recordingId}；GET无；DELETE reason,expectedRevision；Recording元数据或202 deletionJobId；原音访问另走media；删除关联关系与用途影响检查；B05 H07 T05",08,实际元数据与普通删除通过；各引用页面及正式处置待验,docs/product/recording-uploads.md
 接口,API-20,,GET /recordings/{recordingId}/media；query purpose；Range可选；音频流；每次取流实时验权；不返回不可撤销的长期直链；B05 H08 T05 T06,08,未实现或未验收,
-接口,API-21,,"POST /children/{childId}/expression-sessions；source,sceneId,recordingId?或text?或phraseId?；201 ExpressionSession；source条件校验；audio引用只能为当前孩子且处理完成；C01 C03",09,未实现或未验收,
+接口,API-21,,"POST /children/{childId}/expression-sessions；source,sceneId,recordingId?或text?或phraseId?；201 ExpressionSession；source条件校验；audio引用只能为当前孩子且处理完成；C01 C03",09,后端三种来源通过；C01短语浏览器联动通过；识别和确认继续,docs/product/expression-sessions.md；docs/product/expression-scenes-page.md
 接口,API-22,,POST /expression-sessions/{sessionId}/recognize；expectedRevision；202 inferenceJobId；仅submitted音频；jobId可查询，取消后拒迟到结果；C03,09,未实现或未验收,
 接口,API-23,,"POST /expression-sessions/{sessionId}/confirm；confirmedText,selectedCandidateId?,expectedRevision；confirmedRevision,recordId,textHash；trim后1至500字；原识别不覆盖；不在此接口自动播放；C04 C05 H08",10,未实现或未验收,
 接口,API-24,,"POST /expression-sessions/{sessionId}/playbacks；confirmedRevision,voiceId,voiceVersion,target,deviceId?；202 playbackId,status；强制确认版本，个人声线实时验授权及ready；C06 G04",11,未实现或未验收,
@@ -131,9 +131,9 @@
 接口,API-43,,"POST /training-sessions；childId,taskInstanceId?,contentVersionId；201 TrainingSession；任务归属及资源版本一致；自由练习明确区分；D01 D02 D08 E04",28,未实现或未验收,
 接口,API-44,,"POST /training-sessions/{trainingSessionId}/attempts；attemptId,itemId,recordingId?,answer?,activeIntervals；202 TrainingAttempt+scoringJobId?；有效/不可评分/跳过分开；不以转写相同替代发音评分；D02至D06 D08 E02 E04",28,未实现或未验收,
 接口,API-45,,"POST /training-sessions/{trainingSessionId}/complete；operationId,expectedRevision,endedAt；completionEventId,taskStatus,rewardStatus,summary；completionPolicy校验；业务完成唯一键，奖励事件去重；D07 E04 F01",30,未实现或未验收,
-接口,API-46,,"GET /contents；query type,category?,ageBand?,locale,cursor?；ContentVersion[]；只返回审核通过且有版权授权的版本；D01 E01 E03 T08",24,未实现或未验收,
-接口,API-47,,GET /contents/{versionId}；无；ContentVersion+pages/items+assetRefs；资源版本一致；失效有明确原因，不能换无关素材；D02至D08 E02 E04,24,未实现或未验收,
-接口,API-48,,"GET/PUT /children/{childId}/reading-progress/{bookVersionId}；PUT pageIndex,toolDraft?,expectedRevision；ReadingProgress；书籍页数越界422；创编草稿不因换工具丢失；E01 E02",32,未实现或未验收,
+接口,API-46,,"GET /contents；query type,category?,ageBand?,locale,cursor?；ContentVersion[]；只返回审核通过且有版权授权的版本；D01 E01 E03 T08",24,目录版本筛选和隔离浏览器通过；正式内容尚未上架,docs/product/content-catalog.md；docs/product/reading.md
+接口,API-47,,GET /contents/{versionId}；无；ContentVersion+pages/items+assetRefs；资源版本一致；失效有明确原因，不能换无关素材；D02至D08 E02 E04,24,版本详情与资产读取的隔离接口通过；正式资源待签署,docs/product/content-catalog.md；docs/product/reading.md
+接口,API-48,,"GET/PUT /children/{childId}/reading-progress/{bookVersionId}；PUT pageIndex,toolDraft?,expectedRevision；ReadingProgress；书籍页数越界422；创编草稿不因换工具丢失；E01 E02",32,逐书版本进度及逐页草稿接口与隔离浏览器通过,docs/product/reading.md
 接口,API-49,,"GET /children/{childId}/rewards；query cursor?；balance,ledger,level,badges,ownedItemIds,outfit；所有值来自事件账本；不返回排名假值；F01至F06",34,未实现或未验收,
 接口,API-50,,"POST /children/{childId}/exchanges；itemId,priceVersion,expectedBalanceRevision；201 exchangeId,balance,ownedItemId；价格服务器权威，余额锁定原子扣减；已拥有409；F03",35,未实现或未验收,
 接口,API-51,,"PUT /children/{childId}/outfit；slots:{slot:itemId},expectedRevision；outfit,revision；只能装备已拥有且适配部位的物品；取消不提交；F02 F04",34,未实现或未验收,
@@ -224,7 +224,7 @@
 跨端验收,AT-27,,P0；M08；邀请未接受直接恢复；停用最后管理员；改请求扩大范围；均拒绝；停用普通成员后旧令牌无法访问,77,未实现或未验收,
 跨端验收,AT-28,,P0；M07 H08；无用途导出、越权过滤、导出后撤权再下载；拒绝；导出文件只含白名单字段，下载再验权,77,未实现或未验收,
 跨端验收,AT-29,,P0；G05 G06；同名设备、假握手、无ACK开关、断连、OTA中解绑；尾号和物理确认；无握手不connected；无ACK回读或失败；OTA中拒解绑,77,未实现或未验收,
-跨端验收,AT-30,,P1；E01 E02；封面/类别/末页/切书/换阅读工具/离开草稿；封面对应bookId，类别就地更新，页码不越界且独立；草稿恢复，音频停止,77,未实现或未验收,
+跨端验收,AT-30,,P1；E01 E02；封面/类别/末页/切书/换阅读工具/离开草稿；封面对应bookId，类别就地更新，页码不越界且独立；草稿恢复，音频停止,77,合成绘本的封面、分类、翻页、草稿与停播已验；正式资源与完整验收未通过,docs/product/reading.md
 跨端验收,AT-31,,P1；E03 E04 D08；切五个情景；自由表述；句块撤销清空重排；不复用学校参考句；语义可接受，不强制逐字；词块状态正确,77,未实现或未验收,
 跨端验收,AT-32,,P0；F03 F04；余额不足、已拥有、价格过期、重复兑换并发；不负余额不重复扣款；服务价格权威；装扮仅已拥有且确认保存生效,77,未实现或未验收,
 跨端验收,AT-33,,P1；F05 F06；不同badgeId、重复进入解锁页；条件和获得时间对应勋章，奖励与庆祝不重复入账,77,未实现或未验收,
@@ -232,7 +232,7 @@
 跨端验收,AT-35,,P1；全端UI；移动320/390/430/698与桌面1280/1440/1920；键盘及减少动态；无页面级横溢；触控/焦点/软键盘合格；动画不阻断操作,77,未实现或未验收,
 跨端验收,AT-36,,P0；隐私生命周期；删除申请、导出缓存、备份恢复、相关模型处置；有影响清单、真实处置回执和例外说明；恢复不复活已删除数据,77,未实现或未验收,
 跨端验收,AT-37,,P0；生产构建；无真实服务数据时打开全部73页；显示空态或不可用，不出现示例分、假成功、模拟配对或调试身份切换,77,未实现或未验收,
-跨端验收,AT-38,,P1；C01 F01；390×844首屏点击两入口分别返回；B01/G01直达，真实来源返回，卡高/触控范围满足规范且主控不遮挡,77,未实现或未验收,
+跨端验收,AT-38,,P1；C01 F01；390×844首屏点击两入口分别返回；B01/G01直达，真实来源返回，卡高/触控范围满足规范且主控不遮挡,77,C01 两个首屏入口和返回已实测；F01 与建档业务未验,docs/product/expression-scenes-page.md
 跨端验收,AT-39,,P0；统计与调度；事件重复、乱序、消费者重启、Outbox失败重发；完成、通知、账本不重复；失序以资源版本判断，死信可人工重放,77,未实现或未验收,
 跨端验收,AT-40,,P1；性能运维；执行NFR压测与恢复演练；提供环境、数据量、并发、原始结果；未达目标有阻断清单，不能宣称现已达标,77,未实现或未验收,
 真实条件,Q01,,认证与监护验证；产品/身份安全/隐私；账号方式、主监护认定、共同监护权限、成年转换和争议处理；保持身份服务适配口，不恢复已删除手机号登录补充页；无验证不采集真实儿童数据；R0上线阻断,65,未实现或未验收,
@@ -244,7 +244,7 @@
 真实条件,Q07,,计划最终决策权与负担；产品/专业；家长改专业计划的审核边界、今日生效规则、每日建议负担、休息策略；采用草稿和版本来源可追溯，超量提示不宣称医学安全剂量；计划发布评审前,71,未实现或未验收,
 真实条件,Q08,,硬件协议与平台矩阵；硬件/客户端；蓝牙或网络协议、身份认证、停录ACK、音量范围、电量门槛、OTA恢复和目标OS版本；所有设备状态能力化；不假设现有旧固件兼容；硬件功能开放阻断,72,未实现或未验收,
 真实条件,Q09,,模型发布门禁；算法/运维/安全；评测集、CER等指标阈值、分群、公平性、灰度步长/观察窗、基线恢复与紧急处置权限；不配置就不允发布；复选框不能代替证据；生产模型发布阻断,73,未实现或未验收,
-真实条件,Q10,,内容与激励规则；内容/专业/产品；完整题库、绘本版权、五场景、奖励次数、等级阈值、商店价格、勋章条件；缺素材不显示假完整课程；无规则不发虚拟余额；对应模块开放前,74,未实现或未验收,
+真实条件,Q10,,内容与激励规则；内容/专业/产品；完整题库、绘本版权、五场景、奖励次数、等级阈值、商店价格、勋章条件；缺素材不显示假完整课程；无规则不发虚拟余额；对应模块开放前,74,三本稿件和24段逐页配音审阅稿可复核；正式内容、版权、专业审阅和激励规则未验,docs/content/books/配音审阅.md；docs/product/content-catalog.md
 真实条件,Q11,,容量与平台选择；架构/运维/产品；目标用户/并发、部署地域、服务预算、App技术栈、Web能力、SLO与灾备；按NFR建议做容量验证，不将建议当承诺；技术方案冻结前,75,未实现或未验收,
 真实条件,Q12,,报告用途及签发责任；专业/机构/隐私；是否构成正式康复文书、签发资格、复核身份、撤销/更正流程和PDF版式；默认辅助记录非医疗诊断；签发采用独立复核且不可变版本；正式报告开放阻断,76,未实现或未验收,
 页面,REQ-A01,A01,欢迎引导,02,已实现；完整页面矩阵未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
@@ -321,15 +321,15 @@
 模块,CH-B06-04,B06,B06-M04 失败与重试（补充）；任务失败/连接中断；说明失败原因，保留样本重试；目标 B06-S2；重试幂等，不重复建档,18,未实现或未验收,
 补充状态,B06-S1,B06,专属识别档案已就绪；模型完成验证后，可以开始使用。；✓ 特征分析完成；✓ 模型适配完成；✓ 服务端验证通过后启用；体验实时表达 → C01；查看档案,18,未实现或未验收,
 补充状态,B06-S2,B06,适配暂未完成；网络或服务暂不可用，样本不会丢失。；保留已确认样本；重试使用同一任务标识；离开后可继续查看进度；重新查询 → B06；返回首页,18,未实现或未验收,
-页面,REQ-C01,C01,表达首页·待录音,07,未实现或未验收,
-模块,CH-C01-01,C01,C01-M01 交流场景选择与管理；点击场景下拉/齿轮；选择日常/学校/家庭/购物/医院/公园/交通/就餐；支持新增场景，切换后回表达首页；目标 C01-S1；场景仅辅助识别，不强行改写原意,07,未实现或未验收,
-模块,CH-C01-02,C01,C01-M02 按住说话主控；按住麦克风；进入正在录音，触感确认；目标 C02；权限拒绝转文字与快捷短语,07,未实现或未验收,
-模块,CH-C01-03,C01,C01-M03 快捷短语卡；点击我要喝水等；直接带入待确认短语，用户决定播报；目标 C04；不得误触后立即高声自动播报,07,未实现或未验收,
-模块,CH-C01-04,C01,C01-M05 底部导航；点击训练/绘本/成长/我的；分别进入D01/E01/F05/F01；目标 D01；统一导航口径，原图各页标签有差异,63,未实现或未验收,
-模块,CH-C01-05,C01,C01-M05 语音档案独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 B01；不增加介绍中间页；按来源返回；触控面积至少48px,15,未实现或未验收,
-模块,CH-C01-06,C01,C01-M06 声线建档独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 G01；不增加介绍中间页；按来源返回；触控面积至少48px,20,未实现或未验收,
-补充状态,C01-S1,C01,交流场景；选择当前场景，声伴会提供相关的常用表达。；日常交流 / 在学校 / 在家里 / 去购物；去医院 / 在公园 / 乘坐交通 / 就餐；新增场景：填写名称和常用表达；选择后回到首页，不自动录音或播报；使用此场景 → C01；取消,07,未实现或未验收,
-补充状态,C01-S3,C01,新增交流场景；用熟悉的名字，让表达更轻松。；场景名称；常用表达（每行一条）；仅保存为本人的场景；不自动共享；保存场景 → C01-S1；取消,07,未实现或未验收,
+页面,REQ-C01,C01,表达首页·待录音,07,场景和快捷短语已联动；录音、建档业务及完整底栏待验,docs/product/expression-scenes-page.md；docs/product/recording-uploads.md
+模块,CH-C01-01,C01,C01-M01 交流场景选择与管理；点击场景下拉/齿轮；选择日常/学校/家庭/购物/医院/公园/交通/就餐；支持新增场景，切换后回表达首页；目标 C01-S1；场景仅辅助识别，不强行改写原意,07,接口与隔离浏览器通过,docs/product/expression-scenes-page.md
+模块,CH-C01-02,C01,C01-M02 按住说话主控；按住麦克风；进入正在录音，触感确认；目标 C02；权限拒绝转文字与快捷短语,07,后端上传和处理已接线；实际录音联动待验,docs/product/recording-uploads.md
+模块,CH-C01-03,C01,C01-M03 快捷短语卡；点击我要喝水等；直接带入待确认短语，用户决定播报；目标 C04；不得误触后立即高声自动播报,07,真实浏览器只进入待确认；已创建原文一致的会话,docs/product/expression-scenes-page.md；docs/product/expression-sessions.md
+模块,CH-C01-04,C01,C01-M05 底部导航；点击训练/绘本/成长/我的；分别进入D01/E01/F05/F01；目标 D01；统一导航口径，原图各页标签有差异,63,对话和绘本导航已联动；训练、成长和我的待验,docs/product/expression-scenes-page.md
+模块,CH-C01-05,C01,C01-M05 语音档案独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 B01；不增加介绍中间页；按来源返回；触控面积至少48px,15,C01 首屏直达 B01 及键盘返回通过；建档业务待验,docs/product/expression-scenes-page.md
+模块,CH-C01-06,C01,C01-M06 声线建档独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 G01；不增加介绍中间页；按来源返回；触控面积至少48px,20,C01 首屏直达 G01 及键盘返回通过；建档业务待验,docs/product/expression-scenes-page.md
+补充状态,C01-S1,C01,交流场景；选择当前场景，声伴会提供相关的常用表达。；日常交流 / 在学校 / 在家里 / 去购物；去医院 / 在公园 / 乘坐交通 / 就餐；新增场景：填写名称和常用表达；选择后回到首页，不自动录音或播报；使用此场景 → C01；取消,07,实现并通过隔离浏览器与真实接口验证,docs/product/expression-scenes-page.md
+补充状态,C01-S3,C01,新增交流场景；用熟悉的名字，让表达更轻松。；场景名称；常用表达（每行一条）；仅保存为本人的场景；不自动共享；保存场景 → C01-S1；取消,07,实现并通过隔离浏览器与真实接口验证,docs/product/expression-scenes-page.md
 页面,REQ-C02,C02,正在录音,08,未实现或未验收,
 模块,CH-C02-01,C02,C02-M01 录音状态与计时；按住进入；计时从0开始，按真实输入驱动；目标 C02；演示动画不代表真实麦克风在工作,08,未实现或未验收,
 模块,CH-C02-02,C02,C02-M02 实时音量波形；收到音频帧；波形高度随幅值变化；目标 C02；静音显示低幅并提示,08,未实现或未验收,
@@ -417,18 +417,18 @@
 模块,CH-D08-01,D08,D08-M01 词语块排序；点击词语块；组合为我想喝水，可撤销重排；目标 D08；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
 模块,CH-D08-02,D08,D08-M02 整句试听与跟读；点击试听/录音；试听已组合句子；录音结束后确认；目标 D06；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
 模块,CH-D08-03,D08,D08-M03 下一句与返回；点击下一句或返回；题目按任务单推进；返回训练中心；目标 D01；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
-页面,REQ-E01,E01,绘本书架,32,原创绘本文稿已提供；页面、媒体和审核未完成,docs/content/drafts/绘本故事草稿.md；09589d6
-模块,CH-E01-01,E01,E01-M01 绘本主题横幅；点击推荐绘本；进入当前推荐书阅读页；目标 E02；未下载时先展示加载状态,32,未实现或未验收,
-模块,CH-E01-02,E01,E01-M02 分类导航；点击生活/动物/情绪/童话；点击分类图标就地更新下方书单，不弹说明页，不进入书架；目标 E01；无内容显示空态，不用无关书填充,32,未实现或未验收,
-模块,CH-E01-03,E01,E01-M03 绘本封面直接阅读；点击封面/我的书架；每张封面直接打开对应绘本和已保存页码；书架只由独立书架按钮进入；目标 E02；我的书架区别于热门推荐,32,未实现或未验收,
-模块,CH-E01-04,E01,E01-M04 开始阅读；点击开始阅读；进入选中书籍续读页；目标 E02；缺资源给重新下载入口,32,未实现或未验收,
-补充状态,E01-S1,E01,绘本分类 · 生活故事；先选一本想读的故事。；小熊的新朋友 · 原图已有封面；勇敢的小火车 · 原图已有封面；彩虹是什么 · 原图已有封面；阅读小熊的故事 → E02；返回,32,未实现或未验收,
-补充状态,E01-S2,E01,我的书架 · 空态；第一次阅读后，会在这里留下进度。；还没有收藏或阅读记录；可先从热门绘本开始；去读一本书 → E01；返回书架,32,未实现或未验收,
-页面,REQ-E02,E02,绘本阅读,32,三本逐页文字草稿已提供；阅读页面、媒体及审核未完成,docs/content/drafts/绘本故事草稿.md；09589d6
-模块,CH-E02-01,E02,E02-M01 故事插画与文本；进入当前页/点击朗读；展示本页插画和原文，朗读需用户触发；目标 E02；不能把第2页素材伪装成整本8页,32,未实现或未验收,
-模块,CH-E02-02,E02,E02-M02 上一页下一页；点击翻页；在同一阅读页更新插画、文本和页码；无翻页规格补充页；目标 E02；到首页/末页禁用越界按钮,32,未实现或未验收,
-模块,CH-E02-03,E02,E02-M03 跟读/问答/说一说；点功能；阅读页下方就地切换跟读、问答、说一说面板，不跳转阅读小任务页；目标 E02；自由表达不给唯一正确答案,32,未实现或未验收,
-模块,CH-E02-04,E02,E02-M04 创编故事；点击创编故事；阅读页就地展开创编输入，确认后保存草稿；不出现中间说明页；目标 E02；创编为补充交互；先确认再保存,32,未实现或未验收,
+页面,REQ-E01,E01,绘本书架,32,真实目录和隔离浏览器已联动；正式书单、媒体及重取功能待验,docs/product/reading.md；docs/content/books/配音审阅.md
+模块,CH-E01-01,E01,E01-M01 绘本主题横幅；点击推荐绘本；进入当前推荐书阅读页；目标 E02；未下载时先展示加载状态,32,横幅接线完成；封面直达已验；横幅动作待单独验证,docs/product/reading.md
+模块,CH-E01-02,E01,E01-M02 分类导航；点击生活/动物/情绪/童话；点击分类图标就地更新下方书单，不弹说明页，不进入书架；目标 E01；无内容显示空态，不用无关书填充,32,浏览器验证动物实筛与童话空态；正式分类待审,docs/product/reading.md
+模块,CH-E01-03,E01,E01-M03 绘本封面直接阅读；点击封面/我的书架；每张封面直接打开对应绘本和已保存页码；书架只由独立书架按钮进入；目标 E02；我的书架区别于热门推荐,32,隔离浏览器完成封面直达、第二版本与独立书架续读,docs/product/reading.md
+模块,CH-E01-04,E01,E01-M04 开始阅读；点击开始阅读；进入选中书籍续读页；目标 E02；缺资源给重新下载入口,32,代码接入选书续读；目录内缺资源的重取操作待完成,docs/product/reading.md
+补充状态,E01-S1,E01,绘本分类 · 生活故事；先选一本想读的故事。；小熊的新朋友 · 原图已有封面；勇敢的小火车 · 原图已有封面；彩虹是什么 · 原图已有封面；阅读小熊的故事 → E02；返回,32,分类组件已接线；生活类的正式内容待验,docs/product/reading.md
+补充状态,E01-S2,E01,我的书架 · 空态；第一次阅读后，会在这里留下进度。；还没有收藏或阅读记录；可先从热门绘本开始；去读一本书 → E01；返回书架,32,实际空书架和首次阅读后续读已在隔离浏览器验证,docs/product/reading.md
+页面,REQ-E02,E02,绘本阅读,32,书页、朗读、翻页和草稿已联动；正式媒体、跟读采音和任务同步未验,docs/product/reading.md；docs/content/books/配音审阅.md
+模块,CH-E02-01,E02,E02-M01 故事插画与文本；进入当前页/点击朗读；展示本页插画和原文，朗读需用户触发；目标 E02；不能把第2页素材伪装成整本8页,32,隔离浏览器核对不同书页原文、图像和主动朗读；正式逐页内容未验,docs/product/reading.md
+模块,CH-E02-02,E02,E02-M02 上一页下一页；点击翻页；在同一阅读页更新插画、文本和页码；无翻页规格补充页；目标 E02；到首页/末页禁用越界按钮,32,隔离浏览器前后页及首末禁用通过,docs/product/reading.md
+模块,CH-E02-03,E02,E02-M03 跟读/问答/说一说；点功能；阅读页下方就地切换跟读、问答、说一说面板，不跳转阅读小任务页；目标 E02；自由表达不给唯一正确答案,32,原位工具与草稿已实现；跟读采音、任务结果待验,docs/product/reading.md
+模块,CH-E02-04,E02,E02-M04 创编故事；点击创编故事；阅读页就地展开创编输入，确认后保存草稿；不出现中间说明页；目标 E02；创编为补充交互；先确认再保存,32,隔离浏览器确认前无写入、明确确认后保存并恢复,docs/product/reading.md
 页面,REQ-E03,E03,情景对话选择,33,五情景文字草稿已提供；选择页面、媒体及审核未完成,docs/content/drafts/情景对话草稿.md；35dad11
 模块,CH-E03-01,E03,E03-M01 情景引导；首次进入；明确选择情景再开始练习；目标 E03；不直接录音,33,未实现或未验收,
 模块,CH-E03-02,E03,E03-M02 五个情景入口；点击学校/家庭/购物/医院/公园；进入该情景任务；目标 E04；仅学校有原图；其他场景内容待补素材,33,未实现或未验收,
