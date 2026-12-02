@@ -10681,6 +10681,84 @@
           }
         }
       }
+    },
+    "/api/v1/deletion-requests/preview": {
+      "post": {
+        "summary": "Preview",
+        "operationId": "preview_api_v1_deletion_requests_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_DeletionPreview_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -22269,6 +22347,163 @@
           "text"
         ],
         "title": "WordBlock"
+      },
+      "ApiReply_DeletionPreview_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DeletionPreview"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[DeletionPreview]"
+      },
+      "DeletionPreview": {
+        "properties": {
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "resourceTypes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "child_profile",
+                "recordings",
+                "expression_records",
+                "recognition_profiles",
+                "voice_profiles"
+              ]
+            },
+            "type": "array",
+            "title": "Resourcetypes"
+          },
+          "impactSummary": {
+            "$ref": "#/components/schemas/ImpactSummary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childId",
+          "resourceTypes",
+          "impactSummary"
+        ],
+        "title": "DeletionPreview"
+      },
+      "ImpactEntry": {
+        "properties": {
+          "resource": {
+            "type": "string",
+            "enum": [
+              "child_profile",
+              "guardian_relationships",
+              "avatar_assets",
+              "purpose_consents",
+              "object_grants",
+              "custom_scenes",
+              "reading_progress",
+              "reading_drafts",
+              "recording_entries",
+              "recording_uploads",
+              "expression_sessions",
+              "expression_recognition_jobs",
+              "expression_records",
+              "expression_record_versions",
+              "playback_attempts",
+              "expression_export_files",
+              "active_expression_exports",
+              "recognition_samples",
+              "voice_samples",
+              "adaptation_jobs",
+              "recognition_model_references"
+            ],
+            "title": "Resource"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource",
+          "count"
+        ],
+        "title": "ImpactEntry"
+      },
+      "ImpactSummary": {
+        "properties": {
+          "inventory": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactEntry"
+            },
+            "type": "array",
+            "title": "Inventory"
+          },
+          "pendingReview": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "retention_policy",
+                "backup_recovery",
+                "recognition_model_disposition",
+                "voice_model_disposition"
+              ]
+            },
+            "type": "array",
+            "title": "Pendingreview"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "inventory",
+          "pendingReview"
+        ],
+        "title": "ImpactSummary"
+      },
+      "PreviewRequest": {
+        "properties": {
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "resourceTypes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "child_profile",
+                "recordings",
+                "expression_records",
+                "recognition_profiles",
+                "voice_profiles"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Resourcetypes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childId",
+          "resourceTypes"
+        ],
+        "title": "PreviewRequest"
       }
     }
   }
