@@ -1899,7 +1899,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__"
+                  "$ref": "#/components/schemas/ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__QualityJob__"
                 }
               }
             }
@@ -9835,6 +9835,286 @@
           }
         }
       }
+    },
+    "/api/v1/collections/{collection_id}/capture": {
+      "get": {
+        "summary": "Capture",
+        "operationId": "capture_api_v1_collections__collection_id__capture_get",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_CaptureContext_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/collections/{collection_id}/samples": {
+      "post": {
+        "summary": "Submit",
+        "operationId": "submit_api_v1_collections__collection_id__samples_post",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Collection Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitSample"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_SampleAccepted_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/samples/{sample_id}/confirm": {
+      "post": {
+        "summary": "Confirm Sample",
+        "operationId": "confirm_sample_api_v1_samples__sample_id__confirm_post",
+        "parameters": [
+          {
+            "name": "sample_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sample Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmSample"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_Confirmation_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10095,6 +10375,23 @@
         ],
         "title": "ApiReply[AvatarView]"
       },
+      "ApiReply_CaptureContext_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CaptureContext"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[CaptureContext]"
+      },
       "ApiReply_ChildOperation_": {
         "properties": {
           "data": {
@@ -10179,6 +10476,23 @@
           "meta"
         ],
         "title": "ApiReply[ConfirmationReceipt]"
+      },
+      "ApiReply_Confirmation_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Confirmation"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[Confirmation]"
       },
       "ApiReply_ConsentContext_": {
         "properties": {
@@ -10860,6 +11174,23 @@
         ],
         "title": "ApiReply[RevokedConsent]"
       },
+      "ApiReply_SampleAccepted_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SampleAccepted"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[SampleAccepted]"
+      },
       "ApiReply_SceneChoices_": {
         "properties": {
           "data": {
@@ -10894,7 +11225,7 @@
         ],
         "title": "ApiReply[SceneView]"
       },
-      "ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__": {
+      "ApiReply_Union_ConsentImpactJob__RecordingJob__RecordingDeletionJob__RecognitionJob__RecordRemovalJob__QualityJob__": {
         "properties": {
           "data": {
             "anyOf": [
@@ -10912,6 +11243,9 @@
               },
               {
                 "$ref": "#/components/schemas/RecordRemovalJob"
+              },
+              {
+                "$ref": "#/components/schemas/QualityJob"
               }
             ],
             "title": "Data"
@@ -10926,7 +11260,7 @@
           "data",
           "meta"
         ],
-        "title": "ApiReply[Union[ConsentImpactJob, RecordingJob, RecordingDeletionJob, RecognitionJob, RecordRemovalJob]]"
+        "title": "ApiReply[Union[ConsentImpactJob, RecordingJob, RecordingDeletionJob, RecognitionJob, RecordRemovalJob, QualityJob]]"
       },
       "ApiReply_Union_InvitationAccepted__FamilyInvitationAccepted__": {
         "properties": {
@@ -11745,6 +12079,48 @@
         ],
         "title": "Candidate"
       },
+      "CaptureContext": {
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/CollectionView"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/CollectionPlanVersion"
+          },
+          "recordingAvailable": {
+            "type": "boolean",
+            "title": "Recordingavailable"
+          },
+          "unavailableReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailablereason"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/SampleView"
+            },
+            "type": "array",
+            "title": "Samples"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "collection",
+          "plan",
+          "recordingAvailable",
+          "unavailableReason",
+          "samples"
+        ],
+        "title": "CaptureContext"
+      },
       "ChildOperation": {
         "properties": {
           "operationId": {
@@ -12349,6 +12725,58 @@
           "condition"
         ],
         "title": "CompletionPolicy"
+      },
+      "ConfirmSample": {
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          },
+          "replacesSampleId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacessampleid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedRevision"
+        ],
+        "title": "ConfirmSample"
+      },
+      "Confirmation": {
+        "properties": {
+          "sample": {
+            "$ref": "#/components/schemas/SampleView"
+          },
+          "confirmedCount": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Confirmedcount"
+          },
+          "collectionRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Collectionrevision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sample",
+          "confirmedCount",
+          "collectionRevision"
+        ],
+        "title": "Confirmation"
       },
       "ConfirmationInput": {
         "properties": {
@@ -18149,6 +18577,238 @@
         ],
         "title": "PurposeConsent"
       },
+      "QualityChecks": {
+        "properties": {
+          "volume": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ],
+            "title": "Volume"
+          },
+          "noise": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ],
+            "title": "Noise"
+          },
+          "duration": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "unknown"
+            ],
+            "title": "Duration"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "volume",
+          "noise",
+          "duration"
+        ],
+        "title": "QualityChecks"
+      },
+      "QualityJob": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "recording_quality",
+            "title": "Kind",
+            "default": "recording_quality"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Jobid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "sample": {
+            "$ref": "#/components/schemas/SampleView"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Createdby"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "jobId",
+          "childId",
+          "status",
+          "sample",
+          "errorCode",
+          "revision",
+          "createdAt",
+          "updatedAt",
+          "createdBy"
+        ],
+        "title": "QualityJob"
+      },
+      "QualityMetrics": {
+        "properties": {
+          "durationMs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Durationms"
+          },
+          "sampleRate": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Samplerate"
+          },
+          "rmsDbfs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rmsdbfs"
+          },
+          "peakDbfs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peakdbfs"
+          },
+          "noiseFloorDbfs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noisefloordbfs",
+            "description": "低能量窗口估计的背景声电平，窗口不足或估计功率为零时为空"
+          },
+          "clippedFraction": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clippedfraction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "durationMs",
+          "sampleRate",
+          "rmsDbfs",
+          "peakDbfs",
+          "noiseFloorDbfs",
+          "clippedFraction"
+        ],
+        "title": "QualityMetrics"
+      },
+      "QualityReport": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "algorithmVersion": {
+            "type": "string",
+            "title": "Algorithmversion"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/QualityChecks"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/QualityMetrics"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "algorithmVersion",
+          "reasons",
+          "checks",
+          "metrics"
+        ],
+        "title": "QualityReport"
+      },
       "ReadingProgress": {
         "properties": {
           "childId": {
@@ -19401,6 +20061,140 @@
         ],
         "title": "RoleCount"
       },
+      "SampleAccepted": {
+        "properties": {
+          "sampleId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sampleid"
+          },
+          "qualityJobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Qualityjobid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sampleId",
+          "qualityJobId"
+        ],
+        "title": "SampleAccepted"
+      },
+      "SampleView": {
+        "properties": {
+          "sampleId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Sampleid"
+          },
+          "qualityJobId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Qualityjobid"
+          },
+          "collectionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Collectionid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Itemid"
+          },
+          "attemptId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attemptid"
+          },
+          "recordingId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recordingid"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "service",
+              "recognition_adaptation",
+              "voice_synthesis",
+              "model_improvement"
+            ],
+            "title": "Purpose"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "quality_pending",
+              "quality_failed",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Createdby"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sampleId",
+          "qualityJobId",
+          "collectionId",
+          "childId",
+          "itemId",
+          "attemptId",
+          "recordingId",
+          "purpose",
+          "status",
+          "confirmed",
+          "quality",
+          "revision",
+          "createdAt",
+          "updatedAt",
+          "createdBy"
+        ],
+        "title": "SampleView"
+      },
       "SaveGrant": {
         "properties": {
           "subjectType": {
@@ -19933,6 +20727,33 @@
           "end_seconds"
         ],
         "title": "SpeechSegment"
+      },
+      "SubmitSample": {
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Itemid"
+          },
+          "attemptId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attemptid"
+          },
+          "recordingId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Recordingid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itemId",
+          "attemptId",
+          "recordingId"
+        ],
+        "title": "SubmitSample"
       },
       "TextInput": {
         "properties": {
