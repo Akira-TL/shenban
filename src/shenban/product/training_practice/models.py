@@ -1,12 +1,14 @@
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, StrictInt, model_validator
+from pydantic import AwareDatetime, BeforeValidator, Field, StrictInt, model_validator
 
+from shenban.product.contents.models import normalized
 from shenban.product.errors import ApiModel
 
 OffsetMs = Annotated[StrictInt, Field(ge=0, le=2**53 - 1)]
 SessionStatus = Literal["active", "completed", "cancelled"]
+AttemptStatus = Literal["valid", "unscored", "invalid", "skipped"]
 
 
 class ActiveInterval(ApiModel):
@@ -37,3 +39,38 @@ class TrainingSession(ApiModel):
     effective_duration_ms: int
     status: SessionStatus
     revision: int
+
+
+class SubmitAttempt(ApiModel):
+    attempt_id: UUID
+    item_id: UUID
+    recording_id: UUID | None = None
+    failed_recording_job_id: UUID | None = None
+    answer: Annotated[str, BeforeValidator(normalized), Field(min_length=1, max_length=2000)] | None = None
+    action: Literal["record", "skip"] = "record"
+    active_intervals: Annotated[tuple[ActiveInterval, ...], Field(max_length=256)]
+
+    @model_validator(mode="after")
+    def check_skip(self) -> Self:
+        if self.action == "skip" and any((self.recording_id, self.failed_recording_job_id, self.answer)):
+            raise ValueError("跳过题目时无需提供录音或答案")
+        if self.failed_recording_job_id is not None and (self.recording_id is not None or self.answer is not None):
+            raise ValueError("只可提交失败回执、有效录音或答案")
+        return self
+
+
+class TrainingAttempt(ApiModel):
+    attempt_id: UUID
+    training_session_id: UUID
+    child_id: UUID
+    task_instance_id: UUID | None
+    content_version_id: UUID
+    item_id: UUID
+    recording_id: UUID | None
+    failed_recording_job_id: UUID | None
+    score: float | None = None
+    score_version: UUID | None = None
+    status: AttemptStatus
+    reasons: tuple[str, ...]
+    active_intervals: tuple[ActiveInterval, ...]
+    scoring_job_id: UUID | None = None

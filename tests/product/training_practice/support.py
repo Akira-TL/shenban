@@ -11,6 +11,8 @@ from shenban.product.identity.models import IdentityResponse
 from tests.product.plans.support import PlanCase
 from tests.product.support import ChildFixture
 
+SESSIONS = "/api/v1/training-sessions"
+
 
 class PracticeCase(PlanCase):
     def setUp(self) -> None:

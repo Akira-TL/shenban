@@ -29,6 +29,20 @@ CREATE TABLE IF NOT EXISTS product_training_session_starts (
 );
 CREATE INDEX IF NOT EXISTS product_training_session_starts_session
 ON product_training_session_starts(training_session_id);
+CREATE TABLE IF NOT EXISTS product_training_attempts (
+    attempt_id TEXT PRIMARY KEY,
+    training_session_id TEXT NOT NULL REFERENCES product_training_sessions(training_session_id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL,
+    recording_id TEXT UNIQUE REFERENCES product_recordings(recording_id) ON DELETE SET NULL,
+    failed_recording_job_id TEXT REFERENCES recording_processing_jobs(job_id) ON DELETE SET NULL,
+    answer TEXT,
+    request_digest TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('valid','unscored','invalid','skipped')),
+    reasons TEXT NOT NULL,
+    active_intervals TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS product_training_attempts_session ON product_training_attempts(training_session_id);
 """
 
 

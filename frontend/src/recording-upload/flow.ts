@@ -15,6 +15,7 @@ import {
 import type { UploadPayload } from "./client.ts";
 import { RecordingError } from "./contracts.ts";
 import type {
+  PracticeRecordingRef,
   RecordingJob,
   RecordingPhase,
   RecordingPurpose,
@@ -27,6 +28,7 @@ interface RecordingAuthorization {
   readonly sessionId?: string;
   readonly consentId?: string;
   readonly localMaximumMs?: number;
+  readonly practice?: PracticeRecordingRef;
 }
 
 type RecordingCapture = Pick<AudioCapture, "prepare" | "start" | "finish" | "cancel">;
@@ -74,7 +76,15 @@ export class RecordingFlow {
     this.selected = selected;
     this.changed = changed;
     this.capture = capture;
-    this.authorization = authorization;
+    const { practice } = authorization;
+    this.authorization = {
+      ...authorization,
+      practice: practice && {
+        trainingSessionId: practice.trainingSessionId,
+        itemId: practice.itemId,
+        attemptId: practice.attemptId,
+      },
+    };
   }
 
   get active(): boolean {
@@ -343,6 +353,7 @@ export class RecordingFlow {
         item.payload,
         item.reserveKey,
         request.signal,
+        this.authorization.practice,
       );
       if (!this.current(request)) {
         if (

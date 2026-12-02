@@ -11,7 +11,13 @@ import {
   RecordingError,
   uploadCeilings,
 } from "./contracts.ts";
-import type { RecordingPurpose, RecordingScope, Reservation, UploadContext } from "./contracts.ts";
+import type {
+  PracticeRecordingRef,
+  RecordingPurpose,
+  RecordingScope,
+  Reservation,
+  UploadContext,
+} from "./contracts.ts";
 
 const base = "/api/v1/recordings/uploads";
 const invalid = () => new RecordingError("录音服务返回的对象、版本或内容不完整，请重新核对。");
@@ -197,6 +203,7 @@ export async function reserveUpload(
   clip: UploadPayload,
   key: string,
   signal: AbortSignal,
+  practice?: PracticeRecordingRef,
 ) {
   const body = {
     childId: scope.childId,
@@ -206,6 +213,7 @@ export async function reserveUpload(
     byteSize: clip.wav.size,
     expectedDurationMs: clip.durationMs,
     sha256: clip.sha256,
+    practice,
   };
   const reply = await envelope(
     await exchange(base, 201, signal, "POST", scope.csrf, JSON.stringify(body), key),

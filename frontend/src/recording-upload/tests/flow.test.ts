@@ -204,6 +204,33 @@ test("上传时离页终止请求并取消已知预留，迟到的204不能触�
   assert.ok(calls.some((c) => c.init.method === "DELETE" && c.url === `${base}/${upload}`));
 });
 
+test("练习录音预留重试使用同一幂等键和构造时的绑定", async (t) => {
+  const expected = { trainingSessionId: id(80), itemId: id(81), attemptId: id(82) };
+  const practice = { ...expected };
+  let reserveAttempts = 0;
+  const { flow, writes } = setup(
+    t,
+    ({ url }) => {
+      if (url === base && reserveAttempts++ === 0) throw new TypeError("响应丢失");
+    },
+    { purpose: "service", practice },
+  );
+  await record(flow);
+  await flow.submit();
+  assert.equal(flow.phase, "upload-error");
+  practice.itemId = id(83);
+  await flow.submit();
+  assert.equal(flow.phase, "succeeded");
+
+  const [first, retry] = writes().filter(({ url }) => url === base);
+  assert.ok(first && retry);
+  const body: { practice: typeof practice } = JSON.parse(String(first.init.body));
+  assert.deepEqual(body.practice, expected);
+  assert.equal(retry.init.body, first.init.body);
+  const key = new Headers(first.init.headers).get("Idempotency-Key");
+  assert.ok(key && new Headers(retry.init.headers).get("Idempotency-Key") === key);
+});
+
 test("完成响应丢失，显式重试沿用同一键，只重试完成步骤", async (t) => {
   let completes = 0;
   const keys: (string | null)[] = [];

@@ -7,7 +7,8 @@ from shenban.product.access import ProductAccess
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.responses import ApiReply, response_meta
-from shenban.product.training_practice.models import StartSession, TrainingSession
+from shenban.product.training_practice.attempts import TrainingAttempts
+from shenban.product.training_practice.models import StartSession, SubmitAttempt, TrainingAttempt, TrainingSession
 from shenban.product.training_practice.schema import SCHEMA
 from shenban.product.training_practice.sessions import TrainingSessions
 
@@ -18,6 +19,7 @@ def mount_training_practice(router: APIRouter, access: ProductAccess) -> None:
     with connect(access.settings) as conn:
         conn.executescript(SCHEMA)
     service = TrainingSessions(access)
+    attempts = TrainingAttempts(access, service.catalog)
 
     @router.post("/training-sessions", status_code=201)
     def start_training(
@@ -34,3 +36,22 @@ def mount_training_practice(router: APIRouter, access: ProductAccess) -> None:
     def training_session(training_session_id: UUID, request: Request, response: Response) -> ApiReply[TrainingSession]:
         result = service.read(access.session(request), training_session_id)
         return ApiReply(data=result, meta=response_meta(response, access.clock, revision=result.revision))
+
+    @router.post("/training-sessions/{training_session_id}/attempts", status_code=202)
+    def submit_training_attempt(
+        training_session_id: UUID, body: SubmitAttempt, request: Request, response: Response
+    ) -> ApiReply[TrainingAttempt]:
+        supplied = request.headers.getlist("Idempotency-Key")
+        if supplied and supplied != [str(body.attempt_id)]:
+            raise ProductError(422, "VALIDATION_FAILED", "训练尝试编号与操作编号不一致")
+        result = attempts.submit(access.write(request), training_session_id, body)
+        meta = response_meta(response, access.clock)
+        meta.operation_id = str(body.attempt_id)
+        return ApiReply(data=result, meta=meta)
+
+    @router.get("/training-sessions/{training_session_id}/attempts")
+    def training_attempts(
+        training_session_id: UUID, request: Request, response: Response
+    ) -> ApiReply[tuple[TrainingAttempt, ...]]:
+        data = attempts.read(access.session(request), training_session_id)
+        return ApiReply(data=data, meta=response_meta(response, access.clock))

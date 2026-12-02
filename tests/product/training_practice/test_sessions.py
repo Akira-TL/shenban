@@ -1,8 +1,6 @@
 from uuid import uuid4
 
-from tests.product.training_practice.support import PracticeCase
-
-SESSIONS = "/api/v1/training-sessions"
+from tests.product.training_practice.support import SESSIONS, PracticeCase
 
 
 class TrainingSessionTests(PracticeCase):

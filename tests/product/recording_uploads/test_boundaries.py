@@ -2,15 +2,51 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from unittest.mock import patch
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from shenban.product.database import connect
+from shenban.product.recording_uploads.models import PracticeRecordingRef, ReserveUpload
 from shenban.product.recordings.files import storage_root
 
 from .support import UploadCase
 
 
 class BoundaryTests(UploadCase):
+    def test_legacy_reservation_replays_but_cannot_gain_practice_binding(self) -> None:
+        body = self.request(self.payload)
+        key = str(uuid4())
+        legacy = body.model_dump_json(exclude={"practice"})
+        with patch.object(ReserveUpload, "model_dump_json", return_value=legacy):
+            upload = self.reserve(body, key)
+        self.assertEqual(self.reserve(body, key), upload)
+
+        practice = PracticeRecordingRef(training_session_id=uuid4(), item_id=uuid4(), attempt_id=uuid4())
+        bound = body.model_copy(update={"practice": practice})
+        response = self.device.post(
+            "/api/v1/recordings/uploads",
+            json=bound.model_dump(mode="json", by_alias=True),
+            headers=self.headers(key),
+        )
+        self.assertEqual((response.status_code, response.json()["error"]["code"]), (409, "IDEMPOTENCY_MISMATCH"))
+        self.assertEqual(self.count("recording_uploads"), 1)
+
+    def test_practice_requires_service_and_exact_uuid_fields(self) -> None:
+        service = self.request(self.payload).model_dump(mode="json", by_alias=True)
+        optional = self.request(self.payload, "model_improvement").model_dump(mode="json", by_alias=True)
+        practice = PracticeRecordingRef(training_session_id=uuid4(), item_id=uuid4(), attempt_id=uuid4())
+        ref = practice.model_dump(mode="json", by_alias=True)
+        for body, binding in (
+            (optional, ref),
+            (service, {"itemId": ref["itemId"]}),
+            (service, {**ref, "attemptId": "invalid"}),
+            (service, {**ref, "unexpected": True}),
+        ):
+            response = self.device.post(
+                "/api/v1/recordings/uploads", json={**body, "practice": binding}, headers=self.headers()
+            )
+            self.assertEqual((response.status_code, response.json()["error"]["code"]), (422, "VALIDATION_FAILED"))
+        self.assertEqual(self.count("recording_uploads"), 0)
+
     def test_object_is_size_limited_origin_checked_and_has_no_partial_staging(self) -> None:
         body = self.request(self.payload)
         upload = self.reserve(body)

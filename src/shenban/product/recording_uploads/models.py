@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, StrictInt, StringConstraints
+from pydantic import AwareDatetime, Field, StrictInt, StringConstraints, model_validator
 
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ApiModel
@@ -13,6 +13,12 @@ Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$", min_length=64, max_leng
 JobStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 
 
+class PracticeRecordingRef(ApiModel):
+    training_session_id: UUID
+    item_id: UUID
+    attempt_id: UUID
+
+
 class ReserveUpload(ApiModel):
     child_id: UUID
     purpose: ConsentPurpose
@@ -21,6 +27,13 @@ class ReserveUpload(ApiModel):
     byte_size: Annotated[StrictInt, Field(ge=1)]
     expected_duration_ms: Annotated[StrictInt, Field(ge=MIN_DURATION_MS, le=RECOGNITION_DURATION_MS)]
     sha256: Digest
+    practice: PracticeRecordingRef | None = None
+
+    @model_validator(mode="after")
+    def validate_practice_purpose(self) -> Self:
+        if self.practice is not None and self.purpose != "service":
+            raise ValueError("练习录音仅支持必要服务用途")
+        return self
 
 
 class CompleteUpload(ApiModel):

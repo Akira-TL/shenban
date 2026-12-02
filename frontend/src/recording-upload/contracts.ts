@@ -31,6 +31,12 @@ export type RecordingPhase =
 
 export type RecordingPurpose = "service" | "recognition_adaptation";
 
+export interface PracticeRecordingRef {
+  readonly trainingSessionId: string;
+  readonly itemId: string;
+  readonly attemptId: string;
+}
+
 export const uploadCeilings = {
   service: { maxDurationMs: 30_000, maxBytes: 960_044 },
   recognition_adaptation: { maxDurationMs: 60_000, maxBytes: 1_920_044 },

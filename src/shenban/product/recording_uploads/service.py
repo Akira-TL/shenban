@@ -6,6 +6,7 @@ from uuid import uuid4
 from shenban.product.access import ProductAccess
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.children.onboarding.service import require_key
+from shenban.product.contents.catalog import ContentCatalog
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.recording_uploads.authority import denied, request_binding
@@ -80,6 +81,7 @@ def policy_for_row(connection: sqlite3.Connection, row: sqlite3.Row, now: dateti
 class UploadService:
     def __init__(self, access: ProductAccess) -> None:
         self.access = access
+        self.catalog = ContentCatalog(access.settings, access.clock)
 
     def capture_allowed(self, session: ActiveSession, child: str) -> bool:
         try:
@@ -135,6 +137,13 @@ class UploadService:
                 if body != ReserveUpload.model_validate_json(previous["request_json"]):
                     raise mismatch()
                 owned(connection, self.access, session, previous["upload_id"])
+            if body.practice is not None:
+                from shenban.product.training_practice.recordings import authorize_practice_recording
+
+                authorize_practice_recording(
+                    connection, self.access, session, body.child_id, body.practice, self.catalog
+                )
+            if previous is not None:
                 return reserve_view(previous)
             scanner_path()
             permit_id, allowed_until, retained = retention(connection, scope, body, now)
