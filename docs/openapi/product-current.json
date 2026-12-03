@@ -32750,7 +32750,10 @@
           },
           "reportStatus": {
             "type": "string",
-            "const": "unavailable",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
             "title": "Reportstatus",
             "default": "unavailable"
           },
