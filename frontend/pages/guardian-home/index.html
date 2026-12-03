@@ -130,7 +130,8 @@
           <select id="home-deletion-subject"></select>
         </label>
         <form id="home-deletion-form" hidden>
-          <fieldset>
+          <p id="home-deletion-scope-hint" hidden></p>
+          <fieldset id="home-deletion-scope-options">
             <legend>选择要核对的资料</legend>
             <label
               ><input
@@ -161,7 +162,7 @@
                 type="checkbox"
                 name="resourceTypes"
                 value="voice_profiles"
-              />个人声线相关采集</label
+              />个人声线及相关样本</label
             >
           </fieldset>
           <button id="home-deletion-submit" class="guardian-deletion-submit" type="submit" disabled>

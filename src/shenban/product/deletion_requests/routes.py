@@ -1,14 +1,14 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from threading import Event, Thread
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, Header, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from shenban.product.access import ProductAccess
-from shenban.product.deletion_requests import service
+from shenban.product.deletion_requests import repository, service
 from shenban.product.deletion_requests.inventory import impact_summary
 from shenban.product.deletion_requests.models import (
     DeletionAvailability,
@@ -138,9 +138,35 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
 
     @deletion.get("/latest")
     def latest(
-        child_id: Annotated[UUID, Query(alias="childId")], request: Request, response: Response
+        child_id: Annotated[UUID, Query(alias="childId")],
+        request: Request,
+        response: Response,
+        resource_type: Annotated[Literal["voice_profiles"] | None, Query(alias="resourceType")] = None,
+        voice_version_id: Annotated[UUID | None, Query(alias="voiceVersionId")] = None,
     ) -> ApiReply[DeletionReceipt | None]:
-        result = service.read_latest(access, access.session(request), child_id)
+        if any(len(request.query_params.getlist(name)) > 1 for name in ("resourceType", "voiceVersionId")):
+            raise ProductError(422, "VALIDATION_FAILED", "每项资料范围查询参数只能出现一次")
+        if resource_type is None and voice_version_id is not None:
+            raise ProductError(422, "VALIDATION_FAILED", "查询指定声线版本须选择声线资料类型")
+        session = access.session(request)
+        if resource_type is None:
+            result = service.read_latest(access, session, child_id)
+        else:
+            scope = PreviewRequest(
+                child_id=child_id, resource_types=(resource_type,), voice_version_id=voice_version_id
+            )
+            with transaction(access.settings) as connection:
+                owner = require_owner(
+                    connection,
+                    access.settings,
+                    access.identities,
+                    session,
+                    str(child_id),
+                    access.clock(),
+                    include_archived=True,
+                )
+                row = repository.latest(connection, owner, scope=scope)
+                result = repository.receipt(connection, row) if row is not None else None
         return ApiReply(data=result, meta=response_meta(response, access.clock))
 
     @deletion.get("/{job_id}")

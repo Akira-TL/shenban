@@ -30,7 +30,7 @@
 | `POST /` | 以 `childId`、`resourceTypes`、`reason`、`guardianProofRef` 及 `Idempotency-Key` 提交。202 表示持久受理，返回任务和影响清单。 |
 | `GET /{jobId}` | 当前有权的原申请人读取任务状态、结果或错误。 |
 | `GET /operations/{operationId}?childId=...` | 通过原操作标识核对丢失回执或正在处置的申请。 |
-| `GET /latest?childId=...` | 查询当前监护关系下最近的申请，支持重新打开页面后读取。 |
+| `GET /latest?childId=...` | 查询当前监护关系下最近的申请。个人声线入口使用 `resourceType=voice_profiles`，指定版本时同时传入 `voiceVersionId`。 |
 
 ### 正式资料二次核验
 

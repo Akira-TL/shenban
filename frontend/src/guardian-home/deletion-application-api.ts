@@ -6,12 +6,16 @@ import {
   isUuid,
   onlyKeys,
   sameId,
-  sameSet,
   unique,
 } from "../grants/api/primitives.ts";
 import { memberInvitationRequest } from "../member-invitations/http.ts";
-import { isImpactSummary, isResourceType } from "./deletion-preview.ts";
-import type { ImpactSummary, ResourceType } from "./deletion-preview.ts";
+import { isImpactSummary, isResourceType, sameDeletionScope } from "./deletion-preview.ts";
+import type {
+  DeletionScope,
+  ImpactSummary,
+  RequestScope,
+  ResourceType,
+} from "./deletion-preview.ts";
 
 const path = "/deletion-requests";
 const secretPattern = /^[A-Za-z0-9_-]{32,128}$/;
@@ -68,11 +72,9 @@ interface VoiceDisposition {
   readonly pendingGateway: number;
 }
 
-export interface DeletionJob {
+export interface DeletionJob extends DeletionScope {
   readonly jobId: string;
-  readonly childId: string;
   readonly kind: "deletion";
-  readonly resourceTypes: readonly ResourceType[];
   readonly status: "queued" | "succeeded" | "failed";
   readonly progress: null;
   readonly revision: number;
@@ -81,7 +83,6 @@ export interface DeletionJob {
   readonly modelDisposition: ModelDisposition | null;
   readonly childDisposition: ChildDisposition | null;
   readonly voiceDisposition?: VoiceDisposition;
-  readonly voiceVersionId?: string;
   readonly errorCode: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -92,10 +93,10 @@ interface Receipt {
   readonly impactSummary: ImpactSummary;
 }
 
-export interface RequestScope {
+export interface DeletionContext {
   readonly childId: string;
   readonly csrfToken: string;
-  readonly resourceTypes: readonly ResourceType[];
+  readonly voice?: { readonly versionId?: string };
 }
 
 function fields<Key extends string, OptionalKey extends string = never>(
@@ -300,11 +301,16 @@ export async function deletionAvailability(
 }
 
 export async function latestDeletion(
-  childId: string,
+  { childId, voice }: DeletionContext,
   signal: AbortSignal,
 ): Promise<DeletionJob | null> {
+  const parameters = new URLSearchParams({ childId });
+  if (voice) {
+    parameters.set("resourceType", "voice_profiles");
+    if (voice.versionId !== undefined) parameters.set("voiceVersionId", voice.versionId);
+  }
   const { data } = await memberInvitationRequest(
-    `${path}/latest?${new URLSearchParams({ childId })}`,
+    `${path}/latest?${parameters}`,
     (value): value is Receipt | null => value === null || isReceipt(value),
     new Headers(),
     signal,
@@ -312,6 +318,15 @@ export async function latestDeletion(
     { metaGuard: isEmptyGrantMeta },
   );
   if (data && !sameId(data.job.childId, childId)) throw new Error("当前儿童不符。");
+  if (
+    data &&
+    voice &&
+    !sameDeletionScope(
+      { childId, resourceTypes: ["voice_profiles"], voiceVersionId: voice.versionId },
+      data.job,
+    )
+  )
+    throw new Error("申请回执的个人声线范围不一致。");
   return data?.job ?? null;
 }
 
@@ -320,13 +335,13 @@ export async function verifyDeletion(
   credential: string,
   signal: AbortSignal,
 ): Promise<string> {
-  const { childId, resourceTypes, csrfToken } = scope;
+  const { csrfToken, ...range } = scope;
   const reply = await memberInvitationRequest(
     `${path}/verification`,
     isVerification,
     headers(csrfToken),
     signal,
-    { childId, resourceTypes, credential },
+    { ...range, credential },
     { metaGuard: isEmptyGrantMeta },
   );
   if (Date.parse(reply.data.validUntil) <= Date.parse(reply.meta.serverTime))
@@ -341,7 +356,7 @@ export async function submitDeletion(
   operationId: string,
   signal: AbortSignal,
 ): Promise<DeletionJob> {
-  const { childId, resourceTypes, csrfToken } = scope;
+  const { csrfToken, ...range } = scope;
   const signed = headers(csrfToken);
   signed.set("Idempotency-Key", operationId);
   const { data, meta } = await memberInvitationRequest(
@@ -349,12 +364,11 @@ export async function submitDeletion(
     isReceipt,
     signed,
     signal,
-    { childId, resourceTypes, reason, guardianProofRef },
+    { ...range, reason, guardianProofRef },
     { expectedStatus: 202, metaGuard: isGrantWriteMeta },
   );
   if (
-    !sameId(data.job.childId, childId) ||
-    !sameSet(data.job.resourceTypes, resourceTypes) ||
+    !sameDeletionScope(scope, data.job) ||
     meta.operationId !== operationId ||
     meta.revision !== data.job.revision
   )
@@ -363,12 +377,12 @@ export async function submitDeletion(
 }
 
 export async function findDeletion(
-  childId: string,
+  scope: DeletionScope,
   key: string,
   signal: AbortSignal,
 ): Promise<DeletionJob> {
   const { data, meta } = await memberInvitationRequest(
-    `${path}/operations/${encodeURIComponent(key)}?${new URLSearchParams({ childId })}`,
+    `${path}/operations/${encodeURIComponent(key)}?${new URLSearchParams({ childId: scope.childId })}`,
     isReceipt,
     new Headers(),
     signal,
@@ -376,7 +390,7 @@ export async function findDeletion(
     { metaGuard: isGrantWriteMeta },
   );
   if (
-    !sameId(data.job.childId, childId) ||
+    !sameDeletionScope(scope, data.job) ||
     meta.operationId !== key ||
     meta.revision !== data.job.revision
   )

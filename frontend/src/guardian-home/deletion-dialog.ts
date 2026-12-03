@@ -1,5 +1,5 @@
 import { MemberInvitationError } from "../member-invitations/http.ts";
-import type { DeletionJob } from "./deletion-application-api.ts";
+import type { DeletionContext, DeletionJob } from "./deletion-application-api.ts";
 import { DeletionApplication } from "./deletion-application.ts";
 import type { DeletionApplicationControls } from "./deletion-application.ts";
 import {
@@ -9,14 +9,14 @@ import {
   readDeletionSubjects,
   reviewLabels,
 } from "./deletion-preview.ts";
-import type { DeletionSubject, ImpactSummary, ResourceType } from "./deletion-preview.ts";
+import type {
+  DeletionSubject,
+  ImpactSummary,
+  RequestScope,
+  ResourceType,
+} from "./deletion-preview.ts";
 import { privacyReturnPath } from "./routes.ts";
-import type { PrivacyEntry } from "./routes.ts";
-
-interface DeletionContext {
-  readonly childId: string;
-  readonly csrfToken: string;
-}
+import type { PrivacyEntry, VoicePrivacyEntry } from "./routes.ts";
 
 interface GuardianContext {
   readonly preferredChild: string | null;
@@ -30,6 +30,8 @@ interface DeletionControls {
   readonly subject: HTMLSelectElement;
   readonly subjectLabel: HTMLLabelElement;
   readonly form: HTMLFormElement;
+  readonly scopeOptions: HTMLFieldSetElement;
+  readonly scopeHint: HTMLParagraphElement;
   readonly submit: HTMLButtonElement;
   readonly close: HTMLButtonElement;
   readonly message: HTMLParagraphElement;
@@ -45,6 +47,7 @@ export class DeletionDialog {
   private subjects: readonly DeletionSubject[] = [];
   private directoryRead: AbortController | null = null;
   private returnTo: string | null = null;
+  private voiceEntry: VoicePrivacyEntry | null = null;
   private reading: AbortController | null = null;
   private readonly application: DeletionApplication;
 
@@ -83,7 +86,16 @@ export class DeletionDialog {
     const guardian = this.guardian;
     if (!guardian || this.ui.dialog.open) return;
     this.close();
-    this.returnTo = entry ? privacyReturnPath(entry, guardian.verifiedChild) : null;
+    const voice = entry?.page === "G01" ? entry : null;
+    this.voiceEntry = voice;
+    const returnChild = voice ? guardian.preferredChild : guardian.verifiedChild;
+    this.returnTo = entry ? privacyReturnPath(entry, returnChild) : null;
+    this.ui.scopeOptions.hidden = voice !== null;
+    this.ui.scopeHint.hidden = voice === null;
+    this.ui.scopeHint.textContent = voice?.voiceVersionId
+      ? "本次核对所选声线版本及其生成任务。"
+      : "本次核对该儿童的全部个人声线、声线样本和复用关联。原录音在语音档案中单独管理。";
+    this.ui.subject.disabled = voice !== null;
     this.ui.dialog.showModal();
     this.ui.message.textContent = "正在核对可申请处置的档案…";
     const request = new AbortController();
@@ -91,12 +103,14 @@ export class DeletionDialog {
     try {
       const subjects = await readDeletionSubjects(request.signal);
       if (this.directoryRead !== request || !this.ui.dialog.open) return;
-      this.subjects = subjects;
-      const initial = subjects.find((subject) => subject.childId === guardian.preferredChild);
+      this.subjects = voice
+        ? subjects.filter((subject) => subject.childId === guardian.preferredChild)
+        : subjects;
+      const initial = this.subjects.find((subject) => subject.childId === guardian.preferredChild);
       if (entry && initial) this.returnTo = privacyReturnPath(entry, initial.childId);
       this.ui.subject.replaceChildren(
         new Option("请选择档案", ""),
-        ...subjects.map(
+        ...this.subjects.map(
           (item) =>
             new Option(
               item.state === "archived" ? `${item.nickname}（已归档）` : item.nickname,
@@ -104,11 +118,11 @@ export class DeletionDialog {
             ),
         ),
       );
-      this.ui.subjectLabel.hidden = subjects.length === 0;
+      this.ui.subjectLabel.hidden = this.subjects.length === 0;
       this.ui.subject.value = initial?.childId ?? "";
       this.selectSubject(
         initial?.childId ?? "",
-        initial && entry
+        initial && entry && entry.page !== "G01"
           ? entry.page === "H02"
             ? "child_profile"
             : "recognition_profiles"
@@ -128,7 +142,14 @@ export class DeletionDialog {
 
   private selectSubject(childId: string, scope?: ResourceType): void {
     const child = this.subjects.find((subject) => subject.childId === childId);
-    this.context = child && this.guardian ? { childId, csrfToken: this.guardian.csrfToken } : null;
+    this.context =
+      child && this.guardian
+        ? {
+            childId,
+            csrfToken: this.guardian.csrfToken,
+            voice: this.voiceEntry ? { versionId: this.voiceEntry.voiceVersionId } : undefined,
+          }
+        : null;
     this.application.bind(this.context);
     this.ui.form.reset();
     if (scope) {
@@ -138,9 +159,11 @@ export class DeletionDialog {
     this.ui.form.hidden = !child || child.state === "erasing" || child.state === "erased";
     this.clearResult();
     if (!this.context)
-      this.ui.message.textContent = this.subjects.length
-        ? "请选择要核对的档案。"
-        : "暂无可处置的儿童档案。";
+      this.ui.message.textContent = this.voiceEntry
+        ? "当前账号无法核对原儿童的个人声线资料。"
+        : this.subjects.length
+          ? "请选择要核对的档案。"
+          : "暂无可处置的儿童档案。";
   }
 
   private showReceipt(job: DeletionJob): void {
@@ -156,7 +179,8 @@ export class DeletionDialog {
     this.retireChild(job.childId);
   }
 
-  private scopes() {
+  private scopes(): readonly ResourceType[] {
+    if (this.voiceEntry) return ["voice_profiles"];
     return new FormData(this.ui.form).getAll("resourceTypes").filter(isResourceType);
   }
 
@@ -177,7 +201,9 @@ export class DeletionDialog {
     this.directoryRead = null;
     this.subjects = [];
     this.context = null;
+    this.voiceEntry = null;
     this.ui.subjectLabel.hidden = true;
+    this.ui.subject.disabled = false;
     this.ui.subject.replaceChildren();
     this.ui.form.hidden = true;
     this.application.bind(null);
@@ -193,7 +219,7 @@ export class DeletionDialog {
     }
   }
 
-  private render(summary: ImpactSummary, scopes: readonly ResourceType[]): void {
+  private render(summary: ImpactSummary, scope: RequestScope): void {
     const entries = summary.inventory.filter((item) => item.count > 0);
     for (const item of entries) {
       const label = document.createElement("dt");
@@ -211,7 +237,7 @@ export class DeletionDialog {
     this.ui.review.hidden = summary.pendingReview.length === 0;
     this.ui.result.hidden = false;
     this.ui.message.textContent = "已读取当前资料。";
-    this.application.select(entries.length ? scopes : null);
+    this.application.select(entries.length ? scope : null);
   }
 
   private async load(): Promise<void> {
@@ -219,6 +245,12 @@ export class DeletionDialog {
     const scopes = this.scopes();
     if (!context || !scopes.length || this.reading || !this.ui.dialog.open || this.ui.form.hidden)
       return;
+    const scope: RequestScope = {
+      childId: context.childId,
+      csrfToken: context.csrfToken,
+      resourceTypes: scopes,
+      voiceVersionId: context.voice?.versionId,
+    };
     this.clearResult();
     const reading = new AbortController();
     this.reading = reading;
@@ -226,15 +258,19 @@ export class DeletionDialog {
     this.ui.submit.disabled = true;
     this.ui.message.textContent = "正在核对资料…";
     try {
-      const summary = await readDeletionImpact(
-        context.childId,
-        scopes,
-        context.csrfToken,
-        reading.signal,
-      );
-      if (this.reading === reading && this.ui.dialog.open) this.render(summary, scopes);
+      const summary = await readDeletionImpact(scope, reading.signal);
+      if (this.reading === reading && this.ui.dialog.open) this.render(summary, scope);
     } catch (error) {
       if (this.reading !== reading || !this.ui.dialog.open) return;
+      if (
+        error instanceof MemberInvitationError &&
+        error.status === 404 &&
+        this.voiceEntry?.voiceVersionId
+      ) {
+        this.ui.message.textContent =
+          "当前没有这个声线版本可供处置。请核对已有回执或返回选择的版本。";
+        return;
+      }
       if (error instanceof MemberInvitationError && [401, 403, 404].includes(error.status)) {
         this.bind(null);
         this.refreshAccess();

@@ -49,6 +49,8 @@ const deletion = new DeletionDialog(
     trigger: control("deletion-open", HTMLButtonElement),
     dialog: control("deletion-dialog", HTMLDialogElement),
     form: control("deletion-form", HTMLFormElement),
+    scopeOptions: control("deletion-scope-options", HTMLFieldSetElement),
+    scopeHint: control("deletion-scope-hint", HTMLParagraphElement),
     subject: control("deletion-subject", HTMLSelectElement),
     subjectLabel: control("deletion-subject-label", HTMLLabelElement),
     submit: control("deletion-submit", HTMLButtonElement),
@@ -170,7 +172,7 @@ function display(home: GuardianHome, requested: string | null, entry: PrivacyEnt
   if (requested !== null && childId === null) notice("当前儿童无法核对，请重新选择。");
   else if (childId && !home.canManage) notice("当前儿童的档案、记录及授权由主监护人管理。");
   else notice("");
-  openAt(childId);
+  if (entry?.page !== "G01") openAt(childId);
   if (entry) void deletion.open(entry);
 }
 

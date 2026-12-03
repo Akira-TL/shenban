@@ -52,21 +52,31 @@ def by_id(connection: sqlite3.Connection, job_id: str) -> sqlite3.Row | None:
     return cursor.execute("SELECT * FROM product_data_deletion_jobs WHERE job_id=?", (job_id,)).fetchone()
 
 
-def latest(connection: sqlite3.Connection, owner: GrantOwner) -> sqlite3.Row | None:
+def latest(
+    connection: sqlite3.Connection, owner: GrantOwner, *, scope: PreviewRequest | None = None
+) -> sqlite3.Row | None:
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
-    return cursor.execute(
+    query = (
         "SELECT * FROM product_data_deletion_jobs WHERE child_id=? AND actor_id=? AND relationship_id=? "
-        "AND relationship_revision=? AND identity_provider=? AND identity_subject=? ORDER BY rowid DESC LIMIT 1",
-        (
-            owner.child_id,
-            owner.identity.user_id,
-            owner.relationship_id,
-            owner.relationship_revision,
-            owner.identity.identity_provider,
-            owner.identity.identity_subject,
-        ),
-    ).fetchone()
+        "AND relationship_revision=? AND identity_provider=? AND identity_subject=? ORDER BY rowid DESC"
+    )
+    parameters = (
+        owner.child_id,
+        owner.identity.user_id,
+        owner.relationship_id,
+        owner.relationship_revision,
+        owner.identity.identity_provider,
+        owner.identity.identity_subject,
+    )
+    if scope is None:
+        return cursor.execute(query + " LIMIT 1", parameters).fetchone()
+    expected = (scope.child_id, scope.resource_types, scope.voice_version_id)
+    for row in cursor.execute(query, parameters):
+        saved = PreviewRequest.model_validate_json(row["scope_json"])
+        if (saved.child_id, saved.resource_types, saved.voice_version_id) == expected:
+            return row
+    return None
 
 
 def receipt(connection: sqlite3.Connection, row: sqlite3.Row) -> DeletionReceipt:

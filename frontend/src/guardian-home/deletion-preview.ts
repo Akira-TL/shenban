@@ -19,6 +19,16 @@ const resourceTypes = [
 ] as const;
 export type ResourceType = (typeof resourceTypes)[number];
 
+export interface DeletionScope {
+  readonly childId: string;
+  readonly resourceTypes: readonly ResourceType[];
+  readonly voiceVersionId?: string;
+}
+
+export interface RequestScope extends DeletionScope {
+  readonly csrfToken: string;
+}
+
 export const inventoryLabels = {
   child_profile: "儿童档案",
   guardian_relationships: "监护关联",
@@ -73,10 +83,20 @@ export interface DeletionSubject {
   readonly state: "active" | "archived" | "erasing" | "erased";
 }
 
-interface DeletionPreview {
-  readonly childId: string;
-  readonly resourceTypes: readonly ResourceType[];
+interface DeletionPreview extends DeletionScope {
   readonly impactSummary: ImpactSummary;
+}
+
+export function sameDeletionScope(expected: DeletionScope, actual: DeletionScope): boolean {
+  const version = expected.voiceVersionId;
+  const actualVersion = actual.voiceVersionId;
+  return (
+    sameId(actual.childId, expected.childId) &&
+    sameSet(actual.resourceTypes, expected.resourceTypes) &&
+    (version === undefined
+      ? actualVersion === undefined
+      : actualVersion !== undefined && sameId(actualVersion, version))
+  );
 }
 
 function isDeletionSubject(value: unknown): value is DeletionSubject {
@@ -151,7 +171,7 @@ export function isImpactSummary(impactSummary: unknown): impactSummary is Impact
 function isPreview(value: unknown): value is DeletionPreview {
   if (
     !isObject(value) ||
-    !onlyKeys(value, ["childId", "resourceTypes", "impactSummary"]) ||
+    !onlyKeys(value, ["childId", "resourceTypes", "impactSummary", "voiceVersionId"]) ||
     !("childId" in value && "resourceTypes" in value && "impactSummary" in value)
   )
     return false;
@@ -161,26 +181,26 @@ function isPreview(value: unknown): value is DeletionPreview {
     isList(scopes, isResourceType) &&
     scopes.length > 0 &&
     unique(scopes) &&
+    (!("voiceVersionId" in value) ||
+      (scopes.length === 1 && scopes[0] === "voice_profiles" && isUuid(value.voiceVersionId))) &&
     isImpactSummary(impactSummary)
   );
 }
 
 export async function readDeletionImpact(
-  childId: string,
-  scopes: readonly ResourceType[],
-  csrfToken: string,
+  scope: RequestScope,
   signal: AbortSignal,
 ): Promise<ImpactSummary> {
+  const { csrfToken, ...body } = scope;
   const headers = new Headers({ "Content-Type": "application/json", "X-CSRF-Token": csrfToken });
   const { data } = await memberInvitationRequest(
     "/deletion-requests/preview",
     isPreview,
     headers,
     signal,
-    { childId, resourceTypes: scopes },
+    body,
     { expectedStatus: 200, metaGuard: isEmptyGrantMeta },
   );
-  if (!sameId(data.childId, childId) || !sameSet(data.resourceTypes, scopes))
-    throw new Error("影响清单的儿童或资料范围不一致。");
+  if (!sameDeletionScope(scope, data)) throw new Error("影响清单的儿童或资料范围不一致。");
   return data.impactSummary;
 }

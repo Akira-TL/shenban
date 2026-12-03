@@ -6,10 +6,8 @@ import {
   submitDeletion,
   verifyDeletion,
 } from "./deletion-application-api.ts";
-import type { Availability, DeletionJob, RequestScope } from "./deletion-application-api.ts";
-import type { ResourceType } from "./deletion-preview.ts";
-
-type Context = Omit<RequestScope, "resourceTypes">;
+import type { Availability, DeletionContext, DeletionJob } from "./deletion-application-api.ts";
+import type { RequestScope } from "./deletion-preview.ts";
 
 export interface DeletionApplicationControls {
   readonly region: HTMLElement;
@@ -24,11 +22,11 @@ export interface DeletionApplicationControls {
 }
 
 export class DeletionApplication {
-  private context: Context | null = null;
+  private context: DeletionContext | null = null;
   private selection: RequestScope | null = null;
   private availability: Availability | null = null;
   private current: DeletionJob | null = null;
-  private pending: string | null = null;
+  private pending: { readonly key: string; readonly scope: RequestScope } | null = null;
   private action: AbortController | null = null;
   private notice = "";
   private readonly credentialLabel: HTMLSpanElement | null;
@@ -47,7 +45,7 @@ export class DeletionApplication {
     ui.refresh.addEventListener("click", () => void this.refresh());
   }
 
-  bind(context: Context | null): void {
+  bind(context: DeletionContext | null): void {
     this.action?.abort();
     this.action = null;
     this.context = context;
@@ -61,8 +59,8 @@ export class DeletionApplication {
     if (context) void this.refresh();
   }
 
-  select(resourceTypes: readonly ResourceType[] | null): void {
-    this.selection = this.context && resourceTypes ? { ...this.context, resourceTypes } : null;
+  select(scope: RequestScope | null): void {
+    this.selection = scope?.childId === this.context?.childId ? scope : null;
     this.ui.form.reset();
     this.render();
   }
@@ -185,8 +183,8 @@ export class DeletionApplication {
     try {
       const pending = this.pending;
       const current = pending
-        ? await findDeletion(context.childId, pending, action.signal)
-        : await latestDeletion(context.childId, action.signal);
+        ? await findDeletion(pending.scope, pending.key, action.signal)
+        : await latestDeletion(context, action.signal);
       const availability = await deletionAvailability(context.childId, action.signal);
       if (!this.active(action)) return;
       this.current = current;
@@ -232,7 +230,7 @@ export class DeletionApplication {
         return;
       }
       const operationId = crypto.randomUUID();
-      this.pending = operationId;
+      this.pending = { key: operationId, scope };
       const job = await submitDeletion(scope, reason, proof, operationId, action.signal);
       if (!this.active(action)) return;
       this.current = job;

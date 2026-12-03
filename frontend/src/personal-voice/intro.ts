@@ -1,5 +1,6 @@
 import { createConsent, readConsentContext, revokeConsent } from "../consents/api.ts";
 import type { ConsentContext } from "../consents/contracts.ts";
+import { voicePrivacyEntryPath } from "../guardian-home/routes.ts";
 import { readDirectory, toggle, VoiceError } from "./api.ts";
 import { purpose } from "./contracts.ts";
 import { reuseSection } from "./reuse.ts";
@@ -110,6 +111,7 @@ export function guardianControls(page: Page, voice: Voice): HTMLElement | null {
 
 export async function renderIntro(page: Page): Promise<void> {
   const directory = await readDirectory(page.workspace, page.signal);
+  page.signal.throwIfAborted();
   const hero = node("section", undefined, "voice-hero");
   const image = node("img");
   image.src = "/assets/brand/companion.png";
@@ -137,27 +139,27 @@ export async function renderIntro(page: Page): Promise<void> {
     steps.append(node("p", directory.collectionUnavailableReason));
   page.data.append(steps);
 
-  if (directory.canManage) {
-    const { data } = await readConsentContext(page.workspace.childId, purpose, page.signal);
-    if (data.dataOrigin !== page.workspace.dataOrigin)
-      throw new VoiceError("儿童授权来源已变更。", 403);
-    page.data.append(consentPanel(page, data));
-    const voiceProfiles = directory.voices.filter((voice) => voice.kind === "personal");
-    if (voiceProfiles.length) {
-      const profiles = panel("我的专属声音");
-      for (const voice of voiceProfiles) {
-        profiles.append(node("p", `版本 ${voice.version} · ${voice.disabledReason ?? "已启用"}`));
-        const controls = guardianControls(page, voice);
-        if (controls) profiles.append(controls);
-      }
-      page.data.append(profiles);
+  const profiles = directory.canManage ? panel("个人声线管理") : null;
+  if (profiles) {
+    const child = page.workspace.childId;
+    const source = page.origin.startsWith("/?") ? "C01" : "F01";
+    for (const voice of directory.voices) {
+      if (voice.kind !== "personal") continue;
+      profiles.append(
+        node("h3", `版本 ${voice.version}`),
+        node("p", voice.disabledReason ?? (voice.enabled ? "已启用" : "已停用")),
+      );
+      const controls = guardianControls(page, voice);
+      if (controls) profiles.append(controls);
+      const deletion = anchor(
+        "查看此版本的删除影响",
+        voicePrivacyEntryPath(child, source, voice.versionId),
+      );
+      deletion.setAttribute("aria-label", `查看个人声线版本 ${voice.version} 的删除影响`);
+      profiles.append(deletion);
     }
-    page.data.append(
-      anchor(
-        "管理资料删除申请",
-        `/parent/me?${new URLSearchParams({ childId: page.workspace.childId })}`,
-      ),
-    );
+    profiles.append(anchor("查看全部个人声线资料的删除影响", voicePrivacyEntryPath(child, source)));
+    page.data.append(profiles);
   } else if (!directory.consentId) {
     page.data.append(
       node("p", "录制专属声音需要你的同意，也需要监护人在自己的账号中完成用途核验。"),
@@ -179,4 +181,11 @@ export async function renderIntro(page: Page): Promise<void> {
     anchor("返回对话或伙伴", page.origin),
   );
   page.data.append(actions);
+  if (profiles) {
+    const { data } = await readConsentContext(page.workspace.childId, purpose, page.signal);
+    page.signal.throwIfAborted();
+    if (data.dataOrigin !== page.workspace.dataOrigin)
+      throw new VoiceError("儿童授权来源已变更。", 403);
+    profiles.before(consentPanel(page, data));
+  }
 }
