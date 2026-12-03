@@ -8,13 +8,18 @@ import tempfile
 from dataclasses import replace
 from pathlib import Path
 from stat import S_ISDIR, S_ISREG
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
+from pydantic import AwareDatetime, SecretStr
 from starlette.middleware.base import RequestResponseEndpoint
 
 from shenban.api.audio import MAX_UPLOAD_BYTES
 from shenban.api.service import SpeechService
 from shenban.product.app import mount_product
+from shenban.product.database import utc_now
+from shenban.product.devices.models import DevicePolicy
+from shenban.product.errors import ApiModel
 from shenban.web.application import ShenbanFastAPI
 from shenban.web.routes import mount_web
 from tests.product.family_demo.apps import local
@@ -23,12 +28,27 @@ from tests.product.family_demo.workspace import HOST, ROOT, Instance
 
 REWARD_APPROVALS = "SHENBAN_REWARD_APPROVALS_PATH"
 REWARD_ASSETS = "SHENBAN_REWARD_ASSETS_DIR"
+DEVICE_VARIABLES = (
+    "SHENBAN_DEVICE_ADAPTER_URL",
+    "SHENBAN_DEVICE_ADAPTER_TOKEN",
+    "SHENBAN_DEVICE_RECEIPT_KEY",
+    "SHENBAN_DEVICE_POLICY_PATH",
+    "SHENBAN_DEVICE_ALLOW_SYNTHETIC",
+)
+
+
+class DeviceAccess(ApiModel):
+    adapter_url: str
+    adapter_token: SecretStr
+    receipt_key_hex: SecretStr
+    policy_file: Path
+    valid_until: AwareDatetime
 
 
 def require_private_path(path: Path, info: os.stat_result, *, directory: bool = False) -> None:
     regular = S_ISDIR(info.st_mode) if directory else S_ISREG(info.st_mode) and info.st_nlink == 1
     if not regular or info.st_uid != os.getuid() or info.st_mode & 0o077 or path.resolve(strict=True) != path:
-        raise ValueError("奖励路径须由当前用户独占并位于同一私有实例")
+        raise ValueError("路径须由当前用户独占且不能经符号链接")
 
 
 def reward_environment(instance: Path) -> dict[str, str]:
@@ -56,7 +76,38 @@ def unavailable_audio() -> bytes:
     raise ValueError("合成联测实例没有原音示例")
 
 
-def app_for(instance: Instance, frontend: Path) -> FastAPI:
+def device_environment(path: Path | None) -> dict[str, str]:
+    if path is None:
+        return {}
+    path = path.absolute()
+    require_private_path(path, path.lstat())
+    try:
+        config = DeviceAccess.model_validate_json(path.read_bytes())
+        target = urlsplit(config.adapter_url)
+        token = config.adapter_token.get_secret_value()
+        key = bytes.fromhex(config.receipt_key_hex.get_secret_value())
+        policy_path = (path.parent / config.policy_file).absolute()
+        require_private_path(policy_path, policy_path.lstat())
+        policy = DevicePolicy.model_validate_json(policy_path.read_bytes(), strict=True)
+    except (OSError, ValueError):
+        raise ValueError("设备接入文件或批准的设备策略无效") from None
+    now = utc_now()
+    if (
+        target.scheme != "https"
+        or not target.hostname
+        or target.username is not None
+        or target.password is not None
+        or target.query
+        or target.fragment
+        or not token
+        or len(key) < 32
+        or min(config.valid_until, policy.valid_until) <= now
+    ):
+        raise ValueError("设备联测须配置获准的 HTTPS 适配器及有效的回执密钥")
+    return dict(zip(DEVICE_VARIABLES, (config.adapter_url, token, key.hex(), str(policy_path), "1"), strict=True))
+
+
+def app_for(instance: Instance, frontend: Path, device_config: Path | None) -> FastAPI:
     from shenban.api.backend import WhisperRecognizer
 
     temp = instance.directory / "speech-tmp"
@@ -69,9 +120,10 @@ def app_for(instance: Instance, frontend: Path) -> FastAPI:
         max_body_size=MAX_UPLOAD_BYTES,
         form_limits={"max_files": 1, "max_fields": 2, "max_part_size": 1024},
     )
-    for name in (REWARD_APPROVALS, REWARD_ASSETS):
+    for name in (REWARD_APPROVALS, REWARD_ASSETS, *DEVICE_VARIABLES):
         os.environ.pop(name, None)
     os.environ.update(reward_environment(instance.directory))
+    os.environ.update(device_environment(device_config))
     mount_product(
         app,
         settings,
@@ -95,9 +147,9 @@ def app_for(instance: Instance, frontend: Path) -> FastAPI:
     return app
 
 
-async def serve(instance: Instance, frontend: Path) -> None:
+async def serve(instance: Instance, frontend: Path, device_config: Path | None) -> None:
     port = instance.manifest.http_port
-    product = server(app_for(instance, frontend), port)
+    product = server(app_for(instance, frontend, device_config), port)
     endpoint = instance.directory / "control.sock"
     if endpoint.is_socket():
         endpoint.unlink()
@@ -131,7 +183,7 @@ async def serve(instance: Instance, frontend: Path) -> None:
             endpoint.unlink(missing_ok=True)
 
 
-def start_access(instance: Instance) -> None:
+def start_access(instance: Instance, device_config: Path | None = None) -> None:
     lock_path = instance.directory / "run.lock"
     endpoint = instance.directory / "control.sock"
     if lock_path.is_symlink() or endpoint.is_symlink() or (endpoint.exists() and not endpoint.is_socket()):
@@ -162,4 +214,4 @@ def start_access(instance: Instance) -> None:
                 env={"PATH": os.environ["PATH"], "TMPDIR": str(instance.directory)},
                 check=True,
             )
-            asyncio.run(serve(instance, Path(temp)))
+            asyncio.run(serve(instance, Path(temp), device_config))

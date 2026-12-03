@@ -309,6 +309,7 @@ def main() -> int:
     evidence.add_argument("--include-speaker-consent", action="store_true")
     start = commands.add_parser("start-access")
     start.add_argument("--run", required=True)
+    start.add_argument("--device-config", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "prepare-access":
@@ -322,7 +323,7 @@ def main() -> int:
         elif args.command == "start-access":
             from access_server import start_access
 
-            start_access(instance)
+            start_access(instance, args.device_config)
         else:
             if args.include_speaker_consent and args.purpose != "voice_synthesis":
                 raise ValueError("本人同意选项仅适用于个人声线演示用途")

@@ -12,6 +12,16 @@ bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase
 
 桌面本机通过 [账号入口](http://127.0.0.1:18785/account) 打开。为所需角色签发凭证时使用同一个实例名。手机联测须使用设备能够访问的 HTTPS 测试地址，外设由实际型号和回执配置。[实机联测清单](device-integration-checklist.md)
 
+演示服务接入本机缓存的真实识别后端。识别任务仍须有当前儿童上下文和主动提交的录音。正式端的个人资料、模型发布和真实身份授权继续沿用生产门禁。
+
+### 外设台架接入
+
+外设方提供测试地址、令牌和回执密钥后，把它们写入当前用户独占的私有 JSON，文件权限为 `0600`，并引用正式获准的设备策略文件。字段为 `adapterUrl`、`adapterToken`、`receiptKeyHex`、`policyFile` 和带时区的 `validUntil`。策略文件同样须为私有文件，由型号、协议和固件的获准数据填写。演示进程核对并接入这些配置。
+
+```sh
+bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase --device-config /absolute/private/device-access.json
+```
+
 ## 准备与启动
 
 在项目根目录执行。准备命令只接受新实例名。每次撤回演练可使用新的独立实例。
