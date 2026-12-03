@@ -1,11 +1,21 @@
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, Field
 
 from shenban.product.errors import ApiModel
 from shenban.product.overview.models import MetricPeriod
+
+MissingReason = Literal[
+    "ASSESSMENT_UNAVAILABLE",
+    "NO_RESULTS",
+    "INSUFFICIENT_SAMPLES",
+    "INCOMPARABLE_VERSIONS",
+]
+MetricReason = Literal["NO_RESULTS", "INSUFFICIENT_SAMPLES"]
+Finite = Annotated[float, Field(allow_inf_nan=False)]
+Ratio = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
 class AnalysisExample(ApiModel):
@@ -14,9 +24,40 @@ class AnalysisExample(ApiModel):
     content_version_id: UUID
     item_label: str
     submitted_at: AwareDatetime
-    status: Literal["unscored"] = "unscored"
+    status: Literal["unscored", "scored"] = "unscored"
     original_audio_url: str
     reference_audio_url: str | None = None
+
+
+class AnalysisVersion(ApiModel):
+    analysis_version: UUID
+    calculation_version: Literal["arithmetic_mean_per_recording"] = "arithmetic_mean_per_recording"
+    model_label: str
+    algorithm_version: UUID
+    policy_version_id: UUID
+    validation_report_id: UUID
+    professional_approval_id: UUID
+    analysis_approval_id: UUID
+    sample_count: Annotated[int, Field(gt=0)]
+    latest_evaluated_at: AwareDatetime
+
+
+class PracticeScore(ApiModel):
+    value: Finite | None
+    scale_label: str
+    scale_min: Finite
+    scale_max: Finite
+    minimum_samples: Annotated[int, Field(gt=0)]
+    reason: MetricReason | None
+
+
+class PhonemeMetric(ApiModel):
+    phoneme: str
+    value: Ratio | None
+    sample_count: Annotated[int, Field(ge=0)]
+    needs_practice_count: Annotated[int, Field(ge=0)] | None
+    minimum_samples: Annotated[int, Field(gt=0)]
+    reason: MetricReason | None
 
 
 class ChildAnalysis(ApiModel):
@@ -24,11 +65,14 @@ class ChildAnalysis(ApiModel):
     today: date
     period: MetricPeriod
     updated_at: AwareDatetime
-    phonemes: tuple[()] = ()
+    phonemes: tuple[PhonemeMetric, ...] = ()
     errors: tuple[()] = ()
-    sample_count: Literal[0] = 0
+    error_reason: Literal["ERROR_TYPES_UNAVAILABLE"] = "ERROR_TYPES_UNAVAILABLE"
+    sample_count: Annotated[int, Field(ge=0)] = 0
     confidence: None = None
-    algorithm_version: None = None
-    analysis_version: None = None
-    reason: Literal["ASSESSMENT_UNAVAILABLE"] = "ASSESSMENT_UNAVAILABLE"
+    algorithm_version: UUID | None = None
+    analysis_version: UUID | None = None
+    versions: tuple[AnalysisVersion, ...] = ()
+    score: PracticeScore | None = None
+    reason: MissingReason | None = "ASSESSMENT_UNAVAILABLE"
     examples: tuple[AnalysisExample, ...]

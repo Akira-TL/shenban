@@ -18,7 +18,7 @@ import {
 import { childChoices, type ChildChoice } from "../recognition-profile/access.ts";
 import { accessDenied, AnalysisError, audioLabels, readAnalysis, type AudioClip } from "./api.ts";
 import { AnalysisAudio } from "./audio.ts";
-import { prefilledDates, type AnalysisDates } from "./contracts.ts";
+import { prefilledDates, prefilledVersion, type AnalysisDates } from "./contracts.ts";
 import { AnalysisView, type NoticeAction } from "./view.ts";
 
 const checking = "正在核对账号和孩子资料…";
@@ -33,6 +33,7 @@ class AnalysisPage {
   private readonly view = new AnalysisView({
     select: (childId) => this.select(childId),
     dates: (dates) => this.changeDates(dates),
+    version: (version) => this.changeVersion(version),
     retry: () => void this.load(),
     stop: () => this.audio.stop(),
     toggle: (clip, control) => {
@@ -88,6 +89,7 @@ class AnalysisPage {
     }
     const params = new URLSearchParams(location.search);
     params.set("childId", childId);
+    params.delete("analysisVersion");
     history.pushState(null, "", `${location.pathname}?${params}`);
     void this.load(undefined, true);
   }
@@ -102,6 +104,16 @@ class AnalysisPage {
     const path = `${location.pathname}?${params}`;
     if (path !== currentPath()) history.pushState(null, "", path);
     this.view.dateIssue("");
+    void this.load();
+  }
+
+  private changeVersion(version: string | null): void {
+    if (!this.childId) return;
+    const params = new URLSearchParams(location.search);
+    if (version === null) params.delete("analysisVersion");
+    else params.set("analysisVersion", version);
+    const path = location.pathname + (params.size ? `?${params}` : "");
+    if (path !== currentPath()) history.pushState(null, "", path);
     void this.load();
   }
 
@@ -129,7 +141,13 @@ class AnalysisPage {
 
   private failure(error: unknown, session: GuardianSession | undefined): void {
     const status = error instanceof AnalysisError ? error.status : errorStatus(error);
-    if (status === 401) {
+    if (
+      error instanceof AnalysisError &&
+      error.code === "ANALYSIS_VERSION_UNAVAILABLE" &&
+      this.childId
+    ) {
+      this.view.notice("当前周期已没有这个版本的适用评估。", "versions");
+    } else if (status === 401) {
       this.suspend(expired, "account");
     } else if (error instanceof AnalysisError && session && this.childId && accessDenied(status)) {
       const childId = this.childId;
@@ -167,6 +185,7 @@ class AnalysisPage {
     const params = new URLSearchParams(location.search);
     const requested = requestedChild(location.search);
     const range = prefilledDates(params);
+    const version = prefilledVersion(params);
     let path = currentPath();
     const current = () =>
       this.request === request && !signal.aborted && !document.hidden && path === currentPath();
@@ -212,9 +231,13 @@ class AnalysisPage {
         this.view.notice("请选择分析日期或查询近 7 天。");
         return;
       }
+      if (version === undefined) {
+        this.view.notice("分析版本链接无效，可重新读取当前周期。", "versions");
+        return;
+      }
 
       this.view.notice("正在读取音节分析…");
-      const report = await readAnalysis(child.childId, range, signal);
+      const report = await readAnalysis(child.childId, range, signal, version);
       if (!current()) return;
       const renewed = await confirmGuardian(verified, signal);
       if (!current()) return;
@@ -222,7 +245,7 @@ class AnalysisPage {
       rememberChild(renewed.sessionId, child.childId);
       if (publish) this.channel?.postMessage({ type: "child-selection", childId: child.childId });
       this.view.dateIssue("");
-      this.view.show(report, excluded);
+      this.view.show(report, excluded, version);
       this.view.notice(excluded ? `所选${audioLabels[excluded.kind]}已无法访问。` : "");
     } catch (error) {
       if (current()) this.failure(error, session);

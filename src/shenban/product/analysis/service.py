@@ -6,8 +6,10 @@ from zoneinfo import ZoneInfo
 from shenban.product.access import ProductAccess
 from shenban.product.analysis.examples import PracticeExamples
 from shenban.product.analysis.models import ChildAnalysis
+from shenban.product.analysis.scores import read_scores
 from shenban.product.child_workspace.access import guardian_authority
 from shenban.product.database import connect
+from shenban.product.deletion_requests.whole_child import require_open
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.overview.service import select_period
@@ -32,14 +34,34 @@ class AnalysisService:
                 conn.execute("BEGIN")
                 now = self.access.clock()
                 identity = self.access.identities.current_identity(conn, session, now)
-                child = guardian_authority(
+                authority = guardian_authority(
                     conn, self.access.settings, identity, str(child_id), identity.user_id, now
-                ).activity
+                )
+                child = authority.activity
+                require_open(conn, child.child_id)
                 today = now.astimezone(ZoneInfo(child.timezone)).date()
                 period = select_period(start, end, None, child.timezone, today)
-                if analysis_version is not None:
-                    raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可读取的发音分析版本")
-                examples = self.examples.read(conn, session, child, period, now)
-                return ChildAnalysis(child_id=child_id, today=today, period=period, updated_at=now, examples=examples)
+                scores = read_scores(conn, self.examples.catalog, session, authority, period, now, analysis_version)
+                examples = tuple(
+                    example.model_copy(update={"status": "scored"})
+                    if example.attempt_id in scores.scored_attempts
+                    else example
+                    for example in self.examples.read(conn, session, child, period, now)
+                )
+                selected = scores.selected
+                return ChildAnalysis(
+                    child_id=child_id,
+                    today=today,
+                    period=period,
+                    updated_at=now,
+                    examples=examples,
+                    versions=scores.versions,
+                    score=scores.overall,
+                    phonemes=scores.phonemes,
+                    algorithm_version=selected.algorithm_version if selected else None,
+                    analysis_version=selected.analysis_version if selected else None,
+                    sample_count=selected.sample_count if selected else 0,
+                    reason=scores.reason,
+                )
         except (sqlite3.Error, OSError, ValueError, OverflowError):
             raise ProductError(503, "SERVICE_UNAVAILABLE", "发音分析暂时无法核对，请稍后重试", retryable=True) from None

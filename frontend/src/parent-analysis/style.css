@@ -355,3 +355,67 @@ select:disabled {
     grid-column: 1 / -1;
   }
 }
+.analysis-version-control {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.analysis-version-control select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  color: inherit;
+  font: inherit;
+  background: white;
+  border: 1px solid #c8d7ed;
+  border-radius: 0.65rem;
+}
+
+.analysis-overall {
+  color: #233e84;
+  font-size: clamp(1.2rem, 3.9vw, 1.48rem);
+  font-weight: 720;
+}
+
+#analysis-proof li {
+  margin-block: 0.32rem;
+  overflow-wrap: anywhere;
+}
+
+.analysis-phoneme-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analysis-phoneme-list:empty {
+  display: none;
+}
+
+.analysis-phoneme-list details {
+  padding: 0 0.72rem 0.36rem;
+  border: 1px solid #d6e1f4;
+  border-radius: 0.7rem;
+  background: #f7faff;
+}
+
+.analysis-phoneme-list p {
+  margin: 0.28rem 0;
+}
+
+.analysis-phoneme-list summary,
+#analysis-proof summary {
+  min-height: 2.75rem;
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+
+.analysis-phoneme-list summary span {
+  margin-inline-start: 0.75rem;
+}
+
+.analysis-phoneme-list meter {
+  width: 100%;
+}

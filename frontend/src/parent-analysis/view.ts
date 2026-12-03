@@ -5,16 +5,19 @@ import type { ChildChoice } from "../recognition-profile/access.ts";
 import { audioLabels, type AudioClip } from "./api.ts";
 import {
   validDates,
+  type AnalysisVersion,
   type Analysis,
   type AnalysisDates,
   type AnalysisExample,
 } from "./contracts.ts";
+import { overall, phonemeRow, proof, summary } from "./metrics.ts";
 
-export type NoticeAction = "retry" | "account";
+export type NoticeAction = "retry" | "account" | "versions";
 
 interface Actions {
   readonly select: (childId: string) => void;
   readonly dates: (dates: AnalysisDates | null) => void;
+  readonly version: (version: string | null) => void;
   readonly retry: () => void;
   readonly stop: () => void;
   readonly toggle: (clip: AudioClip, control: (stoppable: boolean) => void) => void;
@@ -46,6 +49,16 @@ export class AnalysisView {
   private readonly period = control("period", HTMLParagraphElement);
   private readonly updated = control("updated", HTMLTimeElement);
   private readonly sampleCount = control("sample-count", HTMLElement);
+  private readonly versionControl = control("version-control", HTMLLabelElement);
+  private readonly versionPicker = control("version-picker", HTMLSelectElement);
+  private readonly summary = control("summary", HTMLParagraphElement);
+  private readonly overall = control("overall", HTMLParagraphElement);
+  private readonly algorithm = control("algorithm", HTMLElement);
+  private readonly calculation = control("calculation", HTMLElement);
+  private readonly proof = control("proof", HTMLDetailsElement);
+  private readonly proofList = control("proof-list", HTMLUListElement);
+  private readonly phonemeList = control("phoneme-list", HTMLUListElement);
+  private readonly phonemeNote = control("phoneme-note", HTMLParagraphElement);
   private readonly examples = control("example-list", HTMLUListElement);
   private readonly emptyExamples = control("example-empty", HTMLParagraphElement);
   private readonly exampleNote = control("example-note", HTMLParagraphElement);
@@ -61,6 +74,7 @@ export class AnalysisView {
   ];
 
   private tab = 0;
+  private noticeAction: NoticeAction | undefined;
 
   constructor(private readonly actions: Actions) {
     this.selected.addEventListener("change", () => actions.select(this.selected.value));
@@ -76,7 +90,13 @@ export class AnalysisView {
       }
     });
     this.form.addEventListener("input", () => this.dateIssue(""));
-    this.retry.addEventListener("click", actions.retry);
+    this.retry.addEventListener("click", () => {
+      if (this.noticeAction === "versions") actions.version(null);
+      else actions.retry();
+    });
+    this.versionPicker.addEventListener("change", () =>
+      actions.version(this.versionPicker.value || null),
+    );
     for (const [index, button] of this.tabButtons.entries()) {
       button.addEventListener("click", () => this.selectTab(index));
       button.addEventListener("keydown", (event) => this.tabKey(event, index));
@@ -145,12 +165,18 @@ export class AnalysisView {
   }
 
   notice(message: string, action?: NoticeAction): void {
+    this.noticeAction = action;
     this.message.textContent = message;
     this.feedback.hidden = !message;
-    this.retry.hidden = action !== "retry";
+    this.retry.hidden = action !== "retry" && action !== "versions";
+    this.retry.textContent = action === "versions" ? "查看当前周期" : "重新读取";
     this.account.hidden = action !== "account";
     if (action === "account") {
-      const current = new URLSearchParams({ next: location.pathname + location.search });
+      const scope = new URLSearchParams(location.search);
+      scope.delete("analysisVersion");
+      const current = new URLSearchParams({
+        next: location.pathname + (scope.size ? `?${scope}` : ""),
+      });
       const next = onboardingReturnPath(current.toString()) ?? "/parent/analysis";
       this.account.href = `/account?${new URLSearchParams({ next })}`;
     }
@@ -165,11 +191,21 @@ export class AnalysisView {
     this.period.textContent = this.updated.textContent = this.sampleCount.textContent = "";
     this.updated.removeAttribute("datetime");
     this.examples.replaceChildren();
+    this.summary.textContent =
+      this.overall.textContent =
+      this.algorithm.textContent =
+      this.calculation.textContent =
+        "";
+    this.overall.hidden = this.proof.hidden = this.versionControl.hidden = true;
+    this.proof.open = false;
+    this.versionPicker.replaceChildren();
+    this.proofList.replaceChildren();
+    this.phonemeList.replaceChildren();
   }
 
-  show(data: Analysis, excluded?: AudioClip): void {
+  show(data: Analysis, excluded?: AudioClip, requestedVersion: string | null = null): void {
     const { start, end, timezone } = data.period;
-    this.period.textContent = `统计周期 ${start} 至 ${end} · ${timezone}`;
+    this.period.textContent = `练习提交日 ${start} 至 ${end} · ${timezone}`;
     const dates = new Intl.DateTimeFormat("zh-CN", {
       dateStyle: "medium",
       timeStyle: "short",
@@ -177,7 +213,8 @@ export class AnalysisView {
     });
     this.updated.dateTime = data.updatedAt;
     this.updated.textContent = dates.format(new Date(data.updatedAt));
-    this.sampleCount.textContent = `${data.sampleCount} 条`;
+    const version = data.versions.find((item) => item.analysisVersion === data.analysisVersion);
+    this.showMetrics(data, version, requestedVersion);
 
     const rows = data.examples
       .filter((example) => excluded?.path !== example.originalAudioUrl)
@@ -186,6 +223,42 @@ export class AnalysisView {
     this.exampleNote.hidden = !rows.length;
     this.emptyExamples.hidden = !!rows.length;
     this.report.hidden = this.plan.hidden = false;
+  }
+
+  private showMetrics(
+    data: Analysis,
+    version: AnalysisVersion | undefined,
+    requestedVersion: string | null,
+  ): void {
+    this.summary.textContent = summary(data);
+    this.sampleCount.textContent = version ? `${data.sampleCount} 条` : "暂无可汇总样本";
+    this.algorithm.textContent = version
+      ? `${version.modelLabel} · ${version.algorithmVersion.slice(-8)}`
+      : "暂无";
+    this.calculation.textContent = version?.analysisVersion ?? "暂无";
+    this.overall.textContent = overall(data);
+    this.overall.hidden = !this.overall.textContent;
+    this.proof.hidden = !version;
+    this.proofList.replaceChildren(...(version ? proof(data, version) : []));
+    this.versionPicker.replaceChildren(
+      new Option("自动判断可比性", ""),
+      ...data.versions.map(
+        (choice) =>
+          new Option(
+            `${choice.modelLabel} · ${choice.analysisVersion.slice(-8)} · ${choice.sampleCount} 条`,
+            choice.analysisVersion,
+          ),
+      ),
+    );
+    this.versionPicker.value =
+      data.versions.find(
+        (choice) => choice.analysisVersion.toLowerCase() === requestedVersion?.toLowerCase(),
+      )?.analysisVersion ?? "";
+    this.versionControl.hidden = data.versions.length < 2 && requestedVersion === null;
+    this.phonemeList.replaceChildren(...data.phonemes.map(phonemeRow));
+    this.phonemeNote.textContent = data.phonemes.length
+      ? "每条有效录音在同一音素中计一次。"
+      : "当前范围暂无可比的片段评估。";
   }
 
   private example(
@@ -199,7 +272,7 @@ export class AnalysisView {
     const name = document.createElement("h3");
     name.textContent = example.itemLabel;
     const state = document.createElement("span");
-    state.textContent = "未评分";
+    state.textContent = example.status === "scored" ? "已评估" : "暂无适用评分";
     summary.append(name, state);
     const time = document.createElement("time");
     time.dateTime = example.submittedAt;

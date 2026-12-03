@@ -1,4 +1,5 @@
 import { isTimestamp, isUuid, sameId } from "../grants/api/primitives.ts";
+import { isErrorResponse } from "../account/contracts.ts";
 import { periodFor } from "../parent-overview/contracts.ts";
 import { object } from "../plans/contracts.ts";
 import {
@@ -18,10 +19,12 @@ export const audioLabels = { original: "练习原音", reference: "题目示范"
 
 export class AnalysisError extends Error {
   readonly status: number;
+  readonly code: string | undefined;
 
-  constructor(status = 0) {
+  constructor(status = 0, code?: string) {
     super("暂时无法读取音节分析资料。");
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -50,9 +53,13 @@ async function get(path: string, accept: string, signal: AbortSignal): Promise<R
     throw new AnalysisError();
   }
   if (signal.aborted || response.redirected || response.status !== 200) {
+    const code: unknown =
+      !signal.aborted && !response.redirected && mediaType(response) === "application/json"
+        ? await response.json().catch(() => null)
+        : null;
     discard(response);
     signal.throwIfAborted();
-    throw new AnalysisError(response.status);
+    throw new AnalysisError(response.status, isErrorResponse(code) ? code.error.code : undefined);
   }
   return response;
 }
@@ -65,9 +72,12 @@ export async function readAnalysis(
   childId: string,
   dates: AnalysisDates | null,
   signal: AbortSignal,
+  version: string | null = null,
 ): Promise<Analysis> {
-  if (!isUuid(childId)) throw new AnalysisError();
-  const query = dates ? `?${new URLSearchParams({ start: dates.start, end: dates.end })}` : "";
+  if (!isUuid(childId) || (version !== null && !isUuid(version))) throw new AnalysisError();
+  const params = new URLSearchParams(dates ? { start: dates.start, end: dates.end } : {});
+  if (version !== null) params.set("analysisVersion", version);
+  const query = params.size ? `?${params}` : "";
   const request = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
   const path = `/api/v1/children/${childId}/analysis${query}`;
   const response = await get(path, "application/json", request);
@@ -91,7 +101,11 @@ export async function readAnalysis(
   }
   const data = value.data;
   const expected = dates ?? periodFor(7, data.today, data.period.timezone);
-  if (data.period.start !== expected.start || data.period.end !== expected.end) {
+  if (
+    data.period.start !== expected.start ||
+    data.period.end !== expected.end ||
+    (version !== null && (data.analysisVersion === null || !sameId(data.analysisVersion, version)))
+  ) {
     throw new AnalysisError();
   }
   return { ...data, examples: authorizedExamples(data) };

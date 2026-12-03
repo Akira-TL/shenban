@@ -25,7 +25,8 @@ JOIN product_training_attempts a USING(training_session_id)
 JOIN product_recordings r ON r.recording_id=a.recording_id AND r.child_id=s.child_id AND r.actor_id=s.actor_id
 JOIN recording_processing_jobs j ON j.recording_id=r.recording_id AND j.status='succeeded'
 JOIN recording_uploads u ON u.upload_id=j.upload_id AND u.child_id=s.child_id AND u.actor_id=s.actor_id
-WHERE s.child_id=? AND a.status='unscored' AND u.state='ready' AND r.fixture_provenance IS NULL
+WHERE s.child_id=? AND s.status<>'cancelled' AND a.status IN ('valid','unscored')
+  AND u.state='ready' AND r.fixture_provenance IS NULL
   AND a.created_at>=? AND a.created_at<? AND a.created_at<=?
 ORDER BY a.created_at DESC, a.attempt_id DESC
 """

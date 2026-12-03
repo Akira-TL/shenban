@@ -101,6 +101,10 @@
           <p id="analysis-period"></p>
           <p>更新于 <time id="analysis-updated"></time></p>
         </div>
+        <label id="analysis-version-control" class="analysis-version-control" hidden>
+          分析版本
+          <select id="analysis-version-picker"></select>
+        </label>
 
         <section
           id="analysis-phonemes"
@@ -111,7 +115,8 @@
         >
           <article class="analysis-card">
             <h2>发音能力分析</h2>
-            <p>当前没有获准的发音评估算法，暂无法给出发音能力分析。</p>
+            <p id="analysis-summary" role="status"></p>
+            <p id="analysis-overall" class="analysis-overall" hidden></p>
             <dl class="analysis-evidence">
               <div>
                 <dt>评分样本</dt>
@@ -123,18 +128,23 @@
               </div>
               <div>
                 <dt>算法版本</dt>
-                <dd>暂无</dd>
+                <dd id="analysis-algorithm"></dd>
               </div>
               <div>
                 <dt>分析版本</dt>
-                <dd>暂无</dd>
+                <dd id="analysis-calculation"></dd>
               </div>
             </dl>
+            <details id="analysis-proof" hidden>
+              <summary>查看评分来源</summary>
+              <ul id="analysis-proof-list"></ul>
+            </details>
           </article>
           <article class="analysis-card">
-            <h2>易混淆音节</h2>
-            <p>缺少可用于判断的评分样本，以下音节组暂无评估结果。</p>
-            <ul class="analysis-categories">
+            <h2>发音片段</h2>
+            <p id="analysis-phoneme-note">当前范围暂无可比的片段评估。</p>
+            <ul id="analysis-phoneme-list" class="analysis-phoneme-list"></ul>
+            <ul class="analysis-categories" aria-label="关注的音组">
               <li>zh / ch / sh</li>
               <li>z / c / s</li>
               <li>n / l</li>
@@ -153,7 +163,7 @@
         >
           <article class="analysis-card">
             <h2>发音错误类型</h2>
-            <p>当前周期缺少获准的评估结果，暂无法判断是否出现以下情况。</p>
+            <p>当前暂无可用于统计下列错误类型的分类证据。</p>
             <ul class="analysis-categories">
               <li>替换</li>
               <li>遗漏</li>

@@ -21,7 +21,7 @@ def mount_analysis(router: APIRouter, access: ProductAccess) -> None:
         response: Response,
         start: date | None = None,
         end: date | None = None,
-        analysis_version: Annotated[str | None, Query(alias="analysisVersion")] = None,
+        analysis_version: Annotated[str | None, Query(alias="analysisVersion", max_length=64)] = None,
     ) -> ApiReply[ChildAnalysis]:
         session = access.session(request)
         for field, parsed in (("start", start), ("end", end), ("analysisVersion", analysis_version)):
