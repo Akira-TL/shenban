@@ -6,6 +6,7 @@ import {
   isTimestamp,
   isUuid,
   nullable,
+  sameId,
 } from "../grants/api/primitives.ts";
 import { isPlan } from "../recognition-collection/contracts.ts";
 import type { CollectionPlanVersion } from "../recognition-collection/contracts.ts";
@@ -243,6 +244,13 @@ const states: readonly JobStatus[] = [
   "succeeded",
 ];
 
+interface VoiceReadyEvent {
+  readonly eventId: string;
+  readonly voiceId: string;
+  readonly versionId: string;
+  readonly version: number;
+}
+
 export interface VoiceJob {
   readonly jobId: string;
   readonly childId: string;
@@ -252,7 +260,19 @@ export interface VoiceJob {
   readonly progress: number | null;
   readonly errorCode: string | null;
   readonly resultRef: string | null;
+  readonly readyEvent?: VoiceReadyEvent;
   readonly revision: number;
+}
+
+function isReadyEvent(value: unknown, resultRef: string): value is VoiceReadyEvent {
+  return (
+    isObject(value) &&
+    isUuid(value.eventId) &&
+    isUuid(value.voiceId) &&
+    sameId(value.voiceId, resultRef) &&
+    isUuid(value.versionId) &&
+    isPositiveInteger(value.version)
+  );
 }
 
 export function isJob(value: unknown): value is VoiceJob {
@@ -263,7 +283,10 @@ export function isJob(value: unknown): value is VoiceJob {
     states.some((status) => status === value.status) &&
     (value.progress === null || (isRevision(value.progress) && value.progress <= 100)) &&
     nullable(value.errorCode, isString) &&
-    (value.status === "succeeded" ? isUuid(value.resultRef) : value.resultRef === null) &&
+    (value.status === "succeeded"
+      ? isUuid(value.resultRef) &&
+        (!("readyEvent" in value) || isReadyEvent(value.readyEvent, value.resultRef))
+      : value.resultRef === null && !("readyEvent" in value)) &&
     isPositiveInteger(value.revision)
   );
 }
@@ -284,14 +307,20 @@ export interface BuildPreview {
 export function isBuildPreview(value: unknown): value is BuildPreview {
   return (
     isObject(value) &&
-    [value.collectionId, value.childId, value.consentId].every(isUuid) &&
+    isUuid(value.collectionId) &&
+    isUuid(value.childId) &&
+    isUuid(value.consentId) &&
     isPositiveInteger(value.collectionRevision) &&
     typeof value.available === "boolean" &&
     nullable(value.reason, isString) &&
     nullable(value.sampleCount, isRevision) &&
     nullable(value.minimumSamples, isPositiveInteger) &&
     nullable(value.sampleRate, isPositiveInteger) &&
-    nullable(value.latestJob, isJob)
+    nullable(value.latestJob, isJob) &&
+    (value.latestJob === null ||
+      (sameId(value.latestJob.collectionId, value.collectionId) &&
+        sameId(value.latestJob.childId, value.childId) &&
+        sameId(value.latestJob.consentId, value.consentId)))
   );
 }
 

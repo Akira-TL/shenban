@@ -54,6 +54,7 @@ export async function renderReview(page: Page): Promise<void> {
     anchor("选择播报声音", page.link("selection")),
   );
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let refreshRequest: AbortController | undefined;
   let output: Capture | null = null;
   let build: BuildPreview | null = null;
   let recordsState = "";
@@ -244,6 +245,12 @@ export async function renderReview(page: Page): Promise<void> {
       const status = node("p", jobLabel[latest.status], "voice-job-state");
       status.setAttribute("role", "status");
       generation.append(status);
+      if (latest.readyEvent) {
+        generation.append(
+          node("p", `声线版本 第 ${latest.readyEvent.version} 版`),
+          node("p", `安全验证事件编号 ${latest.readyEvent.eventId}`),
+        );
+      }
       if (latest.errorCode === "VOICE_SERVICE_STATUS_UNKNOWN")
         generation.append(node("p", "当前无法核对执行状态，请稍后刷新。"));
       else if (latest.status === "failed")
@@ -316,14 +323,24 @@ export async function renderReview(page: Page): Promise<void> {
 
   async function refresh(repeating: boolean): Promise<void> {
     if (signal.aborted || !draft) return;
-    const capture = await readCapture(workspace, draft.collectionId, signal);
+    refreshRequest?.abort();
+    const request = new AbortController();
+    refreshRequest = request;
+    const readSignal = AbortSignal.any([signal, request.signal]);
+    const capture = await readCapture(workspace, draft.collectionId, readSignal).catch(
+      (error: unknown) => {
+        if (!readSignal.aborted) throw error;
+        return null;
+      },
+    );
+    if (!capture || readSignal.aborted) return;
     let summary: BuildPreview | null = null;
     let warning: string | null = null;
     let reused: readonly ReusedSample[] = [];
     let reuseKnown = true;
     if (workspace.dataOrigin === "synthetic") {
       try {
-        const receipt = await readReuses(workspace, capture.collection, signal);
+        const receipt = await readReuses(workspace, capture.collection, readSignal);
         reuseKnown = receipt.revision === capture.collection.revision;
         if (reuseKnown) reused = receipt.samples;
       } catch {
@@ -331,12 +348,11 @@ export async function renderReview(page: Page): Promise<void> {
       }
     }
     try {
-      summary = await readBuild(workspace, capture, signal);
+      summary = await readBuild(workspace, capture, readSignal);
     } catch (error) {
-      if (signal.aborted) return;
       warning = message(error);
     }
-    if (editing || signal.aborted) return;
+    if (editing || readSignal.aborted) return;
     output = capture;
     build = summary;
     show(capture, summary, warning, reused, reuseKnown);
@@ -346,10 +362,13 @@ export async function renderReview(page: Page): Promise<void> {
   function schedule(): void {
     clearTimeout(refreshTimer);
     const pending = output?.samples.some((sample) => sample.status === "quality_pending");
-    const status = build?.latestJob?.status;
+    const latest = build?.latestJob;
     if (
       !pending &&
-      !["queued", "running", "validating", "cancel_requested"].some((item) => item === status)
+      !latest?.readyEvent &&
+      !["queued", "running", "validating", "cancel_requested"].some(
+        (item) => item === latest?.status,
+      )
     )
       return;
     refreshTimer = setTimeout(() => {
@@ -376,6 +395,7 @@ export async function renderReview(page: Page): Promise<void> {
     if (editing) return;
     editing = true;
     clearTimeout(refreshTimer);
+    refreshRequest?.abort();
     page.audio.stop();
     await page.run(async () => {
       await write();
