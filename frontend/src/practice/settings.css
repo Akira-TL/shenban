@@ -1,0 +1,71 @@
+.practice-dialog {
+  width: min(31rem, calc(100% - 2rem));
+  max-height: min(80dvh, 42rem);
+  padding: clamp(0.9rem, 5vw, 1.45rem);
+  overflow: auto;
+  color: #17274f;
+  background: #f8faff;
+  border: 1px solid #cbd9f4;
+  border-radius: 1.1rem;
+  box-shadow: 0 12px 42px rgb(19 34 76 / 19%);
+}
+
+.practice-dialog::backdrop {
+  background: rgb(24 38 77 / 47%);
+}
+
+.practice-dialog h2,
+.practice-dialog p {
+  margin: 0 0 0.65rem;
+}
+
+.practice-dialog form,
+.practice-dialog-fields,
+.practice-dialog-options {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.practice-dialog label {
+  display: grid;
+  gap: 0.28rem;
+}
+
+.practice-dialog input:not([type="checkbox"]),
+.practice-dialog select {
+  padding: 0.5rem 0.6rem;
+  min-height: 2.75rem;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  background: white;
+  border: 1px solid #bdcdeb;
+  border-radius: 0.6rem;
+}
+
+.practice-dialog label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  gap: 0.5rem;
+}
+
+.practice-dialog-actions,
+.training-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.training-header-actions {
+  justify-content: flex-end;
+}
+
+.delivery-header.training-header {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+}
+
+.training-header-actions .delivery-icon-button {
+  flex: 0 0 auto;
+}

@@ -8,19 +8,31 @@
   </head>
   <body class="delivery-body delivery-child">
     <main id="training-root" class="delivery-page" aria-labelledby="training-title">
-      <header class="delivery-header">
+      <header class="delivery-header training-header">
         <a id="training-back" class="delivery-icon-button" href="/" aria-label="返回对话">
           <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
         </a>
         <h1 id="training-title">训练中心</h1>
-        <button
-          id="training-refresh"
-          class="delivery-icon-button"
-          type="button"
-          aria-label="刷新任务"
-        >
-          <i class="ph-bold ph-arrow-clockwise" aria-hidden="true"></i>
-        </button>
+        <div class="training-header-actions">
+          <button
+            id="training-settings"
+            class="delivery-icon-button"
+            type="button"
+            aria-label="本次训练设置"
+            aria-haspopup="dialog"
+            hidden
+          >
+            <i class="ph-bold ph-gear" aria-hidden="true"></i>
+          </button>
+          <button
+            id="training-refresh"
+            class="delivery-icon-button"
+            type="button"
+            aria-label="刷新任务"
+          >
+            <i class="ph-bold ph-arrow-clockwise" aria-hidden="true"></i>
+          </button>
+        </div>
       </header>
 
       <section class="delivery-hero" aria-labelledby="training-today">
@@ -41,6 +53,7 @@
       </div>
       <ul id="training-tasks" class="delivery-list" aria-label="当天的训练任务" hidden></ul>
       <p id="training-receipt" class="delivery-feedback" role="status"></p>
+      <p id="training-options-saved" class="delivery-feedback" role="status"></p>
 
       <section
         id="training-practice"
@@ -50,7 +63,45 @@
       >
         <h2 id="training-practice-title">自由练习</h2>
         <div id="training-practice-links" class="delivery-list delivery-practice-list"></div>
+        <div id="training-first-practice" class="delivery-feedback" hidden></div>
       </section>
+
+      <dialog
+        id="training-options"
+        class="practice-dialog"
+        aria-labelledby="training-options-title"
+      >
+        <form id="training-options-form">
+          <h2 id="training-options-title">本次训练设置</h2>
+          <p>建议请家长一起安排。</p>
+          <div class="practice-dialog-fields">
+            <label
+              >连续练习时长（分钟）
+              <input
+                id="training-options-duration"
+                type="number"
+                min="1"
+                max="60"
+                step="1"
+                required
+              />
+            </label>
+            <label
+              >手动示范的音量
+              <select id="training-options-volume">
+                <option value="normal">正常音量</option>
+                <option value="gentle">较轻音量</option>
+              </select>
+            </label>
+            <label><input id="training-options-reminder" type="checkbox" /> 到时间提醒休息</label>
+          </div>
+          <p id="training-options-note" class="delivery-feedback" role="status"></p>
+          <div class="practice-dialog-actions">
+            <button id="training-options-cancel" class="delivery-button" type="button">取消</button>
+            <button class="delivery-button" type="submit">保存设置</button>
+          </div>
+        </form>
+      </dialog>
     </main>
     <script type="module" src="/src/training-delivery/training.ts"></script>
   </body>

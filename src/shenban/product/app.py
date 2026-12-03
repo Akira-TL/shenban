@@ -53,6 +53,7 @@ from shenban.product.personal_voice.routes import mount_personal_voice
 from shenban.product.plan_batches.routes import mount_plan_batches
 from shenban.product.overview.routes import mount_overview
 from shenban.product.plans.routes import mount_plans
+from shenban.product.pronunciation.routes import mount_pronunciation
 from shenban.product.reading.routes import mount_reading
 from shenban.product.recognition_profiles.routes import mount_profiles
 from shenban.product.recognition_profiles.service import Profiles
@@ -190,6 +191,7 @@ def mount_product(
     mount_recording_uploads(router, access)
     mount_expression_exports(router, access, records, reports)
     mount_deletion_requests(router, access)
+    mount_pronunciation(router, access)
     device_bindings = mount_devices(router, access)
     mount_sample_annotations(router, access, expressions.media)
     datasets = mount_ops_datasets(router, access)

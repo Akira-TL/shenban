@@ -4,6 +4,7 @@ export class PracticeClock {
   private readonly offset: number;
   private start: number | null = null;
   private intervals: ActiveInterval[] = [];
+  private activeMs = 0;
 
   constructor(
     startedAt: string,
@@ -20,9 +21,21 @@ export class PracticeClock {
       this.start ??= Math.ceil(elapsed);
     } else if (this.start !== null) {
       const endMs = Math.floor(elapsed);
-      if (endMs > this.start) this.intervals.push({ startMs: this.start, endMs });
+      if (endMs > this.start) {
+        this.intervals.push({ startMs: this.start, endMs });
+        this.activeMs += endMs - this.start;
+      }
       this.start = null;
     }
+  }
+
+  get elapsedActiveMs(): number {
+    return (
+      this.activeMs +
+      (this.start === null
+        ? 0
+        : Math.max(0, this.offset + performance.now() - this.observedAt - this.start))
+    );
   }
 
   take(): readonly ActiveInterval[] {

@@ -12,6 +12,10 @@ export const feedbackPath = "/training/feedback";
 export const completionPath = "/training/complete";
 export const scenarioPath = "/training/scenario";
 
+export function isArticulation(kind: PracticeKind | undefined): boolean {
+  return kind === "initials" || kind === "finals" || kind === "syllables" || kind === "words";
+}
+
 export function practiceKind(type: string, category: string): PracticeKind | null {
   if (type === "word") return "words";
   if (type === "sentence") return "sentences";
@@ -52,8 +56,14 @@ export function practiceHref(kind: PracticeKind, target: PracticeLocation): stri
   return `${path}?${query}`;
 }
 
-export function feedbackHref(trainingSessionId: string, attemptId: string): string {
-  return `${feedbackPath}?${new URLSearchParams({ trainingSessionId, attemptId })}`;
+export function feedbackHref(
+  trainingSessionId: string,
+  attemptId: string,
+  nextItemId?: string,
+): string {
+  const params = new URLSearchParams({ trainingSessionId, attemptId });
+  if (nextItemId) params.set("nextItemId", nextItemId);
+  return `${feedbackPath}?${params}`;
 }
 
 export function completionHref(trainingSessionId: string, itemId?: string): string {

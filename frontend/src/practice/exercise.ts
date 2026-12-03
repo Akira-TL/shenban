@@ -12,9 +12,13 @@ import type {
 import { accessDenied, boundChild, PracticeError, practiceError } from "./api/transport.ts";
 import type { ChildBinding } from "./api/transport.ts";
 import type { PracticeClock } from "./clock.ts";
-import { completionHref, practiceHref } from "./routes.ts";
+import { PracticeDialog } from "./interactions/dialog.ts";
+import { renderExercise, showWordSelection } from "./interactions/exercise-view.ts";
+import { completionHref, feedbackHref, isArticulation, practiceHref } from "./routes.ts";
 import { ScenarioEditor, type ScenarioRecording } from "./scenario-editor.ts";
 import { SentenceEditor } from "./sentence-editor.ts";
+import { audioVolume, currentPreferences } from "./settings.ts";
+import type { TrainingPreferences } from "./settings.ts";
 import { showAttempt, showQuestion, ui } from "./view.ts";
 
 interface ExerciseContext {
@@ -26,6 +30,14 @@ interface ExerciseContext {
   readonly clock: PracticeClock;
   readonly paused: boolean;
   readonly failAccess: (error: unknown) => void;
+  readonly pending?: PendingAttempt;
+}
+
+export interface PendingAttempt {
+  readonly sessionId: string;
+  readonly trainingSessionId: string;
+  readonly input: AttemptInput;
+  readonly nextItemId?: string;
 }
 
 interface CaptureAttempt {
@@ -33,6 +45,8 @@ interface CaptureAttempt {
   readonly flow: RecordingFlow;
   finished: boolean;
   intervals: readonly ActiveInterval[] | null;
+  needsRecovery: boolean;
+  submitWhenReady: boolean;
 }
 
 interface Demonstration {
@@ -45,6 +59,8 @@ export class Exercise {
   private readonly receipts: Map<string, TrainingAttempt>;
   private readonly sentence: SentenceEditor;
   private readonly scenario: ScenarioEditor;
+  private readonly dialog: PracticeDialog | null;
+  private readonly preferences: TrainingPreferences | null;
   private item: PracticeItem;
   private clip: CaptureAttempt | null = null;
   private demo: Demonstration | null = null;
@@ -55,6 +71,12 @@ export class Exercise {
   private disposed = false;
   private message = "";
   private unavailableDemo = false;
+  private demoCompleted = false;
+  private nextAfterFeedback: string | undefined;
+  private reminderBase = 0;
+  private reminderDue = false;
+  private reminderTimer: ReturnType<typeof setTimeout> | undefined;
+  private demoTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly context: ExerciseContext,
@@ -62,6 +84,13 @@ export class Exercise {
   ) {
     this.item = item;
     this.paused = context.paused;
+    this.dialog = isArticulation(context.content.kind) ? new PracticeDialog(context.signal) : null;
+    this.preferences = this.dialog ? currentPreferences(context.child) : null;
+    if (this.dialog && context.pending && sameId(context.pending.input.itemId, item.itemId)) {
+      this.pending = context.pending.input;
+      this.nextAfterFeedback = context.pending.nextItemId;
+      this.message = "这次练习的保存结果还待确认，可以查询并重试。";
+    }
     this.receipts = new Map(context.attempts.map((entry) => [entry.itemId.toLowerCase(), entry]));
     this.sentence = new SentenceEditor(
       context.signal,
@@ -83,6 +112,7 @@ export class Exercise {
     };
     listen(ui.demo, () => this.playDemo(1));
     listen(ui.slow, () => this.playDemo(0.75));
+    listen(ui.hintOpen, () => this.openHint());
     listen(ui.mic, () => void this.record());
     ui.hold.addEventListener("pointerdown", (event) => this.beginHold(event), events);
     ui.hold.addEventListener("pointerup", (event) => this.releaseHold(event), events);
@@ -117,6 +147,17 @@ export class Exercise {
     return this.paused ? this.context.session.trainingSessionId : null;
   }
 
+  get pendingAttempt(): PendingAttempt | null {
+    return this.dialog && this.pending
+      ? {
+          sessionId: this.context.child.sessionId,
+          trainingSessionId: this.context.session.trainingSessionId,
+          input: this.pending,
+          nextItemId: this.nextAfterFeedback,
+        }
+      : null;
+  }
+
   private get usable(): boolean {
     return !this.disposed && !this.context.signal.aborted && !this.paused && !document.hidden;
   }
@@ -129,6 +170,17 @@ export class Exercise {
     return this.usable && this.clip?.flow.phase !== "recording" && !this.clipBusy && !this.pending;
   }
 
+  private get canChooseItem(): boolean {
+    const phase = this.clip?.flow.phase;
+    return (
+      this.canChangeItem ||
+      (this.context.content.kind === "syllables" &&
+        this.usable &&
+        !this.pending &&
+        (phase === "recording" || phase === "review"))
+    );
+  }
+
   private get canRecord(): boolean {
     return (
       this.usable &&
@@ -136,6 +188,7 @@ export class Exercise {
       !this.demo &&
       !this.sentence.playing &&
       !this.scenario.playing &&
+      (this.context.content.kind !== "initials" || this.demoCompleted) &&
       (!this.clipBusy || this.clip?.flow.phase === "review") &&
       !!navigator.mediaDevices?.getUserMedia &&
       typeof AudioContext !== "undefined" &&
@@ -156,8 +209,13 @@ export class Exercise {
       "",
       practiceHref(content.kind, { ...session, itemId: this.item.itemId }),
     );
-    showQuestion(content, this.item, index, session.taskInstanceId !== null, (item) =>
-      this.select(item),
+    showQuestion(
+      content,
+      this.item,
+      index,
+      session.taskInstanceId !== null,
+      (item) => this.choose(item),
+      () => this.openWords(),
     );
     this.sentence.show(this.item);
     this.scenario.show(this.item);
@@ -169,88 +227,38 @@ export class Exercise {
     if (this.disposed || this.context.signal.aborted) return;
     const flow = this.clip?.flow;
     const recording = flow?.phase === "recording";
-    const reviewing = flow?.phase === "review";
-    const microphone =
-      !!navigator.mediaDevices?.getUserMedia && typeof AudioContext !== "undefined";
-    const last = this.receipts.get(this.item.itemId.toLowerCase());
     const canNavigate = this.canChangeItem;
-    const position = this.context.content.items.indexOf(this.item);
-    this.context.clock.setActive(
+    const active =
       this.usable &&
-        !this.pending &&
-        this.clip?.intervals == null &&
-        (canNavigate || reviewing || recording),
-    );
-
-    ui.exercise.hidden = this.paused;
-    ui.paused.hidden = !this.paused;
-    ui.rest.hidden = this.paused;
-    ui.demo.disabled = !canNavigate || !this.item.audioUrl;
-    ui.slow.disabled = ui.demo.disabled;
-    ui.slow.hidden = this.context.content.kind !== "words";
-    const scenario = this.item.kind === "scenario";
-    ui.demoLabel.textContent =
-      this.demo?.rate === 1 ? "停止试听" : scenario ? "听提问" : "听标准发音";
-    ui.slow.textContent = this.demo?.rate === 0.75 ? "停止慢速试听" : "慢速试听";
-
-    ui.mic.disabled = !this.usable || (!recording && !this.canRecord);
-    ui.hold.hidden = !scenario;
-    ui.hold.disabled = !this.usable || (!recording && this.heldPointer === null && !this.canRecord);
-    ui.hold.textContent =
-      this.heldPointer !== null ? "松开结束" : recording ? "结束录音" : "按住说话";
-    ui.mic.dataset.recording = String(recording);
-    ui.micIcon.className = recording ? "ph-bold ph-stop" : "ph-bold ph-microphone";
-    ui.micLabel.textContent = recording
-      ? "结束录音"
-      : this.clip || last
-        ? "重新录音"
-        : scenario
-          ? "录下我的回答"
-          : "开始跟读";
-    ui.duration.hidden = !recording && !reviewing;
-    if (flow && !ui.duration.hidden)
-      ui.duration.textContent = `${(flow.durationMs / 1000).toFixed(1)} 秒`;
-    ui.submit.hidden = !reviewing || flow?.fitsUpload !== true;
-    ui.empty.hidden = !this.canSubmitEmpty || !!this.demo;
-    ui.cancel.hidden = !this.clipBusy || !!this.pending;
-    ui.retry.hidden =
-      this.saving ||
-      (!this.pending && flow?.phase !== "upload-error" && flow?.phase !== "job-error");
-    ui.retry.textContent = this.pending
-      ? "查询并重试保存"
-      : flow?.phase === "job-error"
-        ? "查询录音处理"
-        : "重试上传";
-
-    const mediaMessage = this.statusMessage(microphone);
-    if (ui.mediaStatus.textContent !== mediaMessage) ui.mediaStatus.textContent = mediaMessage;
-    ui.attemptStatus.hidden = !canNavigate;
-    ui.receipt.hidden = !last || !canNavigate;
-    ui.previous.disabled = !canNavigate || position === 0;
-    const atEnd = position + 1 >= this.context.content.items.length;
-    const answered = !scenario || last?.status === "unscored" || last?.status === "skipped";
-    ui.next.disabled = !canNavigate || atEnd || !answered;
-    const maySkip = this.item.kind !== "scenario" || this.item.allowSkip;
-    ui.skip.disabled = !canNavigate || !maySkip || typeof crypto.randomUUID !== "function";
-    ui.skip.hidden = !maySkip;
-    ui.finish.disabled = !canNavigate;
-    ui.finish.textContent = scenario && atEnd ? "查看情景练习总结" : "结束本次练习";
+      !this.pending &&
+      this.clip?.intervals == null &&
+      (canNavigate || flow?.phase === "review" || recording);
+    this.context.clock.setActive(active);
+    this.reminder(active);
+    renderExercise({
+      content: this.context.content,
+      item: this.item,
+      flow,
+      last: this.receipts.get(this.item.itemId.toLowerCase()),
+      demo: this.demo,
+      dialog: !!this.dialog,
+      paused: this.paused,
+      pending: !!this.pending,
+      mediaPending: this.clip?.intervals != null,
+      saving: this.saving,
+      usable: this.usable,
+      holding: this.heldPointer !== null,
+      canRecord: this.canRecord,
+      canSubmitEmpty: this.canSubmitEmpty,
+      clipBusy: this.clipBusy,
+      canNavigate,
+      canChooseItem: this.canChooseItem,
+      demoCompleted: this.demoCompleted,
+      unavailableDemo: this.unavailableDemo,
+      message: this.message,
+    });
     this.sentence.update(canNavigate && !recording);
     this.scenario.update(canNavigate && !recording);
-    for (const button of ui.choices.querySelectorAll("button")) button.disabled = !canNavigate;
-  }
-
-  private statusMessage(microphone: boolean): string {
-    if (this.demo) return this.demo.playing ? "正在播放本题示范。" : "正在打开本题示范…";
-    if (this.saving) return "正在保存本次练习…";
-    if (this.message) return this.message;
-    if (this.clip?.flow.phase === "recording") return "正在录音，说完后点结束。";
-    if (this.clip?.flow.message) return this.clip.flow.message;
-    const notes = [
-      !microphone ? "当前浏览器环境无法使用麦克风。" : "",
-      !this.item.audioUrl || this.unavailableDemo ? "本题的示范音频暂不可用。" : "",
-    ];
-    return notes.filter(Boolean).join(" ");
   }
 
   private stopDemo(): void {
@@ -258,6 +266,7 @@ export class Exercise {
     this.scenario.stopPlayback();
     const audio = this.demo?.audio;
     this.demo = null;
+    clearTimeout(this.demoTimer);
     if (audio) {
       audio.pause();
       audio.removeAttribute("src");
@@ -275,22 +284,35 @@ export class Exercise {
       const demo: Demonstration = { audio, rate, playing: false };
       this.demo = demo;
       this.unavailableDemo = false;
-      const finish = (failed = false) => {
+      const finish = (failed = false, completed = false) => {
         if (this.demo !== demo) return;
         this.unavailableDemo = failed;
+        if (completed) this.demoCompleted = true;
+        if (failed && this.dialog)
+          this.message = "本题示范暂时无法播放。可以再听一次、休息或跳过本题。";
         this.stopDemo();
         this.render();
       };
       audio.addEventListener("playing", () => {
         if (this.demo !== demo) return;
+        clearTimeout(this.demoTimer);
         demo.playing = true;
         this.render();
       });
-      audio.addEventListener("ended", () => finish());
+      audio.addEventListener("ended", () => finish(false, true));
       audio.addEventListener("pause", () => finish());
       audio.addEventListener("error", () => finish(true));
+      if (this.dialog) {
+        const wait = () => {
+          clearTimeout(this.demoTimer);
+          this.demoTimer = setTimeout(() => finish(true), 12_000);
+        };
+        audio.addEventListener("waiting", wait);
+        wait();
+      }
       audio.src = this.item.audioUrl;
       audio.playbackRate = rate;
+      if (this.dialog) audio.volume = audioVolume(this.context.child);
       void audio.play().catch(() => finish(true));
     }
     this.render();
@@ -342,7 +364,14 @@ export class Exercise {
       undefined,
       authorization,
     );
-    this.clip = { binding, flow, finished: false, intervals: null };
+    this.clip = {
+      binding,
+      flow,
+      finished: false,
+      intervals: null,
+      needsRecovery: false,
+      submitWhenReady: false,
+    };
     const opening = flow.open();
     flow.prepare();
     await opening;
@@ -359,6 +388,20 @@ export class Exercise {
     const clip = this.clip;
     if (!this.usable || clip?.flow !== flow) return;
     if (flow.phase === "encoding") clip.finished = true;
+    if (flow.phase === "review" && clip.submitWhenReady) {
+      clip.submitWhenReady = false;
+      if (flow.fitsUpload) {
+        this.submitRecording();
+        return;
+      }
+    }
+    if (this.dialog && flow.phase === "interrupted" && !clip.needsRecovery) {
+      clip.needsRecovery = true;
+      const reason = flow.message.includes("麦克风权限")
+        ? "请检查麦克风授权，然后再试。"
+        : flow.message;
+      this.showRecovery(reason || "等你准备好，可以重新录一段。");
+    }
     if (flow.phase === "unavailable") {
       void boundChild(this.context.signal, this.context.child).catch((error: unknown) => {
         if (this.usable && this.clip === clip && accessDenied(error))
@@ -427,6 +470,7 @@ export class Exercise {
   private cancelRecording(): void {
     if (!this.usable || this.pending || !this.clip) return;
     this.stopCapture();
+    this.nextAfterFeedback = undefined;
     this.message = "已停止本次录音。";
     this.render();
     ui.mic.focus();
@@ -517,6 +561,28 @@ export class Exercise {
       this.scenario.saved(receipt.attemptId);
       this.receipts.set(receipt.itemId.toLowerCase(), receipt);
       showAttempt(receipt);
+      if (this.dialog && !signal.aborted && input.action === "record") {
+        if (receipt.recordingId && (receipt.status === "valid" || receipt.status === "unscored")) {
+          const href = feedbackHref(
+            receipt.trainingSessionId,
+            receipt.attemptId,
+            this.nextAfterFeedback,
+          );
+          this.dispose();
+          location.assign(href);
+          return;
+        }
+        if (receipt.status === "invalid") {
+          this.nextAfterFeedback = undefined;
+          this.showRecovery(
+            receipt.reasons.includes("NO_AUDIO") || receipt.reasons.includes("SILENT_RECORDING")
+              ? "这段录音没有检测到声音。"
+              : receipt.failedRecordingJobId
+                ? "服务暂时无法处理这段录音。"
+                : "没有收到可用的录音。",
+          );
+        }
+      }
     } catch (error: unknown) {
       if (signal.aborted || this.disposed) return;
       if (accessDenied(error)) {
@@ -535,7 +601,132 @@ export class Exercise {
   private move(step: number): void {
     const items = this.context.content.items;
     const item = items[items.indexOf(this.item) + step];
-    if (item) this.select(item);
+    if (item) this.choose(item);
+  }
+
+  private startFollowing(): void {
+    if (this.context.content.kind === "initials" && !this.demoCompleted) {
+      this.playDemo(1);
+      ui.demo.focus();
+    } else if (this.canRecord) void this.record();
+    else this.render();
+  }
+
+  private openHint(): void {
+    if (!this.dialog || !this.canChangeItem || !this.item.mouthHint) return;
+    this.stopDemo();
+    this.dialog.show(`${this.item.text} · 口型说明`, this.item.mouthHint, [
+      { label: "返回", run: () => ui.hintOpen.focus() },
+      {
+        label:
+          this.context.content.kind === "initials" && !this.demoCompleted ? "先听示范" : "开始跟读",
+        run: () => this.startFollowing(),
+        primary: true,
+      },
+    ]);
+    this.render();
+  }
+
+  private openWords(): void {
+    if (!this.dialog || !this.canChangeItem || this.context.content.kind !== "words") return;
+    this.stopDemo();
+    showWordSelection(this.dialog, this.context.content.items, this.item, (word) =>
+      this.select(word),
+    );
+    this.render();
+  }
+
+  private choose(item: PracticeItem): void {
+    if (item === this.item || !this.canChooseItem) return;
+    if (!this.dialog || this.context.content.kind !== "syllables") {
+      this.select(item);
+      return;
+    }
+    const clip = this.clip;
+    if (clip && (clip.flow.phase === "recording" || clip.flow.phase === "review")) {
+      this.dialog.show(
+        "结束录音再换题",
+        `这段录音属于 ${this.item.text}。可以提交本题，或丢弃这段录音后再换题。`,
+        [
+          { label: "留在本题", run: () => ui.mic.focus() },
+          {
+            label: "取消本条并换题",
+            run: () => {
+              this.stopCapture();
+              this.select(item);
+            },
+          },
+          {
+            label: "结束并评估",
+            primary: true,
+            run: () => {
+              if (this.clip !== clip || !this.usable) return;
+              this.nextAfterFeedback = item.itemId;
+              if (clip.flow.phase === "recording") {
+                clip.submitWhenReady = true;
+                void clip.flow.finish();
+              } else this.submitRecording();
+            },
+          },
+        ],
+      );
+      return;
+    }
+    this.stopDemo();
+    this.dialog.show(`切换到 ${item.text}`, "换题后会显示对应的字卡、标准示范和练习记录。", [
+      { label: "取消", run: () => ui.target.focus() },
+      { label: `练习 ${item.text}`, run: () => this.select(item), primary: true },
+    ]);
+    this.render();
+  }
+
+  private showRecovery(reason: string): void {
+    if (!this.dialog || !this.usable) return;
+    const kind = this.context.content.kind;
+    const title =
+      kind === "words"
+        ? "这段录音暂时无法使用"
+        : kind === "finals"
+          ? "先休息一下也可以"
+          : "没有收到有效录音";
+    const alternative =
+      kind === "words"
+        ? { label: "跳过本题", run: () => this.skip() }
+        : kind === "finals"
+          ? { label: "先休息", run: () => this.rest() }
+          : { label: "先听示范", run: () => this.playDemo(1) };
+    this.dialog.show(title, `${reason} 可以再试一次。`, [
+      { label: "返回本题", run: () => ui.target.focus() },
+      alternative,
+      {
+        label: kind === "finals" ? "重新开始" : "重新录制",
+        run: () => this.startFollowing(),
+        primary: true,
+      },
+    ]);
+  }
+
+  private reminder(active: boolean): void {
+    if (!this.dialog) return;
+    ui.reminder.hidden = !this.reminderDue;
+    ui.reminder.textContent = this.reminderDue ? "到你设置的休息时间了，可以点右上角休息。" : "";
+    if (!active || !this.preferences?.remind || this.reminderDue) {
+      clearTimeout(this.reminderTimer);
+      this.reminderTimer = undefined;
+      return;
+    }
+    if (this.reminderTimer !== undefined) return;
+    const remaining =
+      this.preferences.minutes * 60_000 - (this.context.clock.elapsedActiveMs - this.reminderBase);
+    this.reminderTimer = setTimeout(
+      () => {
+        this.reminderTimer = undefined;
+        if (!this.usable) return;
+        this.reminderDue = true;
+        this.render();
+      },
+      Math.max(0, remaining),
+    );
   }
 
   private finish(): void {
@@ -552,6 +743,8 @@ export class Exercise {
     this.context.clock.take();
     this.message = "";
     this.unavailableDemo = false;
+    this.demoCompleted = false;
+    this.nextAfterFeedback = undefined;
     this.item = item;
     this.showItem();
     ui.target.focus();
@@ -559,6 +752,7 @@ export class Exercise {
 
   private rest(): void {
     if (!this.usable) return;
+    if (this.dialog && (this.saving || this.pending || this.clip?.intervals != null)) return;
     this.paused = true;
     this.heldPointer = null;
     this.context.clock.setActive(false);
@@ -573,6 +767,8 @@ export class Exercise {
   private resume(): void {
     if (!this.paused || this.disposed) return;
     this.paused = false;
+    this.reminderBase = this.context.clock.elapsedActiveMs;
+    this.reminderDue = false;
     this.render();
     ui.target.focus();
   }
@@ -580,6 +776,8 @@ export class Exercise {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    clearTimeout(this.reminderTimer);
+    this.dialog?.close();
     this.context.clock.setActive(false);
     this.stopDemo();
     this.scenario.stop();

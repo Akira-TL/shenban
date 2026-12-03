@@ -32,6 +32,7 @@ export const ui = {
   mouth: control("practice-mouth", HTMLDivElement),
   hint: control("practice-hint", HTMLParagraphElement),
   hintTitle: control("practice-hint-title", HTMLHeadingElement),
+  hintOpen: control("practice-hint-open", HTMLButtonElement),
   choices: control("practice-choices", HTMLDivElement),
   demo: control("practice-demo", HTMLButtonElement),
   demoLabel: control("practice-demo-label", HTMLSpanElement),
@@ -54,6 +55,8 @@ export const ui = {
   finish: control("practice-finish", HTMLButtonElement),
   rest: control("practice-rest", HTMLButtonElement),
   paused: control("practice-paused", HTMLElement),
+  pausedMessage: control("practice-paused-message", HTMLParagraphElement),
+  reminder: control("practice-rest-reminder", HTMLParagraphElement),
   resume: control("practice-resume", HTMLButtonElement),
   feedback: control("practice-feedback", HTMLElement),
   feedbackStatus: control("practice-feedback-status", HTMLHeadingElement),
@@ -115,6 +118,7 @@ export function showQuestion(
   index: number,
   hasTask: boolean,
   choose: (item: PracticeItem) => void,
+  chooseWords?: () => void,
 ): void {
   ui.course.textContent = `${hasTask ? "计划任务" : "自由练习"} · ${content.title}`;
   ui.position.textContent = `第 ${index + 1} / ${content.items.length} 题`;
@@ -125,6 +129,8 @@ export function showQuestion(
   ui.pinyin.hidden = !item.pinyin || (content.kind !== "words" && item.pinyin === item.text);
   ui.hint.textContent = item.mouthHint;
   ui.hintTitle.textContent = item.kind === "scenario" ? "交流提示" : "口型提示";
+  ui.hintOpen.hidden =
+    (content.kind !== "initials" && content.kind !== "finals") || !item.mouthHint;
 
   const words = content.kind === "words";
   const picture = words ? ui.wordImage : ui.illustration;
@@ -136,7 +142,20 @@ export function showQuestion(
   if (ui.mouth.hidden) ui.mouth.replaceChildren();
   else showImage(ui.mouth, item.mouthImageUrl, "本题口型图");
 
-  ui.choices.hidden = content.kind !== "syllables" || content.items.length < 2;
+  const syllables = content.kind === "syllables" && content.items.length > 1;
+  const wordsMenu = words && chooseWords && content.items.length > 0;
+  ui.choices.hidden = !syllables && !wordsMenu;
+  ui.choices.setAttribute("aria-label", words ? "词语选择" : "切换音节");
+  if (wordsMenu) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "delivery-button";
+    button.textContent = "选择词语";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", chooseWords);
+    ui.choices.replaceChildren(button);
+    return;
+  }
   ui.choices.replaceChildren(
     ...(ui.choices.hidden
       ? []
@@ -159,6 +178,11 @@ export function showAttempt(attempt: TrainingAttempt | undefined): void {
 }
 
 export function attemptLabel(attempt: TrainingAttempt): string {
+  if (
+    attempt.status === "invalid" &&
+    attempt.reasons.some((reason) => reason === "NO_AUDIO" || reason === "SILENT_RECORDING")
+  )
+    return "没有收到有声录音";
   return attempt.status === "invalid" && attempt.reasons.includes("RECORDING_PROCESSING_FAILED")
     ? "录音处理失败"
     : attemptLabels[attempt.status];

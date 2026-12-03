@@ -51,6 +51,7 @@ export interface AttemptInput extends Omit<AttemptBinding, "trainingSessionId"> 
 }
 
 export const attemptLabels = {
+  valid: "练习有效",
   unscored: "已提交 · 未评分",
   invalid: "无有效录音",
   skipped: "已跳过",
@@ -143,7 +144,10 @@ function attempt(value: unknown): value is TrainingAttempt {
     value.score === null &&
     value.scoreVersion === null &&
     value.scoringJobId === null &&
-    (value.status === "unscored" || value.status === "invalid" || value.status === "skipped") &&
+    (value.status === "valid" ||
+      value.status === "unscored" ||
+      value.status === "invalid" ||
+      value.status === "skipped") &&
     Array.isArray(value.reasons) &&
     value.reasons.every((reason: unknown) => typeof reason === "string") &&
     isList(value.activeIntervals, interval)

@@ -9,16 +9,22 @@ import type { ChildBinding } from "./api/transport.ts";
 import { PracticeClock } from "./clock.ts";
 import { mountCompletion } from "./completion/main.ts";
 import { Exercise } from "./exercise.ts";
+import type { PendingAttempt } from "./exercise.ts";
 import {
   completionHref,
   completionPath,
   feedbackPath,
+  isArticulation,
   practiceHref,
   practiceKinds,
   practicePath,
   scenarioPath,
 } from "./routes.ts";
 import type { PracticeKind } from "./routes.ts";
+import {
+  clearPronunciationFeedback,
+  mountPronunciationFeedback,
+} from "./pronunciation-feedback.ts";
 import { clearScenarioHistory, connectScenarioHistory } from "./scenario-history.ts";
 import { scenarioGroup, scenarioGroups } from "./scenario-recognition.ts";
 import { attemptLabel, clearQuestion, ui, versionCard } from "./view.ts";
@@ -36,6 +42,7 @@ const kind =
 let expectedChild: ChildBinding | undefined;
 let exercise: Exercise | null = null;
 let restingSessionId: string | null = null;
+let pendingAttempt: PendingAttempt | undefined;
 let startKey: { readonly binding: SessionInput; readonly key: string } | null = null;
 
 function id(query: URLSearchParams, name: string): string | null {
@@ -56,7 +63,10 @@ function createKey(binding: SessionInput): string {
 }
 
 function reset(): void {
-  if (exercise) restingSessionId = exercise.restingSessionId;
+  if (exercise) {
+    restingSessionId = exercise.restingSessionId;
+    pendingAttempt = exercise.pendingAttempt ?? undefined;
+  }
   exercise?.dispose();
   exercise = null;
   clearScenarioHistory();
@@ -72,6 +82,10 @@ function reset(): void {
     ui.catalog.hidden =
       true;
   ui.feedbackItem.textContent = ui.feedbackStatus.textContent = "";
+  ui.pausedMessage.textContent = "";
+  ui.reminder.hidden = true;
+  ui.reminder.textContent = "";
+  clearPronunciationFeedback();
   ui.again.hidden = ui.feedbackNext.hidden = ui.feedbackFinish.hidden = true;
   ui.feedbackFinish.href = "/training";
   ui.reasons.replaceChildren();
@@ -242,6 +256,14 @@ async function showExercise(
     throw new PracticeError("这次训练已取消，请返回训练中心。", 410);
 
   const attempts = await readAttempts(session, signal);
+  const pending =
+    pendingAttempt &&
+    sameId(pendingAttempt.sessionId, child.sessionId) &&
+    sameId(pendingAttempt.trainingSessionId, session.trainingSessionId) &&
+    !attempts.some((entry) => sameId(entry.attemptId, pendingAttempt?.input.attemptId ?? ""))
+      ? pendingAttempt
+      : undefined;
+  pendingAttempt = undefined;
   const items = new Set(content.items.map((item) => item.itemId.toLowerCase()));
   if (attempts.some((attempt) => !items.has(attempt.itemId.toLowerCase())))
     throw new PracticeError("服务器返回了不属于本课程的练习记录。");
@@ -251,6 +273,9 @@ async function showExercise(
       .map((attempt) => attempt.itemId.toLowerCase()),
   );
   const item =
+    (pending
+      ? content.items.find((entry) => sameId(entry.itemId, pending.input.itemId))
+      : undefined) ??
     requestedItem ??
     content.items.find((item) => !visited.has(item.itemId.toLowerCase())) ??
     content.items[0];
@@ -267,6 +292,7 @@ async function showExercise(
       clock: new PracticeClock(session.startedAt, reply.serverTime, reply.observedAt),
       paused: restingSessionId !== null && sameId(restingSessionId, session.trainingSessionId),
       failAccess: showFailure,
+      pending,
     },
     item,
   );
@@ -298,6 +324,7 @@ async function showFeedback(
 ): Promise<void> {
   const trainingSessionId = id(query, "trainingSessionId");
   const attemptId = id(query, "attemptId");
+  const requestedNext = id(query, "nextItemId");
   if (!trainingSessionId || !attemptId)
     throw new PracticeError("回执链接缺少练习尝试，请从题目页打开。", 400);
   const { data: session } = await readSession(trainingSessionId, signal);
@@ -315,7 +342,12 @@ async function showFeedback(
   await boundChild(signal, child);
   const index = content?.items.findIndex((item) => sameId(item.itemId, attempt.itemId)) ?? -1;
   const item = content?.items[index];
-  const next = content?.items[index + 1];
+  const next =
+    (requestedNext && content && isArticulation(content.kind)
+      ? content.items.find(
+          (entry) => sameId(entry.itemId, requestedNext) && !sameId(entry.itemId, attempt.itemId),
+        )
+      : undefined) ?? content?.items[index + 1];
   ui.feedbackStatus.textContent = attemptLabel(attempt);
   ui.feedbackItem.textContent = item?.text ?? "当前无法读取本次练习的审核题目。";
   ui.reasons.replaceChildren(
@@ -347,6 +379,8 @@ async function showFeedback(
   }
   ui.status.hidden = true;
   ui.feedback.hidden = false;
+  if (content && isArticulation(content.kind) && content.dataOrigin === child.dataOrigin)
+    mountPronunciationFeedback(child, attempt, item, signal, showFailure);
 }
 
 async function load(pageSignal: AbortSignal): Promise<void> {

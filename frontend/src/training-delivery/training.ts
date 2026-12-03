@@ -1,8 +1,9 @@
 import { readChildMode } from "../child-workspace/session.ts";
 import { sameId } from "../grants/api/primitives.ts";
-import { readContentVersion } from "../practice/api/catalog.ts";
+import { catalogPage, readContentVersion } from "../practice/api/catalog.ts";
 import { PracticeError } from "../practice/api/transport.ts";
 import { practiceHref, practiceKind, practiceKinds, practicePath } from "../practice/routes.ts";
+import { bindTrainingSettings } from "../practice/settings.ts";
 import { acknowledgeDelivery, DeliveryError, readTasks } from "./api.ts";
 import { taskStatusLabels } from "./contracts.ts";
 import type { TaskInstance } from "./contracts.ts";
@@ -27,6 +28,8 @@ const tasks = control("training-tasks", HTMLUListElement);
 const receipt = control("training-receipt", HTMLParagraphElement);
 const practice = control("training-practice", HTMLElement);
 const practiceLinks = control("training-practice-links", HTMLDivElement);
+const firstPractice = control("training-first-practice", HTMLDivElement);
+const settings = control("training-settings", HTMLButtonElement);
 
 function localDate(serverTime: string, timeZone: string): string {
   const local = new Intl.DateTimeFormat("en-CA", {
@@ -132,11 +135,56 @@ function clear(): void {
   tasks.hidden = true;
   tasks.replaceChildren();
   practice.hidden = true;
+  firstPractice.replaceChildren();
+  firstPractice.hidden = true;
+  settings.hidden = true;
   receipt.textContent = "";
   status.hidden = false;
   message.textContent = "正在核对儿童模式…";
   activate.hidden = true;
   refresh.disabled = false;
+}
+
+async function connectFirstPractice(
+  binding: {
+    readonly childId: string;
+    readonly sessionId: string;
+    readonly dataOrigin: "real" | "synthetic";
+  },
+  signal: AbortSignal,
+): Promise<void> {
+  let cursor: string | null = null;
+  const visited = new Set<string>();
+  try {
+    do {
+      const page = await catalogPage("initials", cursor, signal);
+      const content = page.versions.find(
+        (item) => item.dataOrigin === binding.dataOrigin && item.available && item.itemCount > 0,
+      );
+      if (content) {
+        const current = await readChildMode(signal);
+        if (
+          signal.aborted ||
+          !current.data ||
+          !sameId(current.data.childId, binding.childId) ||
+          !sameId(current.meta.sessionId, binding.sessionId)
+        )
+          return;
+        const start = document.createElement("a");
+        start.className = "delivery-button";
+        start.href = practiceHref("initials", { contentVersionId: content.versionId });
+        start.textContent = `开始 ${content.title}`;
+        firstPractice.replaceChildren(start);
+        firstPractice.hidden = false;
+        return;
+      }
+      cursor = page.cursor;
+      if (cursor && visited.has(cursor)) throw new PracticeError("审核内容目录的翻页资料重复了。");
+      if (cursor) visited.add(cursor);
+    } while (cursor && !signal.aborted);
+  } catch {
+    if (!signal.aborted) firstPractice.hidden = true;
+  }
 }
 
 function showUnavailable(accessDenied: boolean): void {
@@ -235,6 +283,13 @@ async function load(pageSignal: AbortSignal): Promise<void> {
     signal = sessionLifetime(mode.meta, pageSignal, () => showUnavailable(true));
     verified = true;
     practice.hidden = false;
+    const binding = {
+      childId: child.childId,
+      sessionId: mode.meta.sessionId,
+      dataOrigin: child.dataOrigin,
+    };
+    bindTrainingSettings(binding, signal);
+    void connectFirstPractice(binding, signal);
     const rows = await readTasks(child.childId, date, signal);
     if (signal.aborted) return;
     const entries = showTasks(child.nickname, date, rows);
@@ -245,7 +300,10 @@ async function load(pageSignal: AbortSignal): Promise<void> {
     if (!signal.aborted) {
       const denied = isAccessError(error);
       showUnavailable(denied);
-      if (verified && !denied) practice.hidden = false;
+      if (verified && !denied) {
+        practice.hidden = false;
+        settings.hidden = false;
+      }
     }
   } finally {
     if (!pageSignal.aborted) refresh.disabled = false;

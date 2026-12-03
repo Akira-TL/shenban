@@ -177,6 +177,15 @@
           <div id="practice-mouth" class="practice-mouth" hidden></div>
           <h3 id="practice-hint-title">口型提示</h3>
           <p id="practice-hint"></p>
+          <button
+            id="practice-hint-open"
+            class="delivery-button"
+            type="button"
+            aria-haspopup="dialog"
+            hidden
+          >
+            打开口型说明
+          </button>
         </section>
 
         <div class="practice-recording">
@@ -220,6 +229,8 @@
           </div>
         </div>
 
+        <p id="practice-rest-reminder" class="practice-message" role="status" hidden></p>
+
         <p id="practice-attempt-status" class="practice-message" role="status"></p>
         <a id="practice-receipt" class="delivery-button" href="/training/feedback" hidden
           >查看练习回执</a
@@ -247,6 +258,7 @@
       >
         <i class="ph-duotone ph-coffee" aria-hidden="true"></i>
         <h2 id="practice-paused-title">先休息一下</h2>
+        <p id="practice-paused-message" class="practice-message"></p>
         <button id="practice-resume" class="delivery-button practice-primary" type="button">
           继续本题
         </button>
@@ -263,6 +275,23 @@
         <h2 id="practice-feedback-status"></h2>
         <p id="practice-feedback-item"></p>
         <ul id="practice-feedback-reasons" hidden></ul>
+        <div id="practice-feedback-pronunciation" class="practice-feedback-extra" hidden>
+          <p id="practice-evaluation-status" class="practice-message" role="status"></p>
+          <div id="practice-feedback-score" hidden></div>
+          <div class="practice-actions">
+            <button id="practice-feedback-demo" class="delivery-button" type="button" hidden>
+              听本题示范
+            </button>
+            <button id="practice-feedback-own" class="delivery-button" type="button" hidden>
+              听本次录音
+            </button>
+            <button id="practice-feedback-evaluate" class="delivery-button" type="button" hidden>
+              重新评估
+            </button>
+          </div>
+          <p id="practice-feedback-media" class="practice-message" role="status"></p>
+          <div id="practice-feedback-parts"></div>
+        </div>
         <div class="practice-actions">
           <a id="practice-feedback-again" class="delivery-button" href="/training" hidden
             >再练本题</a
@@ -284,6 +313,13 @@
           >
         </div>
       </section>
+
+      <dialog id="practice-dialog" class="practice-dialog" aria-labelledby="practice-dialog-title">
+        <h2 id="practice-dialog-title" tabindex="-1"></h2>
+        <p id="practice-dialog-body"></p>
+        <div id="practice-dialog-options" class="practice-dialog-options"></div>
+        <div id="practice-dialog-actions" class="practice-dialog-actions"></div>
+      </dialog>
 
       <section
         id="practice-completion"
