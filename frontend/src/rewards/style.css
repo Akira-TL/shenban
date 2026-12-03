@@ -179,6 +179,42 @@
   color: #fff;
 }
 
+.rewards-outfit-viewport {
+  position: relative;
+  isolation: isolate;
+}
+
+.rewards-outfit-incoming {
+  animation: rewards-outfit-fade-in 160ms ease-out both;
+}
+
+.rewards-outfit-outgoing {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: rewards-outfit-fade-out 160ms ease-out both;
+}
+
+@keyframes rewards-outfit-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rewards-outfit-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .rewards-stage {
   display: grid;
   min-height: 10rem;
@@ -427,7 +463,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .rewards-celebrate,
+  .rewards-outfit-incoming,
+  .rewards-outfit-outgoing,
   .rewards-canvas img:not(.rewards-companion-art) {
     animation: none;
+  }
+
+  .rewards-outfit-outgoing {
+    visibility: hidden;
   }
 }

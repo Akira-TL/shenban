@@ -30,6 +30,28 @@ import {
   stage,
 } from "./view.ts";
 
+function swapOutfitChoices(viewport: HTMLElement, previous: HTMLElement, next: HTMLElement): void {
+  if (
+    matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    typeof previous.getAnimations !== "function"
+  ) {
+    viewport.replaceChildren(next);
+    return;
+  }
+  previous.inert = true;
+  previous.setAttribute("aria-hidden", "true");
+  previous.classList.remove("rewards-outfit-incoming");
+  previous.classList.add("rewards-outfit-outgoing");
+  next.classList.add("rewards-outfit-incoming");
+  viewport.replaceChildren(next, previous);
+
+  const animations = [...previous.getAnimations(), ...next.getAnimations()];
+  void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    previous.remove();
+    next.classList.remove("rewards-outfit-incoming");
+  });
+}
+
 export function wardrobe(view: PageView, preview: boolean): void {
   const { scope, root, back } = view;
   let data = view.result.data;
@@ -180,15 +202,18 @@ export function wardrobe(view: PageView, preview: boolean): void {
 
   function controls(): HTMLElement {
     const panel = element("section", undefined, "rewards-panel");
-    const viewport = element("div");
+    const viewport = element("div", undefined, "rewards-outfit-viewport");
+    let current = outfitChoices();
 
     function chooseCategory(category: string): void {
       if (scope.signal.aborted || !isWardrobeCategory(category) || category === draft.category)
         return;
       setDraft({ ...draft, category });
+      const previous = current;
+      current = outfitChoices();
       for (const tab of tabs.querySelectorAll("button"))
         tab.setAttribute("aria-pressed", String(tab.value === category));
-      viewport.replaceChildren(outfitChoices());
+      swapOutfitChoices(viewport, previous, current);
     }
 
     const tabs = filters(
@@ -197,7 +222,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
       chooseCategory,
       "装扮分类",
     );
-    viewport.append(outfitChoices());
+    viewport.append(current);
     panel.append(tabs, viewport);
     return panel;
   }
