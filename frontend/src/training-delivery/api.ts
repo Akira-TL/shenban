@@ -142,6 +142,30 @@ export async function readNotifications(
   };
 }
 
+export async function readNotificationTarget(
+  notice: Notification,
+  signal: AbortSignal,
+): Promise<Notification> {
+  const path = `/notifications/${encodeURIComponent(notice.notificationId)}/target`;
+  const query = new URLSearchParams({ eventId: notice.eventId });
+  const { data } = await request(`${path}?${query}`, signal);
+  if (!isNotification(data)) throw new DeliveryError(0);
+  if (!sameId(data.recipientId, notice.recipientId)) throw new DeliveryError(403);
+  if (
+    !sameId(data.notificationId, notice.notificationId) ||
+    !sameId(data.eventId, notice.eventId) ||
+    data.eventType !== notice.eventType ||
+    data.childId === null ||
+    notice.childId === null ||
+    !sameId(data.childId, notice.childId) ||
+    !sameId(data.resourceId, notice.resourceId) ||
+    data.resourceVersion !== notice.resourceVersion
+  ) {
+    throw new DeliveryError(404);
+  }
+  return data;
+}
+
 export async function readInboxCheckpoint(sessionId: string, signal: AbortSignal): Promise<string> {
   const { data } = await request("/notifications/checkpoint", signal);
   if (!object(data) || !isCheckpoint(data.checkpoint) || !isUuid(data.sessionId)) {

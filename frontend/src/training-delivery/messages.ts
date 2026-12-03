@@ -8,6 +8,7 @@ import {
   DeliveryError,
   markNotificationsRead,
   readInboxCheckpoint,
+  readNotificationTarget,
   readNotifications,
 } from "./api.ts";
 import type { MarkReadSelection, Notification } from "./contracts.ts";
@@ -103,26 +104,12 @@ function renderNotice(state: Inbox, notice: Notification): HTMLLIElement {
   const controls = document.createElement("div");
   controls.className = "delivery-notice-actions";
   if (target) {
-    const link = document.createElement("a");
-    link.className = "delivery-button delivery-view";
-    link.href = target.href;
-    link.textContent = target.label;
-    link.addEventListener("click", (event) => {
-      if (
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        notice.readAt !== null ||
-        !state.canMarkRead ||
-        state.busy
-      )
-        return;
-      event.preventDefault();
-      void markRead(state, { ids: [notice.notificationId] }, target.href);
-    });
-    controls.append(link);
+    const view = document.createElement("button");
+    view.type = "button";
+    view.className = "delivery-button delivery-view";
+    view.textContent = target.label;
+    view.addEventListener("click", () => void openNotice(state, notice, item));
+    controls.append(view);
   }
   if (notice.readAt === null && state.canMarkRead) {
     const button = document.createElement("button");
@@ -167,7 +154,7 @@ function updateControls(state: Inbox): void {
   actions.hidden = more.hidden && all.hidden;
   all.disabled = more.disabled = refresh.disabled = state.busy;
   list.setAttribute("aria-busy", String(state.busy));
-  for (const button of list.querySelectorAll<HTMLButtonElement>(".delivery-mark")) {
+  for (const button of list.querySelectorAll("button")) {
     button.disabled = state.busy;
   }
 }
@@ -214,7 +201,7 @@ async function run(state: Inbox, operation: () => Promise<void>, failure: string
   try {
     await operation();
   } catch (error: unknown) {
-    if (state.signal.aborted) return;
+    if (state.signal.aborted || inbox !== state) return;
     if (isAccessError(error)) showUnavailable(true);
     else feedback.textContent = failure;
   } finally {
@@ -225,29 +212,69 @@ async function run(state: Inbox, operation: () => Promise<void>, failure: string
   }
 }
 
-async function markRead(state: Inbox, selection: MarkReadSelection, href?: string): Promise<void> {
+async function updateRead(
+  state: Inbox,
+  selection: MarkReadSelection,
+  csrfToken: string,
+): Promise<boolean> {
+  try {
+    await markNotificationsRead(selection, csrfToken, state.signal);
+    return true;
+  } catch (error: unknown) {
+    if (state.signal.aborted || inbox !== state) return false;
+    if (!(error instanceof DeliveryError) || error.status !== 405) throw error;
+    state.canMarkRead = false;
+    for (const button of list.querySelectorAll(".delivery-mark")) button.remove();
+    feedback.textContent = "当前服务未开放标为已读。";
+    return false;
+  }
+}
+
+async function markRead(state: Inbox, selection: MarkReadSelection): Promise<void> {
   if (!state.canMarkRead) return;
   await run(
     state,
     async () => {
       const current = await confirmGuardian(state);
-      if (state.signal.aborted) return;
-      try {
-        await markNotificationsRead(selection, current.meta.csrfToken, state.signal);
-      } catch (error: unknown) {
-        if (state.signal.aborted || !(error instanceof DeliveryError) || error.status !== 405)
-          throw error;
-        state.canMarkRead = false;
-        for (const button of list.querySelectorAll(".delivery-mark")) button.remove();
-        feedback.textContent = "当前服务未开放标为已读。";
-        if (href) location.assign(href);
-        return;
-      }
       if (state.signal.aborted || inbox !== state) return;
-      if (href) location.assign(href);
-      else reload();
+      const updated = await updateRead(state, selection, current.meta.csrfToken);
+      if (updated && !state.signal.aborted && inbox === state) reload();
     },
     "暂时无法确认已读，请重试。",
+  );
+}
+
+async function openNotice(state: Inbox, notice: Notification, item: HTMLLIElement): Promise<void> {
+  await run(
+    state,
+    async () => {
+      const current = await confirmGuardian(state);
+      if (state.signal.aborted || inbox !== state) return;
+      const verified = await readNotificationTarget(notice, state.signal).catch(
+        (error: unknown) => {
+          if (error instanceof DeliveryError && [404, 410].includes(error.status)) return null;
+          throw error;
+        },
+      );
+      if (state.signal.aborted || inbox !== state) return;
+      if (!verified) {
+        const key = notice.notificationId.toLowerCase();
+        state.notices.delete(key);
+        state.unconfirmed.delete(key);
+        item.remove();
+        feedback.textContent = "这条消息的目标已不可查看。可返回或刷新消息。";
+        feedback.tabIndex = -1;
+        feedback.focus({ preventScroll: true });
+        return;
+      }
+      const target = notificationTarget(verified);
+      if (!target) throw new DeliveryError(404);
+      if (verified.readAt === null && state.canMarkRead) {
+        await updateRead(state, { ids: [verified.notificationId] }, current.meta.csrfToken);
+      }
+      if (!state.signal.aborted && inbox === state) location.assign(target.href);
+    },
+    "暂时无法打开这条消息，请重试。",
   );
 }
 
