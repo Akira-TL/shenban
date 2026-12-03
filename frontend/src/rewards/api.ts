@@ -166,8 +166,16 @@ export async function exchange(scope: RewardScope, body: ExchangeInput, key: str
 
 export async function saveOutfit(scope: RewardScope, body: OutfitInput, key: string) {
   await boundChild(scope.signal, scope);
-  const { data } = await request(scope, "/outfit", 200, isOutfit, { method: "PUT", body, key });
-  if (!sameSlots(data.slots, body.slots) || data.revision < body.expectedRevision) {
+  const { data } = await request(scope, "/outfit", 200, isOutfit, {
+    method: "PUT",
+    body,
+    key: key.toLowerCase(),
+    verifyOperation: true,
+  });
+  if (
+    !sameSlots(data.slots, body.slots) ||
+    (data.revision !== body.expectedRevision && data.revision !== body.expectedRevision + 1)
+  ) {
     throw new RewardError("暂时无法核对这次保存，请重新读取已保存搭配。", 0);
   }
   await boundChild(scope.signal, scope);

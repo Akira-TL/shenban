@@ -56,21 +56,10 @@ export function wardrobe(view: PageView, preview: boolean): void {
   const { scope, root, back } = view;
   let data = view.result.data;
   let draft = wardrobeDraft(scope, data.outfit);
-  let message = "";
+  let message = preview && draft.key ? "上次保存的回执待核对，可以重试原保存。" : "";
   let busy = false;
   let leaving = false;
   let zoom = 1;
-
-  if (
-    preview &&
-    draft.key &&
-    data.outfit.revision > draft.base.revision &&
-    sameSlots(data.outfit.slots, draft.slots)
-  ) {
-    removeDraft();
-    location.replace(rewardPath("companion", scope.childId));
-    return;
-  }
 
   function dirty(): boolean {
     return !sameSlots(draft.slots, draft.base.slots);
@@ -351,18 +340,22 @@ export function wardrobe(view: PageView, preview: boolean): void {
     message = "正在保存搭配…";
     render();
     try {
+      const saved = await saveOutfit(
+        scope,
+        { slots: draft.slots, expectedRevision: draft.base.revision },
+        key,
+      );
       if (retry) {
-        const current = await snapshot(scope);
-        data = current.data;
-        const committed =
-          data.outfit.revision > draft.base.revision && sameSlots(data.outfit.slots, draft.slots);
-        if (committed) {
-          removeDraft();
-          go(rewardPath("companion", scope.childId));
+        data = (await snapshot(scope)).data;
+        if (data.outfit.revision > saved.revision) {
+          setDraft({ ...draft, key: undefined });
+          message = "原保存已确认，当前搭配后来有更新。可以查看或保留这次的改动。";
           return;
         }
+        if (data.outfit.revision !== saved.revision || !sameSlots(data.outfit.slots, saved.slots)) {
+          throw new RewardError("当前搭配和保存回执暂无法核对。", 0);
+        }
       }
-      await saveOutfit(scope, { slots: draft.slots, expectedRevision: draft.base.revision }, key);
       removeDraft();
       go(rewardPath("companion", scope.childId));
     } catch (error: unknown) {
@@ -370,6 +363,9 @@ export function wardrobe(view: PageView, preview: boolean): void {
       if (isForbidden(error)) {
         view.fail(error);
         return;
+      }
+      if (error instanceof RewardError && [404, 409, 422].includes(error.status)) {
+        setDraft({ ...draft, key: undefined });
       }
       message =
         error instanceof RewardError && error.status === 409
@@ -450,8 +446,13 @@ export function wardrobe(view: PageView, preview: boolean): void {
     const conflict = data.outfit.revision !== draft.base.revision;
     if (conflict) root.append(rebasing());
     const actions = element("div", undefined, "rewards-actions");
-    const save = button("保存装扮", () => void submit(), "rewards-primary");
-    save.disabled = busy || conflict || !dirty() || data.policyStatus === "unavailable";
+    const save = button(
+      draft.key ? "重试原保存" : "保存装扮",
+      () => void submit(),
+      "rewards-primary",
+    );
+    save.disabled =
+      busy || (!draft.key && (conflict || !dirty() || data.policyStatus === "unavailable"));
     const discard = button("放弃预览", () => {
       removeDraft();
       go(rewardPath("outfit", scope.childId));
