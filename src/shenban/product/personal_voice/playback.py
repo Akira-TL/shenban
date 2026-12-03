@@ -1,24 +1,28 @@
-import hashlib
 import sqlite3
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Header, Query, Request, Response
 
+from shenban.product.devices.bindings import DeviceBindings
 from shenban.product.errors import ProductError
+from shenban.product.expression_sessions.models import ExpressionSession
+from shenban.product.expression_sessions.playback.device import DeviceCommand, DevicePlaybackView, not_configured
 from shenban.product.expression_sessions.playback.models import (
     PlaybackAttempt,
     PlaybackEvent,
     PlaybackInput,
     PlaybackReceipt,
+    Target,
     VoiceDirectory as Presets,
 )
 from shenban.product.expression_sessions.playback.render import VOICE_ID, RenderedAudio
-from shenban.product.expression_sessions.playback.service import PlaybackService, audit, receipt, strict_confirmation
+from shenban.product.expression_sessions.playback.service import PlaybackService
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.expression_sessions.service import ExpressionSessions
 from shenban.product.identity.models import ActiveSession
 from shenban.product.personal_voice import store
+from shenban.product.personal_voice.device_playback import DevicePlayback
 from shenban.product.personal_voice.gateway import VoiceGateway, unavailable
 from shenban.product.personal_voice.models import VoiceDirectory, VoiceReference
 from shenban.product.personal_voice.profiles import VoiceProfiles
@@ -30,71 +34,33 @@ class VoicePlayback(PlaybackService):
         super().__init__(expressions)
         self.profiles = profiles
 
-    def create(
+    def require_voice(
         self,
+        connection: sqlite3.Connection,
         session: ActiveSession,
-        expression: UUID,
-        body: PlaybackInput,
-        key: UUID,
-        request_id: str,
-    ) -> PlaybackReceipt:
-        if body.voice_id == VOICE_ID or body.target == "device":
-            return super().create(session, expression, body, key, request_id)
-        digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
-        gateway = VoiceGateway.configured()
-        reference = VoiceReference(voice_id=body.voice_id, voice_version=body.voice_version)
-        with transaction(self.settings, write=True) as connection:
-            view = self.expressions.owned(connection, session, expression)
-            strict_confirmation(view, body.confirmed_revision)
-            self.profiles.require_voice(connection, session, view.child_id, reference, gateway)
-            actor = str(view.created_by)
-            previous = connection.execute(
-                "SELECT playback_id,session_id,request_digest FROM product_playback_attempts "
-                "WHERE actor_id=? AND operation_id=?",
-                (actor, str(key)),
-            ).fetchone()
-            if previous is not None:
-                if previous[1:] != (str(expression), digest):
-                    raise ProductError(409, "IDEMPOTENCY_MISMATCH", "此操作标识已用于不同的播放请求。")
-                return receipt(UUID(previous[0]))
-            now = self.access.clock()
-            value = PlaybackAttempt(
-                playback_id=uuid4(),
-                child_id=view.child_id,
-                session_id=expression,
-                confirmed_revision=body.confirmed_revision,
-                voice_id=body.voice_id,
-                voice_version_id=body.voice_version,
-                status="requested",
-                created_at=now,
-                revision=1,
-            )
-            connection.execute(
-                "INSERT INTO product_playback_attempts "
-                "(playback_id,session_id,actor_id,operation_id,request_digest,snapshot_json) VALUES (?,?,?,?,?,?)",
-                (
-                    str(value.playback_id),
-                    str(expression),
-                    actor,
-                    str(key),
-                    digest,
-                    value.model_dump_json(by_alias=True),
-                ),
-            )
-            audit(connection, value, actor, request_id, "playback.requested", now.timestamp())
-            return receipt(value.playback_id)
+        view: ExpressionSession,
+        voice_id: UUID,
+        voice_version: UUID,
+    ) -> None:
+        if voice_id == VOICE_ID:
+            super().require_voice(connection, session, view, voice_id, voice_version)
+            return
+        reference = VoiceReference(voice_id=voice_id, voice_version=voice_version)
+        self.profiles.require_voice(connection, session, view.child_id, reference, VoiceGateway.configured())
 
-    def audio(self, session: ActiveSession, identifier: UUID) -> RenderedAudio:
+    def render(self, session: ActiveSession, identifier: UUID, target: Target) -> RenderedAudio:
         with transaction(self.settings) as connection:
             value, current, text = self.owned(connection, session, identifier)
+            self.require_target(value, target)
             self.streamable(value)
         if value.voice_id == VOICE_ID:
-            return super().audio(session, identifier)
+            return super().render(session, identifier, target)
         gateway = VoiceGateway.configured()
         reference = VoiceReference(voice_id=value.voice_id, voice_version=value.voice_version_id)
 
         def authorize(connection: sqlite3.Connection) -> store.Profile | None:
             live, latest, confirmed = self.owned(connection, session, identifier)
+            self.require_target(live, target)
             self.streamable(live)
             if latest.session_id != current.session_id or confirmed != text:
                 raise unavailable()
@@ -127,9 +93,20 @@ class VoicePlayback(PlaybackService):
         return rendered
 
 
-def mount_voice_playback(router: APIRouter, expressions: ExpressionSessions, profiles: VoiceProfiles) -> None:
+def mount_voice_playback(
+    router: APIRouter,
+    expressions: ExpressionSessions,
+    profiles: VoiceProfiles,
+    bindings: DeviceBindings | None = None,
+) -> None:
     service = VoicePlayback(expressions, profiles)
     access = expressions.access
+    devices = DevicePlayback(service, bindings) if bindings is not None else None
+
+    def device_service() -> DevicePlayback:
+        if devices is None:
+            raise not_configured()
+        return devices
 
     @router.get("/children/{child_id}/voices")
     def voices(
@@ -149,11 +126,19 @@ def mount_voice_playback(router: APIRouter, expressions: ExpressionSessions, pro
         request: Request,
         response: Response,
         idempotency_key: Annotated[UUID, Header()],
-    ) -> ApiReply[PlaybackReceipt]:
+    ) -> ApiReply[PlaybackReceipt | DevicePlaybackView]:
         session = access.write(request)
+        if len(request.headers.getlist("idempotency-key")) != 1:
+            raise ProductError(422, "VALIDATION_FAILED", "每次播报只能提供一个请求编号。")
         meta = response_meta(response, access.clock)
-        value = service.create(session, session_id, body, idempotency_key, meta.request_id)
-        meta.revision, meta.operation_id = 1, str(idempotency_key)
+        value: PlaybackReceipt | DevicePlaybackView
+        if body.target == "device":
+            value = device_service().reserve(session, session_id, body, idempotency_key, meta.request_id)
+            meta.revision = value.revision
+        else:
+            value = service.create(session, session_id, body, idempotency_key, meta.request_id)
+            meta.revision = 1
+        meta.operation_id = str(idempotency_key)
         return ApiReply(data=value, meta=meta)
 
     @router.get("/playbacks/{playback_id}/audio", response_class=Response)
@@ -174,6 +159,34 @@ def mount_voice_playback(router: APIRouter, expressions: ExpressionSessions, pro
     ) -> ApiReply[PlaybackAttempt]:
         session = access.write(request)
         meta = response_meta(response, access.clock)
-        value = service.event(session, playback_id, body, meta.request_id)
+        with transaction(access.settings) as connection:
+            attempt = service.owned_record(connection, session, playback_id)
+        if attempt.target == "device":
+            value = device_service().event(session, playback_id, body, meta.request_id)
+        else:
+            value = service.event(session, playback_id, body, meta.request_id)
         meta.revision, meta.operation_id = value.revision, str(body.event_id)
+        meta.server_time = access.clock()
         return ApiReply(data=value, meta=meta)
+
+    @router.post("/playbacks/{playback_id}/device-commands", status_code=202)
+    def device_command(
+        playback_id: UUID,
+        body: DeviceCommand,
+        request: Request,
+        response: Response,
+        background: BackgroundTasks,
+    ) -> ApiReply[DevicePlaybackView]:
+        session = access.write(request)
+        target = device_service()
+        meta = response_meta(response, access.clock)
+        value, queued = target.queue(session, playback_id, body, meta.request_id)
+        if queued:
+            background.add_task(target.dispatch, session, playback_id, body.command_id)
+        meta.revision, meta.operation_id = value.revision, str(body.command_id)
+        return ApiReply(data=value, meta=meta)
+
+    @router.get("/playbacks/{playback_id}/device-status")
+    def device_status(playback_id: UUID, request: Request, response: Response) -> ApiReply[DevicePlaybackView]:
+        value = device_service().status(access.session(request), playback_id)
+        return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))

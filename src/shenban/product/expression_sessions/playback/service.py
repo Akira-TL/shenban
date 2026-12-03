@@ -1,5 +1,6 @@
 import hashlib
 import sqlite3
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from shenban.product.audit_schema import AuditDiff
@@ -14,6 +15,7 @@ from shenban.product.expression_sessions.playback.models import (
     PlaybackReceipt,
     PresetVoice,
     Status,
+    Target,
     VoiceDirectory,
 )
 from shenban.product.expression_sessions.playback.render import (
@@ -132,44 +134,66 @@ class PlaybackService:
         key: UUID,
         request_id: str,
     ) -> PlaybackReceipt:
-        digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
         with transaction(self.settings, write=True) as connection:
             view = self.expressions.owned(connection, session, expression)
             strict_confirmation(view, body.confirmed_revision)
             if body.target == "device":
                 raise ProductError(503, "DEVICE_UNAVAILABLE", "当前没有可确认播放回执的外接设备。")
-            if (body.voice_id, body.voice_version) != (VOICE_ID, VOICE_VERSION) or not self.allowed(view.data_origin):
-                raise unavailable()
-            actor = str(view.created_by)
-            previous = connection.execute(
-                "SELECT playback_id,session_id,request_digest FROM product_playback_attempts "
-                "WHERE actor_id=? AND operation_id=?",
-                (actor, str(key)),
-            ).fetchone()
-            if previous is not None:
-                if previous[1:] != (str(expression), digest):
-                    raise ProductError(409, "IDEMPOTENCY_MISMATCH", "此操作标识已用于不同的播放请求。")
-                return receipt(UUID(previous[0]))
-            identifier = uuid4()
-            now = self.access.clock()
-            value = PlaybackAttempt(
-                playback_id=identifier,
-                child_id=view.child_id,
-                session_id=expression,
-                confirmed_revision=body.confirmed_revision,
-                voice_id=VOICE_ID,
-                voice_version_id=VOICE_VERSION,
-                status="requested",
-                created_at=now,
-                revision=1,
-            )
-            connection.execute(
-                "INSERT INTO product_playback_attempts "
-                "(playback_id,session_id,actor_id,operation_id,request_digest,snapshot_json) VALUES (?,?,?,?,?,?)",
-                (str(identifier), str(expression), actor, str(key), digest, value.model_dump_json(by_alias=True)),
-            )
-            audit(connection, value, actor, request_id, "playback.requested", now.timestamp())
-            return receipt(identifier)
+            self.require_voice(connection, session, view, body.voice_id, body.voice_version)
+            value = self.reserve(connection, view, body, key, request_id)
+            return receipt(value.playback_id)
+
+    def require_voice(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        view: ExpressionSession,
+        voice_id: UUID,
+        voice_version: UUID,
+    ) -> None:
+        if (voice_id, voice_version) != (VOICE_ID, VOICE_VERSION) or not self.allowed(view.data_origin):
+            raise unavailable()
+
+    def reserve(
+        self,
+        connection: sqlite3.Connection,
+        view: ExpressionSession,
+        body: PlaybackInput,
+        key: UUID,
+        request_id: str,
+    ) -> PlaybackAttempt:
+        digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+        actor, expression = str(view.created_by), str(view.session_id)
+        previous = connection.execute(
+            "SELECT session_id,request_digest,snapshot_json FROM product_playback_attempts "
+            "WHERE actor_id=? AND operation_id=?",
+            (actor, str(key)),
+        ).fetchone()
+        if previous is not None:
+            if previous[0] != expression or previous[1] != digest:
+                raise ProductError(409, "IDEMPOTENCY_MISMATCH", "此操作标识已用于不同的播放请求。")
+            return PlaybackAttempt.model_validate_json(previous[2])
+        now = self.access.clock()
+        value = PlaybackAttempt(
+            playback_id=uuid4(),
+            child_id=view.child_id,
+            session_id=view.session_id,
+            confirmed_revision=body.confirmed_revision,
+            voice_id=body.voice_id,
+            voice_version_id=body.voice_version,
+            target=body.target,
+            device_id=body.device_id,
+            status="requested",
+            created_at=now,
+            revision=1,
+        )
+        connection.execute(
+            "INSERT INTO product_playback_attempts "
+            "(playback_id,session_id,actor_id,operation_id,request_digest,snapshot_json) VALUES (?,?,?,?,?,?)",
+            (str(value.playback_id), expression, actor, str(key), digest, value.model_dump_json(by_alias=True)),
+        )
+        audit(connection, value, actor, request_id, "playback.requested", now.timestamp())
+        return value
 
     def owned(
         self,
@@ -177,21 +201,31 @@ class PlaybackService:
         session: ActiveSession,
         identifier: UUID,
     ) -> tuple[PlaybackAttempt, ExpressionSession, str]:
+        value = self.owned_record(connection, session, identifier)
+        current = self.expressions.owned(connection, session, value.session_id)
+        if value.child_id != current.child_id:
+            raise ProductError(503, "SERVICE_UNAVAILABLE", "播放记录暂时无法核对。")
+        return value, current, strict_confirmation(current, value.confirmed_revision)
+
+    def owned_record(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        identifier: UUID,
+    ) -> PlaybackAttempt:
         row = connection.execute(
             "SELECT session_id,actor_id,snapshot_json FROM product_playback_attempts WHERE playback_id=?",
             (str(identifier),),
         ).fetchone()
         if row is None or row[1] != session.identity.user_id:
             raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可以读取的播放请求。")
-        current = self.expressions.owned(connection, session, UUID(row[0]))
         value = PlaybackAttempt.model_validate_json(row[2])
-        if (
-            value.playback_id != identifier
-            or value.session_id != current.session_id
-            or value.child_id != current.child_id
-        ):
+        if value.playback_id != identifier or value.session_id != UUID(row[0]):
             raise ProductError(503, "SERVICE_UNAVAILABLE", "播放记录暂时无法核对。")
-        return value, current, strict_confirmation(current, value.confirmed_revision)
+        scope = self.expressions.scope(connection, session, value.child_id)
+        if scope.activity.actor_id != row[1]:
+            raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可以读取的播放请求。")
+        return value
 
     @staticmethod
     def streamable(value: PlaybackAttempt) -> None:
@@ -199,14 +233,23 @@ class PlaybackService:
             raise ProductError(410, "RESOURCE_EXPIRED", "这次播放已结束，请由用户重新发起。")
 
     def audio(self, session: ActiveSession, identifier: UUID) -> RenderedAudio:
+        return self.render(session, identifier, "phone")
+
+    @staticmethod
+    def require_target(value: PlaybackAttempt, target: Target) -> None:
+        if value.target != target:
+            raise ProductError(404, "RESOURCE_NOT_FOUND", "当前输出方式没有这份播放资源。")
+
+    def render(self, session: ActiveSession, identifier: UUID, target: Target) -> RenderedAudio:
         with transaction(self.settings) as connection:
             value, current, text = self.owned(connection, session, identifier)
+            self.require_target(value, target)
             self.streamable(value)
-            if not self.allowed(current.data_origin):
-                raise unavailable()
+            self.require_voice(connection, session, current, value.voice_id, value.voice_version_id)
         rendered = self.renderer.render(text)
         with transaction(self.settings, write=True) as connection:
             value, current, current_text = self.owned(connection, session, identifier)
+            self.require_target(value, target)
             self.streamable(value)
             if current_text != text or not self.allowed(current.data_origin):
                 raise unavailable()
@@ -230,40 +273,60 @@ class PlaybackService:
         body: PlaybackEvent,
         request_id: str,
     ) -> PlaybackAttempt:
-        digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
         with transaction(self.settings, write=True) as connection:
             value, current, _ = self.owned(connection, session, identifier)
-            duplicate = connection.execute(
-                "SELECT event_digest,outcome_json FROM product_playback_events WHERE playback_id=? AND event_id=?",
-                (str(identifier), str(body.event_id)),
-            ).fetchone()
-            if duplicate is not None:
-                if duplicate[0] != digest:
-                    raise ProductError(409, "IDEMPOTENCY_MISMATCH", "这个事件编号已用于不同回执。")
-                return PlaybackAttempt.model_validate_json(duplicate[1])
-            status = next_status(value.status, body.type)
-            if body.type == "started" and value.duration_ms is None:
-                raise ProductError(409, "STATE_TRANSITION_INVALID", "请先取得对应的实际语音资源。")
-            if not value.position_ms <= body.position_ms <= (value.duration_ms or 0):
-                raise ProductError(422, "VALIDATION_FAILED", "播放位置超出当前范围。")
-            if body.type == "ended" and body.position_ms + 1 < (value.duration_ms or 0):
-                raise ProductError(422, "VALIDATION_FAILED", "音频尚未到达自然结束位置。")
-            now = self.access.clock()
-            updated = PlaybackAttempt.model_validate(
-                {
-                    **value.model_dump(),
-                    "status": status,
-                    "position_ms": body.position_ms,
-                    "started_at": now if body.type == "started" else value.started_at,
-                    "ended_at": now if status not in ACTIVE else None,
-                    "error_code": "PLAYBACK_FAILED" if status == "failed" else None,
-                    "revision": value.revision + 1,
-                }
-            )
-            self.save(connection, updated)
-            connection.execute(
-                "INSERT INTO product_playback_events (playback_id,event_id,event_digest,outcome_json) VALUES (?,?,?,?)",
-                (str(identifier), str(body.event_id), digest, updated.model_dump_json(by_alias=True)),
-            )
-            audit(connection, updated, str(current.created_by), request_id, f"playback.{body.type}", now.timestamp())
-            return updated
+            self.require_target(value, "phone")
+            if body.device_receipt is not None:
+                raise ProductError(422, "VALIDATION_FAILED", "手机播放应提交本机音频回执。")
+            return self.record_event(connection, value, str(current.created_by), body, request_id, self.access.clock())
+
+    def record_event(
+        self,
+        connection: sqlite3.Connection,
+        value: PlaybackAttempt,
+        actor: str,
+        body: PlaybackEvent,
+        request_id: str,
+        observed_at: datetime,
+    ) -> PlaybackAttempt:
+        identifier = str(value.playback_id)
+        digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
+        duplicate = connection.execute(
+            "SELECT event_digest,outcome_json FROM product_playback_events WHERE playback_id=? AND event_id=?",
+            (identifier, str(body.event_id)),
+        ).fetchone()
+        if duplicate is not None:
+            if duplicate[0] != digest:
+                raise ProductError(409, "IDEMPOTENCY_MISMATCH", "这个事件编号已用于不同回执。")
+            return PlaybackAttempt.model_validate_json(duplicate[1])
+        status = next_status(value.status, body.type)
+        if body.type == "started" and value.duration_ms is None:
+            raise ProductError(409, "STATE_TRANSITION_INVALID", "请先取得对应的实际语音资源。")
+        if not value.position_ms <= body.position_ms <= (value.duration_ms or 0):
+            raise ProductError(422, "VALIDATION_FAILED", "播放位置超出当前范围。")
+        if body.type == "ended" and body.position_ms + 1 < (value.duration_ms or 0):
+            raise ProductError(422, "VALIDATION_FAILED", "音频尚未到达自然结束位置。")
+        updated = value.model_copy(
+            update={
+                "status": status,
+                "position_ms": body.position_ms,
+                "started_at": observed_at if body.type == "started" else value.started_at,
+                "ended_at": observed_at if status not in ACTIVE else None,
+                "error_code": "PLAYBACK_FAILED" if status == "failed" else None,
+                "revision": value.revision + 1,
+            }
+        )
+        self.save(connection, updated)
+        connection.execute(
+            "INSERT INTO product_playback_events (playback_id,event_id,event_digest,outcome_json) VALUES (?,?,?,?)",
+            (identifier, str(body.event_id), digest, updated.model_dump_json(by_alias=True)),
+        )
+        audit(
+            connection,
+            updated,
+            actor,
+            request_id,
+            f"playback.{body.type}",
+            self.access.clock().timestamp(),
+        )
+        return updated

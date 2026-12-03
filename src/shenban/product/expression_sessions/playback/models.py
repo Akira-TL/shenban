@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, model_validator
 
+from shenban.product.devices.models import Opaque
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.scenes.models import Revision
 
@@ -32,11 +33,15 @@ class PlaybackReceipt(FrozenModel):
     audio_url: str
 
 
+class DeviceReceiptReference(FrozenModel):
+    receipt_ref: Annotated[Opaque, Field(repr=False)]
+
+
 class PlaybackEvent(FrozenModel):
     event_id: UUID
     type: EventType
     position_ms: Milliseconds
-    device_receipt: None = None
+    device_receipt: DeviceReceiptReference | None = None
 
 
 class PlaybackAttempt(FrozenModel):
@@ -46,8 +51,8 @@ class PlaybackAttempt(FrozenModel):
     confirmed_revision: Revision
     voice_id: UUID
     voice_version_id: UUID
-    target: Literal["phone"] = "phone"
-    device_id: None = None
+    target: Target = "phone"
+    device_id: UUID | None = None
     status: Status
     position_ms: Milliseconds = 0
     duration_ms: Milliseconds | None = None
@@ -56,6 +61,12 @@ class PlaybackAttempt(FrozenModel):
     error_code: Literal["PLAYBACK_FAILED"] | None = None
     created_at: AwareDatetime
     revision: Revision
+
+    @model_validator(mode="after")
+    def exact_target(self) -> Self:
+        if (self.target == "device") != (self.device_id is not None):
+            raise ValueError("播放记录须绑定所选输出设备")
+        return self
 
 
 class PresetVoice(FrozenModel):

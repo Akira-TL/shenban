@@ -318,6 +318,12 @@
 
             <section class="panel show-panel" aria-label="已确认的表达">
               <p id="confirmed-text" class="confirmed-text" dir="auto"></p>
+              <label id="product-playback-output-field" hidden>
+                播报到
+                <select id="product-playback-output">
+                  <option value="phone">手机扬声器</option>
+                </select>
+              </label>
               <button id="speak-button" class="primary-button speak-button" type="button">
                 <span id="speak-icon" aria-hidden="true">
                   <i class="ph-duotone ph-speaker-high"></i>
@@ -340,6 +346,9 @@
                 </button>
                 <button id="stop-playback" class="secondary-button" type="button" hidden>
                   停止播报
+                </button>
+                <button id="product-playback-phone" class="secondary-button" type="button" hidden>
+                  改用手机扬声器
                 </button>
                 <button id="edit-button" class="secondary-button" type="button">
                   <i class="ph-duotone ph-pencil-simple" aria-hidden="true"></i>

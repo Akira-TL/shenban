@@ -10,7 +10,7 @@ from shenban.product.devices.authority import DeviceAuthority
 from shenban.product.devices.models import BindingStatus, Connection, DeviceWorkspace, FirmwareChoice, Opaque, Telemetry
 from shenban.product.devices.store import BindingRecord, active_binding, binding_claimed, child_bindings, missing
 from shenban.product.devices.store import save_binding, transaction
-from shenban.product.errors import ProductError
+from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.models import ActiveSession
 
 

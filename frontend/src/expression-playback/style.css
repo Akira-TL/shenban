@@ -55,3 +55,25 @@
 .screen--show #stop-playback {
   grid-column: 1 / -1;
 }
+
+#product-playback-output-field {
+  display: grid;
+  gap: 0.3rem;
+  width: min(100%, 30rem);
+  text-align: left;
+}
+
+#product-playback-output-field[hidden] {
+  display: none;
+}
+
+#product-playback-output {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #bdcbe8;
+  border-radius: 0.8rem;
+  padding: 0.45rem 0.75rem;
+  color: #234170;
+  font: inherit;
+  background: #fff;
+}

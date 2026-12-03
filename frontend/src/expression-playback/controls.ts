@@ -13,11 +13,32 @@ import {
   type PlaybackStatus,
   type PlaybackVoice,
 } from "./api.ts";
+import {
+  dismissDevicePlayback,
+  playbackDevices,
+  readDevicePlayback,
+  requestDevice,
+  sendDeviceCommand,
+  type DeviceAction,
+  type DeviceCommand,
+  type DevicePlayback,
+} from "./device-api.ts";
 import "./style.css";
 import { readPlaybackWaveform, type PlaybackWaveform } from "./waveform.ts";
 
 type Stage =
-  PlaybackStatus | "loading" | "unavailable" | "ready" | "requesting" | "changing" | "uncertain";
+  | PlaybackStatus
+  | "loading"
+  | "unavailable"
+  | "ready"
+  | "requesting"
+  | "changing"
+  | "uncertain"
+  | "device_pending"
+  | "device_unknown"
+  | "device_disconnected"
+  | "device_unavailable"
+  | "device_cancelled";
 
 interface Run {
   readonly model: Confirmed;
@@ -37,6 +58,12 @@ interface Run {
   position: number;
   lastRevision: number;
   note: string;
+  deviceId: string | null;
+  device: DevicePlayback | null;
+  command: DeviceCommand | null;
+  poll: ReturnType<typeof setTimeout> | undefined;
+  pollGeneration: number;
+  stopOnReady: boolean;
 }
 
 const statusText: Record<Stage, string> = {
@@ -51,10 +78,23 @@ const statusText: Record<Stage, string> = {
   stopped: "播报已停止",
   failed: "这次音频无法播放。已确认文字仍可展示。",
   uncertain: "本地音频已停止，服务器回执待核对。",
+  device_pending: "正在等待外接设备的实际播报回执。",
+  device_unknown: "外接设备的实际播报状态暂无法核实。",
+  device_disconnected: "外接设备已断开。已确认文字仍可展示。",
+  device_unavailable: "当前没有可用的外接播报通道。可以选择手机播放。",
+  device_cancelled: "外接播报申请已取消，设备尚未收到启动指令。",
 };
 
 function terminal(stage: Stage): boolean {
   return stage === "ended" || stage === "stopped" || stage === "failed";
+}
+
+function deviceSettled(attempt: DevicePlayback): boolean {
+  return (
+    terminal(attempt.status) ||
+    attempt.delivery === "unavailable" ||
+    attempt.delivery === "cancelled"
+  );
 }
 
 function clock(seconds: number): string {
@@ -78,6 +118,11 @@ export class PlaybackControls {
     "#product-playback-standard",
   )!;
   private readonly meter = document.querySelector<HTMLElement>("#product-playback-waveform")!;
+  private readonly output = document.querySelector<HTMLSelectElement>("#product-playback-output")!;
+  private readonly outputField = document.querySelector<HTMLElement>(
+    "#product-playback-output-field",
+  )!;
+  private readonly phone = document.querySelector<HTMLButtonElement>("#product-playback-phone")!;
   private readonly bars = Array.from({ length: 15 }, () => document.createElement("span"));
   private readonly reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private samples: PlaybackWaveform | null = null;
@@ -100,7 +145,25 @@ export class PlaybackControls {
         this.toggleCard();
       }
     });
-    this.stopButton.addEventListener("click", () => this.stop("stopped"));
+    this.stopButton.addEventListener("click", () => {
+      const run = this.run;
+      if (this.live(run) && run.device) void this.deviceCommand(run, "stop");
+      else this.stop("stopped");
+    });
+    this.output.addEventListener("change", () => {
+      const run = this.run;
+      if (!this.live(run) || this.output.disabled) return;
+      this.selectOutput(run, this.output.value === "phone" ? null : this.output.value);
+    });
+    this.phone.addEventListener("click", () => {
+      const run = this.run;
+      if (!this.live(run) || this.phone.hidden) return;
+      const unsettled = run.device && !deviceSettled(run.device);
+      if (unsettled && run.device && run.csrf) dismissDevicePlayback(run.device, run.csrf);
+      this.selectOutput(run, null);
+      run.note = unsettled ? "设备停播回执待核对。点播报会使用手机扬声器。" : "已选择手机扬声器。";
+      this.paint();
+    });
     this.standard.addEventListener("click", () => {
       const run = this.run;
       if (!this.live(run) || this.standard.hidden) return;
@@ -126,9 +189,22 @@ export class PlaybackControls {
       run.closing = true;
       this.enqueue(run, "ended");
     });
-    this.audio.addEventListener("error", () => this.stop("failed"));
+    this.audio.addEventListener("error", () => {
+      if (!this.run?.deviceId) this.stop("failed");
+    });
     this.audio.addEventListener("timeupdate", () => this.paint());
     this.audio.addEventListener("loadedmetadata", () => this.paint());
+    document.addEventListener("visibilitychange", () => {
+      const run = this.run;
+      if (!this.live(run) || !run.deviceId) return;
+      if (document.hidden) {
+        run.stopOnReady = true;
+        if (run.device && !deviceSettled(run.device)) void this.deviceCommand(run, "stop");
+      } else if (run.device && !deviceSettled(run.device)) {
+        void this.pollDevice(run);
+      }
+    });
+    window.addEventListener("pagehide", () => this.clear());
   }
 
   sync(): void {
@@ -158,9 +234,16 @@ export class PlaybackControls {
       position: 0,
       lastRevision: 1,
       note: "",
+      deviceId: null,
+      device: null,
+      command: null,
+      poll: undefined,
+      pollGeneration: 0,
+      stopOnReady: false,
     };
     this.run = run;
     void this.load(run);
+    void this.loadOutputs(run);
   }
 
   clear(): void {
@@ -170,10 +253,22 @@ export class PlaybackControls {
     this.release();
     this.panel.hidden = true;
     this.standard.hidden = true;
+    this.outputField.hidden = true;
+    this.phone.hidden = true;
     this.showCardControl(false);
     if (!run) return;
+    this.haltPolling(run);
     run.controller.abort();
-    if (run.playbackId && run.binding && run.csrf && !terminal(run.stage) && !run.closing) {
+    if (run.device && run.csrf) {
+      if (!deviceSettled(run.device)) dismissDevicePlayback(run.device, run.csrf);
+    } else if (
+      !run.deviceId &&
+      run.playbackId &&
+      run.binding &&
+      run.csrf &&
+      !terminal(run.stage) &&
+      !run.closing
+    ) {
       void reportPlayback(
         run.playbackId,
         run.binding,
@@ -189,6 +284,26 @@ export class PlaybackControls {
     if (!this.live(run) || elements.speak.disabled) return;
     if (run.stage === "unavailable") {
       await this.load(run);
+    } else if (run.deviceId) {
+      if (run.stage === "playing" || run.stage === "paused") {
+        await this.deviceCommand(run, run.stage === "playing" ? "pause" : "resume");
+      } else if (
+        run.device &&
+        (run.stage === "device_unknown" || run.stage === "device_disconnected")
+      ) {
+        if (run.device.delivery === "reserved" && run.command?.action === "start") {
+          await this.deviceCommand(run, "start");
+        } else {
+          await this.pollDevice(run);
+        }
+      } else if (
+        run.stage === "ready" ||
+        run.stage === "device_unavailable" ||
+        run.stage === "device_cancelled" ||
+        terminal(run.stage)
+      ) {
+        await this.start(run);
+      }
     } else if (run.stage === "uncertain") {
       await this.report(run);
     } else if (run.stage === "playing") {
@@ -252,6 +367,32 @@ export class PlaybackControls {
     }
   }
 
+  private async loadOutputs(run: Run): Promise<void> {
+    this.output.replaceChildren(new Option("手机扬声器", "phone"));
+    try {
+      const devices = await playbackDevices(run.context.childId, run.controller.signal);
+      if (!this.live(run)) return;
+      for (const device of devices)
+        this.output.add(new Option(`${device.name} · ${device.identifierSuffix}`, device.deviceId));
+      this.outputField.hidden = devices.length === 0;
+    } catch {
+      if (this.live(run)) this.outputField.hidden = true;
+    }
+  }
+
+  private selectOutput(run: Run, deviceId: string | null): void {
+    this.haltPolling(run);
+    run.deviceId = deviceId;
+    run.device = null;
+    run.command = null;
+    run.playbackId = null;
+    run.requestKey = null;
+    run.note = "";
+    run.stage = run.preset ? "ready" : "unavailable";
+    this.output.value = deviceId ?? "phone";
+    this.paint();
+  }
+
   private async start(run: Run): Promise<void> {
     const confirmed = run.model.receipt;
     const expressionId = run.model.expressionSessionId;
@@ -263,6 +404,10 @@ export class PlaybackControls {
     run.closing = false;
     run.lastRevision = 1;
     run.playbackId = null;
+    run.device = null;
+    run.command = null;
+    run.stopOnReady = false;
+    this.haltPolling(run);
     run.binding = {
       childId: run.context.childId,
       expressionId,
@@ -275,6 +420,25 @@ export class PlaybackControls {
       const account = await playbackIdentity(run.context, run.controller.signal);
       if (!this.live(run)) return;
       run.csrf = account.csrfToken;
+      if (run.deviceId) {
+        const accepted = await requestDevice(
+          run.binding,
+          run.deviceId,
+          run.requestKey,
+          run.csrf,
+          run.controller.signal,
+        );
+        if (!this.live(run)) return;
+        run.playbackId = accepted.playbackId;
+        run.requestKey = null;
+        this.useDeviceReceipt(run, accepted);
+        if (accepted.delivery === "reserved") {
+          await this.deviceCommand(run, run.stopOnReady || document.hidden ? "stop" : "start");
+        } else if (!deviceSettled(accepted)) {
+          this.schedulePoll(run);
+        }
+        return;
+      }
       const accepted = await requestPlayback(
         run.binding,
         run.requestKey,
@@ -293,6 +457,11 @@ export class PlaybackControls {
       await this.playAudio(run, "started");
     } catch {
       if (!this.live(run)) return;
+      if (run.deviceId) {
+        run.stage = run.device ? "device_unknown" : "device_unavailable";
+        this.paint();
+        return;
+      }
       if (run.playbackId) {
         this.stop("failed");
         return;
@@ -300,6 +469,100 @@ export class PlaybackControls {
       run.stage = "ready";
       run.note = "还未核对到播放请求。可以重试。";
       this.paint();
+    }
+  }
+
+  private haltPolling(run: Run): void {
+    clearTimeout(run.poll);
+    run.poll = undefined;
+    run.pollGeneration += 1;
+  }
+
+  private schedulePoll(run: Run): void {
+    clearTimeout(run.poll);
+    if (!this.live(run) || !run.device || deviceSettled(run.device) || document.hidden) return;
+    run.poll = setTimeout(() => {
+      void this.pollDevice(run);
+    }, 1600);
+  }
+
+  private useDeviceReceipt(run: Run, received: DevicePlayback): void {
+    if (run.device && received.revision < run.device.revision) return;
+    run.device = received;
+    run.note =
+      received.commandState === "rejected" && received.delivery === "confirmed"
+        ? "设备拒绝了这次控制请求，显示最近一次已确认状态。"
+        : "";
+    if (terminal(received.status)) run.stage = received.status;
+    else if (received.delivery === "unavailable") run.stage = "device_unavailable";
+    else if (received.delivery === "cancelled") run.stage = "device_cancelled";
+    else if (received.connection === "disconnected") run.stage = "device_disconnected";
+    else if (received.delivery === "unknown") run.stage = "device_unknown";
+    else if (received.delivery === "reserved" && run.command?.action === "start")
+      run.stage = "device_unknown";
+    else if (
+      received.delivery === "confirmed" &&
+      received.connection === "connected" &&
+      (received.status === "playing" || received.status === "paused")
+    )
+      run.stage = received.status;
+    else run.stage = "device_pending";
+    this.paint();
+  }
+
+  private async pollDevice(run: Run): Promise<void> {
+    const device = run.device;
+    const binding = run.binding;
+    if (!this.live(run) || !device || !binding || deviceSettled(device)) return;
+    this.haltPolling(run);
+    const generation = run.pollGeneration;
+    try {
+      const received = await readDevicePlayback(device, binding, run.controller.signal);
+      if (!this.live(run) || generation !== run.pollGeneration) return;
+      this.useDeviceReceipt(run, received);
+    } catch {
+      if (!this.live(run) || generation !== run.pollGeneration) return;
+      run.stage = "device_unknown";
+      run.note = "";
+      this.paint();
+    } finally {
+      if (generation === run.pollGeneration) this.schedulePoll(run);
+    }
+  }
+
+  private async deviceCommand(run: Run, action: DeviceAction): Promise<void> {
+    const device = run.device;
+    const binding = run.binding;
+    const csrf = run.csrf;
+    if (!this.live(run) || !device || !binding || !csrf || deviceSettled(device)) return;
+    this.haltPolling(run);
+    const generation = run.pollGeneration;
+    const command =
+      run.command?.action === action && run.command.expectedRevision === device.revision
+        ? run.command
+        : { commandId: crypto.randomUUID(), action, expectedRevision: device.revision };
+    run.command = command;
+    run.stage = "device_pending";
+    run.note = action === "stop" ? "正在核对设备停播回执…" : "";
+    this.paint();
+    try {
+      const received = await sendDeviceCommand(
+        device,
+        binding,
+        command,
+        csrf,
+        run.controller.signal,
+      );
+      if (!this.live(run) || generation !== run.pollGeneration) return;
+      run.command = null;
+      this.useDeviceReceipt(run, received);
+    } catch {
+      if (!this.live(run) || generation !== run.pollGeneration) return;
+      run.stage = "device_unknown";
+      run.note = "";
+      this.paint();
+    } finally {
+      if (generation === run.pollGeneration) this.schedulePoll(run);
     }
   }
 
@@ -420,13 +683,18 @@ export class PlaybackControls {
     this.panel.hidden = false;
     this.status.textContent = run.note || statusText[run.stage];
     this.status.hidden = !this.status.textContent;
-    const length = this.audio.duration;
+    const device = run.device;
+    const length = device ? (device.durationMs ?? 0) / 1000 : this.audio.duration;
     this.duration.hidden = !Number.isFinite(length) || length <= 0;
     if (!this.duration.hidden)
-      this.duration.textContent = clock(this.audio.currentTime) + " / " + clock(length);
+      this.duration.textContent =
+        clock(device ? device.positionMs / 1000 : this.audio.currentTime) + " / " + clock(length);
     elements.speak.hidden = false;
     elements.speak.disabled =
-      run.stage === "loading" || run.stage === "requesting" || run.stage === "changing";
+      run.stage === "loading" ||
+      run.stage === "requesting" ||
+      run.stage === "changing" ||
+      run.stage === "device_pending";
     elements.speakLabel.textContent =
       run.stage === "playing"
         ? "暂停播报"
@@ -434,13 +702,29 @@ export class PlaybackControls {
           ? "继续播报"
           : run.stage === "uncertain"
             ? "核对播放回执"
-            : run.stage === "unavailable"
-              ? "重新检查声线"
-              : "通过手机播报";
-    this.stopButton.hidden = !(run.stage === "playing" || run.stage === "paused");
+            : run.stage === "device_unknown" && device
+              ? "核对设备回执"
+              : run.stage === "device_disconnected"
+                ? "重新查询设备"
+                : run.stage === "device_pending"
+                  ? "等待设备回执"
+                  : run.stage === "unavailable"
+                    ? "重新检查声线"
+                    : run.deviceId
+                      ? "通过外接设备播报"
+                      : "通过手机播报";
+    this.stopButton.hidden = device
+      ? deviceSettled(device)
+      : !(run.stage === "playing" || run.stage === "paused");
+    this.phone.hidden =
+      !run.deviceId || ["playing", "paused", "requesting", "device_pending"].includes(run.stage);
+    this.output.disabled =
+      ["playing", "paused", "requesting", "changing", "uncertain", "device_pending"].includes(
+        run.stage,
+      ) || Boolean(device && !deviceSettled(device));
     this.standard.hidden =
       run.stage !== "unavailable" && !(run.stage === "ready" && run.preset?.kind === "personal");
     this.showCardControl(run.stage === "playing" || run.stage === "paused", run);
-    this.draw(run.stage === "playing");
+    this.draw(run.stage === "playing" && !run.deviceId);
   }
 }
