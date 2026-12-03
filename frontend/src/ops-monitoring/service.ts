@@ -16,7 +16,7 @@ import {
   writer,
 } from "../ops-models/workspace.ts";
 import type { Context } from "../ops-models/workspace.ts";
-import { servicePicker, windowFields } from "./filters.ts";
+import { exactWindow, monitoringWindow, servicePicker } from "./filters.ts";
 import { metricSections } from "./metrics.ts";
 
 const states = {
@@ -66,7 +66,7 @@ function alert(value: unknown): value is Alert {
 function page(context: Context): void {
   const write = writer(context);
   const filter = card("服务与识别指标");
-  const time = windowFields();
+  const time = monitoringWindow(context.signal, () => void load(false));
   const service = servicePicker();
   const model = element("input");
   model.placeholder = "模型版本标识";
@@ -77,6 +77,7 @@ function page(context: Context): void {
     new Option("按周", "week"),
   );
   const status = live("选择范围后读取指标和告警。");
+  const queryScope = element("p", "", "ops-note");
   const figures = element("div", "", "ops-grid");
   const alertPanel = card("告警");
   const filterState = element("select");
@@ -106,13 +107,13 @@ function page(context: Context): void {
       labelled("统计粒度", granularity),
       button("读取指标和告警", () => void load(), true),
     ),
+    queryScope,
     status,
   );
   context.root.append(filter, figures, alertPanel);
 
-  async function load(): Promise<void> {
+  async function load(refreshAlerts = true): Promise<void> {
     const serial = ++selected;
-    figures.replaceChildren();
     try {
       const range = time.read();
       const selectedModel = model.value.trim();
@@ -120,16 +121,33 @@ function page(context: Context): void {
       const query = new URLSearchParams({ ...range, granularity: granularity.value });
       if (selectedModel) query.set("modelVersionId", selectedModel);
       if (service.value) query.set("service", service.value);
+      const selection = [
+        exactWindow(range),
+        `环境 ${range.environment}`,
+        service.selectedOptions[0]?.text ?? "全部服务",
+        granularity.selectedOptions[0]?.text ?? "按天",
+        selectedModel ? `筛选模型版本 ${selectedModel}` : "未限定模型版本",
+      ].join(" · ");
+      figures.replaceChildren();
+      queryScope.textContent = `查询范围 ${selection}`;
+      const reloadAlerts = refreshAlerts || activeEnvironment !== range.environment;
       activeEnvironment = range.environment;
-      status.textContent = "正在核对该窗口的运行数据…";
-      void loadAlerts();
+      status.textContent = "正在读取该范围的监控指标…";
+      if (reloadAlerts) void loadAlerts();
       const { data } = await request(context, `/ops/metrics?${query}`);
       if (serial !== selected || context.signal.aborted) return;
-      if (!isObject(data) || data.status !== "available") {
-        status.textContent = "所选环境的指标来源暂未接入或当前无法核验。";
+      if (isObject(data) && data.status === "unavailable") {
+        status.textContent = "所选范围的监控来源暂未接入或当前无法核验。";
         return;
       }
-      status.textContent = `${date(range.start)} 至 ${date(range.end)} · ${range.environment}`;
+      if (
+        !isObject(data) ||
+        data.status !== "available" ||
+        !Array.isArray(data.metrics) ||
+        !Array.isArray(data.resourceUsage)
+      )
+        throw new OpsError("指标回执无法核对。");
+      status.textContent = "";
       figures.replaceChildren(...metricSections(data));
     } catch (error) {
       if (serial === selected && !context.recover(error)) status.textContent = message(error);
