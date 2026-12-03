@@ -1,0 +1,116 @@
+import { isTimestamp, isUuid, sameId } from "../grants/api/primitives.ts";
+import { periodFor } from "../parent-overview/contracts.ts";
+import { object } from "../plans/contracts.ts";
+import {
+  authorizedExamples,
+  isAnalysis,
+  isOriginalAudio,
+  isReferenceAudio,
+  type Analysis,
+  type AnalysisDates,
+} from "./contracts.ts";
+
+export type AudioClip =
+  | { readonly kind: "original"; readonly path: string }
+  | { readonly kind: "reference"; readonly path: string; readonly contentVersionId: string };
+
+export const audioLabels = { original: "练习原音", reference: "题目示范" } as const;
+
+export class AnalysisError extends Error {
+  readonly status: number;
+
+  constructor(status = 0) {
+    super("暂时无法读取音节分析资料。");
+    this.status = status;
+  }
+}
+
+export function accessDenied(status: number): boolean {
+  return status === 403 || status === 404 || status === 410;
+}
+
+function discard(response: Response): void {
+  void response.body?.cancel().catch(() => {});
+}
+
+async function get(path: string, accept: string, signal: AbortSignal): Promise<Response> {
+  let response: Response;
+  try {
+    signal.throwIfAborted();
+    response = await fetch(path, {
+      signal,
+      credentials: "same-origin",
+      mode: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+      headers: { Accept: accept },
+    });
+  } catch {
+    signal.throwIfAborted();
+    throw new AnalysisError();
+  }
+  if (signal.aborted || response.redirected || response.status !== 200) {
+    discard(response);
+    signal.throwIfAborted();
+    throw new AnalysisError(response.status);
+  }
+  return response;
+}
+
+function mediaType(response: Response): string | undefined {
+  return response.headers.get("Content-Type")?.split(";")[0]?.trim().toLowerCase();
+}
+
+export async function readAnalysis(
+  childId: string,
+  dates: AnalysisDates | null,
+  signal: AbortSignal,
+): Promise<Analysis> {
+  if (!isUuid(childId)) throw new AnalysisError();
+  const query = dates ? `?${new URLSearchParams({ start: dates.start, end: dates.end })}` : "";
+  const request = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+  const path = `/api/v1/children/${childId}/analysis${query}`;
+  const response = await get(path, "application/json", request);
+  if (mediaType(response) !== "application/json") {
+    discard(response);
+    throw new AnalysisError();
+  }
+  const value: unknown = await response.json().catch(() => null);
+  request.throwIfAborted();
+  const requestId = response.headers.get("X-Request-ID");
+  if (
+    !object(value) ||
+    !object(value.meta) ||
+    !isUuid(value.meta.requestId) ||
+    (requestId !== null && requestId !== value.meta.requestId) ||
+    !isTimestamp(value.meta.serverTime) ||
+    !isAnalysis(value.data) ||
+    !sameId(value.data.childId, childId)
+  ) {
+    throw new AnalysisError();
+  }
+  const data = value.data;
+  const expected = dates ?? periodFor(7, data.today, data.period.timezone);
+  if (data.period.start !== expected.start || data.period.end !== expected.end) {
+    throw new AnalysisError();
+  }
+  return { ...data, examples: authorizedExamples(data) };
+}
+
+export async function readAudio(clip: AudioClip, signal: AbortSignal): Promise<Blob> {
+  const safe =
+    clip.kind === "original"
+      ? isOriginalAudio(clip.path)
+      : isReferenceAudio(clip.path, clip.contentVersionId);
+  if (!safe) throw new AnalysisError();
+  const request = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
+  const response = await get(clip.path, "audio/*", request);
+  if (!mediaType(response)?.startsWith("audio/")) {
+    discard(response);
+    throw new AnalysisError();
+  }
+  const blob = await response.blob();
+  request.throwIfAborted();
+  if (!blob.size) throw new AnalysisError();
+  return blob;
+}

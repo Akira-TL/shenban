@@ -1,0 +1,241 @@
+import { onboardingReturnPath } from "../account/return.ts";
+import { childPath } from "../parent-overview/selection.ts";
+import { isDay } from "../plans/contracts.ts";
+import type { ChildChoice } from "../recognition-profile/access.ts";
+import { audioLabels, type AudioClip } from "./api.ts";
+import {
+  validDates,
+  type Analysis,
+  type AnalysisDates,
+  type AnalysisExample,
+} from "./contracts.ts";
+
+export type NoticeAction = "retry" | "account";
+
+interface Actions {
+  readonly select: (childId: string) => void;
+  readonly dates: (dates: AnalysisDates | null) => void;
+  readonly retry: () => void;
+  readonly stop: () => void;
+  readonly toggle: (clip: AudioClip, control: (stoppable: boolean) => void) => void;
+}
+
+function control<T extends HTMLElement>(name: string, type: { new (): T }): T {
+  const element = document.getElementById(`analysis-${name}`);
+  if (!(element instanceof type)) throw new Error(`音节分析页面缺少控件 ${name}。`);
+  return element;
+}
+
+const tabs = ["phonemes", "errors", "examples"] as const;
+
+export class AnalysisView {
+  private readonly selected = control("child", HTMLSelectElement);
+  private readonly recent = control("recent", HTMLButtonElement);
+  private readonly form = control("dates", HTMLFormElement);
+  private readonly start = control("start", HTMLInputElement);
+  private readonly end = control("end", HTMLInputElement);
+  private readonly apply = control("apply", HTMLButtonElement);
+  private readonly dateError = control("date-error", HTMLParagraphElement);
+  private readonly tabButtons = tabs.map((name) => control(`${name}-tab`, HTMLButtonElement));
+  private readonly panels = tabs.map((name) => control(name, HTMLElement));
+  private readonly feedback = control("feedback", HTMLDivElement);
+  private readonly message = control("notice", HTMLParagraphElement);
+  private readonly retry = control("retry", HTMLButtonElement);
+  private readonly account = control("account", HTMLAnchorElement);
+  private readonly report = control("report", HTMLDivElement);
+  private readonly period = control("period", HTMLParagraphElement);
+  private readonly updated = control("updated", HTMLTimeElement);
+  private readonly sampleCount = control("sample-count", HTMLElement);
+  private readonly examples = control("example-list", HTMLUListElement);
+  private readonly emptyExamples = control("example-empty", HTMLParagraphElement);
+  private readonly exampleNote = control("example-note", HTMLParagraphElement);
+  private readonly playback = control("audio-status", HTMLParagraphElement);
+  private readonly plan = control("plan", HTMLAnchorElement);
+  private readonly links = [
+    { element: control("back", HTMLAnchorElement), path: "/parent" },
+    { element: control("home", HTMLAnchorElement), path: "/parent" },
+    { element: control("training", HTMLAnchorElement), path: "/parent/training" },
+    { element: control("messages", HTMLAnchorElement), path: "/parent/messages" },
+    { element: control("me", HTMLAnchorElement), path: "/parent/me" },
+  ];
+
+  private tab = 0;
+
+  constructor(private readonly actions: Actions) {
+    this.selected.addEventListener("change", () => actions.select(this.selected.value));
+    this.recent.addEventListener("click", () => actions.dates(null));
+    this.form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (this.apply.disabled) return;
+      const dates = validDates(this.start.value, this.end.value);
+      if (dates) actions.dates(dates);
+      else {
+        this.dateIssue("请选择有效的开始和结束日期，结束日期须在开始日期当天或之后。");
+        (isDay(this.start.value) ? this.end : this.start).focus();
+      }
+    });
+    this.form.addEventListener("input", () => this.dateIssue(""));
+    this.retry.addEventListener("click", actions.retry);
+    for (const [index, button] of this.tabButtons.entries()) {
+      button.addEventListener("click", () => this.selectTab(index));
+      button.addEventListener("keydown", (event) => this.tabKey(event, index));
+    }
+  }
+
+  private selectTab(index: number): void {
+    if (this.tab === index) return;
+    this.actions.stop();
+    this.tab = index;
+    this.tabButtons.forEach((button, position) => {
+      button.tabIndex = position === index ? 0 : -1;
+      button.setAttribute("aria-selected", String(position === index));
+    });
+    this.panels.forEach((panel, position) => (panel.hidden = position !== index));
+  }
+
+  private tabKey(event: KeyboardEvent, index: number): void {
+    const last = this.tabButtons.length - 1;
+    const targets = {
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowRight: index === last ? 0 : index + 1,
+      Home: 0,
+      End: last,
+    } as const;
+    const target = targets[event.key as keyof typeof targets];
+    if (typeof target !== "number") return;
+    event.preventDefault();
+    this.selectTab(target);
+    this.tabButtons[target]?.focus();
+  }
+
+  setDateInputs(query: URLSearchParams): void {
+    const start = query.get("start");
+    const end = query.get("end");
+    this.start.value = isDay(start) ? start : "";
+    this.end.value = isDay(end) ? end : "";
+    this.dateIssue("");
+  }
+
+  setRecent(recent: boolean): void {
+    this.recent.setAttribute("aria-pressed", String(recent));
+  }
+
+  dateIssue(message: string): void {
+    this.dateError.textContent = message;
+    this.start.setAttribute("aria-invalid", String(!!message));
+    this.end.setAttribute("aria-invalid", String(!!message));
+  }
+
+  setDirectory(choices: readonly ChildChoice[], childId: string | null): void {
+    this.selected.replaceChildren(
+      new Option(choices.length ? "选择孩子" : "暂无可用孩子", ""),
+      ...choices.map((child) => new Option(child.nickname, child.childId)),
+    );
+    this.selected.disabled = !choices.length;
+    this.setChild(childId);
+  }
+
+  setChild(childId: string | null): void {
+    this.selected.value = childId ?? "";
+    this.apply.disabled = this.recent.disabled = childId === null;
+    for (const { element, path } of this.links) element.href = childPath(path, childId);
+    if (childId) this.plan.href = childPath("/parent/training", childId);
+    else this.plan.removeAttribute("href");
+  }
+
+  notice(message: string, action?: NoticeAction): void {
+    this.message.textContent = message;
+    this.feedback.hidden = !message;
+    this.retry.hidden = action !== "retry";
+    this.account.hidden = action !== "account";
+    if (action === "account") {
+      const current = new URLSearchParams({ next: location.pathname + location.search });
+      const next = onboardingReturnPath(current.toString()) ?? "/parent/analysis";
+      this.account.href = `/account?${new URLSearchParams({ next })}`;
+    }
+  }
+
+  audioStatus(message: string): void {
+    this.playback.textContent = message;
+  }
+
+  clear(): void {
+    this.report.hidden = this.plan.hidden = true;
+    this.period.textContent = this.updated.textContent = this.sampleCount.textContent = "";
+    this.updated.removeAttribute("datetime");
+    this.examples.replaceChildren();
+  }
+
+  show(data: Analysis, excluded?: AudioClip): void {
+    const { start, end, timezone } = data.period;
+    this.period.textContent = `统计周期 ${start} 至 ${end} · ${timezone}`;
+    const dates = new Intl.DateTimeFormat("zh-CN", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: timezone,
+    });
+    this.updated.dateTime = data.updatedAt;
+    this.updated.textContent = dates.format(new Date(data.updatedAt));
+    this.sampleCount.textContent = `${data.sampleCount} 条`;
+
+    const rows = data.examples
+      .filter((example) => excluded?.path !== example.originalAudioUrl)
+      .map((example) => this.example(example, dates, excluded));
+    this.examples.replaceChildren(...rows);
+    this.exampleNote.hidden = !rows.length;
+    this.emptyExamples.hidden = !!rows.length;
+    this.report.hidden = this.plan.hidden = false;
+  }
+
+  private example(
+    example: AnalysisExample,
+    dates: Intl.DateTimeFormat,
+    excluded?: AudioClip,
+  ): HTMLLIElement {
+    const row = document.createElement("li");
+    const summary = document.createElement("div");
+    summary.className = "analysis-example-summary";
+    const name = document.createElement("h3");
+    name.textContent = example.itemLabel;
+    const state = document.createElement("span");
+    state.textContent = "未评分";
+    summary.append(name, state);
+    const time = document.createElement("time");
+    time.dateTime = example.submittedAt;
+    time.textContent = dates.format(new Date(example.submittedAt));
+    const group = document.createElement("div");
+    group.className = "analysis-audio-buttons";
+    group.append(
+      this.audioButton({ kind: "original", path: example.originalAudioUrl }, example.itemLabel),
+    );
+    const reference = example.referenceAudioUrl;
+    if (reference && reference !== excluded?.path) {
+      group.append(
+        this.audioButton(
+          { kind: "reference", path: reference, contentVersionId: example.contentVersionId },
+          example.itemLabel,
+        ),
+      );
+    } else {
+      const unavailable = document.createElement("span");
+      unavailable.textContent = "暂无题目示范";
+      group.append(unavailable);
+    }
+    row.append(summary, time, group);
+    return row;
+  }
+
+  private audioButton(clip: AudioClip, itemLabel: string): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "analysis-button";
+    const label = audioLabels[clip.kind];
+    const render = (stoppable: boolean) => {
+      button.textContent = `${stoppable ? "停止" : "播放"}${label}`;
+      button.setAttribute("aria-label", `${button.textContent} · ${itemLabel}`);
+    };
+    render(false);
+    button.addEventListener("click", () => this.actions.toggle(clip, render));
+    return button;
+  }
+}

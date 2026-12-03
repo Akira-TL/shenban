@@ -6,7 +6,10 @@ function isCalendarDate(value: string | null): value is string {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-function parentPeriodReturn(value: string, page: "/parent/trends"): string | null {
+function parentPeriodReturn(
+  value: string,
+  page: "/parent/trends" | "/parent/analysis",
+): string | null {
   const origin = "https://return.invalid";
   const url = new URL(value, origin);
   if (url.origin !== origin || url.pathname !== page || value !== url.pathname + url.search)
@@ -115,6 +118,8 @@ export function onboardingReturnPath(search: string): string | null {
     return [...parameters.keys()].length === 1 ? guardianHomeReturn(destination) : null;
   if (destination?.startsWith("/parent/trends"))
     return parameters.size === 1 ? parentPeriodReturn(destination, "/parent/trends") : null;
+  if (destination?.startsWith("/parent/analysis"))
+    return parameters.size === 1 ? parentPeriodReturn(destination, "/parent/analysis") : null;
   if (destination?.startsWith("/family"))
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
   if (destination?.startsWith("/parent/training") || destination?.startsWith("/therapist"))

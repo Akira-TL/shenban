@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#edf4ff" />
+    <title>音节分析报告 · 声伴</title>
+  </head>
+  <body>
+    <main class="analysis-page" aria-labelledby="analysis-title">
+      <header class="analysis-header">
+        <a id="analysis-back" class="analysis-back" href="/parent" aria-label="返回家长首页">
+          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+        </a>
+        <h1 id="analysis-title">音节分析报告</h1>
+      </header>
+
+      <section class="analysis-filters" aria-label="分析范围">
+        <div class="analysis-scope">
+          <label class="analysis-child">
+            当前孩子
+            <select id="analysis-child" disabled>
+              <option value="">正在读取</option>
+            </select>
+          </label>
+          <button
+            id="analysis-recent"
+            class="analysis-button"
+            type="button"
+            aria-pressed="true"
+            disabled
+          >
+            近 7 天
+          </button>
+        </div>
+        <form id="analysis-dates" class="analysis-dates" novalidate>
+          <label>
+            开始日期
+            <input
+              id="analysis-start"
+              type="date"
+              required
+              aria-describedby="analysis-date-error"
+            />
+          </label>
+          <label>
+            结束日期
+            <input id="analysis-end" type="date" required aria-describedby="analysis-date-error" />
+          </label>
+          <button id="analysis-apply" class="analysis-button" type="submit" disabled>查询</button>
+          <p id="analysis-date-error" class="analysis-date-error" role="alert"></p>
+        </form>
+      </section>
+
+      <div class="analysis-tabs" role="tablist" aria-label="分析内容">
+        <button
+          id="analysis-phonemes-tab"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="analysis-phonemes"
+        >
+          音节分析
+        </button>
+        <button
+          id="analysis-errors-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="analysis-errors"
+          tabindex="-1"
+        >
+          错误类型
+        </button>
+        <button
+          id="analysis-examples-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="analysis-examples"
+          tabindex="-1"
+        >
+          练习示例
+        </button>
+      </div>
+
+      <div id="analysis-feedback" class="analysis-feedback">
+        <p id="analysis-notice" role="status">正在核对账号和孩子资料…</p>
+        <button id="analysis-retry" class="analysis-button" type="button" hidden>重新读取</button>
+        <a
+          id="analysis-account"
+          class="analysis-button"
+          href="/account?next=%2Fparent%2Fanalysis"
+          hidden
+          >前往账号</a
+        >
+      </div>
+
+      <div id="analysis-report" class="analysis-report" hidden>
+        <div class="analysis-meta">
+          <p id="analysis-period"></p>
+          <p>更新于 <time id="analysis-updated"></time></p>
+        </div>
+
+        <section
+          id="analysis-phonemes"
+          class="analysis-panel"
+          role="tabpanel"
+          aria-labelledby="analysis-phonemes-tab"
+          tabindex="0"
+        >
+          <article class="analysis-card">
+            <h2>发音能力分析</h2>
+            <p>当前没有获准的发音评估算法，暂无法给出发音能力分析。</p>
+            <dl class="analysis-evidence">
+              <div>
+                <dt>评分样本</dt>
+                <dd id="analysis-sample-count"></dd>
+              </div>
+              <div>
+                <dt>置信度</dt>
+                <dd>暂无</dd>
+              </div>
+              <div>
+                <dt>算法版本</dt>
+                <dd>暂无</dd>
+              </div>
+              <div>
+                <dt>分析版本</dt>
+                <dd>暂无</dd>
+              </div>
+            </dl>
+          </article>
+          <article class="analysis-card">
+            <h2>易混淆音节</h2>
+            <p>缺少可用于判断的评分样本，以下音节组暂无评估结果。</p>
+            <ul class="analysis-categories">
+              <li>zh / ch / sh</li>
+              <li>z / c / s</li>
+              <li>n / l</li>
+              <li>b / p / m</li>
+            </ul>
+          </article>
+        </section>
+
+        <section
+          id="analysis-errors"
+          class="analysis-panel"
+          role="tabpanel"
+          aria-labelledby="analysis-errors-tab"
+          tabindex="0"
+          hidden
+        >
+          <article class="analysis-card">
+            <h2>发音错误类型</h2>
+            <p>当前周期缺少获准的评估结果，暂无法判断是否出现以下情况。</p>
+            <ul class="analysis-categories">
+              <li>替换</li>
+              <li>遗漏</li>
+              <li>添加</li>
+            </ul>
+          </article>
+        </section>
+
+        <section
+          id="analysis-examples"
+          class="analysis-panel"
+          role="tabpanel"
+          aria-labelledby="analysis-examples-tab"
+          tabindex="0"
+          hidden
+        >
+          <article class="analysis-card">
+            <h2>练习原音</h2>
+            <p id="analysis-example-note">以下练习原音已获回听授权。</p>
+            <p id="analysis-example-empty">此周期暂无可回听的练习原音。</p>
+            <ul id="analysis-example-list" class="analysis-example-list"></ul>
+            <p id="analysis-audio-status" class="analysis-audio-status" role="status"></p>
+          </article>
+        </section>
+      </div>
+
+      <a id="analysis-plan" class="analysis-primary" hidden>
+        前往训练计划
+        <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+      </a>
+    </main>
+
+    <nav class="analysis-nav" aria-label="家长导航">
+      <a id="analysis-home" href="/parent">
+        <i class="ph-duotone ph-house" aria-hidden="true"></i><span>首页</span>
+      </a>
+      <a id="analysis-training" href="/parent/training">
+        <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i><span>训练</span>
+      </a>
+      <span aria-current="page">
+        <i class="ph-duotone ph-chart-bar" aria-hidden="true"></i><span>报告</span>
+      </span>
+      <a id="analysis-messages" href="/parent/messages">
+        <i class="ph-duotone ph-chat-text" aria-hidden="true"></i><span>消息</span>
+      </a>
+      <a id="analysis-me" href="/parent/me">
+        <i class="ph-duotone ph-user" aria-hidden="true"></i><span>我的</span>
+      </a>
+    </nav>
+    <script type="module" src="/src/parent-analysis/main.ts"></script>
+  </body>
+</html>
