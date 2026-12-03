@@ -39,7 +39,9 @@ class Account:
         return {"X-Organization-ID": org_id, "X-CSRF-Token": self.csrf, "Idempotency-Key": str(uuid4())}
 
 
-class StaffDirectoryTests(WorkspaceCase):
+class StaffDirectoryCase(WorkspaceCase):
+    staff_actions: tuple[GrantScope, ...] = STAFF_ACTIONS
+
     def setUp(self) -> None:
         super().setUp()
         self.family = self.registered_child()
@@ -107,11 +109,11 @@ class StaffDirectoryTests(WorkspaceCase):
                 operation_id=uuid4(),
                 expected_revision=0,
                 enabled=True,
-                therapist_actions=STAFF_ACTIONS,
+                therapist_actions=self.staff_actions,
             ),
             clock=lambda: self.now,
         )
-        patch = PatchMember.model_validate({"expectedRevision": 1, "role": "therapist", "actions": STAFF_ACTIONS})
+        patch = PatchMember.model_validate({"expectedRevision": 1, "role": "therapist", "actions": self.staff_actions})
         self.change_member(org_id, membership_id, patch)
         return membership_id
 
@@ -160,6 +162,8 @@ class StaffDirectoryTests(WorkspaceCase):
         self.assertEqual(detail.status_code, 404, detail.text)
         self.assertEqual(detail.json()["error"]["code"], "RESOURCE_NOT_FOUND")
 
+
+class StaffDirectoryTests(StaffDirectoryCase):
     def test_therapist_reads_only_the_minimal_profile_and_effective_scopes(self) -> None:
         child_id = self.family.child.child_id
         changed = self.family.client.patch(

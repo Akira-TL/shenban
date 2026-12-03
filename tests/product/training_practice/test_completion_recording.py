@@ -20,7 +20,7 @@ from tests.product.training_practice.support import SESSIONS
 from tests.product.training_practice.test_recordings import RecordedPracticeCase
 
 
-class RecordedCompletionTests(RecordedPracticeCase):
+class RecordedCompletionCase(RecordedPracticeCase):
     def begin(self, course: ContentPackage, task: str | None = None) -> tuple[ChildFixture, TrainingSession]:
         child = self.child_actor(self.owner)
         approve_test_capture(
@@ -67,6 +67,8 @@ class RecordedCompletionTests(RecordedPracticeCase):
         result = uploaded.json()["data"]
         self.assertEqual((result["status"], result["score"]), ("unscored", None))
 
+
+class RecordedCompletionTests(RecordedCompletionCase):
     def test_legacy_rule_does_not_treat_recording_processing_as_validation(self) -> None:
         course, (first, _) = self.course(optional_second=True)
         child, training = self.begin(course)

@@ -115,12 +115,14 @@ class GrantAccess:
         purpose: ConsentPurpose,
         org_id: str | None,
         required_grant_id: str | None = None,
+        *,
+        organization_only: bool = False,
     ) -> GrantPermit:
         self.resource(connection, resource)
         if (resource.data_origin == "synthetic") != (identity.identity_provider == "local_research"):
             raise self.denied()
         now = self.clock()
-        if Role.GUARDIAN in identity.roles and required_grant_id is None:
+        if Role.GUARDIAN in identity.roles and required_grant_id is None and not organization_only:
             try:
                 owner = owner_scope(connection, self.settings, identity, resource.child_id, now)
             except ProductError as error:

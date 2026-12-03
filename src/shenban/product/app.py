@@ -37,6 +37,7 @@ from shenban.product.notifications import mount_notifications
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
+from shenban.product.overview.routes import mount_overview
 from shenban.product.plans.routes import mount_plans
 from shenban.product.reading.routes import mount_reading
 from shenban.product.recognition_profiles.routes import mount_profiles
@@ -147,6 +148,7 @@ def mount_product(
     mount_training_tasks(router, access)
     mount_training_practice(router, access)
     mount_training_completion(router, access)
+    mount_overview(router, access)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)
