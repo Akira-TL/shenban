@@ -14185,6 +14185,572 @@
           }
         }
       }
+    },
+    "/api/v1/assessments": {
+      "get": {
+        "summary": "List Assessments",
+        "operationId": "list_assessments_api_v1_assessments_get",
+        "parameters": [
+          {
+            "name": "childId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Childid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "in_progress",
+                    "paused",
+                    "completed",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_tuple_Assessment__________"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create Assessment",
+        "operationId": "create_assessment_api_v1_assessments_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssessment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_Assessment_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assessments/scales": {
+      "get": {
+        "summary": "Assessment Scales",
+        "operationId": "assessment_scales_api_v1_assessments_scales_get",
+        "parameters": [
+          {
+            "name": "childId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Childid"
+            }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_tuple_ScaleOption__________"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assessments/{assessment_id}": {
+      "get": {
+        "summary": "Assessment",
+        "operationId": "assessment_api_v1_assessments__assessment_id__get",
+        "parameters": [
+          {
+            "name": "assessment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assessment Id"
+            }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_AssessmentDetail_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assessments/{assessment_id}/transition": {
+      "post": {
+        "summary": "Transition Assessment",
+        "operationId": "transition_assessment_api_v1_assessments__assessment_id__transition_post",
+        "parameters": [
+          {
+            "name": "assessment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assessment Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransitionAssessment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_Assessment_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14687,6 +15253,40 @@
           "meta"
         ],
         "title": "ApiReply[AdaptationJob]"
+      },
+      "ApiReply_AssessmentDetail_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AssessmentDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[AssessmentDetail]"
+      },
+      "ApiReply_Assessment_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Assessment"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[Assessment]"
       },
       "ApiReply_AuditDetail_": {
         "properties": {
@@ -16023,6 +16623,27 @@
         ],
         "title": "ApiReply[tuple[OrganizationChoice, ...]]"
       },
+      "ApiReply_tuple_ScaleOption__________": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ScaleOption"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[tuple[ScaleOption, ...]]"
+      },
       "ApiReply_tuple_SceneView__________": {
         "properties": {
           "data": {
@@ -16107,6 +16728,235 @@
           "expectedRevision"
         ],
         "title": "ArchiveChild"
+      },
+      "Assessment": {
+        "properties": {
+          "assessmentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Assessmentid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "orgId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Orgid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "articulation",
+              "expression_social",
+              "reassessment"
+            ],
+            "title": "Type"
+          },
+          "scaleVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scaleversionid"
+          },
+          "scaleTitle": {
+            "type": "string",
+            "title": "Scaletitle"
+          },
+          "scaleKind": {
+            "type": "string",
+            "enum": [
+              "demonstration",
+              "professional"
+            ],
+            "title": "Scalekind"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "in_progress",
+              "paused",
+              "completed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cursor"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Createdby"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "cancelReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelreason"
+          },
+          "reportId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reportid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assessmentId",
+          "childId",
+          "orgId",
+          "type",
+          "scaleVersionId",
+          "scaleTitle",
+          "scaleKind",
+          "reason",
+          "status",
+          "cursor",
+          "revision",
+          "createdBy",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "Assessment"
+      },
+      "AssessmentAnswer": {
+        "properties": {
+          "assessmentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Assessmentid"
+          },
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Questionid"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "observation": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Observation"
+          },
+          "recordingId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recordingid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assessmentId",
+          "questionId",
+          "score",
+          "observation",
+          "recordingId",
+          "revision"
+        ],
+        "title": "AssessmentAnswer"
+      },
+      "AssessmentDetail": {
+        "properties": {
+          "assessment": {
+            "$ref": "#/components/schemas/Assessment"
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/AssessmentAnswer"
+            },
+            "type": "array",
+            "title": "Answers"
+          },
+          "scaleSnapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScaleSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scaleAvailable": {
+            "type": "boolean",
+            "title": "Scaleavailable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assessment",
+          "answers",
+          "scaleSnapshot",
+          "scaleAvailable"
+        ],
+        "title": "AssessmentDetail"
       },
       "AssetRef": {
         "properties": {
@@ -18563,6 +19413,44 @@
         ],
         "title": "ContentVersion"
       },
+      "CreateAssessment": {
+        "properties": {
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "articulation",
+              "expression_social",
+              "reassessment"
+            ],
+            "title": "Type"
+          },
+          "scaleVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scaleversionid"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childId",
+          "type",
+          "scaleVersionId",
+          "reason"
+        ],
+        "title": "CreateAssessment"
+      },
       "CreateChildRequest": {
         "properties": {
           "nickname": {
@@ -20751,7 +21639,8 @@
                 "plan.read",
                 "plan.write",
                 "progress.read",
-                "audio.read"
+                "audio.read",
+                "assessment.write"
               ]
             },
             "type": "array",
@@ -20987,7 +21876,8 @@
                 "plan.read",
                 "plan.write",
                 "progress.read",
-                "audio.read"
+                "audio.read",
+                "assessment.write"
               ]
             },
             "type": "array",
@@ -21050,7 +21940,8 @@
                 "plan.read",
                 "plan.write",
                 "progress.read",
-                "audio.read"
+                "audio.read",
+                "assessment.write"
               ]
             },
             "type": "array",
@@ -21145,7 +22036,8 @@
                 "plan.read",
                 "plan.write",
                 "progress.read",
-                "audio.read"
+                "audio.read",
+                "assessment.write"
               ]
             },
             "type": "array",
@@ -21271,7 +22163,8 @@
                 "plan.read",
                 "plan.write",
                 "progress.read",
-                "audio.read"
+                "audio.read",
+                "assessment.write"
               ]
             },
             "type": "array",
@@ -25243,11 +26136,12 @@
                 "plan.read",
                 "plan.write",
                 "progress.read",
-                "audio.read"
+                "audio.read",
+                "assessment.write"
               ]
             },
             "type": "array",
-            "maxItems": 5,
+            "maxItems": 6,
             "minItems": 1,
             "title": "Scopes"
           },
@@ -25306,6 +26200,11 @@
             "type": "boolean",
             "title": "Confirmplanwrite",
             "default": false
+          },
+          "confirmAssessmentWrite": {
+            "type": "boolean",
+            "title": "Confirmassessmentwrite",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -25359,6 +26258,170 @@
           "pageIndex"
         ],
         "title": "SavedDraft"
+      },
+      "ScaleOption": {
+        "properties": {
+          "scaleId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scaleid"
+          },
+          "scaleVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scaleversionid"
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Version"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "articulation",
+              "expression_social",
+              "reassessment"
+            ],
+            "title": "Type"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "demonstration",
+              "professional"
+            ],
+            "title": "Kind"
+          },
+          "questionCount": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Questioncount"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scaleId",
+          "scaleVersionId",
+          "version",
+          "title",
+          "type",
+          "kind",
+          "questionCount"
+        ],
+        "title": "ScaleOption"
+      },
+      "ScaleQuestion": {
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Questionid"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 16000,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "questionId",
+          "prompt",
+          "required"
+        ],
+        "title": "ScaleQuestion"
+      },
+      "ScaleSnapshot": {
+        "properties": {
+          "scaleId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scaleid"
+          },
+          "scaleVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Scaleversionid"
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Version"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "articulation",
+              "expression_social",
+              "reassessment"
+            ],
+            "title": "Type"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "demonstration",
+              "professional"
+            ],
+            "title": "Kind"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/ScaleQuestion"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Questions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scaleId",
+          "scaleVersionId",
+          "version",
+          "title",
+          "type",
+          "kind",
+          "questions"
+        ],
+        "title": "ScaleSnapshot"
       },
       "ScenarioStep": {
         "properties": {
@@ -26117,6 +27180,7 @@
               "reading_progress",
               "reading_drafts",
               "family_observations",
+              "assessment_tasks",
               "training_plan_versions",
               "recording_entries",
               "recording_uploads",
@@ -27325,7 +28389,8 @@
                 "plan.read",
                 "plan.write",
                 "progress.read",
-                "audio.read"
+                "audio.read",
+                "assessment.write"
               ]
             },
             "type": "array",
@@ -28263,6 +29328,27 @@
         ],
         "title": "ApiReply[WithdrawalResult]"
       },
+      "ApiReply_tuple_Assessment__________": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Assessment"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[tuple[Assessment, ...]]"
+      },
       "WithdrawPlan": {
         "properties": {
           "effectiveAt": {
@@ -29040,6 +30126,45 @@
           "completedOn"
         ],
         "title": "TrainingSummary"
+      },
+      "TransitionAssessment": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "pause",
+              "resume",
+              "cancel"
+            ],
+            "title": "Action"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expectedRevision"
+        ],
+        "title": "TransitionAssessment"
       },
       "ActivePlan": {
         "properties": {
