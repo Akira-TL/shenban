@@ -6,7 +6,15 @@ from fastapi import APIRouter, Query, Request, Response
 
 from shenban.product.access import ProductAccess
 from shenban.product.errors import ProductError
-from shenban.product.ops_models.access import Organization, Principal, for_request, gateway, invalid, unavailable
+from shenban.product.ops_models.access import (
+    Organization,
+    Principal,
+    gateway,
+    invalid,
+    require,
+    transaction,
+    unavailable,
+)
 from shenban.product.ops_models.contracts import (
     Catalog,
     CatalogQuery,
@@ -16,6 +24,7 @@ from shenban.product.ops_models.contracts import (
     ModelVersion,
 )
 from shenban.product.ops_models.research import PROJECT_ROOT, research_versions
+from shenban.product.organizations.access import organization_selection
 from shenban.product.responses import ApiReply, response_meta
 
 RegistryStatus = Literal["available", "unconfigured", "unavailable"]
@@ -81,7 +90,10 @@ def mount_ops_models(router: APIRouter, access: ProductAccess, *, research_root:
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         org_id: Organization = None,
     ) -> ApiReply[Catalog]:
-        principal = for_request(access, request, org_id, "ops.models.read")
+        session = access.session(request)
+        action = "ops.models.read"
+        with transaction(access.settings) as connection:
+            principal = require(connection, access, session, organization_selection(request, org_id), action)
         ids = compare_ids(selected_ids)
         if ids and cursor is not None:
             raise invalid("cursor", "精确比较不使用列表游标")
@@ -99,6 +111,8 @@ def mount_ops_models(router: APIRouter, access: ProductAccess, *, research_root:
                 if error.status != 503:
                     raise
                 registry = "unavailable"
+        with transaction(access.settings) as connection:
+            require(connection, access, session, str(principal.org_id), action)
         if research_ids & {item.version_id for item in governed}:
             raise unavailable()
         versions = (*research, *governed)
