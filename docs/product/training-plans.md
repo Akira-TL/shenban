@@ -54,3 +54,9 @@
 家长也在浏览器打开了由获授权康复师实际发布的合成计划，按同一计划权限提交撤回。失败回执与原计划生效状态同时可查。
 
 接口证据见 `logs/plan-withdrawal-regression-dec03.log`、`logs/plan-withdrawal-integrated-dec03.log`、`logs/plan-withdrawal-erasure-dec03.log`。浏览器证据见 `logs/plan-withdrawal-browser-dec03.log`、`logs/plan-withdrawal-browser-diagnostic-dec03.log` 和 `logs/plan-withdrawal-browser-shared-dec03.log`，截图位于 `outputs/product/plan-withdrawal-dec03/`。
+
+## 从历史消息打开计划
+
+从家长消息进入计划后，返回链接回到消息的来源地址。直接打开计划时使用家长管理页作为返回入口。请求被拒绝时保留地址中的目标儿童和计划版本，重试仍核对同一目标。必要服务授权撤销后，对应通知从收件箱隐藏，之前保留的链接打开时不显示计划内容。
+
+隔离浏览器实际发布两个版本并验证新消息置顶、旧版本精确打开、已读状态刷新后保留。撤回新计划后从同一消息打开已撤回的只读版本及完成回执。撤销另一合成儿童的必要授权后，通过页面仍保有的历史链接进入，服务拒绝访问，重试仍锁定原目标并可返回消息。证据见 `logs/notification-history-browser-dec03.log`，截图位于 `outputs/product/parent-trends-dec03/`。

@@ -32,6 +32,11 @@ import {
 
 const mode: PlanMode = location.pathname === "/therapist/plans" ? "therapist" : "guardian";
 const path = mode === "therapist" ? "/therapist/plans" : "/parent/training";
+const referrer = new URL(document.referrer || location.origin);
+const fromMessages =
+  mode === "guardian" &&
+  referrer.origin === location.origin &&
+  referrer.pathname === "/parent/messages";
 const page = control("plan-main", HTMLElement);
 const scopeBox = control("plan-scope", HTMLElement);
 const content = control("plan-content", HTMLElement);
@@ -161,8 +166,10 @@ class Workspace {
         ? workspacePath("/parent/me", childId)
         : workspacePath("/therapist/children", childId, orgId);
     const back = control("plan-back", HTMLAnchorElement);
-    back.href = target;
-    back.setAttribute("aria-label", mode === "guardian" ? "返回我的" : "返回儿童档案");
+    back.href = fromMessages ? referrer.pathname + referrer.search : target;
+    back.referrerPolicy = fromMessages ? "no-referrer" : "";
+    const returnLabel = mode === "guardian" ? "返回我的" : "返回儿童档案";
+    back.setAttribute("aria-label", fromMessages ? "返回消息" : returnLabel);
     control("plan-workbench", HTMLAnchorElement).href = workspacePath("/therapist", childId, orgId);
     control("plan-directory", HTMLAnchorElement).href = workspacePath(
       "/therapist/children",
@@ -274,7 +281,7 @@ class Workspace {
       childPicker.value = child?.childId ?? "";
       scopeBox.hidden = false;
       subject.textContent = child ? `${child.nickname}的训练计划` : "选择儿童";
-      this.locationFor(child?.childId ?? null, orgId, child ? wantedVersion : null);
+      this.locationFor(child?.childId ?? wantedChild, orgId, wantedVersion);
       if (!child) {
         notice.textContent = childSpecified
           ? "当前儿童无法核对，请重新选择。"
