@@ -2,7 +2,8 @@ import sqlite3
 from datetime import date, timedelta
 from uuid import UUID
 
-from shenban.product.training_completion.models import CompletionReceipt, TrainingFootprints
+from shenban.product.errors import ProductError
+from shenban.product.training_completion.models import CompletionReceipt, TrainingFootprints, TrainingHistoryEntry
 
 
 def consecutive_days(conn: sqlite3.Connection, child_id: str, today: date, include: date | None = None) -> int:
@@ -39,6 +40,45 @@ def activity(conn: sqlite3.Connection, child_id: UUID, today: date) -> TrainingF
         consecutive_training_days=consecutive_days(conn, str(child_id), today),
         completed_today=actual_today,
         completions=tuple(CompletionReceipt.model_validate_json(row[0]) for row in rows),
+    )
+
+
+def training_history(
+    conn: sqlite3.Connection, child_id: UUID, after: UUID | None, limit: int
+) -> tuple[tuple[TrainingHistoryEntry, ...], str | None]:
+    key = str(child_id)
+    condition = ""
+    arguments: list[str | int | float] = [key]
+    if after is not None:
+        anchor = conn.execute(
+            "SELECT ended_at FROM product_training_completions WHERE child_id=? AND completion_event_id=?",
+            (key, str(after)),
+        ).fetchone()
+        if anchor is None:
+            raise ProductError(422, "VALIDATION_FAILED", "当前儿童的训练流水翻页位置无效")
+        condition = " AND (ended_at, completion_event_id) < (?, ?)"
+        arguments.extend((anchor["ended_at"], str(after)))
+    arguments.append(limit + 1)
+    rows = conn.execute(
+        "SELECT receipt_json FROM product_training_completions WHERE child_id=?"
+        + condition
+        + " ORDER BY ended_at DESC,completion_event_id DESC LIMIT ?",
+        arguments,
+    ).fetchall()
+    entries = tuple(history_entry(CompletionReceipt.model_validate_json(row[0])) for row in rows[:limit])
+    return entries, str(entries[-1].completion_event_id) if len(rows) > limit else None
+
+
+def history_entry(receipt: CompletionReceipt) -> TrainingHistoryEntry:
+    summary = receipt.summary
+    return TrainingHistoryEntry(
+        completion_event_id=receipt.completion_event_id,
+        ended_at=receipt.ended_at,
+        completed_on=summary.completed_on,
+        kind="free" if receipt.task_instance_id is None else "plan",
+        effective_duration_ms=summary.effective_duration_ms,
+        completed_item_count=summary.completed_item_count,
+        skipped_item_count=summary.skipped_item_count,
     )
 
 

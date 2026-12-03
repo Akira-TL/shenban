@@ -9,11 +9,13 @@ from shenban.product.contents.catalog import ContentCatalog
 from shenban.product.errors import FieldError, ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
+from shenban.product.overview.access import OverviewAccess
 from shenban.product.recordings.access import RecordingMediaAccess
 from shenban.product.training_completion.evidence import verify_items
 from shenban.product.training_completion.models import (
     CompleteTraining,
     CompletionReceipt,
+    StaffTrainingHistory,
     TrainingFootprints,
     TrainingSummary,
 )
@@ -23,6 +25,7 @@ from shenban.product.training_completion.store import (
     current_receipt,
     operation_receipt,
     remember_operation,
+    training_history,
 )
 from shenban.product.training_practice.access import approved_material, require_practice_child
 from shenban.product.training_practice.intervals import merge_intervals, validate_intervals
@@ -82,6 +85,7 @@ class TrainingCompletion:
         self.access = access
         self.catalog = ContentCatalog(access.settings, access.clock)
         self.media = RecordingMediaAccess(access)
+        self.progress = OverviewAccess(access)
 
     def complete(self, session: ActiveSession, training_id: UUID, body: CompleteTraining) -> CompletionReceipt:
         with transaction(self.access.settings, write=True) as conn:
@@ -173,3 +177,15 @@ class TrainingCompletion:
             now = self.access.clock()
             child = require_practice_child(conn, self.access, session, str(child_id), now).activity
             return activity(conn, child_id, now.astimezone(ZoneInfo(child.timezone)).date())
+
+    def staff_history(
+        self, session: ActiveSession, child_id: UUID, org_id: str, after: UUID | None, limit: int
+    ) -> tuple[StaffTrainingHistory, str | None]:
+        with transaction(self.access.settings) as conn:
+            scope = self.progress.authorize(
+                conn, session, str(child_id), org_id, self.access.clock(), include_plan=False
+            )
+            entries, cursor = training_history(conn, child_id, after, limit)
+            return StaffTrainingHistory(
+                child_id=child_id, org_id=UUID(org_id), timezone=scope.timezone, entries=entries
+            ), cursor

@@ -43,3 +43,20 @@ class TrainingFootprints(ApiModel):
     consecutive_training_days: int
     completed_today: int
     completions: tuple[CompletionReceipt, ...]
+
+
+class TrainingHistoryEntry(ApiModel):
+    completion_event_id: UUID
+    ended_at: Instant
+    completed_on: date
+    kind: Literal["plan", "free"]
+    effective_duration_ms: int
+    completed_item_count: int
+    skipped_item_count: int
+
+
+class StaffTrainingHistory(ApiModel):
+    child_id: UUID
+    org_id: UUID
+    timezone: str
+    entries: tuple[TrainingHistoryEntry, ...]
