@@ -25,3 +25,5 @@
 ## 授权撤回
 
 机构授权版本变更或基础服务同意撤回时，在同一事务中结束该授权范围内的排队或在途任务，并清空已有报告附件。下载重新验权，后来配置和启用的新授权不会恢复旧任务。已下载到用户设备的副本按实际保留和处置规则处理。隔离接口用例核对了机构撤权、重新授权及监护人撤回服务；原 H08 的筛选、下载和幂等重试也已复验。证据见 `logs/report-export-revocation-green-dec03.log`、`logs/report-export-consent-revocation-recheck-dec03.log` 和 `logs/report-export-h08-regression-dec03.log`。
+
+附件过期后，仍持有原报告授权的申请者可看到任务已过期，下载返回 `410 RESOURCE_EXPIRED`。留存审批随后到期也维持相同结果。证据见 `logs/report-export-policy-expiry-verified-dec03.log`。

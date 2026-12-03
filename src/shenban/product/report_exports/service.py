@@ -8,7 +8,7 @@ from shenban.product.expression_exports.authority import expired
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.report_exports import repository
-from shenban.product.report_exports.authority import ReportExportAccess, deadline
+from shenban.product.report_exports.authority import ReportExportAccess, ReportExportTarget, deadline
 from shenban.product.report_exports.keys import reject_other_export_key
 from shenban.product.report_exports.models import (
     CreateReportExport,
@@ -37,6 +37,18 @@ class ReportExports:
         with self.reports.transaction() as conn:
             return self.authority.options(self.authority.use_version(conn, session, version_id, org_id))
 
+    def verified_status(
+        self, conn: sqlite3.Connection, job: repository.ReportExportJob, target: ReportExportTarget
+    ) -> ReportExportRequest:
+        now = target.scope.now
+        if now >= job.view.expires_at or job.view.status == "expired":
+            if (target.scope.permit, target.signed_hash) != (job.binding.reader, job.binding.signed_hash):
+                raise self.reports.permissions.grants.denied()
+            return repository.expire(conn, job, now, job.view.expires_at)
+        policy = self.authority.require_policy(target, job.view.format)
+        self.authority.check_binding(job, target, policy)
+        return repository.expire(conn, job, now, deadline(conn, target, policy, job.created_at))
+
     def create(
         self, session: ActiveSession, body: CreateReportExport, org_id: UUID | None, key: UUID, request_id: str
     ) -> ReportExportRequest:
@@ -48,10 +60,9 @@ class ReportExports:
             now = target.scope.now
             reject_other_export_key(conn, "product_expression_exports", requester, key)
             existing = repository.replay(conn, requester, key, digest)
-            policy = self.authority.require_policy(target, body.format, generate=existing is None)
             if existing is not None:
-                self.authority.check_binding(existing, target, policy)
-                return repository.expire(conn, existing, now, deadline(conn, target, policy, existing.created_at))
+                return self.verified_status(conn, existing, target)
+            policy = self.authority.require_policy(target, body.format, generate=True)
             end = deadline(conn, target, policy, now)
             if now >= end:
                 raise expired()
@@ -92,10 +103,7 @@ class ReportExports:
         target = self.authority.use_version(
             conn, session, job.view.filter_snapshot.report_version_id, org_id, job.view.child_id
         )
-        policy = self.authority.require_policy(target, job.view.format)
-        self.authority.check_binding(job, target, policy)
-        end = deadline(conn, target, policy, job.created_at)
-        return job, repository.expire(conn, job, target.scope.now, end)
+        return job, self.verified_status(conn, job, target)
 
     def status(self, session: ActiveSession, export_id: UUID, org_id: UUID | None) -> ReportExportRequest | None:
         with self.reports.transaction(write=True) as conn:

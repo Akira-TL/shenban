@@ -71,6 +71,13 @@ class ReportExportLifecycleTests(ReportExportCase):
                 "SELECT status,file_ref,payload FROM product_report_exports WHERE export_id=?", (request["exportId"],)
             ).fetchone()
         self.assertEqual(row, ("expired", None, None))
+        self.now += timedelta(hours=1)
+        status = self.family.client.get(endpoint)
+        self.assertEqual(status.status_code, 200, status.text)
+        self.assertEqual(status.json()["data"]["status"], "expired")
+        expired = self.family.client.get(f"{endpoint}/download")
+        self.assertEqual(expired.status_code, 410, expired.text)
+        self.assertEqual(expired.json()["error"]["code"], "RESOURCE_EXPIRED")
 
     def test_approved_pdf_is_a_downloadable_pdf_with_version_data(self) -> None:
         font = Path("/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf")
