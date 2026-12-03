@@ -5,6 +5,7 @@ import "./style.css";
 import "../professional-reports/export/style.css";
 
 import { AccountError } from "../account/api.ts";
+import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { sameId } from "../grants/api/primitives.ts";
 import {
@@ -144,6 +145,14 @@ class ReportsPage {
     });
     this.channel?.addEventListener("message", (event: MessageEvent<unknown>) => {
       if (event.origin === location.origin && parseChildSelection(event.data)) void this.load();
+    });
+    watchOfflineInvalidation((childId) => {
+      const selected =
+        this.loadState?.childId ?? requestedChild(location.search) ?? this.draft?.childId;
+      if (childId !== null && selected && !sameId(childId, selected)) return;
+      this.draft = null;
+      if (document.hidden) this.reset(false);
+      else void this.load();
     });
     void this.load();
   }
