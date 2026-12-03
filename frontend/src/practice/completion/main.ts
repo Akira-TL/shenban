@@ -100,7 +100,7 @@ export function mountCompletion(): void {
     if (content.kind === "finals") view.showNextTraining(practicePath("syllables"), "继续练音节");
     const practiced = new Set(
       attempts
-        .filter((attempt) => attempt.status === "unscored")
+        .filter((attempt) => attempt.status === "valid" || attempt.status === "unscored")
         .map((attempt) => attempt.itemId.toLowerCase()),
     );
     const skipped = new Set(
