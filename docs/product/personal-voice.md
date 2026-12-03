@@ -26,6 +26,8 @@ G01 为当前主监护人提供启停、撤回合成用途和删除入口。个�
 
 页面先调用 `POST /api/v1/voice-profiles/{voiceId}/guardian-proof` 核验短期凭证，再将签发的一次性证明用于同一声线的 `PATCH` 请求。证明绑定当前会话、已验证主监护、监护关系修订、儿童、确切声线版本及修订和目标启停状态。核验后如果原监护关系或版本已变化，需要重新打开当前声线并再次核验。启用继续要求当前版本就绪且合成用途有效。
 
+个人试听和确认文本合成绑定当次声线修订。请求发出前、逐段取音时和交付前重核相同的声线与安全回执。合成中途停用又重新启用同一声线时，旧合成结果失效，需要重新发起。
+
 正式资料使用 `SHENBAN_GUARDIAN_GATEWAY_URL` 和 `SHENBAN_GUARDIAN_GATEWAY_TOKEN` 调用受信的 HTTPS `POST /voices/verify`。请求包含 `binding`、`challenge` 和 `credential`。`binding` 包含 `guardianId`、`identityProvider`、`identitySubject`、`sessionId`、`relationshipId`、`relationshipRevision`、`childId`、`voiceId`、`versionId`、`version`、`voiceRevision` 和 `enabled`。回执须带回原 `binding` 与 `challenge`、真实来源 `dataOrigin`、监护确认 `guardianConfirmed`、核验与到期时间和 `evidenceRef`。服务端仅保存回执引用的摘要，用于拒绝重放。明确启用的本机合成资料仍使用本机一次性凭证。正式渠道目前待联调。
 
 受信部署使用 `SHENBAN_PERSONAL_VOICE_APPROVAL` 配置实际服务及批准材料，并用 `SHENBAN_PERSONAL_VOICE_GATEWAY_TOKEN` 安全接入。任务、试听、结果文件和撤销使用实际网关回执。API-74 可以立即使已选声线版本失效，并记录外部模型撤销是否确认。正式本人样本、采集质量门槛、儿童录音处理与声线安全仍待相应议题核对。现有上传为 16 kHz。[声线与衍生物处置](personal-voice-erasure.md)

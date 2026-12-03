@@ -28,7 +28,7 @@ from shenban.product.personal_voice import store
 from shenban.product.personal_voice.device_playback import DevicePlayback
 from shenban.product.personal_voice.gateway import VoiceGateway, unavailable
 from shenban.product.personal_voice.models import VoiceDirectory, VoiceReference
-from shenban.product.personal_voice.profiles import VoiceProfiles
+from shenban.product.personal_voice.profiles import VoiceProfiles, require_same_voice
 from shenban.product.responses import ApiReply, response_meta
 
 
@@ -104,7 +104,7 @@ class VoicePlayback(PlaybackService):
             confirmed_revision=value.confirmed_revision,
         )
         with transaction(self.settings, write=True) as connection:
-            authorize(connection)
+            require_same_voice(profile, authorize(connection))
             updated, _, _ = self.owned(connection, session, identifier)
             if updated.duration_ms is None:
                 self.save(connection, updated.model_copy(update={"duration_ms": rendered.duration_ms}))

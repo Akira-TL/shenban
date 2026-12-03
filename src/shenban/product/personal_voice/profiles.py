@@ -40,6 +40,11 @@ def not_ready(reason: str) -> ProductError:
     return ProductError(409, "VOICE_NOT_READY", reason)
 
 
+def require_same_voice(original: store.Profile, current: store.Profile | None) -> None:
+    if current != original:
+        raise not_ready("合成期间声线授权、启停修订或安全回执发生变化，请重新选择。")
+
+
 class VoiceProfiles:
     def __init__(self, builds: VoiceBuilds) -> None:
         self.builds = builds
@@ -455,9 +460,10 @@ class VoiceProfiles:
         confirmed_revision: int | None = None,
     ) -> RenderedAudio:
         def verify() -> None:
-            latest = authorize()
-            if latest is None or latest.voice.version_id != reference.voice_version or latest.safety != profile.safety:
-                raise not_ready("合成期间声线授权或版本发生变化，请重新选择。")
+            require_same_voice(profile, authorize())
+
+        if (profile.voice.voice_id, profile.voice.version_id) != (reference.voice_id, reference.voice_version):
+            raise not_ready("所选声线版本已变更，请重新选择。")
 
         return gateway.render(
             RenderRequest(
