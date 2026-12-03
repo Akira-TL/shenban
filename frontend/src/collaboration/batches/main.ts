@@ -37,6 +37,8 @@ import { TemplateEditor } from "./template-editor.ts";
 import { BatchView, el, renderPreview } from "./view.ts";
 
 const page = "/collaboration/batches";
+const checkingBatch = "暂时无法核对批次回执，稍后会重新读取当前批次。";
+const changedBatch = "批次回执已变化，请关闭窗口后重新选择。";
 
 interface Address extends ChildrenAddress {
   readonly batchId?: string | null;
@@ -126,13 +128,24 @@ function refreshButtons(): void {
   const pending = batch?.operations.some((item) => item.pending);
   view.preview.disabled = !available || !templates.canPreview;
   control("batches-template-reminder", HTMLElement).hidden = !active?.write || !templates.needsSave;
-  view.retry.disabled = !available || Boolean(pending) || retryTargets.size === 0;
-  view.withdraw.disabled = !available || Boolean(pending) || withdrawTargets.size === 0;
+  view.retry.disabled = !available || !batch || Boolean(pending) || retryTargets.size === 0;
+  view.withdraw.disabled = !available || !batch || Boolean(pending) || withdrawTargets.size === 0;
   view.org.disabled = busy;
   view.group.disabled = busy || active === null;
   view.templateChild.disabled = busy || children.size === 0;
   view.targetField.disabled = working;
-  view.dialogConfirm.disabled = working;
+  const currentBatch = batch;
+  const confirmBatch = dialogue && dialogue.kind !== "publish" ? dialogue.batch : null;
+  const staleBatch =
+    confirmBatch &&
+    (!currentBatch ||
+      currentBatch.batchId !== confirmBatch.batchId ||
+      currentBatch.revision !== confirmBatch.revision);
+  view.dialogConfirm.disabled = working || Boolean(staleBatch);
+  if (staleBatch) view.dialogMessage.textContent = currentBatch ? changedBatch : checkingBatch;
+  else if ([checkingBatch, changedBatch].includes(view.dialogMessage.textContent ?? "")) {
+    view.dialogMessage.textContent = "";
+  }
   view.resend.hidden = !submission || working;
 }
 
@@ -288,7 +301,14 @@ async function loadHistory(context: Context, append = false): Promise<void> {
   }
 }
 
-async function openBatch(batchId: string, replace = true): Promise<void> {
+function scheduleBatchRead(context: Context, batchId: string, failures = 0): void {
+  const delay = Math.min(3_000 * 2 ** Math.min(failures, 4), 30_000);
+  polling = setTimeout(() => {
+    if (active === context && address.batchId === batchId) void openBatch(batchId, false, failures);
+  }, delay);
+}
+
+async function openBatch(batchId: string, replace = true, failures = 0): Promise<void> {
   const context = active;
   if (!context) return;
   readingBatch?.abort();
@@ -304,6 +324,7 @@ async function openBatch(batchId: string, replace = true): Promise<void> {
     view.showHistory([...history.values()], batchId, (id) => void openBatch(id));
     view.detail.hidden = false;
     view.clearResult("正在核对批次回执…");
+    refreshButtons();
   }
   try {
     const value = await readBatch(context.orgId, batchId, signal);
@@ -338,14 +359,24 @@ async function openBatch(batchId: string, replace = true): Promise<void> {
       );
       refreshButtons();
     }
-    if (value.status === "processing") {
-      polling = setTimeout(() => void openBatch(batchId, false), 3_000);
-    }
+    if (value.status === "processing") scheduleBatchRead(context, batchId);
   } catch (error) {
     if (!signal.aborted) {
       batch = null;
-      view.clearResult(statusText(error));
-      if (responseStatus(error) === 401) failure(error);
+      refreshButtons();
+      const status = responseStatus(error);
+      if (status === 401) {
+        failure(error);
+        return;
+      }
+      if (status === 0 || status >= 500) {
+        view.clearResult(checkingBatch);
+        scheduleBatchRead(context, batchId, failures + 1);
+      } else {
+        const errorMessage = statusText(error);
+        view.clearResult(errorMessage);
+        if (dialogue && dialogue.kind !== "publish") view.dialogMessage.textContent = errorMessage;
+      }
     }
   }
 }
@@ -561,7 +592,7 @@ async function send(original: Submission): Promise<void> {
 async function confirm(): Promise<void> {
   const context = active;
   const action = dialogue;
-  if (!context?.write || !action || working || submission) return;
+  if (!context?.write || !action || working || submission || view.dialogConfirm.disabled) return;
   if (action.kind === "retry-date") {
     const effectiveAt = instant(view.dialogDate);
     if (!effectiveAt) return;
