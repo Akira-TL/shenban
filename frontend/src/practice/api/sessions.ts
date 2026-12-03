@@ -47,8 +47,16 @@ export interface AttemptInput extends Omit<AttemptBinding, "trainingSessionId"> 
   readonly recordingId: string | null;
   readonly failedRecordingJobId?: string;
   readonly answer?: string;
+  readonly wordBlockIds?: readonly string[];
   readonly action: "record" | "skip";
   readonly activeIntervals: readonly ActiveInterval[];
+}
+
+export interface PendingAttempt {
+  readonly sessionId: string;
+  readonly trainingSessionId: string;
+  readonly input: AttemptInput;
+  readonly nextItemId?: string;
 }
 
 export const attemptLabels = {
@@ -62,6 +70,7 @@ export interface TrainingAttempt extends AttemptBinding, SessionInput {
   readonly recordingId: string | null;
   readonly failedRecordingJobId?: string | null;
   readonly answer?: string;
+  readonly wordBlockIds?: readonly string[];
   readonly score: null;
   readonly scoreVersion: null;
   readonly status: keyof typeof attemptLabels;
@@ -149,6 +158,12 @@ function attempt(value: unknown): value is TrainingAttempt {
         value.answer.trim().length > 0 &&
         [...value.answer].length <= 2000 &&
         value.status === "unscored")) &&
+    (value.wordBlockIds === undefined ||
+      (typeof value.answer === "string" &&
+        isList(value.wordBlockIds, isUuid) &&
+        value.wordBlockIds.length > 0 &&
+        value.wordBlockIds.length <= 2000 &&
+        uniqueIds(value.wordBlockIds))) &&
     value.score === null &&
     value.scoreVersion === null &&
     value.scoringJobId === null &&
@@ -188,6 +203,17 @@ export function matchesAttempt(value: TrainingAttempt, input: AttemptInput): boo
     return false;
   if (input.failedRecordingJobId && !value.reasons.includes("RECORDING_PROCESSING_FAILED"))
     return false;
+  const expected = input.wordBlockIds;
+  if (expected !== undefined) {
+    const received = value.wordBlockIds;
+    return (
+      value.status === "unscored" &&
+      received !== undefined &&
+      received.length === expected.length &&
+      received.every((id, index) => sameId(id, expected[index] ?? ""))
+    );
+  }
+  if (value.wordBlockIds !== undefined) return false;
   if (input.answer !== undefined)
     return value.status === "unscored" && value.answer === input.answer.trim().normalize("NFC");
   if (value.answer !== undefined) return false;

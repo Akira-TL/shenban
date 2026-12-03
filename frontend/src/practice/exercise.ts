@@ -6,6 +6,7 @@ import type {
   ActiveInterval,
   AttemptBinding,
   AttemptInput,
+  PendingAttempt,
   TrainingAttempt,
   TrainingSession,
 } from "./api/sessions.ts";
@@ -49,16 +50,10 @@ interface ExerciseContext {
   readonly loadIllustration?: ScenarioIllustrationLoader;
 }
 
-export interface PendingAttempt {
-  readonly sessionId: string;
-  readonly trainingSessionId: string;
-  readonly input: AttemptInput;
-  readonly nextItemId?: string;
-}
-
 interface CaptureAttempt {
   readonly binding: AttemptBinding;
   readonly flow: RecordingFlow;
+  readonly wordBlockIds?: readonly string[];
   finished: boolean;
   intervals: readonly ActiveInterval[] | null;
   needsRecovery: boolean;
@@ -112,7 +107,7 @@ export class Exercise {
       context.signal,
       () => this.stopDemo(),
       () => this.render(),
-      (answer) => this.submitAnswer(answer),
+      (wordBlockIds) => this.submitAnswer({ wordBlockIds }),
     );
     this.scenario = new ScenarioEditor(context.signal, {
       drafts: context.scenarioDrafts,
@@ -121,7 +116,7 @@ export class Exercise {
         child: context.child,
         category: context.content.category,
         stopDemonstration: () => this.stopDemo(),
-        submit: (answer, capture) => this.submitAnswer(answer, capture),
+        submit: (answer, capture) => this.submitAnswer({ answer }, capture),
         recover: context.recoverScenario,
       },
     });
@@ -249,8 +244,8 @@ export class Exercise {
       () => this.openWords(),
       this.context.loadIllustration,
     );
-    this.sentence.show(this.item);
     const attempt = this.receipts.get(this.item.itemId.toLowerCase());
+    this.sentence.show(this.item, attempt?.wordBlockIds);
     this.scenario.show(this.item, attempt?.answer);
     showAttempt(attempt);
     this.render();
@@ -409,6 +404,7 @@ export class Exercise {
     this.clip = {
       binding,
       flow,
+      wordBlockIds: this.item.kind === "sentence" ? this.sentence.blockIds : undefined,
       finished: false,
       intervals: null,
       needsRecovery: false,
@@ -473,6 +469,7 @@ export class Exercise {
         attemptId: clip.binding.attemptId,
         itemId: clip.binding.itemId,
         recordingId: flow.job.resultRef,
+        wordBlockIds: clip.wordBlockIds?.length ? clip.wordBlockIds : undefined,
         action: "record",
         activeIntervals: clip.intervals,
       });
@@ -556,14 +553,17 @@ export class Exercise {
     });
   }
 
-  private submitAnswer(answer: string, capture: ScenarioRecording | null = null): void {
+  private submitAnswer(
+    answer: { readonly answer: string } | { readonly wordBlockIds: readonly string[] },
+    capture: ScenarioRecording | null = null,
+  ): void {
     if (!this.canChangeItem || typeof crypto.randomUUID !== "function") return;
     this.stopDemo();
     this.queueAttempt({
       attemptId: capture?.attemptId ?? crypto.randomUUID(),
       itemId: this.item.itemId,
       recordingId: capture?.recordingId ?? null,
-      answer,
+      ...answer,
       action: "record",
       activeIntervals: capture?.intervals ?? this.context.clock.take(),
     });

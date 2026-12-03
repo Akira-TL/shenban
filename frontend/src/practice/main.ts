@@ -15,7 +15,7 @@ import {
   readSession,
   startSession,
 } from "./api/sessions.ts";
-import type { SessionInput } from "./api/sessions.ts";
+import type { PendingAttempt, SessionInput } from "./api/sessions.ts";
 import {
   accessDenied,
   boundChild,
@@ -28,7 +28,6 @@ import { PracticeClock } from "./clock.ts";
 import { mountCompletion } from "./completion/main.ts";
 import { PracticeDeadline } from "./deadline.ts";
 import { Exercise } from "./exercise.ts";
-import type { PendingAttempt } from "./exercise.ts";
 import {
   completionHref,
   completionPath,

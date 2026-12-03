@@ -4,6 +4,7 @@ import type { PracticeItem, WordBlock } from "./api/catalog.ts";
 interface Draft {
   order: WordBlock[];
   readonly undo: WordBlock[][];
+  edited: boolean;
 }
 
 function button(text: string, action: () => void, label?: string): HTMLButtonElement {
@@ -36,7 +37,7 @@ export class SentenceEditor {
     signal: AbortSignal,
     private readonly stopOtherMedia: () => void,
     private readonly onPlaybackChange: () => void,
-    confirmAnswer: (value: string) => void,
+    confirmAnswer: (blockIds: readonly string[]) => void,
   ) {
     const events = { signal };
     this.undo.addEventListener("click", () => this.restore(), events);
@@ -51,7 +52,7 @@ export class SentenceEditor {
           return;
         }
         this.stop();
-        confirmAnswer(this.text);
+        confirmAnswer(this.blockIds);
       },
       events,
     );
@@ -59,6 +60,10 @@ export class SentenceEditor {
 
   get playing(): boolean {
     return this.utterance !== null;
+  }
+
+  get blockIds(): readonly string[] {
+    return this.draft?.order.map((block) => block.blockId) ?? [];
   }
 
   private get text(): string {
@@ -70,13 +75,14 @@ export class SentenceEditor {
     );
   }
 
-  show(item: PracticeItem): void {
+  show(item: PracticeItem, savedBlockIds?: readonly string[]): void {
     this.stop();
     this.notice.textContent = "";
     this.blocks = item.kind === "sentence" ? (item.wordBlocks ?? []) : [];
     this.draft = null;
     if (this.blocks.length) {
-      const draft = this.drafts.get(item.itemId) ?? { order: [], undo: [] };
+      const draft = this.drafts.get(item.itemId) ?? { order: [], undo: [], edited: false };
+      if (savedBlockIds?.length) this.restoreSavedOrder(draft, savedBlockIds);
       this.drafts.set(item.itemId, draft);
       this.draft = draft;
     }
@@ -102,12 +108,34 @@ export class SentenceEditor {
     this.notice.textContent = "";
   }
 
+  private restoreSavedOrder(draft: Draft, blockIds: readonly string[]): void {
+    const available = new Map(this.blocks.map((block) => [block.blockId.toLowerCase(), block]));
+    const order: WordBlock[] = [];
+    for (const blockId of blockIds) {
+      const id = blockId.toLowerCase();
+      const block = available.get(id);
+      if (!block) return;
+      order.push(block);
+      available.delete(id);
+    }
+    if (
+      order.length === draft.order.length &&
+      order.every((block, index) => block.blockId === draft.order[index]?.blockId)
+    ) {
+      draft.edited = false;
+    } else if (!draft.edited) {
+      draft.order = order;
+      draft.undo.length = 0;
+    }
+  }
+
   private change(order: WordBlock[], focus?: string): void {
     const draft = this.draft;
     if (!this.enabled || !draft) return;
     this.stopForEdit();
     draft.undo.push(draft.order);
     draft.order = order;
+    draft.edited = true;
     this.render();
     if (focus) {
       const target = this.panel.querySelector<HTMLButtonElement>(`[data-edit="${focus}"]`);
@@ -129,6 +157,7 @@ export class SentenceEditor {
     if (!order) return;
     this.stopForEdit();
     draft.order = order;
+    draft.edited = true;
     this.render();
     if (this.undo.disabled) this.pool.querySelector("button")?.focus();
   }

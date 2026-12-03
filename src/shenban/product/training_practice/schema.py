@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS product_training_attempts (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS product_training_attempts_session ON product_training_attempts(training_session_id);
+CREATE TABLE IF NOT EXISTS product_training_sentence_attempts (
+    attempt_id TEXT PRIMARY KEY REFERENCES product_training_attempts(attempt_id) ON DELETE CASCADE,
+    word_block_ids TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS product_training_limits (
     child_id TEXT PRIMARY KEY REFERENCES product_children(child_id) ON DELETE CASCADE,
     max_minutes INTEGER CHECK(max_minutes IS NULL OR max_minutes BETWEEN 1 AND 60),

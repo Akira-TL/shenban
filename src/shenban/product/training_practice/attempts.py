@@ -15,21 +15,24 @@ from shenban.product.recordings.access import RecordingMediaAccess
 from shenban.product.training_practice.access import require_practice_child
 from shenban.product.training_practice.intervals import enforce_deadline, merge_intervals, validate_intervals
 from shenban.product.training_practice.limits import deadline_for
-from shenban.product.training_practice.models import AttemptStatus, SubmitAttempt, TrainingAttempt
+from shenban.product.training_practice.models import AttemptStatus, SubmitAttempt, TrainingAttempt, WordBlockSelection
 from shenban.product.training_practice.recordings import (
     ExerciseTarget,
     exercise_target,
     failed_practice_recording,
     require_practice_recording,
 )
+from shenban.product.training_practice.sentences import attempt_answer
 from shenban.product.training_practice.store import INTERVALS, stored_session, transaction
 
 REASONS = TypeAdapter(tuple[str, ...])
+BLOCKS = TypeAdapter(WordBlockSelection)
 ATTEMPTS = (
-    "SELECT a.*,s.child_id,s.task_instance_id,s.content_version_id,"
+    "SELECT a.*,s.child_id,s.task_instance_id,s.content_version_id,w.word_block_ids,"
     "CASE WHEN r.status='ready' AND r.retention_until>? THEN a.recording_id ELSE NULL END AS accessible_recording_id "
     "FROM product_training_attempts a JOIN product_training_sessions s USING(training_session_id) "
-    "LEFT JOIN product_recordings r USING(recording_id)"
+    "LEFT JOIN product_recordings r USING(recording_id) "
+    "LEFT JOIN product_training_sentence_attempts w USING(attempt_id)"
 )
 
 
@@ -38,6 +41,7 @@ def attempt_view(row: sqlite3.Row, *, include_answer: bool = False) -> TrainingA
     missing_audio = row["recording_id"] is not None and row["accessible_recording_id"] is None
     if missing_audio:
         reasons = (*reasons, "RECORDING_UNAVAILABLE")
+    answer = row["answer"] if include_answer and not missing_audio and row["status"] == "unscored" else None
     return TrainingAttempt(
         attempt_id=row["attempt_id"],
         training_session_id=row["training_session_id"],
@@ -47,7 +51,8 @@ def attempt_view(row: sqlite3.Row, *, include_answer: bool = False) -> TrainingA
         item_id=row["item_id"],
         recording_id=row["accessible_recording_id"],
         failed_recording_job_id=row["failed_recording_job_id"],
-        answer=row["answer"] if include_answer and not missing_audio and row["status"] == "unscored" else None,
+        answer=answer,
+        word_block_ids=BLOCKS.validate_json(row["word_block_ids"]) if answer and row["word_block_ids"] else None,
         status=row["status"],
         reasons=reasons,
         active_intervals=INTERVALS.validate_json(row["active_intervals"]),
@@ -62,6 +67,8 @@ def keep_attempt(
     reasons: tuple[str, ...],
     digest: str,
     now: datetime,
+    *,
+    answer: str | None,
 ) -> None:
     training_id = training["training_session_id"]
     conn.execute(
@@ -74,7 +81,7 @@ def keep_attempt(
             str(body.item_id),
             str(body.recording_id) if body.recording_id is not None else None,
             str(body.failed_recording_job_id) if body.failed_recording_job_id is not None else None,
-            body.answer,
+            answer,
             digest,
             status,
             REASONS.dump_json(reasons),
@@ -82,6 +89,11 @@ def keep_attempt(
             now.timestamp(),
         ),
     )
+    if body.word_block_ids is not None:
+        conn.execute(
+            "INSERT INTO product_training_sentence_attempts (attempt_id,word_block_ids) VALUES (?,?)",
+            (str(body.attempt_id), BLOCKS.dump_json(body.word_block_ids).decode()),
+        )
     current = INTERVALS.validate_json(training["active_intervals"])
     intervals = merge_intervals((*current, *body.active_intervals))
     conn.execute(
@@ -110,6 +122,7 @@ class TrainingAttempts:
         body: SubmitAttempt,
         now: datetime,
         *,
+        answer: str | None,
         reserved_before: datetime | None = None,
     ) -> tuple[AttemptStatus, tuple[str, ...]]:
         if body.action == "skip":
@@ -135,7 +148,7 @@ class TrainingAttempts:
             return "invalid", failed_practice_recording(
                 conn, target.child, body.failed_recording_job_id, reference, reserved_before=reserved_before
             )
-        if body.answer is None or (isinstance(target.item, PracticeItem) and target.item.kind != "sentence"):
+        if answer is None or (isinstance(target.item, PracticeItem) and target.item.kind != "sentence"):
             return "invalid", ("NO_RECORDING",)
         return "unscored", ("SCORING_UNAVAILABLE",)
 
@@ -153,6 +166,7 @@ class TrainingAttempts:
                     raise ProductError(409, "IDEMPOTENCY_MISMATCH", "原尝试标识已用于其他内容或输入")
                 return attempt_view(existing, include_answer=True)
             target = exercise_target(conn, self.access, self.catalog, session, training_id, body.item_id, now)
+            answer = attempt_answer(target.item, body.answer, body.word_block_ids)
             validate_intervals(body.active_intervals, training["started_at"], now)
             deadline = deadline_for(conn, training["child_id"], training["started_at"])
             if deadline is not None:
@@ -160,9 +174,9 @@ class TrainingAttempts:
                 enforce_deadline(body.active_intervals, training["started_at"], now, deadline, audio=audio)
             reserved_before = deadline if deadline is not None and now >= deadline else None
             status, reasons = self.evaluate(
-                conn, session, training_id, target, body, now, reserved_before=reserved_before
+                conn, session, training_id, target, body, now, answer=answer, reserved_before=reserved_before
             )
-            keep_attempt(conn, training, body, status, reasons, digest, now)
+            keep_attempt(conn, training, body, status, reasons, digest, now, answer=answer)
             return attempt_view(conn.execute(query, (now.timestamp(), attempt_id)).fetchone(), include_answer=True)
 
     def read(self, session: ActiveSession, training_id: UUID) -> tuple[TrainingAttempt, ...]:

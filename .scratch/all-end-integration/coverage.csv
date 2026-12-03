@@ -129,7 +129,7 @@
 接口,API-41,,"POST /plan-versions/{planVersionId}/withdraw；effectiveAt,reason,expectedRevision；202 withdrawalId；只取消未来scheduled，异步回执前withdrawing；H05 K03",27,隔离环境已有H05撤回、失败回退和撤权实证。申请及后台按确切发布记录与当前写权限执行，新增核对只做语法检查，正式计划及批次联动待验。,docs/product/training-plans.md
 接口,API-42,,"GET /children/{childId}/task-instances；query date,status?；TaskInstance[]；儿童只见自己的已生效任务；撤回结果同步；D01 F01 H01",26,D01、F01与H01已通过家庭日及实际任务读取，撤回后保留进行中和已完成；H01今日任务与周期指标分别显示,docs/product/training-plans.md；docs/product/parent-overview.md
 接口,API-43,,"POST /training-sessions；childId,taskInstanceId?,contentVersionId；201 TrainingSession；任务归属及资源版本一致；自由练习明确区分；D01 D02 D08 E04",28,真实接口已有儿童和任务绑定、恢复原会话与自由练习证据。开始和读取会话新增监护时限截止字段，限时联动和 D08、E04 仍待验,docs/product/training-practice.md；提交 b9d5d1b
-接口,API-44,,"POST /training-sessions/{trainingSessionId}/attempts；attemptId,itemId,recordingId?,answer?,activeIntervals；202 TrainingAttempt+scoringJobId?；有效/不可评分/跳过分开；不以转写相同替代发音评分；D02至D06 D08 E02 E04",28,已有独立尝试及错误回执的接口证据。时间限制核对原预留。E04 纯文本与参考短句按实际未评分回执恢复，本次只做语法检查。媒体及正式评分仍待联动。,docs/product/training-practice.md；docs/product/scenario-offline.md；docs/product/reading.md
+接口,API-44,,"POST /training-sessions/{trainingSessionId}/attempts；attemptId,itemId,recordingId?,answer?,activeIntervals；202 TrainingAttempt+scoringJobId?；有效/不可评分/跳过分开；不以转写相同替代发音评分；D02至D06 D08 E02 E04",28,独立尝试及错误回执已有接口证据。E04 按同题未评分文字回执恢复，D08 按版本核对词块并返回原排列。新增逻辑只做语法检查，媒体与正式评分待验。,docs/product/training-practice.md；docs/product/scenario-offline.md；docs/product/reading.md
 接口,API-45,,"POST /training-sessions/{trainingSessionId}/complete；operationId,expectedRevision,endedAt；completionEventId,taskStatus,rewardStatus,summary；completionPolicy校验；业务完成唯一键，奖励事件去重；D07 E04 F01",30,真实应用验证获准证据判定、合并时长、唯一完成回执、重复提交和任务状态；D07与F01已联动，E04及奖励入账待验,docs/product/training-practice.md
 接口,API-46,,"GET /contents；query type,category?,ageBand?,locale,cursor?；ContentVersion[]；只返回审核通过且有版权授权的版本；D01 E01 E03 T08",24,目录版本筛选和隔离浏览器通过；正式内容尚未上架,docs/product/content-catalog.md；docs/product/reading.md
 接口,API-47,,GET /contents/{versionId}；无；ContentVersion+pages/items+assetRefs；资源版本一致；失效有明确原因，不能换无关素材；D02至D08 E02 E04,24,版本详情与资产读取的隔离接口通过；正式资源待签署,docs/product/content-catalog.md；docs/product/reading.md
@@ -225,7 +225,7 @@
 跨端验收,AT-28,,P0；M07 H08；无用途导出、越权过滤、导出后撤权再下载；拒绝；导出文件只含白名单字段，下载再验权,77,H08 和报告导出已有实际文件、范围、撤权拒绝和字段白名单证据。M07 在网关返回后重验原权限并在同事务核对导出写入，在途撤权和生产网关待验。,docs/product/assessment-report-exports.md、docs/product/model-operations.md
 跨端验收,AT-29,,P0；G05 G06；同名设备、假握手、无ACK开关、断连、OTA中解绑；尾号和物理确认；无握手不connected；无ACK回读或失败；OTA中拒解绑,77,未实现或未验收,docs/materials/atom-echo-20261203.md（旧中继历史资料）；docs/product/device-integration-checklist.md#atom-echo-旧固件台架联调（现场证据表，产品真机回执待验）
 跨端验收,AT-30,,P1；E01 E02；封面/类别/末页/切书/换阅读工具/离开草稿；封面对应bookId，类别就地更新，页码不越界且独立；草稿恢复，音频停止,77,合成绘本的封面、分类、翻页、草稿与停播已验；正式资源与完整验收未通过,docs/product/reading.md
-跨端验收,AT-31,,P1；E03 E04 D08；切五个情景；自由表述；句块撤销清空重排；不复用学校参考句；语义可接受，不强制逐字；词块状态正确,77,未实现或未验收,
+跨端验收,AT-31,,P1；E03 E04 D08；切五个情景；自由表述；句块撤销清空重排；不复用学校参考句；语义可接受，不强制逐字；词块状态正确,77,未实现或未验收,docs/product/scenario-offline.md（同题文字回执）；docs/product/training-practice.md（按版本保存词块顺序）；新增逻辑仅语法检查
 跨端验收,AT-32,,P0；F03 F04；余额不足、已拥有、价格过期、重复兑换并发；不负余额不重复扣款；服务价格权威；装扮仅已拥有且确认保存生效,77,未实现或未验收,
 跨端验收,AT-33,,P1；F05 F06；不同badgeId、重复进入解锁页；条件和获得时间对应勋章，奖励与庆祝不重复入账,77,未实现或未验收,首次领取按真实勋章版本发放回执。页面恢复可见后核对原操作。本次只做语法检查，不同勋章、断流及并发联动待验。docs/product/child-practice-and-growth.md
 跨端验收,AT-34,,P0；全端API；401/403/409/422/429/5xx、断网与超时重试；保留适当输入，不泄露数据；错误码与中文提示准确，幂等不重复产生资源,77,隔离环境已有身份过期与限流、建档失权与字段错误、表达版本冲突和原键重试记录。断网退出及建档丢失成功回执已有页面结果，全端错误与恢复矩阵待验。,docs/reviews/identity-flow.md；docs/reviews/onboarding-flow.md；docs/product/expression-confirmation.md
@@ -413,9 +413,9 @@
 模块,CH-D07-04,D07,D07-M04 回训练中心；点击返回；返回训练中心，更新状态；目标 D01；重复进入完成页不重复发奖励,30,静态追溯。完成页返回训练中心后按当前儿童家庭日重新取任务状态。反复打开原总结读取同一训练完成回执，结算按儿童和完成事件唯一入账。正式规则下的重入和重复结算联动待验。,frontend/src/practice/completion/view.ts:53、frontend/src/practice/completion/main.ts:159、frontend/src/training-delivery/training.ts:270、src/shenban/product/rewards/schema.py:28。提交 6c86a70、f1589bf、51c303c
 补充状态,D07-S1,D07,本次奖励明细；每份努力都值得记录。；星星：10（原图示例）；训练时长与完成题数按实际记录；奖励交易标识保证不重复入账；去看我的伙伴 → F01；返回训练,30,实际回执显示真实时长和题数，可直达伙伴足迹；奖励规则与交易尚待验收,docs/product/training-practice.md
 补充状态,D07-S2,D07,记录同步中；你已经完成练习，我们会继续同步。；本地保存训练结果；网络恢复后重试；奖励未确认前显示待同步；回训练中心 → D01；查看同步状态,30,实测浏览器断网时保留标签页原请求，家长端仍为进行中。重连后读取唯一完成回执,docs/product/training-practice.md
-页面,REQ-D08,D08,句子拼一拼,31,版本词块、排序撤销、确认实践和本地试听已接入；正式课程及实机待验,docs/product/child-practice-and-growth.md
-模块,CH-D08-01,D08,D08-M01 词语块排序；点击词语块；组合为我想喝水，可撤销重排；目标 D08；无有效语音不扣分；保留已完成题目,31,静态追溯。拼句读取当前版本的独立词块标识。支持按题点选、前后移位、移除、撤销和清空，当前页面跨题保留各自草稿。演示有「我想喝水」，正式词块、恢复和设备可用性待验。,src/shenban/web/routes.py:89、frontend/src/practice/sentence-editor.ts:73、frontend/src/practice/sentence-editor.ts:105、src/shenban/product/demo_content/lessons.py:83。提交 2ac47da、bb93553
-模块,CH-D08-02,D08,D08-M02 整句试听与跟读；点击试听/录音；试听已组合句子；录音结束后确认；目标 D06；无有效语音不扣分；保留已完成题目,31,组合句子可用浏览器普通话音色试听且与录音互斥。跟读确认并实际保存后进入同一尝试的反馈页；无有效录音时保留原题，正式句子评分待验。,frontend/src/practice/sentence-editor.ts、exercise.ts；提交 2ac47da、e5ca00e
+页面,REQ-D08,D08,句子拼一拼,31,按版本读取词块、排序撤销及试听。确认后按同题回执保存并恢复词块顺序，新增逻辑仅语法检查；正式课程及实机待验,docs/product/child-practice-and-growth.md；docs/product/training-practice.md
+模块,CH-D08-01,D08,D08-M01 词语块排序；点击词语块；组合为我想喝水，可撤销重排；目标 D08；无有效语音不扣分；保留已完成题目,31,按题点选、移位、移除、撤销和清空。按顺序确认本题实例后可从原回执恢复组合。新增逻辑只做语法检查，正式词块和实机联动待验。,docs/product/training-practice.md；frontend/src/practice/sentence-editor.ts
+模块,CH-D08-02,D08,D08-M02 整句试听与跟读；点击试听/录音；试听已组合句子；录音结束后确认；目标 D06；无有效语音不扣分；保留已完成题目,31,实际试听与录音互斥。跟读成功保存时关联开始录制时的词块顺序并进入原尝试反馈。新增逻辑只做语法检查，实际录音和正式评分待验。,docs/product/training-practice.md；frontend/src/practice/exercise.ts
 模块,CH-D08-03,D08,D08-M03 下一句与返回；点击下一句或返回；题目按任务单推进；返回训练中心；目标 D01；无有效语音不扣分；保留已完成题目,31,静态追溯。共用前后题控件按当前任务课程次序推进，可返回训练中心。再进原会话会读取已提交的尝试，未提交的拼句草稿只在当前页面保留。任务与自由练习两种返回路径待联测。,frontend/src/practice/main.ts:105、frontend/src/practice/main.ts:372、frontend/src/practice/exercise.ts:613、frontend/src/practice/sentence-editor.ts:73。提交 2ac47da、b7e89c4
 页面,REQ-E01,E01,绘本书架,32,真实目录、入口及资源重取通过隔离浏览器；正式书单和媒体待验,docs/product/reading.md；docs/content/books/配音审阅.md
 模块,CH-E01-01,E01,E01-M01 绘本主题横幅；点击推荐绘本；进入当前推荐书阅读页；目标 E02；未下载时先展示加载状态,32,隔离浏览器实际验证横幅直达当前书版本,docs/product/reading.md
