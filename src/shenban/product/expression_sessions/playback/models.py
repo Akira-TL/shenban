@@ -10,6 +10,7 @@ from shenban.product.scenes.models import Revision
 Target = Literal["phone", "device"]
 Status = Literal["requested", "playing", "paused", "ended", "stopped", "failed"]
 EventType = Literal["started", "paused", "resumed", "ended", "stopped", "failed"]
+PresetKey = Literal["standard", "sunshine", "gentle", "energetic"]
 Milliseconds = Annotated[int, Field(strict=True, ge=0)]
 
 
@@ -75,6 +76,7 @@ class PresetVoice(FrozenModel):
     version_id: UUID
     version: Literal[1] = 1
     kind: Literal["preset"] = "preset"
+    preset_key: PresetKey = "standard"
     consent_id: None = None
     source_sample_ids: tuple[UUID, ...] = ()
     safety_report_id: None = None

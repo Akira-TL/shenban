@@ -19,7 +19,7 @@ from shenban.product.expression_sessions.playback.models import (
     Target,
     VoiceDirectory as Presets,
 )
-from shenban.product.expression_sessions.playback.render import VOICE_ID, RenderedAudio
+from shenban.product.expression_sessions.playback.render import RenderedAudio, find_preset
 from shenban.product.expression_sessions.playback.service import PlaybackService
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.expression_sessions.service import ExpressionSessions
@@ -45,7 +45,7 @@ class VoicePlayback(PlaybackService):
         voice_id: UUID,
         voice_version: UUID,
     ) -> None:
-        if voice_id == VOICE_ID:
+        if find_preset(voice_id) is not None:
             super().require_voice(connection, session, view, voice_id, voice_version)
             return
         reference = VoiceReference(voice_id=voice_id, voice_version=voice_version)
@@ -73,7 +73,7 @@ class VoicePlayback(PlaybackService):
             value, current, text = self.owned(connection, session, identifier)
             self.require_target(value, target)
             self.streamable(value)
-        if value.voice_id == VOICE_ID:
+        if find_preset(value.voice_id) is not None:
             return super().render(session, identifier, target)
         gateway = VoiceGateway.configured()
         reference = VoiceReference(voice_id=value.voice_id, voice_version=value.voice_version_id)

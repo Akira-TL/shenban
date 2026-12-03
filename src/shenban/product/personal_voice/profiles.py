@@ -8,7 +8,7 @@ from shenban.product.collections.authority import CollectionScope, scope_for
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.playback.models import PresetVoice
-from shenban.product.expression_sessions.playback.render import VOICE_ID, VOICE_VERSION, PresetRenderer, RenderedAudio
+from shenban.product.expression_sessions.playback.render import PresetRenderer, RenderedAudio, find_preset
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.grants.ownership import GrantOwner, require_owner
 from shenban.product.identity.models import ActiveSession, Role
@@ -43,19 +43,8 @@ class VoiceProfiles:
         with connect(self.access.settings) as connection:
             connection.executescript(store.SCHEMA)
 
-    def preset(self, scope: CollectionScope) -> PresetVoice:
-        ready = bool(
-            self.renderer.executable
-            and self.access.settings.allow_synthetic_data
-            and scope.workspace.activity.data_origin == "synthetic"
-        )
-        return PresetVoice(
-            voice_id=VOICE_ID,
-            version_id=VOICE_VERSION,
-            enabled=ready,
-            status="ready" if ready else "unavailable",
-            disabled_reason=None if ready else "当前工作区未开放本机普通话预设。",
-        )
+    def presets_available(self, scope: CollectionScope) -> bool:
+        return self.renderer.available(self.access.settings.allow_synthetic_data, scope.workspace.activity.data_origin)
 
     def status(
         self,
@@ -198,7 +187,7 @@ class VoiceProfiles:
                 found = store.profile(connection, UUID(identifier))
                 if found is not None:
                     voices.append(self.status(connection, scope, found, gateway, now))
-            voices.append(self.preset(scope))
+            voices.extend(self.renderer.catalog(self.presets_available(scope)))
             return VoiceDirectory(
                 child_id=child,
                 consent_id=consent,
@@ -229,9 +218,9 @@ class VoiceProfiles:
     ) -> store.Profile | None:
         now = self.access.clock()
         scope = scope_for(connection, self.access, session, child, now)
-        if reference.voice_id == VOICE_ID:
-            preset = self.preset(scope)
-            if preset.version_id == reference.voice_version and preset.enabled:
+        preset = find_preset(reference.voice_id)
+        if preset is not None:
+            if preset.version_id == reference.voice_version and self.presets_available(scope):
                 return None
             raise not_ready("普通话预设的这个版本当前不可用。")
         found = store.profile(connection, reference.voice_id)
@@ -402,7 +391,10 @@ class VoiceProfiles:
 
         found = authorize()
         if found is None:
-            result = self.renderer.render(PREVIEW_TEXT)
+            preset = find_preset(reference.voice_id)
+            if preset is None or preset.version_id != reference.voice_version:
+                raise not_ready("普通话预设的这个版本当前不可用。")
+            result = self.renderer.render(PREVIEW_TEXT, preset)
             authorize()
             return result
         if gateway is None or gateway.approval != found.inputs.approval:

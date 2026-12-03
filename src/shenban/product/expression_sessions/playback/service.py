@@ -13,16 +13,15 @@ from shenban.product.expression_sessions.playback.models import (
     PlaybackEvent,
     PlaybackInput,
     PlaybackReceipt,
-    PresetVoice,
     Status,
     Target,
     VoiceDirectory,
 )
 from shenban.product.expression_sessions.playback.render import (
     VOICE_ID,
-    VOICE_VERSION,
     PresetRenderer,
     RenderedAudio,
+    find_preset,
     unavailable,
 )
 from shenban.product.expression_sessions.repository import transaction
@@ -111,20 +110,13 @@ class PlaybackService:
             connection.executescript(SCHEMA)
 
     def allowed(self, origin: str) -> bool:
-        return bool(self.renderer.executable and self.settings.allow_synthetic_data and origin == "synthetic")
+        return self.renderer.available(self.settings.allow_synthetic_data, origin)
 
     def voices(self, session: ActiveSession, child_id: UUID) -> VoiceDirectory:
         with transaction(self.settings) as connection:
             scope = self.expressions.scope(connection, session, child_id)
             ready = self.allowed(scope.activity.data_origin)
-        voice = PresetVoice(
-            voice_id=VOICE_ID,
-            version_id=VOICE_VERSION,
-            status="ready" if ready else "unavailable",
-            enabled=ready,
-            disabled_reason=None if ready else "当前工作区未开放本机普通话预设。",
-        )
-        return VoiceDirectory(voices=(voice,), selected_voice_id=VOICE_ID if ready else None)
+        return VoiceDirectory(voices=self.renderer.catalog(ready), selected_voice_id=VOICE_ID if ready else None)
 
     def create(
         self,
@@ -151,7 +143,8 @@ class PlaybackService:
         voice_id: UUID,
         voice_version: UUID,
     ) -> None:
-        if (voice_id, voice_version) != (VOICE_ID, VOICE_VERSION) or not self.allowed(view.data_origin):
+        preset = find_preset(voice_id)
+        if preset is None or preset.version_id != voice_version or not self.allowed(view.data_origin):
             raise unavailable()
 
     def reserve(
@@ -246,12 +239,19 @@ class PlaybackService:
             self.require_target(value, target)
             self.streamable(value)
             self.require_voice(connection, session, current, value.voice_id, value.voice_version_id)
-        rendered = self.renderer.render(text)
+            preset = find_preset(value.voice_id)
+            if preset is None or preset.version_id != value.voice_version_id:
+                raise unavailable()
+        rendered = self.renderer.render(text, preset)
         with transaction(self.settings, write=True) as connection:
             value, current, current_text = self.owned(connection, session, identifier)
             self.require_target(value, target)
             self.streamable(value)
-            if current_text != text or not self.allowed(current.data_origin):
+            if (
+                current_text != text
+                or (value.voice_id, value.voice_version_id) != (preset.voice_id, preset.version_id)
+                or not self.allowed(current.data_origin)
+            ):
                 raise unavailable()
             if value.duration_ms is None:
                 self.save(connection, value.model_copy(update={"duration_ms": rendered.duration_ms}))
