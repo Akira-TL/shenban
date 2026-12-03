@@ -195,12 +195,12 @@
 非功能,NFR-10,,依赖扫描、文件解码隔离、限流、上传配额、恶意文件检测、CSRF/XSS/IDOR防护；发布门禁包含安全测试；上传文件名不作为磁盘路径,64,产品写入校验来源和会话，登录有限流，录音受用途、字节及解码限制并支持实际扫描配置。依赖审计、解码隔离和发布安全验收待64号。,src/shenban/product/access.py、src/shenban/product/identity/store.py、src/shenban/product/recording_uploads/scanner.py、scripts/product/family-demo/capture.py。提交 8d9adc5、7cc66c7、0d4e52e、c3e6d6e
 非功能,NFR-11,,断网可读已授权缓存、明确待同步状态，失权缓存清除；离线写不保证成功；离线期间到期不得继续访问敏感缓存；网络恢复先验证授权，再上传,62,训练完成按当前范围补传；已载入绘本和情景可按会话及授权期限离线读取。复网重验，必要用途撤回触发同源缓存清除。新增离线流程及全端恢复待验。,docs/product/notification-recovery.md、docs/product/reading.md、docs/product/scenario-offline.md；提交 6c86a70、fb18c3b、82a3b27、9468d62、effc0b4
 非功能,NFR-12,,硬件停录/播放/音量与OTA实际ACK验收；服务器连接在线不证明物理采音或出声；无停录确认须明确状态未知，不能宣传物理断麦,72,设备动作、签名采音启停、签名播报和固件回执均已接线，连接状态与实际媒体状态区分，超时可显示未知。真机物理采音、停录、出声、音量和升级恢复待72号。,src/shenban/product/devices/actions.py、src/shenban/product/devices/firmware.py、src/shenban/product/devices/media/recording_service.py、src/shenban/product/personal_voice/device_playback.py、docs/product/device-integration-checklist.md。提交 5b5e1a9、a3bc42f、0e49d38
-跨端验收,AT-01,,P0；A02 A04 H09；未认证用户选择康复师；直接请求别家childId；角色选择不提权；请求403/404且无敏感响应,77,未实现或未验收,
-跨端验收,AT-02,,P0；A04 H09 G01；仅同意必要服务；拒绝模型改进与声线；基础文字/预设声音可用，训练用途和声线任务被拒,77,未实现或未验收,
+跨端验收,AT-01,,P0；A02 A04 H09；未认证用户选择康复师；直接请求别家childId；角色选择不提权；请求403/404且无敏感响应,77,隔离应用已验证角色篡改不提权及跨账号建档读取404。未登录选择康复师与H09跨端联动待验。,docs/reviews/identity-flow.md；docs/reviews/onboarding-flow.md
+跨端验收,AT-02,,P0；A04 H09 G01；仅同意必要服务；拒绝模型改进与声线；基础文字/预设声音可用，训练用途和声线任务被拒,77,A04隔离浏览器已验证仅登记必要服务并进入可用文字及短语的表达页。预设出声、模型改进及声线拒绝待在同一会话联验。,docs/reviews/onboarding-flow.md
 跨端验收,AT-03,,P0；H09 T05 M03；撤销audio.read及model_improvement，再取流/新建训练；新访问立即被拒；链接不能继续取得新字节；训练任务重新验权,77,原音撤回后拒绝新读及打断在途取流已验，模型改进撤回与实际训练任务待跨端联测,docs/product/recording-media-live.md；docs/reviews/family-invitation-flow.md；docs/product/person-grant-organization-change.md
 跨端验收,AT-04,,P0；全端儿童上下文；快速切换两个儿童，并让第一个请求迟到；不闪现旧儿童数据，迟到响应被丢弃；写入绑定原资源ID,77,H02、表达页及H01有迟到响应证据；H01真实延迟读取不会覆盖另一名已切换儿童。全端矩阵仍待验,docs/reviews/child-context-flow.md；bf41f18、29c0b0a、eb8085e、fc0ada1、6c6d400、201dd65、a99cf11；docs/product/parent-overview.md
-跨端验收,AT-05,,P0；A03 H02；昵称空白、12/13码点；17/18岁；5MiB边界和伪装PNG；按INT-01至03统一校验；原图EXIF不出现在产物；非法文件拒绝,77,未实现或未验收,
-跨端验收,AT-06,,P0；C01至C06；快捷短语、低/高置信识别及修改后分别操作；均停C04确认；未经确认无TTS播放请求；取消修改恢复原值,77,未实现或未验收,
+跨端验收,AT-05,,P0；A03 H02；昵称空白、12/13码点；17/18岁；5MiB边界和伪装PNG；按INT-01至03统一校验；原图EXIF不出现在产物；非法文件拒绝,77,隔离应用及浏览器已有空昵称定位错误、照片元数据处置、伪装格式和上传超限拒绝记录。昵称与年龄临界值和5MiB前后两端同条件待核对。,docs/reviews/onboarding-flow.md；docs/reviews/avatars-flow.md；docs/reviews/child-context-flow.md
+跨端验收,AT-06,,P0；C01至C06；快捷短语、低/高置信识别及修改后分别操作；均停C04确认；未经确认无TTS播放请求；取消修改恢复原值,77,C04短语与手动来源在隔离浏览器核对确认且未触发播报，C05取消恢复原文，应用拒绝未确认播报。低置信和高置信真实录音的完整C01至C06联动待验。,docs/product/expression-confirmation.md；docs/product/expression-playback.md
 跨端验收,AT-07,,P0；C02 B03 G02 T04；拒权限、来电、切后台、离页、连续启停；不生成假录音；音轨释放；未提交片段不上传；不并行示范和录音,77,C02与B03已有隔离录音及取消证据。T04已实测拒麦后可填写文字、切换标签中止录音和未确认片段未上传。G02、来电和目标真机待验,docs/product/child-recording-page.md；docs/product/collection-samples.md；docs/product/assessment-tasks.md
 跨端验收,AT-08,,P0；C03 C06；识别超时后新建表达，旧响应再返回；播放设备断开；旧响应不替换新文；不自动外放；保留确认文本和真实失败态,77,接口及隔离浏览器通过在途取消改用文字；实际长时等待和播放设备未验,docs/product/expression-recognition.md
 跨端验收,AT-09,,P0；H08；修正文字、换类别、导出、删除取消和确认；rawText不变；分类更新；导出明确当前儿童全部类别；删除走确认与审计,77,实际接口与隔离浏览器联动通过本用例,docs/product/expression-records.md；docs/product/expression-exports.md
@@ -228,8 +228,8 @@
 跨端验收,AT-31,,P1；E03 E04 D08；切五个情景；自由表述；句块撤销清空重排；不复用学校参考句；语义可接受，不强制逐字；词块状态正确,77,未实现或未验收,
 跨端验收,AT-32,,P0；F03 F04；余额不足、已拥有、价格过期、重复兑换并发；不负余额不重复扣款；服务价格权威；装扮仅已拥有且确认保存生效,77,未实现或未验收,
 跨端验收,AT-33,,P1；F05 F06；不同badgeId、重复进入解锁页；条件和获得时间对应勋章，奖励与庆祝不重复入账,77,未实现或未验收,首次领取按真实勋章版本发放回执。页面恢复可见后核对原操作。本次只做语法检查，不同勋章、断流及并发联动待验。docs/product/child-practice-and-growth.md
-跨端验收,AT-34,,P0；全端API；401/403/409/422/429/5xx、断网与超时重试；保留适当输入，不泄露数据；错误码与中文提示准确，幂等不重复产生资源,77,未实现或未验收,
-跨端验收,AT-35,,P1；全端UI；移动320/390/430/698与桌面1280/1440/1920；键盘及减少动态；无页面级横溢；触控/焦点/软键盘合格；动画不阻断操作,77,未实现或未验收,
+跨端验收,AT-34,,P0；全端API；401/403/409/422/429/5xx、断网与超时重试；保留适当输入，不泄露数据；错误码与中文提示准确，幂等不重复产生资源,77,隔离环境已有身份过期与限流、建档失权与字段错误、表达版本冲突和原键重试记录。断网退出及建档丢失成功回执已有页面结果，全端错误与恢复矩阵待验。,docs/reviews/identity-flow.md；docs/reviews/onboarding-flow.md；docs/product/expression-confirmation.md
+跨端验收,AT-35,,P1；全端UI；移动320/390/430/698与桌面1280/1440/1920；键盘及减少动态；无页面级横溢；触控/焦点/软键盘合格；动画不阻断操作,77,A03头像选择器、建档完成页已有七种指定宽度无横溢及焦点回归记录，C05已有390×400键盘操作。真实大字、软键盘及全端矩阵待验。,docs/reviews/avatars-flow.md；docs/product/expression-confirmation.md
 跨端验收,AT-36,,P0；隐私生命周期；删除申请、导出缓存、备份恢复、相关模型处置；有影响清单、真实处置回执和例外说明；恢复不复活已删除数据,77,本机已从真实旧备份重放整档、表达、导出、头像、录音、样本和实际个人识别权重的处置。外部副本、声线、共享模型处置和正式政策待验；观察和提交回执已通过旧备份重放验证；评估任务及回执经旧备份实际清除。评估逐题答案与完成证据经旧备份实际清除。已验证合成旧副本中的报告版本、提交回执和通知清除，并拒绝带报告事件残留的恢复。对报告导出任务和附件进行了现行整档清除与旧合成备份重放，另一儿童的附件保留。,docs/product/expression-records.md；docs/product/deletion-requests.md；docs/product/recording-uploads.md；docs/product/personal-adaptation.md；docs/product/family-observations.md；docs/product/assessment-tasks.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
 跨端验收,AT-37,,P0；生产构建；无真实服务数据时打开全部73页；显示空态或不可用，不出现示例分、假成功、模拟配对或调试身份切换,77,未实现或未验收,
 跨端验收,AT-38,,P1；C01 F01；390×844首屏点击两入口分别返回；B01/G01直达，真实来源返回，卡高/触控范围满足规范且主控不遮挡,77,C01 的 B01 已联动真实计划和同儿童返回；F01 入口与 G01 建档业务待验,docs/product/expression-scenes-page.md；docs/product/recognition-collections.md
