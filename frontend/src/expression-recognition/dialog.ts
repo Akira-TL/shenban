@@ -1,4 +1,9 @@
-import { RecognitionApi, type AudioSource, type InferenceJob } from "./api.ts";
+import {
+  RecognitionApi,
+  type AudioExpression,
+  type AudioSource,
+  type InferenceJob,
+} from "./api.ts";
 import "./style.css";
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) {
@@ -54,6 +59,7 @@ export interface RecognizedAudio extends AudioSource {
   readonly expressionId: string;
   readonly expressionRevision: number;
   readonly text: string;
+  readonly candidates: AudioExpression["candidates"];
 }
 
 const failures: Readonly<Record<string, string>> = {
@@ -235,6 +241,7 @@ export class RecognitionDialog {
             expressionId: id,
             expressionRevision: result.revision,
             text: result.text,
+            candidates: result.candidates,
           };
           this.suspend();
           this.ready(audio);

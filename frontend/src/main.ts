@@ -68,6 +68,7 @@ const recognitionDialog = new RecognitionDialog(
       expressionSessionId: audio.expressionId,
       expressionRevision: audio.expressionRevision,
       originalText: audio.text,
+      candidates: audio.candidates,
     };
     navigate();
   },
@@ -104,6 +105,11 @@ const confirmation = new ConfirmationControls({
   context: () => childContext.expressionContext(),
   local: () => childContext.researchAudio(),
   allows: (draft) => childContext.allowsSource(draft.source),
+  onCandidate: (candidate) => {
+    if (session.screen !== "review" || !childContext.allowsSource(session.source)) return;
+    session = { ...session, text: candidate.text, selectedCandidateId: candidate.candidateId };
+    navigate(false, false);
+  },
   onSaved: (saved) => {
     session = saved;
     stopPlayback();
@@ -121,7 +127,7 @@ const editor = new ExpressionEditor({
   onEmptyExit: () => reset(),
   onAccept: (draft) => {
     if (session.screen !== "review" || !childContext.allowsSource(draft.source)) return;
-    session = draft;
+    session = { ...draft, candidates: undefined, selectedCandidateId: undefined };
     notify();
     navigate();
   },

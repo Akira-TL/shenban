@@ -41,3 +41,30 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.expression-candidates {
+  gap: 0.55rem;
+  margin: 0.9rem 0;
+  padding: 0.75rem;
+  border: 1px solid #dcd5f4;
+  border-radius: 0.85rem;
+}
+
+.expression-candidates:not([hidden]) {
+  display: grid;
+}
+
+.expression-candidates legend {
+  padding-inline: 0.35rem;
+  font-weight: 650;
+}
+
+.expression-candidates label {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.65rem;
+  background-color: #f5f2ff;
+  overflow-wrap: anywhere;
+}

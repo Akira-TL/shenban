@@ -1,4 +1,4 @@
-import type { Confirmed, Draft, Session } from "../state.ts";
+import type { Confirmed, Draft, ExpressionCandidate, Session } from "../state.ts";
 import { confirmDraft } from "../state.ts";
 import { elements, notify } from "../view.ts";
 import {
@@ -14,6 +14,7 @@ interface ReviewHost {
   readonly context: () => ConfirmationContext | null;
   readonly local: () => boolean;
   readonly allows: (draft: Draft) => boolean;
+  readonly onCandidate: (candidate: ExpressionCandidate) => void;
   readonly onSaved: (saved: Confirmed) => void;
   readonly onReload: (draft: Draft) => void;
 }
@@ -21,10 +22,15 @@ interface ReviewHost {
 export class ConfirmationControls {
   private readonly workspace = new ConfirmationWorkspace();
   private readonly reload = document.querySelector<HTMLButtonElement>("#review-reload")!;
+  private readonly options = document.createElement("fieldset");
+  private choices: readonly ExpressionCandidate[] | undefined;
   private request: AbortController | null = null;
   private conflict = false;
 
   constructor(private readonly host: ReviewHost) {
+    this.options.className = "expression-candidates";
+    this.options.hidden = true;
+    elements.draft.insertAdjacentElement("afterend", this.options);
     elements.confirm.addEventListener("click", () => void this.run(false));
     this.reload.addEventListener("click", () => void this.run(true));
   }
@@ -41,8 +47,17 @@ export class ConfirmationControls {
     const draft = this.host.session();
     const text = normalizeExpression(elements.draft.value);
     const allowed = draft.screen === "review" && this.host.allows(draft);
+    const uncertain =
+      draft.screen === "review" &&
+      (draft.candidates?.length ?? 0) > 1 &&
+      !draft.selectedCandidateId;
     elements.confirm.disabled =
-      !allowed || !text || [...text].length > 500 || this.request !== null || this.conflict;
+      !allowed ||
+      uncertain ||
+      !text ||
+      [...text].length > 500 ||
+      this.request !== null ||
+      this.conflict;
     elements.confirm.setAttribute(
       "aria-busy",
       String(this.request !== null && draft.screen === "review"),
@@ -50,6 +65,45 @@ export class ConfirmationControls {
     elements.modifyDraft.disabled = !allowed || this.request !== null;
     this.reload.hidden = draft.screen !== "review" || !this.conflict;
     this.reload.disabled = !allowed || this.request !== null;
+    this.renderChoices(draft, allowed);
+  }
+
+  private renderChoices(session: Session, allowed: boolean): void {
+    const candidates = session.screen === "review" ? session.candidates : undefined;
+    this.options.hidden = !candidates || candidates.length <= 1;
+    this.options.disabled = !allowed || this.request !== null;
+    if (this.choices !== candidates) {
+      this.choices = candidates;
+      this.options.replaceChildren();
+      if (this.options.hidden || !candidates) return;
+      const title = document.createElement("legend");
+      title.textContent = "选一句符合你意思的话";
+      const none = document.createElement("button");
+      none.type = "button";
+      none.className = "secondary-button";
+      none.textContent = "都不合适，修改文字";
+      none.addEventListener("click", () => elements.modifyDraft.click());
+      this.options.append(
+        title,
+        ...candidates.map((candidate) => {
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          input.type = "radio";
+          input.name = "expression-candidate";
+          input.value = candidate.candidateId;
+          input.addEventListener("change", () => {
+            if (input.checked && !this.options.disabled) this.host.onCandidate(candidate);
+          });
+          label.append(input, candidate.text);
+          return label;
+        }),
+        none,
+      );
+    }
+    if (session.screen !== "review") return;
+    for (const input of this.options.querySelectorAll("input")) {
+      input.checked = input.value === session.selectedCandidateId;
+    }
   }
 
   private async run(reload: boolean): Promise<void> {
@@ -93,7 +147,18 @@ export class ConfirmationControls {
         this.host.onReload(updated);
         notify("已读取当前版本。请先核对这句话。");
       } else {
-        const saved = await this.workspace.submit(draft, value, context, request.signal);
+        const candidate = draft.candidates?.find(
+          (choice) =>
+            choice.candidateId === draft.selectedCandidateId &&
+            normalizeExpression(choice.text) === normalizeExpression(value),
+        );
+        const saved = await this.workspace.submit(
+          draft,
+          value,
+          context,
+          request.signal,
+          candidate?.candidateId ?? null,
+        );
         if (!active()) return;
         this.conflict = false;
         this.host.onSaved({

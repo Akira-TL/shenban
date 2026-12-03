@@ -1,5 +1,6 @@
 import { readChildMode } from "../child-workspace/session.ts";
 import { isObject, isUuid } from "../member-invitations/primitives.ts";
+import type { ExpressionCandidate } from "../state.ts";
 
 export interface AudioSource {
   readonly childId: string;
@@ -17,6 +18,7 @@ export interface AudioExpression {
   readonly revision: number;
   readonly job: string | null;
   readonly text: string | null;
+  readonly candidates: readonly ExpressionCandidate[];
 }
 
 export interface InferenceJob {
@@ -48,6 +50,7 @@ type Field =
   | "resultRevision"
   | "rawText"
   | "candidates"
+  | "candidateIds"
   | "confirmedText"
   | "confirmedRevision"
   | "modelVersion"
@@ -73,6 +76,21 @@ export class InferenceError extends Error {
 
 function invalid(): InferenceError {
   return new InferenceError("无法核对当前录音的识别结果。");
+}
+
+function candidateChoices(value: unknown, identifiers: unknown): readonly ExpressionCandidate[] {
+  if (!Array.isArray(value) || !Array.isArray(identifiers) || value.length !== identifiers.length) {
+    throw invalid();
+  }
+  const seen = new Set<string>();
+  return value.map((text: unknown, index) => {
+    const candidateId: unknown = identifiers[index];
+    if (!isUuid(candidateId) || typeof text !== "string" || !text.trim() || seen.has(candidateId)) {
+      throw invalid();
+    }
+    seen.add(candidateId);
+    return { candidateId, text };
+  });
 }
 
 export class RecognitionApi {
@@ -188,6 +206,10 @@ export class RecognitionApi {
       revision: data.revision,
       job: data.inferenceJobId,
       text: status === "awaiting_confirmation" && typeof rawText === "string" ? rawText : null,
+      candidates:
+        status === "awaiting_confirmation"
+          ? candidateChoices(data.candidates, data.candidateIds)
+          : [],
     };
   }
 

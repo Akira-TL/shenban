@@ -6,6 +6,11 @@ export interface ConfirmationReceipt {
   readonly textHash: string;
 }
 
+export interface ExpressionCandidate {
+  readonly candidateId: string;
+  readonly text: string;
+}
+
 export interface Draft {
   readonly screen: "review";
   readonly text: string;
@@ -14,6 +19,8 @@ export interface Draft {
   readonly expressionSessionId?: string;
   readonly expressionRevision?: number;
   readonly originalText?: string;
+  readonly candidates?: readonly ExpressionCandidate[];
+  readonly selectedCandidateId?: string;
 }
 
 export interface Confirmed {
