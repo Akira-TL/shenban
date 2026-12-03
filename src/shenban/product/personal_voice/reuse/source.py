@@ -1,8 +1,10 @@
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Final
 from uuid import UUID
 
+from shenban.product.children.models import ConsentPurpose
 from shenban.product.collections import repository as collections
 from shenban.product.collections.authority import CollectionScope
 from shenban.product.collections.models import CollectionView
@@ -12,6 +14,8 @@ from shenban.product.collections.samples.links import active_samples
 from shenban.product.collections.samples.repository import sample_row
 from shenban.product.collections.samples.service import Samples
 from shenban.product.errors import ProductError
+from shenban.product.grants.consents import bind_consents, current_consents
+from shenban.product.grants.models import DataOrigin, PurposeConsent
 from shenban.product.identity.models import ActiveSession, IdentityView, Role
 from shenban.product.personal_voice.reuse.models import ReuseReadAuthority, ReusedSample
 from shenban.product.recording_uploads.authority import request_binding, verify_worker
@@ -20,11 +24,26 @@ from shenban.product.recordings.access import RecordingMediaAccess, bound_consen
 from shenban.product.recordings.files import open_recording
 from shenban.product.recordings.models import RecordingRecord
 
-ORIGINAL_PURPOSE = "recognition_adaptation"
+ORIGINAL_PURPOSE: Final = "recognition_adaptation"
 
 
 def unavailable_source() -> ProductError:
     return ProductError(404, "RESOURCE_NOT_FOUND", "这份识别录音或原用途授权当前不可用。")
+
+
+def _upload_scope(
+    binding: UploadBinding,
+) -> tuple[str, str, str, DataOrigin, str, int, int, tuple[PurposeConsent, ...]]:
+    return (
+        binding.child_id,
+        binding.family_id,
+        binding.guardian_id,
+        binding.data_origin,
+        binding.relationship_id,
+        binding.relationship_revision,
+        binding.service_revision,
+        binding.consent_bindings,
+    )
 
 
 @dataclass(frozen=True)
@@ -51,11 +70,13 @@ class OriginalRecordings:
         revision: int,
         now: datetime,
     ) -> Original:
+        workspace = scope.workspace
+        activity = workspace.activity
         row = sample_row(connection, identifier)
         if (
             row is None
             or row["revision"] != revision
-            or row["child_id"] != scope.workspace.activity.child_id
+            or row["child_id"] != activity.child_id
             or row["purpose"] != ORIGINAL_PURPOSE
         ):
             raise unavailable_source()
@@ -69,6 +90,25 @@ class OriginalRecordings:
         ):
             raise unavailable_source()
         upload = UploadBinding.model_validate_json(row["authority_json"])
+        purposes: tuple[ConsentPurpose, ...] = ("service", ORIGINAL_PURPOSE, "voice_synthesis")
+        consents = current_consents(
+            connection, activity.primary_guardian_id, activity.child_id, activity.data_origin, now
+        )
+        effective = bind_consents(consents, purposes, workspace.consent_id)
+        if effective != bind_consents(scope.consents, purposes, workspace.consent_id):
+            raise unavailable_source()
+        recognition = tuple(item for item in effective if item.purpose != "voice_synthesis")
+        if upload.purpose != ORIGINAL_PURPOSE or _upload_scope(upload) != (
+            activity.child_id,
+            activity.family_id,
+            activity.primary_guardian_id,
+            activity.data_origin,
+            workspace.relationship_id,
+            workspace.relationship_revision,
+            workspace.consent_revision,
+            recognition,
+        ):
+            raise unavailable_source()
         recording = attached_source(
             connection,
             upload,
@@ -78,7 +118,6 @@ class OriginalRecordings:
         )
         if (
             recording.view.purpose != ORIGINAL_PURPOSE
-            or recording.view.data_origin != "synthetic"
             or recording.assessment_id is not None
             or str(batch.consent_id) not in recording.view.consent_ids
         ):
@@ -124,6 +163,11 @@ class OriginalRecordings:
         if permission.record != source.recording:
             raise unavailable_source()
         recognition = request_binding(connection, self.access, session, recording.child_id, ORIGINAL_PURPOSE)
+        if (
+            _upload_scope(recognition) != _upload_scope(source.upload)
+            or permission.permit.consent_bindings != recognition.consent_bindings
+        ):
+            raise unavailable_source()
         return ReuseReadAuthority(reuse_id=reuse_id, recognition=recognition, permit=permission.permit)
 
     def verified_reader(
@@ -138,11 +182,13 @@ class OriginalRecordings:
         permit, record = reader.permit, source.recording
         if (
             reader.recognition.purpose != ORIGINAL_PURPOSE
+            or _upload_scope(reader.recognition) != _upload_scope(source.upload)
             or permit.purpose != ORIGINAL_PURPOSE
             or permit.scope != "audio.read"
             or permit.org_id is not None
             or permit.resource_id != record.view.recording_id
-            or permit.child_id != activity.child_id
+            or not permit.child_id == record.view.child_id == activity.child_id
+            or not permit.data_origin == record.view.data_origin == activity.data_origin
             or permit.relationship_id != authority.relationship_id
             or permit.relationship_revision != authority.relationship_revision
             or (permit.actor_id, permit.identity_provider, permit.identity_subject)

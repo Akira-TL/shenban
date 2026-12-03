@@ -2,13 +2,14 @@ import { AudioCapture } from "../audio/capture.ts";
 import {
   createDraft,
   discardDraft,
+  invalid,
   readCapture,
   readDirectory,
   readDraft,
   readPlans,
 } from "./api.ts";
 import type { Capture } from "./contracts.ts";
-import { readReuses } from "./reuse-api.ts";
+import { readCurrentReuses } from "./reuse.ts";
 import { action, anchor, audioState, message, node, panel } from "./ui.ts";
 import type { Page } from "./ui.ts";
 import { durationLimit, SampleUpload, uploadContext } from "./upload.ts";
@@ -67,6 +68,7 @@ export async function renderCapture(page: Page): Promise<void> {
         (control) => {
           void page.run(async () => {
             const saved = await createDraft(workspace, planId, consent, key, signal);
+            signal.throwIfAborted();
             location.replace(page.link("capture", { collectionId: saved.collectionId }));
           }, control);
         },
@@ -88,6 +90,7 @@ export async function renderCapture(page: Page): Promise<void> {
       action("确认清除", (control) => {
         void page.run(async () => {
           await discardDraft(workspace, draft, signal);
+          signal.throwIfAborted();
           location.replace(page.link("capture"));
         }, control);
       }),
@@ -97,6 +100,11 @@ export async function renderCapture(page: Page): Promise<void> {
     return;
   }
   const capture = await readCapture(workspace, draft.collectionId, signal);
+  if (
+    capture.collection.collectionPlanVersionId !== draft.collectionPlanVersionId ||
+    capture.collection.consentId !== draft.consentId
+  )
+    throw invalid();
   if (!capture.recordingAvailable) {
     captureUnavailable(
       page,
@@ -105,31 +113,23 @@ export async function renderCapture(page: Page): Promise<void> {
     );
     return;
   }
-  const context = await uploadContext(workspace, draft, signal);
-  let reusedItems: readonly string[] = [];
-  let reuseKnown = true;
-  if (workspace.dataOrigin === "synthetic") {
-    try {
-      const reused = await readReuses(workspace, capture.collection, signal);
-      reuseKnown = reused.revision === capture.collection.revision;
-      if (reuseKnown) reusedItems = reused.samples.map((sample) => sample.itemId);
-    } catch {
-      reuseKnown = false;
-    }
-  }
+  const context = await uploadContext(workspace, capture.collection, signal);
+  const reusedItems = await readCurrentReuses(workspace, capture.collection, signal)
+    .then((samples) => samples.map((sample) => sample.itemId))
+    .catch(() => null);
   if (signal.aborted) return;
-  renderRecorder(page, capture, context, reusedItems, reuseKnown);
+  renderRecorder(page, capture, context, reusedItems);
 }
 
 function renderRecorder(
   page: Page,
   capture: Capture,
   context: UploadContext,
-  reusedItems: readonly string[],
-  reuseKnown: boolean,
+  reusedItems: readonly string[] | null,
 ): void {
   const { collection, plan } = capture;
-  const confirmed = new Set([...collection.confirmedItemIds, ...reusedItems]);
+  const reused = new Set(reusedItems ?? []);
+  const confirmed = new Set([...collection.confirmedItemIds, ...reused]);
   const candidate =
     plan.items.find((choice) => choice.itemId === page.itemId) ??
     plan.items.find((choice) => !confirmed.has(choice.itemId)) ??
@@ -153,11 +153,11 @@ function renderRecorder(
   navigator.append(
     node(
       "p",
-      `${reuseKnown ? "已确认" : "已确认新录音"} ${confirmed.size} / ${plan.items.length} 条`,
+      `${reusedItems === null ? "已确认新录音" : "已确认"} ${confirmed.size} / ${plan.items.length} 条`,
       "voice-count",
     ),
   );
-  if (!reuseKnown) navigator.append(node("p", "复用进度暂无法核对，可以继续独立录制。"));
+  if (reusedItems === null) navigator.append(node("p", "复用进度暂无法核对，可以继续独立录制。"));
   const bar = node("progress");
   bar.max = plan.items.length;
   bar.value = confirmed.size;
@@ -168,7 +168,7 @@ function renderRecorder(
     const target = anchor(word.text, destination);
     if (word.itemId === item.itemId) target.setAttribute("aria-current", "page");
     if (confirmed.has(word.itemId))
-      target.append(node("small", reusedItems.includes(word.itemId) ? "已复用" : "已确认"));
+      target.append(node("small", reused.has(word.itemId) ? "已复用" : "已确认"));
     grid.append(target);
   }
   navigator.append(bar, grid);
@@ -221,12 +221,14 @@ function renderRecorder(
       void page
         .run(async () => {
           const received = await current.publish(page.workspace, collection, context, page.signal);
+          if (page.signal.aborted || upload !== current) return;
           releaseClip();
           phase = "idle";
           location.assign(page.link("review", { ...ids, sampleId: received.sampleId }));
         }, control)
         .finally(() => {
           fetching = false;
+          if (page.signal.aborted) return;
           if (page.status.textContent) send.textContent = "继续核对这次提交";
           update();
         });

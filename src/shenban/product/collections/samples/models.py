@@ -66,6 +66,7 @@ class CaptureContext(FrozenModel):
 class ConfirmSample(FrozenModel):
     expected_revision: Revision
     replaces_sample_id: UUID | None = None
+    expected_collection_revision: Revision | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class RemoveSample(FrozenModel):

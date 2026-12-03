@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime
+from pydantic import AwareDatetime, Field
 
 from shenban.product.collections.sample_quality.models import QualityReport
 from shenban.product.contents.models import Reason
@@ -65,6 +65,10 @@ class ReusedSample(FrozenModel):
     confirmed_at: AwareDatetime
 
 
+class StoredReuse(ReusedSample):
+    approval_binding: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
 class ReusedSamples(FrozenModel):
     collection_id: UUID
     child_id: UUID
@@ -82,3 +86,4 @@ class ReuseReadAuthority(FrozenModel):
     reuse_id: UUID
     recognition: UploadBinding
     permit: GrantPermit
+    approval_binding: str | None = Field(default=None, exclude_if=lambda value: value is None)

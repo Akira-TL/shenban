@@ -116,8 +116,8 @@
 接口,API-28,,"PATCH/DELETE /expression-records/{recordId}；PATCH confirmedText?,category?,expectedRevision；DELETE reason,expectedRevision；ExpressionRecord或202 deletionJobId；禁止更新rawText；保留安全修订历史；H08",12,PATCH 与 DELETE 均通过实际接口与隔离浏览器。单条删除也已在确认前后的旧快照重放并核对原回执,docs/product/expression-records.md；docs/product/deletion-requests.md
 接口,API-29,,"GET/POST /children/{childId}/collections；POST kind,collectionPlanVersionId,consentId；Collection[]或201 Collection；已审核采集计划版本；续采返回真实样本进度；B01 B02 G01 G02",15,识别批次的实际创建续采分页和撤权已验；有效样本和声线流程待验,docs/product/recognition-collections.md
 接口,API-30,,"POST /collections/{collectionId}/samples；itemId,attemptId,recordingId；202 sampleId,qualityJobId；录音归属校验；质量异步，不立即显示通过；B03 B04 G02 G03",16,识别采集实际 WAV 和任务回执已验；声线流程及正式门槛待验,docs/product/collection-samples.md
-接口,API-31,,"POST /samples/{sampleId}/confirm；expectedRevision,replacesSampleId?；Sample+confirmedCount；accepted才可确认；替换原样本与计数同事务；B04 B05 G03",17,合格确认失败保护与实际替换通过接口；B05 和声线页面待验,docs/product/collection-samples.md
-接口,API-32,,"POST /collections/{collectionId}/build；purpose,consentId,expectedRevision；202 jobId；最低有效样本规则来自已批准配置；用途再次检查；B05 B06 G03 H07",18,识别适配已核验有效样本与实际入队。通用接口按独立合成用途调用实际声线任务，G03 使用同一入口。本次语法检查，真实声线服务联动与正式门槛待验。,docs/product/personal-adaptation.md；docs/product/personal-voice.md
+接口,API-31,,"POST /samples/{sampleId}/confirm；expectedRevision,replacesSampleId?；Sample+confirmedCount；accepted才可确认；替换原样本与计数同事务；B04 B05 G03",17,原合格确认与实际替换已有接口证据。G03 在写入事务内核对批次修订后才可替换复用样本，新增逻辑只做语法检查。真实联动待验。,docs/product/collection-samples.md
+接口,API-32,,"POST /collections/{collectionId}/build；purpose,consentId,expectedRevision；202 jobId；最低有效样本规则来自已批准配置；用途再次检查；B05 B06 G03 H07",18,识别适配已核验有效样本与实际入队。G03 使用通用任务入口。正式复用输入在冻结和读取前重验当前批准、原用途与录音关联。新增逻辑只做语法检查，实际声线生成与安全待验。,docs/product/personal-adaptation.md；docs/product/personal-voice.md#复用已有识别录音
 接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,识别适配阶段、终态及撤回已有联动。通用任务查询接入声线进度与授权回执，按确切资源读取登记事件。本次语法检查，声线及事件联动待验。,docs/reviews/authorization-flow.md；docs/product/personal-adaptation.md；docs/product/recognition-profiles.md；docs/product/personal-voice.md
 接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,表达识别重试和档案取消、关联重试、失权拒绝已有联动。声线复用同一取消和重试入口，重试核对原任务。本次只做语法检查，其余类型和真实声线服务联动待验。,docs/product/expression-recognition.md；docs/product/personal-adaptation.md；docs/product/personal-voice.md
 接口,API-35,,"GET/PATCH /children/{childId}/recognition-profile；PATCH active,expectedRevision；RecognitionProfile；停用不删样本；授权失效不可恢复；H07 B06 K02",19,H07启停、B06查看本人及跨儿童拒绝经浏览器验证；K02页面及正式条件待验,docs/product/recognition-profiles.md
@@ -205,7 +205,7 @@
 跨端验收,AT-08,,P0；C03 C06；识别超时后新建表达，旧响应再返回；播放设备断开；旧响应不替换新文；不自动外放；保留确认文本和真实失败态,77,接口及隔离浏览器通过在途取消改用文字；实际长时等待和播放设备未验,docs/product/expression-recognition.md
 跨端验收,AT-09,,P0；H08；修正文字、换类别、导出、删除取消和确认；rawText不变；分类更新；导出明确当前儿童全部类别；删除走确认与审计,77,实际接口与隔离浏览器联动通过本用例,docs/product/expression-records.md；docs/product/expression-exports.md
 跨端验收,AT-10,,P1；B01至B06 H07；无声/噪声/短音；重录后失败；不足样本提交；无效不计数；旧确认样本仍在；未达条件不可建模；无假进度,77,B03至B06和H07的短音、完整60秒、质量拒绝、保留样本和当前模型输入核验已联动；正式样本策略和硬件待验,docs/product/collection-samples.md；docs/product/personal-adaptation.md；docs/product/recognition-profiles.md
-跨端验收,AT-11,,P0；G01至G04；将B样本直接用于G；未ready或已撤回声线被选择；缺合成用途拒绝；ready前禁选；试听不改变默认声线,77,未实现或未验收,
+跨端验收,AT-11,,P0；G01至G04；将B样本直接用于G；未ready或已撤回声线被选择；缺合成用途拒绝；ready前禁选；试听不改变默认声线,77,未实现或未验收,docs/product/personal-voice.md#复用已有识别录音（正式复用工程条件，待联验）
 跨端验收,AT-12,,P0；H05 T08；两个角色同revision编辑同计划；发布重复提交；后一提交409保留草稿；旧发布快照不变；只生成一个新版本和通知事件,77,合成档案上通过两端浏览器与真实接口验证修订冲突、保留草稿、发布重试、旧快照不变并只写一条发布事件,docs/product/training-plans.md
 跨端验收,AT-13,,P0；K03；三儿童分发，其中一人失权一人版本冲突；逐人结果1成功2失败；只重试失败，不再次增加成功儿童版本,77,未实现或未验收,真实逐人失败事件、会话绑定待办及重启恢复已接入。此次只做语法检查，三儿童分发、版本冲突和失败项专属重试待验。docs/product/collaboration.md
 跨端验收,AT-14,,P0；H05 K03 D01；撤回计划，含未开始、进行中和已完成实例；只撤未开始；其余及统计证据保留；服务失败不能显示撤回完成,77,真实进行中任务、实际已完成任务和足迹在指定计划撤回后均可读取，只取消尚未开始实例；K03及完整统计待验,docs/product/training-practice.md
@@ -491,9 +491,9 @@
 模块,CH-G01-01,G01,G01-M01 个人声线介绍；进入页面；说明声线和识别档案用途差异；目标 G01；个人声线不等同于个人ASR模型,20,未实现或未验收,
 模块,CH-G01-02,G01,G01-M02 采集分析建模列表；点击说明；查看采集范围与删除方式；目标 G01-S1；声线训练需独立监护人同意,20,显示适用的采集和保留政策，主监护可打开全部声线或所选版本的影响清单。新增入口只做语法检查。,docs/product/personal-voice.md；docs/product/personal-voice-erasure.md
 模块,CH-G01-03,G01,G01-M03 开始录制；确认声线授权后点击；进入声线采集；目标 G02；不得从通用录音授权推定声线授权,20,未实现或未验收,
-模块,CH-G01-04,G01,G01-M04 与语音档案复用（补充）；已有B流程采集数据；经同意后复用合格样本；目标 G01-S2；拒绝复用可重新采集，不重复强制建档,20,接入逐条复用及独立采集；已受理删除的关联及旧操作进入处置。新增逻辑只做语法检查，正式样本、复用与恢复待验。,docs/product/personal-voice.md；docs/product/personal-voice-erasure.md
+模块,CH-G01-04,G01,G01-M04 与语音档案复用（补充）；已有B流程采集数据；经同意后复用合格样本；目标 G01-S2；拒绝复用可重新采集，不重复强制建档,20,正式逐条复用核对声线审批、原识别用途和正式采集登记，独立采集仍可使用。新增逻辑只做语法检查，正式样本与联动待验。,docs/product/personal-voice.md#复用已有识别录音；docs/product/personal-voice-erasure.md
 补充状态,G01-S1,G01,个人声线授权；声线训练和日常语音识别分别授权。；用途：为该儿童生成专属播报声线；未经授权不用于其他人的合成；提供停止使用、撤回与删除入口；保留期限及实现方案上线前确定；监护人同意（演示） → G02；使用预设声音,20,提供独立用途同意、预设声音、停用、撤回和声线范围删除入口。新增删除入口只做语法检查，正式渠道及保留期限待验。,docs/product/personal-voice.md；docs/product/personal-voice-erasure.md
-补充状态,G01-S2,G01,复用已有合格录音？；仅复用在当前授权范围内的样本。；减少重复采集；不适用样本仍需补录；拒绝复用也能重新采集；同意复用（演示） → G02；重新采集,20,逐条复用重验原用途、独立合成同意和实际质量；受理删除后旧操作被拒绝。新增处置逻辑仅语法检查，真实联测待验。,docs/product/personal-voice.md；docs/product/personal-voice-erasure.md
+补充状态,G01-S2,G01,复用已有合格录音？；仅复用在当前授权范围内的样本。；减少重复采集；不适用样本仍需补录；拒绝复用也能重新采集；同意复用（演示） → G02；重新采集,20,按正式审批与同一儿童的原用途读取候选，逐条确认并重验质量。页面按实际回执显示，新增逻辑只做语法检查，真实联测待验。,docs/product/personal-voice.md#复用已有识别录音；docs/product/personal-voice-erasure.md
 页面,REQ-G02,G02,个人声线采集,21,按计划采集、提交及中断处理已接入；实际采集门槛和目标设备待验,docs/product/personal-voice.md
 模块,CH-G02-01,G02,G02-M01 题号与采集进度；合格样本保存；题号递增，本流程示例10条；目标 G02；10条不是声线算法最低要求的保证,21,未实现或未验收,
 模块,CH-G02-02,G02,G02-M02 词语示范；点击扬声器；播放词语后允许录音；目标 G02；音频示范不能混入采集音轨,21,未实现或未验收,

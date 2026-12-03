@@ -1,6 +1,6 @@
 import { fetchChild } from "../child-context/contracts.ts";
 import { readChildMode } from "../child-workspace/session.ts";
-import { isList, isUuid, sameId } from "../grants/api/primitives.ts";
+import { isList, isPositiveInteger, isUuid, sameId } from "../grants/api/primitives.ts";
 import type { SessionMetadata } from "../account/contracts.ts";
 import type { DataOrigin } from "../consents/contracts.ts";
 import {
@@ -265,21 +265,28 @@ export async function confirmSample(
   workspace: Workspace,
   sample: Sample,
   previous: Sample | undefined,
+  collectionRevision: number,
   key: string,
   signal: AbortSignal,
 ) {
-  const guard = (value: unknown): value is { sample: Sample } =>
-    isObject(value) && isSample(value.sample);
+  const guard = (value: unknown): value is { sample: Sample; collectionRevision: number } =>
+    isObject(value) && isSample(value.sample) && isPositiveInteger(value.collectionRevision);
   const value = await request(`/samples/${sample.sampleId}/confirm`, guard, signal, {
     method: "POST",
     workspace,
     key,
-    body: { expectedRevision: sample.revision, replacesSampleId: previous?.sampleId },
+    body: {
+      expectedRevision: sample.revision,
+      expectedCollectionRevision: collectionRevision,
+      replacesSampleId: previous?.sampleId,
+    },
   });
   if (
     value.sample.childId !== workspace.childId ||
     value.sample.sampleId !== sample.sampleId ||
-    !value.sample.confirmed
+    value.sample.collectionId !== sample.collectionId ||
+    !value.sample.confirmed ||
+    ![collectionRevision, collectionRevision + 1].includes(value.collectionRevision)
   )
     throw invalid();
 }

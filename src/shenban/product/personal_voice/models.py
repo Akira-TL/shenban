@@ -35,6 +35,7 @@ class VoiceApproval(FrozenModel):
     speaker_verification_policy_ref: Reference
     approved_at: AwareDatetime
     expires_at: AwareDatetime
+    recognition_reuse_allowed: StrictBool = Field(default=False, exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def valid_dates(self) -> Self:

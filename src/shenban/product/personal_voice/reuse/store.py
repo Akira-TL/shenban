@@ -2,7 +2,7 @@ import sqlite3
 from uuid import UUID
 
 from shenban.product.errors import ProductError
-from shenban.product.personal_voice.reuse.models import ReusedSample
+from shenban.product.personal_voice.reuse.models import StoredReuse
 
 OPERATION_TOMBSTONES = """
 CREATE TABLE IF NOT EXISTS product_voice_reuse_operation_tombstones (
@@ -77,18 +77,18 @@ def require_operation(connection: sqlite3.Connection, actor: str, operation: UUI
         raise ProductError(404, "RESOURCE_NOT_FOUND", "本次声线复用操作已进入资料处置")
 
 
-def active(connection: sqlite3.Connection, collection: UUID) -> tuple[ReusedSample, ...]:
+def active(connection: sqlite3.Connection, collection: UUID) -> tuple[StoredReuse, ...]:
     rows = connection.execute(
         "SELECT snapshot_json FROM product_voice_sample_reuses "
         "WHERE collection_id=? AND state='active' ORDER BY item_id",
         (str(collection),),
     )
-    return tuple(ReusedSample.model_validate_json(row[0]) for row in rows)
+    return tuple(StoredReuse.model_validate_json(row[0]) for row in rows)
 
 
-def find(connection: sqlite3.Connection, reuse_id: UUID) -> ReusedSample | None:
+def find(connection: sqlite3.Connection, reuse_id: UUID) -> StoredReuse | None:
     row = connection.execute(
         "SELECT snapshot_json FROM product_voice_sample_reuses WHERE reuse_id=? AND state='active'",
         (str(reuse_id),),
     ).fetchone()
-    return ReusedSample.model_validate_json(row[0]) if row is not None else None
+    return StoredReuse.model_validate_json(row[0]) if row is not None else None

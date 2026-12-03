@@ -3,10 +3,13 @@ from datetime import datetime
 from uuid import UUID
 
 from shenban.product.child_workspace.access import ActivityAuthority
+from shenban.product.collections.plans.models import CollectionPlanVersion
+from shenban.product.collections.sample_quality.models import QualityPolicy
 from shenban.product.consents.issuance.models import VerifiedConsentEvidence
 from shenban.product.deletion_requests.whole_child import require_open
 from shenban.product.errors import ProductError
 from shenban.product.grants.consents import current_consents
+from shenban.product.personal_voice.models import VoiceApproval
 from shenban.product.recording_uploads.models import UploadBinding
 
 
@@ -61,3 +64,12 @@ def binding_matches(original: UploadBinding, current: UploadBinding) -> bool:
         )
         == current
     )
+
+
+def require_plan_policy(plan: CollectionPlanVersion, policy: QualityPolicy, approval: VoiceApproval) -> None:
+    if (
+        (plan.collection_plan_version_id, plan.data_origin) != (approval.plan_version_id, approval.data_origin)
+        or policy.sample_rate != approval.sample_rate
+        or approval.minimum_samples > len(plan.items)
+    ):
+        raise ProductError(503, "VOICE_POLICY_UNAVAILABLE", "采集计划、录音质量规则与获准声线服务的规格不一致。")

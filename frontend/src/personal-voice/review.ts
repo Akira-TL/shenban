@@ -1,16 +1,19 @@
 import {
   command,
   confirmSample,
+  invalid,
   readBuild,
   readCapture,
   readDirectory,
   readDraft,
   removeSample,
   submitBuild,
+  VoiceError,
 } from "./api.ts";
 import type { BuildPreview, Capture, Sample, VoiceJob } from "./contracts.ts";
-import { originalPath, readReuses, removeReuse } from "./reuse-api.ts";
+import { originalPath, removeReuse } from "./reuse-api.ts";
 import type { ReusedSample } from "./reuse-api.ts";
+import { readCurrentReuses } from "./reuse.ts";
 import { action, anchor, audioState, field, message, node, panel } from "./ui.ts";
 import type { Page } from "./ui.ts";
 
@@ -66,9 +69,19 @@ export async function renderReview(page: Page): Promise<void> {
     keys.set(identity, key);
     return key;
   };
-  signal.addEventListener("abort", () => clearTimeout(refreshTimer), { once: true });
+  page.onInterrupt(() => {
+    clearTimeout(refreshTimer);
+    refreshRequest?.abort();
+  });
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (!document.hidden && !editing && page.data.contains(records)) refreshInBackground();
+    },
+    { signal },
+  );
 
-  function inspect(sample: Sample, capture: Capture, replacesReuse: boolean): HTMLElement {
+  function inspect(sample: Sample, capture: Capture, replacesReuse: boolean | null): HTMLElement {
     const section = node("article", undefined, "voice-sample");
     const word = capture.plan.items.find((item) => item.itemId === sample.itemId);
     const label = word?.text ?? "采集录音";
@@ -99,7 +112,7 @@ export async function renderReview(page: Page): Promise<void> {
         }),
       ),
     );
-    if (sample.status === "accepted" && !sample.confirmed) {
+    if (sample.status === "accepted" && !sample.confirmed && replacesReuse !== null) {
       const replaced = capture.samples.find(
         (item) => item.itemId === sample.itemId && item.confirmed,
       );
@@ -108,13 +121,16 @@ export async function renderReview(page: Page): Promise<void> {
           replacesReuse ? "用新录音替换复用样本" : replaced ? "确认替换原样本" : "确认这条录音",
           (control) => {
             void mutate(async () => {
+              const revision = capture.collection.revision;
               await confirmSample(
                 workspace,
                 sample,
                 replaced,
-                operation(`confirm:${sample.sampleId}:${sample.revision}`),
+                revision,
+                operation(`confirm:${sample.sampleId}:${sample.revision}:${revision}`),
                 signal,
               );
+              signal.throwIfAborted();
               page.status.textContent = "采集样本已确认。";
             }, control);
           },
@@ -145,6 +161,7 @@ export async function renderReview(page: Page): Promise<void> {
           operation(`remove:${sample.sampleId}:${sample.revision}:${text}`),
           signal,
         );
+        signal.throwIfAborted();
         page.status.textContent = "样本已从本次采集移除。";
       }, submit);
     });
@@ -189,6 +206,7 @@ export async function renderReview(page: Page): Promise<void> {
           operation(`reuse-remove:${sample.reuseId}:${capture.collection.revision}:${text}`),
           signal,
         );
+        signal.throwIfAborted();
         page.status.textContent = "已移除这条复用关联。";
       }, submit);
     });
@@ -201,7 +219,7 @@ export async function renderReview(page: Page): Promise<void> {
     summary: BuildPreview | null,
     warning: string | null,
     reused: readonly ReusedSample[],
-    reuseKnown: boolean,
+    reuseWarning: string | null,
   ): void {
     const states = capture.samples.map(
       (sample) => `${sample.sampleId}:${sample.revision}:${sample.confirmed}`,
@@ -210,7 +228,7 @@ export async function renderReview(page: Page): Promise<void> {
       capture.collection.revision,
       states,
       reused.map((entry) => entry.reuseId),
-      reuseKnown,
+      reuseWarning,
     ]);
     const focused = Array.from(records.querySelectorAll("details")).find((details) =>
       details.contains(document.activeElement),
@@ -221,17 +239,23 @@ export async function renderReview(page: Page): Promise<void> {
       const confirmed = new Set([...capture.collection.confirmedItemIds, ...reuseItems]).size;
       records.replaceChildren(
         node("h2", "录音与质量"),
-        node("p", `${reuseKnown ? "已确认" : "已确认新录音"} ${confirmed} 条。`),
+        node("p", `${reuseWarning === null ? "已确认" : "已确认新录音"} ${confirmed} 条。`),
       );
-      if (!reuseKnown) records.append(node("p", "复用记录暂无法核对。"));
+      if (reuseWarning !== null)
+        records.append(
+          node("p", `复用记录暂无法核对。${reuseWarning}`),
+          action("重新核对复用记录", () => refreshInBackground()),
+        );
       const samples = [...capture.samples].sort(
         (first, second) =>
           Number(second.sampleId === page.sampleId) - Number(first.sampleId === page.sampleId),
       );
-      if (!samples.length && !reused.length && reuseKnown)
+      if (!samples.length && !reused.length && reuseWarning === null)
         records.append(node("p", "当前尚无已提交录音。"));
       for (const sample of samples)
-        records.append(inspect(sample, capture, reuseItems.has(sample.itemId)));
+        records.append(
+          inspect(sample, capture, reuseWarning === null ? reuseItems.has(sample.itemId) : null),
+        );
       for (const sample of reused) records.append(inspectReuse(sample, capture));
     }
     const summaryMarker = JSON.stringify([summary, warning]);
@@ -296,6 +320,7 @@ export async function renderReview(page: Page): Promise<void> {
                 operation(`build:${summary.collectionRevision}`),
                 signal,
               );
+              signal.throwIfAborted();
               page.status.textContent = `已登记任务，${jobLabel[job.status]}。`;
             }, control);
           },
@@ -316,13 +341,14 @@ export async function renderReview(page: Page): Promise<void> {
           operation(`${requested}:${job.jobId}:${job.revision}`),
           signal,
         );
+        signal.throwIfAborted();
         page.status.textContent = `${jobLabel[result.status]}。`;
       }, control);
     });
   }
 
   async function refresh(repeating: boolean): Promise<void> {
-    if (signal.aborted || !draft) return;
+    if (signal.aborted || document.hidden || editing || !draft) return;
     refreshRequest?.abort();
     const request = new AbortController();
     refreshRequest = request;
@@ -334,33 +360,50 @@ export async function renderReview(page: Page): Promise<void> {
       },
     );
     if (!capture || readSignal.aborted) return;
+    if (
+      capture.collection.collectionPlanVersionId !== draft.collectionPlanVersionId ||
+      capture.collection.consentId !== draft.consentId
+    )
+      throw invalid();
     let summary: BuildPreview | null = null;
     let warning: string | null = null;
     let reused: readonly ReusedSample[] = [];
-    let reuseKnown = true;
-    if (workspace.dataOrigin === "synthetic") {
-      try {
-        const receipt = await readReuses(workspace, capture.collection, readSignal);
-        reuseKnown = receipt.revision === capture.collection.revision;
-        if (reuseKnown) reused = receipt.samples;
-      } catch {
-        reuseKnown = false;
-      }
+    let reuseWarning: string | null = null;
+    try {
+      reused = await readCurrentReuses(workspace, capture.collection, readSignal);
+    } catch (error) {
+      if (readSignal.aborted) return;
+      reuseWarning = message(error);
     }
     try {
-      summary = await readBuild(workspace, capture, readSignal);
+      const result = await readBuild(workspace, capture, readSignal);
+      if (result.collectionRevision === capture.collection.revision) summary = result;
+      else warning = "采集批次已变化，请重新核对录音及生成条件。";
     } catch (error) {
       warning = message(error);
     }
-    if (editing || readSignal.aborted) return;
+    if (editing || readSignal.aborted || document.hidden) return;
     output = capture;
     build = summary;
-    show(capture, summary, warning, reused, reuseKnown);
+    show(capture, summary, warning, reused, reuseWarning);
     if (repeating) schedule();
+  }
+
+  function refreshInBackground(): void {
+    clearTimeout(refreshTimer);
+    void refresh(true).catch((error: unknown) => {
+      if (signal.aborted) return;
+      page.audio.stop();
+      page.status.textContent = message(error);
+      page.data.replaceChildren(
+        anchor("重新核对当前录音", page.link("review", { collectionId: draft!.collectionId })),
+      );
+    });
   }
 
   function schedule(): void {
     clearTimeout(refreshTimer);
+    if (signal.aborted || document.hidden || editing) return;
     const pending = output?.samples.some((sample) => sample.status === "quality_pending");
     const latest = build?.latestJob;
     if (
@@ -371,34 +414,25 @@ export async function renderReview(page: Page): Promise<void> {
       )
     )
       return;
-    refreshTimer = setTimeout(() => {
-      if (document.hidden) {
-        schedule();
-      } else {
-        void refresh(true).catch((error: unknown) => {
-          if (!signal.aborted) {
-            page.audio.stop();
-            page.status.textContent = message(error);
-            page.data.replaceChildren(
-              anchor(
-                "重新核对当前录音",
-                page.link("review", { collectionId: draft!.collectionId }),
-              ),
-            );
-          }
-        });
-      }
-    }, 3_000);
+    refreshTimer = setTimeout(refreshInBackground, 3_000);
   }
 
   async function mutate(write: () => Promise<void>, control: HTMLButtonElement): Promise<void> {
-    if (editing) return;
+    if (editing || signal.aborted) return;
     editing = true;
     clearTimeout(refreshTimer);
     refreshRequest?.abort();
     page.audio.stop();
     await page.run(async () => {
-      await write();
+      try {
+        await write();
+      } catch (error) {
+        if (error instanceof VoiceError && error.status === 409) {
+          editing = false;
+          await refresh(false).catch(() => {});
+        }
+        throw error;
+      }
       editing = false;
       await refresh(false);
     }, control);

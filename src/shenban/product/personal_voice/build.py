@@ -18,7 +18,7 @@ from shenban.product.grants.consents import current_consents
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.personal_voice import store
-from shenban.product.personal_voice.authority import binding_matches, no_consent, speaker_evidence
+from shenban.product.personal_voice.authority import binding_matches, no_consent, require_plan_policy, speaker_evidence
 from shenban.product.personal_voice.gateway import VoiceGateway, unavailable
 from shenban.product.personal_voice.models import (
     TERMINAL,
@@ -70,13 +70,7 @@ class VoiceBuilds:
         self, connection: sqlite3.Connection, plan: CollectionPlanVersion, gateway: VoiceGateway, now: datetime
     ) -> str:
         policy = self.samples.policies.require(connection, plan, now)
-        approval = gateway.approval
-        if (
-            (plan.collection_plan_version_id, plan.data_origin) != (approval.plan_version_id, approval.data_origin)
-            or policy.sample_rate != approval.sample_rate
-            or approval.minimum_samples > len(plan.items)
-        ):
-            raise ProductError(503, "VOICE_POLICY_UNAVAILABLE", "采集计划、录音质量规则与获准声线服务的规格不一致。")
+        require_plan_policy(plan, policy, gateway.approval)
         return policy.algorithm_version
 
     def select_sources(
@@ -177,7 +171,7 @@ class VoiceBuilds:
         authority = request_binding(connection, self.access, session, str(batch.child_id), "voice_synthesis")
         selected = self.select_sources(connection, batch, plan, authority, gateway.approval, algorithm, now)
         policy = self.samples.policies.require(connection, plan, now)
-        reuses = self.reuses.authorized(connection, session, scope, batch, policy, now)
+        reuses = self.reuses.authorized(connection, session, scope, batch, plan, policy, now, approval=gateway.approval)
         selected = self.with_reused_sources(connection, plan, selected, tuple(entry.sample for entry in reuses))
         return JobInput(
             approval=gateway.approval,
@@ -421,6 +415,10 @@ class VoiceBuilds:
         evidence = speaker_evidence(connection, authority, inputs.consent_id, now)
         if not gateway.active(now) or gateway.approval != inputs.approval:
             raise inputs_changed()
+        if inputs.approval.data_origin == "real":
+            active_gateway = VoiceGateway.configured()
+            if active_gateway is None or active_gateway.approval != inputs.approval:
+                raise inputs_changed()
         activity = authority.activity
         consents = current_consents(
             connection, activity.primary_guardian_id, activity.child_id, activity.data_origin, now
@@ -442,9 +440,12 @@ class VoiceBuilds:
         selected = self.select_sources(connection, batch, plan, inputs.authority, gateway.approval, algorithm, now)
         if inputs.reuses:
             policy = self.samples.policies.require(connection, plan, now)
+            targets = {item.item_id: item for item in plan.items}
             current = {
                 sample.reuse_id: (sample, original)
-                for sample, original in self.reuses.candidates_for_batch(connection, scope, batch, policy, now)
+                for sample, original in self.reuses.candidates_for_batch(
+                    connection, scope, batch, policy, now, approval=gateway.approval
+                )
             }
             used: list[ReusedSample] = []
             for reader in inputs.reuses:
@@ -452,7 +453,12 @@ class VoiceBuilds:
                 if entry is None or reader.recognition.session_id != inputs.authority.session_id:
                     raise inputs_changed()
                 sample, original = entry
-                self.reuses.originals.plan_item(connection, scope, identity, original)
+                if reader.approval_binding != sample.approval_binding:
+                    raise inputs_changed()
+                source_item = self.reuses.originals.plan_item(connection, scope, identity, original)
+                target = targets.get(sample.item_id)
+                if target is None or not self.reuses.originals.matches(source_item, target):
+                    raise inputs_changed()
                 self.reuses.originals.verified_reader(connection, original, reader, now)
                 used.append(sample)
             selected = self.with_reused_sources(connection, plan, selected, tuple(used))

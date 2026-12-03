@@ -51,6 +51,26 @@ def confirm(
                 "这段样本已经变化，请重新核对。",
                 current_revision=sample.revision,
             )
+        expected_collection = body.expected_collection_revision
+        if expected_collection is not None and batch.revision != expected_collection:
+            raise ProductError(
+                409, "REVISION_CONFLICT", "采集批次已变更，请重新核对有效样本。", current_revision=batch.revision
+            )
+        if expected_collection is None and batch.kind == "voice":
+            reuse_table = connection.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='product_voice_sample_reuses'"
+            ).fetchone()
+            if (
+                reuse_table is not None
+                and connection.execute(
+                    "SELECT 1 FROM product_voice_sample_reuses WHERE collection_id=? AND child_id=? "
+                    "AND item_id=? AND state='active'",
+                    (str(batch_id), str(batch.child_id), str(sample.item_id)),
+                ).fetchone()
+            ):
+                raise ProductError(
+                    409, "REVISION_CONFLICT", "替换复用样本前须核对采集批次。", current_revision=batch.revision
+                )
         selected = active_samples(connection, batch_id, now)
         prior = selected.get(sample.item_id)
         if prior == identifier and body.replaces_sample_id is None:
