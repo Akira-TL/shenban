@@ -25,17 +25,18 @@ def mount_organization_metrics(router: APIRouter, access: ProductAccess) -> None
         request: Request,
         response: Response,
         group_id: Annotated[UUID | None, Query(alias="groupId")] = None,
+        child_id: Annotated[UUID | None, Query(alias="childId")] = None,
         granularity: Granularity = "week",
         x_organization_id: Annotated[UUID | None, Header()] = None,
     ) -> ApiReply[OrganizationMetrics]:
         session = access.session(request)
         if organization_selection(request, x_organization_id) not in (None, str(org_id)):
             raise ProductError(403, "GRANT_DENIED", "所选机构与统计请求不一致。")
-        for field in ("groupId", "start", "end", "granularity"):
+        for field in ("groupId", "childId", "start", "end", "granularity"):
             if len(request.query_params.getlist(field)) > 1:
                 raise window_error(field, "同一查询字段只能提供一次。")
         for field, parsed in (("start", start), ("end", end)):
             if request.query_params.get(field) != parsed.isoformat():
                 raise window_error(field, "日期须使用 YYYY-MM-DD 格式。")
-        result = service.read(session, org_id, group_id, start, end, granularity)
+        result = service.read(session, org_id, group_id, start, end, granularity, child_id=child_id)
         return ApiReply(data=result, meta=response_meta(response, access.clock))

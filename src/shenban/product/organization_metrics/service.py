@@ -1,7 +1,7 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -151,9 +151,18 @@ class OrganizationMetricsService:
         start: date,
         end: date,
         granularity: Granularity,
+        *,
+        child_id: UUID | None = None,
     ) -> OrganizationMetrics:
         with self.transaction() as connection:
             scope = self.scope(connection, session, org_id, group_id)
+            if child_id is not None:
+                children = tuple(
+                    row for row in scope.children if row.child_id == child_id and "progress.read" in row.scopes
+                )
+                if not children:
+                    raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前班组内可读取的儿童训练进度")
+                scope = replace(scope, children=children)
             result = self.project(connection, scope, start, end, granularity, self.access.clock())
             self.access.identities.current_identity(connection, session, self.access.clock())
-            return result
+            return result.model_copy(update={"child_id": child_id})

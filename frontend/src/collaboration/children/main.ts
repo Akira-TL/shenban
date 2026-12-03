@@ -5,6 +5,7 @@ import "../../plans/style.css";
 import "./style.css";
 import { restoreSession } from "../../account/api.ts";
 import { isUuid, sameId } from "../../grants/api/primitives.ts";
+import { periodFor, type Period } from "../../parent-overview/contracts.ts";
 import { PlanError } from "../../plans/api.ts";
 import type { ChildSummary } from "../../plans/contracts.ts";
 import {
@@ -22,13 +23,13 @@ import {
   type ChildTarget,
   type Reading,
 } from "./api.ts";
-import { childrenPath, readAddress, type ChildrenAddress, type Dates } from "./routes.ts";
+import { childrenPath, readAddress, type ChildrenAddress } from "./routes.ts";
 import { ChildrenView, mayReadPlan, mayReadProgress } from "./view.ts";
 
 interface Scope {
   readonly orgId: string;
   readonly groupId: string | null;
-  readonly dates: Dates | null;
+  readonly period: Period;
   readonly signal: AbortSignal;
 }
 
@@ -176,7 +177,7 @@ async function choose(childId: string | null, direct = false): Promise<void> {
       view.showPlan(result);
       return result;
     });
-    const progress = readPart(() => readProgress(selected, active.dates, signal), signal).then(
+    const progress = readPart(() => readProgress(selected, active.period, signal), signal).then(
       (result) => {
         signal.throwIfAborted();
         view.showProgress(result);
@@ -316,7 +317,10 @@ async function load(): Promise<void> {
       return;
     }
     writeAddress({ ...address, orgId: org.orgId });
-    scope = { orgId: org.orgId, groupId, dates: address.dates ?? null, signal };
+    const period = address.dates
+      ? { ...address.dates, timezone: org.timezone }
+      : periodFor(30, org.today, org.timezone);
+    scope = { orgId: org.orgId, groupId, period, signal };
     view.showDirectory(true);
     view.status.textContent = "";
     void loadChildren(false, address.childId ?? null);

@@ -13,6 +13,7 @@ class OrganizationMetricBucket(ApiModel):
 class OrganizationMetrics(ApiModel):
     org_id: UUID
     group_id: UUID | None
+    child_id: UUID | None = None
     period: MetricPeriod
     granularity: Granularity
     authorized_child_count: int

@@ -7,12 +7,7 @@ import {
   isUuid,
   sameId,
 } from "../../grants/api/primitives.ts";
-import {
-  isOverview,
-  periodFor,
-  samePeriod,
-  type Overview,
-} from "../../parent-overview/contracts.ts";
+import { samePeriod, type Period } from "../../parent-overview/contracts.ts";
 import { PlanError, listPlans, request } from "../../plans/api.ts";
 import {
   isChildSummary,
@@ -22,7 +17,7 @@ import {
   type Plan,
 } from "../../plans/contracts.ts";
 import { readReports } from "../../professional-reports/api.ts";
-import type { Dates } from "./routes.ts";
+import { isOrganizationMetrics, type OrganizationMetrics } from "../overview/contracts.ts";
 
 interface Group {
   readonly groupId: string;
@@ -205,25 +200,29 @@ export async function readCurrentPlan(
 }
 
 export async function readProgress(
-  { orgId, childId }: ChildTarget,
-  dates: Dates | null,
+  { orgId, groupId, childId }: ChildTarget,
+  period: Period,
   signal: AbortSignal,
-): Promise<Pick<Overview, "period" | "metrics">> {
-  const query = dates ? `?${new URLSearchParams({ ...dates })}` : "";
-  const { data } = await request(`/children/${childId}/overview${query}`, orgId, signal);
-  if (!isOverview(data) || !sameId(data.childId, childId)) {
-    throw new PlanError("训练进度与所选儿童不一致。");
-  }
-  const { period, metrics } = data;
+): Promise<Pick<OrganizationMetrics, "period" | "metrics">> {
+  const query = new URLSearchParams({
+    start: period.start,
+    end: period.end,
+    childId,
+    granularity: "month",
+  });
+  if (groupId) query.set("groupId", groupId);
+  const { data } = await request(`/organizations/${orgId}/metrics?${query}`, orgId, signal);
   if (
-    !samePeriod(
-      period,
-      dates ? { ...dates, timezone: period.timezone } : periodFor(7, data.today, period.timezone),
-    )
+    !isOrganizationMetrics(data) ||
+    data.childId !== childId ||
+    !sameId(data.orgId, orgId) ||
+    data.groupId !== (groupId ?? null) ||
+    !samePeriod(data.period, period) ||
+    data.authorizedChildCount !== 1
   ) {
-    throw new PlanError("未能核对训练进度的统计日期。");
+    throw new PlanError("未能核对当前儿童、班组或训练统计周期。");
   }
-  return { period, metrics };
+  return { period: data.period, metrics: data.metrics };
 }
 
 export async function readSignedReports({ orgId, childId }: ChildTarget, signal: AbortSignal) {

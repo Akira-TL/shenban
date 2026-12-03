@@ -35,6 +35,7 @@ interface MetricBucket {
 export interface OrganizationMetrics extends MetricBucket {
   readonly orgId: string;
   readonly groupId: string | null;
+  readonly childId?: string | null;
   readonly granularity: Granularity;
   readonly authorizedChildCount: number;
   readonly inTrainingChildCount: number;
@@ -142,6 +143,7 @@ export function isOrganizationMetrics(value: unknown): value is OrganizationMetr
     !object(value) ||
     !isUuid(value.orgId) ||
     !nullable(value.groupId, isUuid) ||
+    (value.childId !== undefined && !nullable(value.childId, isUuid)) ||
     (value.granularity !== "day" &&
       value.granularity !== "week" &&
       value.granularity !== "month") ||

@@ -6,6 +6,7 @@ import "../therapist-assessments/style.css";
 import "./style.css";
 import "../professional-reports/export/style.css";
 import type { Membership } from "../account/contracts.ts";
+import { childrenPath, readAddress } from "../collaboration/children/routes.ts";
 import { isUuid, sameId } from "../grants/api/primitives.ts";
 import { PlanError } from "../plans/api.ts";
 import { control, statusText, workspacePath } from "../plans/navigation.ts";
@@ -52,6 +53,22 @@ function links(member: Membership | null, childId: string | null = null): void {
   brand.href = therapist ? home.href : "/account";
   back.href = brand.href;
   if (!source || source.origin !== location.origin || !childId || !orgId) return;
+  if (source.pathname === "/collaboration/children") {
+    try {
+      const previous = readAddress(source.search);
+      if (
+        previous.childId &&
+        previous.orgId &&
+        sameId(previous.childId, childId) &&
+        sameId(previous.orgId, orgId)
+      ) {
+        back.href = childrenPath(previous);
+      }
+    } catch {
+      back.href = brand.href;
+    }
+    return;
+  }
   if (source.pathname === "/therapist/reports") back.href = library.href;
   if (!therapist) return;
   if (source.pathname === "/therapist/children") back.href = directory.href;
