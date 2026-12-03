@@ -22,6 +22,13 @@ export default defineConfig({
         ),
         trainingPractice: fileURLToPath(new URL("./pages/practice/index.html", import.meta.url)),
         companion: fileURLToPath(new URL("./pages/companion/index.html", import.meta.url)),
+        rewardsOutfit: fileURLToPath(new URL("./pages/rewards-outfit/index.html", import.meta.url)),
+        rewardsShop: fileURLToPath(new URL("./pages/rewards-shop/index.html", import.meta.url)),
+        rewardsPreview: fileURLToPath(
+          new URL("./pages/rewards-preview/index.html", import.meta.url),
+        ),
+        rewardsBadges: fileURLToPath(new URL("./pages/rewards-badges/index.html", import.meta.url)),
+        rewardsBadge: fileURLToPath(new URL("./pages/rewards-badge/index.html", import.meta.url)),
         parentMessages: fileURLToPath(
           new URL("./pages/parent-messages/index.html", import.meta.url),
         ),

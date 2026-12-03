@@ -1,0 +1,386 @@
+import { errorMessage, isForbidden, RewardError, saveOutfit, snapshot } from "./api.ts";
+import { rewardPath } from "./context.ts";
+import { type Draft, removeDraft, wardrobeDraft, writeDraft } from "./draft.ts";
+import {
+  code,
+  type Item,
+  type RewardData,
+  sameSlots,
+  type Slots,
+  outfitCategories,
+} from "./models.ts";
+import {
+  button,
+  compatible,
+  describe,
+  dialog,
+  element,
+  filters,
+  itemArt,
+  link,
+  type PageView,
+  stage,
+} from "./view.ts";
+
+export function wardrobe(view: PageView, preview: boolean): void {
+  const { scope, root, back } = view;
+  let data = view.result.data;
+  let draft = wardrobeDraft(scope, data.outfit);
+  let slotFilter = "";
+  let message = "";
+  let busy = false;
+  let leaving = false;
+  let zoom = 1;
+
+  if (
+    preview &&
+    draft.key &&
+    data.outfit.revision > draft.base.revision &&
+    sameSlots(data.outfit.slots, draft.slots)
+  ) {
+    removeDraft();
+    location.replace(rewardPath("companion", scope.childId));
+    return;
+  }
+
+  function dirty(): boolean {
+    return !sameSlots(draft.slots, draft.base.slots);
+  }
+
+  function update(next: Slots): void {
+    draft = { base: draft.base, slots: next, category: draft.category };
+    writeDraft(scope, draft);
+  }
+
+  function equip(item: Item): void {
+    if (!item.assetId || !data.ownedItemIds.includes(item.itemId)) {
+      message = "这件装扮当前无法试穿。";
+    } else if (!compatible(item, draft.slots, data.items)) {
+      message = "这件装扮与当前搭配有冲突。你可以先移除冲突部位。";
+    } else {
+      update({ ...draft.slots, [item.slot]: item.itemId });
+      message = `正在试穿${item.name}。`;
+    }
+  }
+
+  if (preview) {
+    const url = new URL(location.href);
+    const selected = url.searchParams.getAll("itemId");
+    if (selected.length) {
+      const item =
+        selected.length === 1 && code(selected[0])
+          ? data.items.find((entry) => entry.itemId === selected[0])
+          : undefined;
+      if (item) equip(item);
+      else message = "这件装扮暂不可用。";
+      url.searchParams.delete("itemId");
+      history.replaceState(history.state, "", url.pathname + url.search);
+    }
+  }
+
+  function go(href: string): void {
+    leaving = true;
+    location.assign(href);
+  }
+
+  function internal(anchor: HTMLAnchorElement): HTMLAnchorElement {
+    anchor.addEventListener("click", (event) => {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      go(anchor.href);
+    });
+    return anchor;
+  }
+
+  const warn = (event: BeforeUnloadEvent): void => {
+    if (!leaving && !scope.signal.aborted && dirty()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  };
+  const listeners = new AbortController();
+  scope.signal.addEventListener("abort", () => listeners.abort(), { once: true });
+  window.addEventListener("beforeunload", warn, { signal: listeners.signal });
+  back.href = rewardPath(preview ? "outfit" : "companion", scope.childId);
+  back.addEventListener(
+    "click",
+    (event) => {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (busy) return;
+      if (preview || !dirty()) {
+        go(back.href);
+        return;
+      }
+      const modal = dialog(root, "保存这次搭配吗？", "你可以去预览并保存，也可以恢复之前的装扮。");
+      const actions = element("div", undefined, "rewards-actions");
+      actions.append(
+        button("去预览", () => go(rewardPath("preview", scope.childId)), "rewards-primary"),
+        button("放弃修改", () => {
+          removeDraft();
+          go(back.href);
+        }),
+        button("继续试穿", () => modal.close()),
+      );
+      modal.append(actions);
+      modal.showModal();
+    },
+    { signal: listeners.signal },
+  );
+
+  function chooseCategory(category: string): void {
+    draft = { ...draft, category };
+    slotFilter = "";
+    writeDraft(scope, draft);
+    render();
+  }
+
+  function itemButton(item: Item): HTMLButtonElement {
+    const selected = draft.slots[item.slot] === item.itemId;
+    const itemButton = button(
+      item.name,
+      () => {
+        equip(item);
+        render();
+        root.querySelector<HTMLElement>(`[data-item-id="${item.itemId}"]`)?.focus();
+      },
+      "rewards-item",
+    );
+    itemButton.dataset.itemId = item.itemId;
+    itemButton.setAttribute("aria-pressed", String(selected));
+    itemButton.disabled = !item.assetId || busy;
+    itemButton.prepend(itemArt(scope, item));
+    itemButton.append(
+      element("small", item.assetId ? (selected ? "已试穿" : item.slotName) : "暂不可试穿"),
+    );
+    return itemButton;
+  }
+
+  function controls(): HTMLElement {
+    const content = element("section", undefined, "rewards-panel");
+    content.append(
+      filters({ "": "全部", ...outfitCategories }, draft.category, chooseCategory, "装扮分类"),
+    );
+    const owned = data.items.filter(
+      (item) =>
+        data.ownedItemIds.includes(item.itemId) &&
+        (!draft.category || item.category === draft.category),
+    );
+    const foundSlots = Object.fromEntries(owned.map((item) => [item.slot, item.slotName]));
+    if (Object.keys(foundSlots).length > 1)
+      content.append(
+        filters(
+          { "": "所有部位", ...foundSlots },
+          slotFilter,
+          (slot) => {
+            slotFilter = slot;
+            render();
+          },
+          "装扮部位",
+        ),
+      );
+    const options = owned.filter((item) => !slotFilter || item.slot === slotFilter);
+    if (!options.length) {
+      content.append(
+        describe(
+          data.policyStatus === "unavailable"
+            ? "装扮规则和素材暂未开放。"
+            : "这个分类还没有可查看的已拥有装扮。",
+        ),
+      );
+    } else {
+      const actions = element("div", undefined, "rewards-actions");
+      for (const [delta, label] of [
+        [-1, "上一件"],
+        [1, "下一件"],
+      ] as const) {
+        const available = options.filter((item) => item.assetId);
+        const change = button(label, () => {
+          const current = available.findIndex((item) => draft.slots[item.slot] === item.itemId);
+          const index =
+            current < 0 && delta < 0
+              ? available.length - 1
+              : (current + delta + available.length) % available.length;
+          equip(available[index]);
+          render();
+          root.querySelector<HTMLElement>(`[data-item-id="${available[index].itemId}"]`)?.focus();
+        });
+        change.disabled = !available.length || busy;
+        actions.append(change);
+      }
+      const grid = element("div", undefined, "rewards-grid");
+      grid.append(...options.map(itemButton));
+      content.append(actions, grid);
+    }
+    if (data.ownedItemIds.some((id) => !data.items.some((item) => item.itemId === id))) {
+      content.append(describe("部分已拥有装扮暂时无法查看。"));
+    }
+    return content;
+  }
+
+  function rebase(keepEdits: boolean): void {
+    const next = { ...data.outfit.slots };
+    if (keepEdits) {
+      const changed = new Set([...Object.keys(draft.base.slots), ...Object.keys(draft.slots)]);
+      for (const slot of changed) {
+        if (draft.slots[slot] === draft.base.slots[slot]) continue;
+        if (Object.hasOwn(draft.slots, slot)) next[slot] = draft.slots[slot];
+        else delete next[slot];
+      }
+    }
+    draft = { base: data.outfit, slots: next, category: draft.category };
+    writeDraft(scope, draft);
+    message = keepEdits ? "已把这次改动放在最新搭配上。请再次核对预览。" : "已读取最新保存的搭配。";
+    render();
+  }
+
+  function rebasing(): HTMLElement {
+    const panel = element("section", undefined, "rewards-panel");
+    panel.append(element("h2", "已保存的搭配有变化"));
+    const latest = Object.entries(data.outfit.slots).map(([slot, id]) => {
+      const item = data.items.find((entry) => entry.itemId === id);
+      return item ? `${item.slotName} · ${item.name}` : `${slot} · 暂不可用`;
+    });
+    panel.append(describe(latest.length ? latest.join("、") : "最新搭配没有装备。"));
+    const actions = element("div", undefined, "rewards-actions");
+    actions.append(
+      button("在最新搭配上保留修改", () => rebase(true)),
+      button("使用最新搭配", () => rebase(false)),
+    );
+    panel.append(actions);
+    return panel;
+  }
+
+  async function submit(): Promise<void> {
+    if (busy || scope.signal.aborted) return;
+    busy = true;
+    const retry = !!draft.key;
+    const key = draft.key ?? crypto.randomUUID();
+    draft = { ...draft, key };
+    writeDraft(scope, draft);
+    message = "正在保存搭配…";
+    render();
+    try {
+      if (retry) {
+        const current = await snapshot(scope);
+        data = current.data;
+        const committed =
+          data.outfit.revision > draft.base.revision && sameSlots(data.outfit.slots, draft.slots);
+        if (committed) {
+          removeDraft();
+          go(rewardPath("companion", scope.childId));
+          return;
+        }
+      }
+      await saveOutfit(scope, { slots: draft.slots, expectedRevision: draft.base.revision }, key);
+      removeDraft();
+      go(rewardPath("companion", scope.childId));
+    } catch (error: unknown) {
+      if (scope.signal.aborted) return;
+      if (isForbidden(error)) {
+        view.fail(error);
+        return;
+      }
+      message =
+        error instanceof RewardError && error.status === 409
+          ? error.message
+          : `${errorMessage(error)} 搭配草稿仍在。`;
+      if (error instanceof RewardError && error.status === 409) {
+        try {
+          data = (await snapshot(scope)).data;
+        } catch (refreshError: unknown) {
+          if (!scope.signal.aborted && isForbidden(refreshError)) {
+            view.fail(refreshError);
+            return;
+          }
+        }
+      }
+    } finally {
+      busy = false;
+      if (!scope.signal.aborted && !leaving) render();
+    }
+  }
+
+  function render(): void {
+    root.replaceChildren();
+    const state = element("p", message, "rewards-live");
+    state.setAttribute("role", "status");
+    state.hidden = !message;
+    const artwork = stage(scope, data, draft.slots);
+    artwork.style.setProperty("--preview-scale", String(zoom));
+    root.append(artwork, state);
+    if (data.hasUnavailableEquipment && !dirty()) {
+      root.append(describe("有些已保存的装扮已无法显示，可以移除后重新保存。"));
+    }
+    if (!preview) {
+      root.append(controls());
+      const actions = element("div", undefined, "rewards-actions");
+      actions.append(
+        internal(link("查看完整搭配", "preview", scope, undefined, "rewards-primary")),
+        internal(link("去服饰商店", "shop", scope)),
+      );
+      if (dirty())
+        actions.append(
+          button("取消试穿", () => {
+            draft = { base: data.outfit, slots: data.outfit.slots, category: draft.category };
+            writeDraft(scope, draft);
+            message = "已恢复保存的搭配。";
+            render();
+          }),
+        );
+      root.append(actions);
+      return;
+    }
+    if (data.companionAssetId) {
+      const scale = element("input");
+      scale.type = "range";
+      scale.min = "1";
+      scale.max = "2";
+      scale.step = "0.1";
+      scale.value = String(zoom);
+      const value = element("output", `${zoom.toFixed(1)} 倍`);
+      const label = element("label", "放大二维预览", "rewards-zoom");
+      scale.addEventListener("input", () => {
+        zoom = Number(scale.value);
+        artwork.style.setProperty("--preview-scale", String(zoom));
+        value.value = `${zoom.toFixed(1)} 倍`;
+      });
+      label.append(scale, value);
+      root.append(label);
+    }
+    const panel = element("section", undefined, "rewards-panel");
+    panel.append(element("h2", "当前搭配"));
+    for (const [slot, id] of Object.entries(draft.slots)) {
+      const item = data.items.find((entry) => entry.itemId === id);
+      const row = element("div", undefined, "rewards-row");
+      row.append(element("span", item ? `${item.slotName} · ${item.name}` : "暂不可用的装扮"));
+      const remove = button("移除", () => {
+        const next = { ...draft.slots };
+        delete next[slot];
+        update(next);
+        message = "已从预览移除。";
+        render();
+      });
+      remove.setAttribute("aria-label", `移除${item?.name ?? slot}`);
+      remove.disabled = busy;
+      row.append(remove);
+      panel.append(row);
+    }
+    if (!Object.keys(draft.slots).length) panel.append(describe("还没有选择装扮。"));
+    root.append(panel);
+    const conflict = data.outfit.revision !== draft.base.revision;
+    if (conflict) root.append(rebasing());
+    const actions = element("div", undefined, "rewards-actions");
+    const save = button("保存装扮", () => void submit(), "rewards-primary");
+    save.disabled = busy || conflict || !dirty() || data.policyStatus === "unavailable";
+    const discard = button("放弃预览", () => {
+      removeDraft();
+      go(rewardPath("outfit", scope.childId));
+    });
+    discard.disabled = busy;
+    actions.append(save, discard);
+    root.append(actions);
+  }
+
+  render();
+}

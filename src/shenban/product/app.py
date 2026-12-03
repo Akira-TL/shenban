@@ -53,6 +53,7 @@ from shenban.product.recordings import mount_recording_media
 from shenban.product.recovery.lease import store_lease
 from shenban.product.recovery.ledger import initialize
 from shenban.product.reports.routes import mount_reports
+from shenban.product.rewards.routes import mount_rewards
 from shenban.product.scenes import mount_scenes
 from shenban.product.training_completion.routes import mount_training_completion
 from shenban.product.training_practice.routes import mount_training_practice
@@ -176,6 +177,7 @@ def mount_product(
     mount_recording_uploads(router, access)
     mount_expression_exports(router, access, records, reports)
     mount_deletion_requests(router, access)
+    mount_rewards(router, access)
     mount_playback(router, access, expressions)
     mount_recognition(router, access, recognition)
     initialize(settings)

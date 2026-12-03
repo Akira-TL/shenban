@@ -11,6 +11,7 @@ export function mountSceneNavigation(
   const book = byId<HTMLAnchorElement>("scene-books");
   const training = byId<HTMLAnchorElement>("scene-training");
   const companion = byId<HTMLAnchorElement>("scene-companion");
+  const growth = byId<HTMLAnchorElement>("scene-growth");
   const profile = byId("scene-profile");
   const back = byId<HTMLAnchorElement>("scene-profile-return");
   const talk = byId<HTMLAnchorElement>("scene-talk");
@@ -27,6 +28,8 @@ export function mountSceneNavigation(
     value?.childId ? `/training?${new URLSearchParams({ childId: value.childId })}` : null;
   const companionDestination = (value: SceneScope | null) =>
     value?.childId ? companionPath(value.childId) : null;
+  const growthDestination = (value: SceneScope | null) =>
+    value?.childId ? `/companion/badges?${new URLSearchParams({ childId: value.childId })}` : null;
 
   function setEntry(entry: HTMLAnchorElement, path: string | null): void {
     entry.setAttribute("aria-disabled", String(!path));
@@ -51,6 +54,7 @@ export function mountSceneNavigation(
     setEntry(voice, available ? home() + "#G01" : null);
     setEntry(training, available ? trainingPath(target) : null);
     setEntry(companion, available ? companionDestination(target) : null);
+    setEntry(growth, available ? growthDestination(target) : null);
     const destination = available ? booksPath(target) : null;
     if (destination) book.href = destination;
     else book.removeAttribute("href");
@@ -88,6 +92,14 @@ export function mountSceneNavigation(
       event.preventDefault();
       render();
       notice("请先核对当前儿童，再打开我的伙伴。");
+    }
+  });
+  growth.addEventListener("click", (event) => {
+    const destination = growthDestination(scope());
+    if (!idle() || !destination || growth.getAttribute("href") !== destination) {
+      event.preventDefault();
+      render();
+      notice("请先核对当前儿童，再打开成长记录。");
     }
   });
   recognition.addEventListener("click", (event) => {

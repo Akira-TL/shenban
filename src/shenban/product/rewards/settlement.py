@@ -1,0 +1,280 @@
+import sqlite3
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
+
+from shenban.product.child_workspace.access import ActivityAuthority
+from shenban.product.errors import ProductError
+from shenban.product.rewards.models import Badge, BadgeMetric, BadgeProgress, CelebrationEvent, Level, TrainingReward
+from shenban.product.rewards.policy import BadgeRule, LevelRule, RewardPolicy
+from shenban.product.rewards.store import Posting, Totals, outbox, post, totals
+
+COMPLETIONS = """
+FROM product_training_completions c
+JOIN product_outbox e ON e.event_id=c.completion_event_id AND e.event_type='training.completed'
+  AND e.child_id=c.child_id AND e.resource_id=c.training_session_id
+JOIN product_training_sessions s ON s.training_session_id=c.training_session_id
+  AND s.child_id=c.child_id AND s.status='completed'
+WHERE c.child_id=? AND c.ended_at>=? AND c.ended_at<=?
+"""
+EXPRESSIONS = """
+SELECT r.occurred_at,json_extract(v.snapshot_json,'$.sceneId') AS scene
+FROM product_expression_records r
+JOIN product_expression_sessions s ON s.session_id=r.session_id AND s.child_id=r.child_id AND s.actor_id=r.created_by
+JOIN product_expression_session_versions v ON v.session_id=s.session_id AND v.revision=1
+WHERE r.child_id=? AND s.family_id=? AND s.guardian_id=? AND s.service_consent_id=? AND s.data_origin=?
+  AND r.occurred_at>=? AND r.occurred_at<=?
+  AND NOT EXISTS (SELECT 1 FROM product_expression_record_deletions d WHERE d.record_id=r.record_id)
+  AND NOT EXISTS (SELECT 1 FROM product_data_deletion_expressions d WHERE d.record_id=r.record_id)
+"""
+BATCH_SIZE = 100
+
+
+def pending_training(
+    conn: sqlite3.Connection, child: str, policy: RewardPolicy, now: datetime, limit: int
+) -> list[sqlite3.Row]:
+    if policy.training is None:
+        return []
+    return conn.execute(
+        "SELECT c.completion_event_id,c.completed_on,c.task_instance_id,s.content_version_id "
+        + COMPLETIONS
+        + "AND NOT EXISTS (SELECT 1 FROM product_reward_processed_training p "
+        "WHERE p.child_id=c.child_id AND p.source_event_id=c.completion_event_id) "
+        "ORDER BY c.ended_at,c.completion_event_id LIMIT ?",
+        (child, policy.valid_from.timestamp(), now.timestamp(), limit),
+    ).fetchall()
+
+
+def training_reward(
+    conn: sqlite3.Connection, child: str, event: UUID, policy: RewardPolicy | None, now: datetime
+) -> TrainingReward:
+    source = conn.execute(
+        "SELECT c.ended_at,c.task_instance_id,s.content_version_id " + COMPLETIONS + " AND c.completion_event_id=?",
+        (child, -1e20, now.timestamp(), str(event)),
+    ).fetchone()
+    if source is None:
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "没有这次训练的完成事件")
+    entry = conn.execute(
+        "SELECT entry_id,delta,growth_delta FROM product_reward_ledger "
+        "WHERE child_id=? AND source_event_id=? AND kind='training'",
+        (child, str(event)),
+    ).fetchone()
+    if entry is not None:
+        return TrainingReward(
+            completion_event_id=event,
+            status="credited",
+            ledger_entry_id=entry["entry_id"],
+            stars=entry["delta"],
+            growth=entry["growth_delta"],
+        )
+    processed = conn.execute(
+        "SELECT outcome FROM product_reward_processed_training WHERE child_id=? AND source_event_id=?",
+        (child, str(event)),
+    ).fetchone()
+    if processed is not None:
+        return TrainingReward(completion_event_id=event, status=processed["outcome"])
+    if policy is None or policy.training is None or source["ended_at"] < policy.valid_from.timestamp():
+        return TrainingReward(completion_event_id=event, status="unavailable")
+    return TrainingReward(completion_event_id=event, status="pending")
+
+
+def settle_training(conn: sqlite3.Connection, child: str, policy: RewardPolicy, now: datetime) -> None:
+    rule = policy.training
+    if rule is None:
+        return
+    current = totals(conn, child)
+    prior_growth = current.growth
+    allowed_versions = {str(value) for value in rule.content_version_ids}
+    for row in pending_training(conn, child, policy, now, BATCH_SIZE):
+        identifier = row["completion_event_id"]
+        day = row["completed_on"]
+        outcome = "ineligible"
+        if row["content_version_id"] in allowed_versions and (row["task_instance_id"] or not rule.scheduled_only):
+            count = conn.execute(
+                "SELECT COUNT(*) FROM product_reward_ledger WHERE child_id=? AND activity_date=? AND kind='training'",
+                (child, day),
+            ).fetchone()[0]
+            outcome = "daily_limit"
+            if count < rule.max_awards_per_day:
+                event = Posting(UUID(identifier), "training", rule.stars, rule.growth, day)
+                current = post(conn, child, policy, event, current, now)
+                outcome = "awarded"
+        conn.execute(
+            "INSERT INTO product_reward_processed_training "
+            "(child_id,source_event_id,rule_version_id,outcome) VALUES (?,?,?,?)",
+            (child, identifier, policy.version, outcome),
+        )
+    crossed = [rule for rule in policy.levels if prior_growth < rule.minimum_growth <= current.growth]
+    if crossed:
+        add_celebration(conn, child, policy, "level", str(crossed[-1].level), policy.version, now)
+
+
+def longest_streak(days: set[date]) -> int:
+    longest = current = 0
+    previous: date | None = None
+    for day in sorted(days):
+        current = current + 1 if previous and day - previous == timedelta(days=1) else 1
+        longest = max(longest, current)
+        previous = day
+    return longest
+
+
+def badge_metrics(
+    conn: sqlite3.Connection, scope: ActivityAuthority, policy: RewardPolicy, now: datetime
+) -> dict[BadgeMetric, int]:
+    if policy.badge_evidence_from is None:
+        return {}
+    start, end = policy.badge_evidence_from.timestamp(), now.timestamp()
+    active_metrics = {condition.metric for badge in policy.badges for condition in badge.conditions}
+    values: dict[BadgeMetric, int] = {}
+    child = scope.activity
+    zone = ZoneInfo(child.timezone)
+    if active_metrics & {"training_completions", "training_streak_days", "distinct_training_contents"}:
+        rows = conn.execute(
+            "SELECT c.ended_at,s.content_version_id " + COMPLETIONS, (child.child_id, start, end)
+        ).fetchall()
+        values["training_completions"] = len(rows)
+        values["training_streak_days"] = longest_streak(
+            {datetime.fromtimestamp(row["ended_at"], zone).date() for row in rows}
+        )
+        values["distinct_training_contents"] = len({row["content_version_id"] for row in rows})
+    if active_metrics & {"confirmed_expressions", "expression_streak_days", "distinct_expression_scenes"}:
+        rows = conn.execute(
+            EXPRESSIONS,
+            (
+                child.child_id,
+                child.family_id,
+                child.primary_guardian_id,
+                scope.consent_id,
+                child.data_origin,
+                start,
+                end,
+            ),
+        ).fetchall()
+        values["confirmed_expressions"] = len(rows)
+        values["expression_streak_days"] = longest_streak(
+            {datetime.fromtimestamp(row["occurred_at"], zone).date() for row in rows}
+        )
+        values["distinct_expression_scenes"] = len({row["scene"] for row in rows if row["scene"]})
+    return values
+
+
+def conditions(badge: BadgeRule, values: dict[BadgeMetric, int]) -> tuple[BadgeProgress, ...]:
+    return tuple(
+        BadgeProgress(
+            condition_id=rule.condition_id,
+            label=rule.label,
+            metric=rule.metric,
+            current=values.get(rule.metric),
+            target=rule.target,
+        )
+        for rule in badge.conditions
+    )
+
+
+def add_celebration(
+    conn: sqlite3.Connection, child: str, policy: RewardPolicy, kind: str, resource: str, version: str, now: datetime
+) -> UUID | None:
+    identifier = uuid4()
+    saved = conn.execute(
+        "INSERT INTO product_reward_celebrations "
+        "(celebration_id,child_id,kind,resource_id,rule_version_id,unlocked_at) "
+        "VALUES (?,?,?,?,?,?) ON CONFLICT(child_id,kind,resource_id,rule_version_id) DO NOTHING",
+        (str(identifier), child, kind, resource, version, now.timestamp()),
+    )
+    if not saved.rowcount:
+        return None
+    event = "rewards.badge_unlocked" if kind == "badge" else "rewards.level_reached"
+    outbox(
+        conn,
+        child,
+        identifier,
+        event,
+        1,
+        now,
+        CelebrationEvent(
+            policy_version=policy.version,
+            celebration_id=identifier,
+        ),
+    )
+    return identifier
+
+
+def settle_badges(conn: sqlite3.Connection, scope: ActivityAuthority, policy: RewardPolicy, now: datetime) -> None:
+    values = badge_metrics(conn, scope, policy, now)
+    child = scope.activity.child_id
+    for badge in policy.badges:
+        if not all(values[condition.metric] >= condition.target for condition in badge.conditions):
+            continue
+        celebration = add_celebration(conn, child, policy, "badge", badge.badge_id, badge.rule_version_id, now)
+        if celebration is not None:
+            conn.execute(
+                "INSERT INTO product_reward_badges (child_id,badge_id,rule_version_id,definition_json,celebration_id) "
+                "VALUES (?,?,?,?,?)",
+                (child, badge.badge_id, badge.rule_version_id, badge.model_dump_json(), str(celebration)),
+            )
+
+
+def badge_views(
+    conn: sqlite3.Connection, scope: ActivityAuthority, policy: RewardPolicy | None, now: datetime
+) -> tuple[Badge, ...]:
+    child = scope.activity.child_id
+    rows = conn.execute(
+        "SELECT b.*,c.unlocked_at,c.seen_at FROM product_reward_badges b JOIN product_reward_celebrations c "
+        "ON c.child_id=b.child_id AND c.celebration_id=b.celebration_id "
+        "WHERE b.child_id=? ORDER BY c.unlocked_at DESC,b.badge_id,b.rule_version_id",
+        (child,),
+    ).fetchall()
+    earned = {(row["badge_id"], row["rule_version_id"]): row for row in rows}
+    views: list[Badge] = []
+    represented: set[tuple[str, str]] = set()
+    if policy is not None:
+        values = badge_metrics(conn, scope, policy, now)
+        for badge in policy.badges:
+            row = earned.get((badge.badge_id, badge.rule_version_id))
+            views.append(badge_view(badge, conditions(badge, values), row, retired=False))
+            represented.add((badge.badge_id, badge.rule_version_id))
+    for row in rows:
+        if (row["badge_id"], row["rule_version_id"]) not in represented:
+            badge = BadgeRule.model_validate_json(row["definition_json"])
+            views.append(badge_view(badge, conditions(badge, {}), row, retired=True))
+    return tuple(views)
+
+
+def badge_view(
+    badge: BadgeRule, progress: tuple[BadgeProgress, ...], row: sqlite3.Row | None, *, retired: bool
+) -> Badge:
+    return Badge(
+        badge_id=badge.badge_id,
+        rule_version_id=badge.rule_version_id,
+        name=badge.name,
+        description=badge.description,
+        category=badge.category,
+        asset_id=badge.asset_id if not retired else None,
+        conditions=progress,
+        unlocked_at=datetime.fromtimestamp(row["unlocked_at"], UTC) if row else None,
+        celebration_id=row["celebration_id"] if row and row["seen_at"] is None and not retired else None,
+        retired=retired,
+    )
+
+
+def level_view(conn: sqlite3.Connection, child: str, policy: RewardPolicy | None, current: Totals) -> Level | None:
+    if policy is None or not policy.levels:
+        return None
+    levels: tuple[LevelRule, ...] = policy.levels
+    index = max(index for index, level in enumerate(levels) if level.minimum_growth <= current.growth)
+    level = levels[index]
+    following = levels[index + 1] if index + 1 < len(levels) else None
+    celebration = conn.execute(
+        "SELECT celebration_id FROM product_reward_celebrations WHERE child_id=? AND kind='level' AND resource_id=? "
+        "AND rule_version_id=? AND seen_at IS NULL",
+        (child, str(level.level), policy.version),
+    ).fetchone()
+    return Level(
+        level=level.level,
+        name=level.name,
+        growth=current.growth,
+        minimum_growth=level.minimum_growth,
+        next_growth=following.minimum_growth if following else None,
+        celebration_id=celebration["celebration_id"] if celebration else None,
+    )

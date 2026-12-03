@@ -1,0 +1,169 @@
+import { claim, isForbidden } from "./api.ts";
+import { rewardPath } from "./context.ts";
+import { badgeCategories, type Badge, code, type Condition } from "./models.ts";
+import {
+  art,
+  describe,
+  element,
+  filters,
+  formatDay,
+  link,
+  type PageView,
+  progress,
+} from "./view.ts";
+
+const groups = { "": "全部", ...badgeCategories };
+
+function state(badge: Badge): string {
+  if (badge.retired) return "◆ 已获得 · 历史版本";
+  return badge.unlockedAt ? "◆ 已获得" : "◇ 未获得";
+}
+
+function badgeArt(view: PageView, badge: Badge): HTMLElement {
+  const face = element("div", undefined, "rewards-badge-art");
+  const icon = element("span", badge.unlockedAt ? "◆" : "◇");
+  icon.setAttribute("aria-hidden", "true");
+  if (badge.assetId) {
+    icon.className = "rewards-art-fallback";
+    face.append(icon, art(view.scope, badge.assetId));
+  } else {
+    face.append(icon);
+  }
+  return face;
+}
+
+function currentCategory(): string {
+  const selections = new URLSearchParams(location.search).getAll("category");
+  return selections.length === 1 && Object.hasOwn(groups, selections[0]) ? selections[0] : "";
+}
+
+export function wall(view: PageView): void {
+  const { scope, result, root, back } = view;
+  back.href = rewardPath("companion", scope.childId);
+  let category = currentCategory();
+
+  function render(): void {
+    root.replaceChildren();
+    const awarded = new Set(
+      result.data.badges.filter((badge) => badge.unlockedAt).map((badge) => badge.badgeId),
+    ).size;
+    const configured = result.data.badges.some((badge) => !badge.retired);
+    if (configured || awarded) {
+      root.append(element("p", `已获得 ${awarded} 枚勋章`, "rewards-balance"));
+    }
+    root.append(
+      filters(
+        groups,
+        category,
+        (next) => {
+          category = next;
+          history.replaceState(
+            history.state,
+            "",
+            rewardPath("badges", scope.childId, { category }),
+          );
+          render();
+        },
+        "勋章分类",
+      ),
+    );
+    const badges = result.data.badges.filter((badge) => !category || badge.category === category);
+    if (!badges.length) {
+      root.append(describe(configured ? "这个分类还没有勋章。" : "勋章规则暂未开放。"));
+      return;
+    }
+    const grid = element("div", undefined, "rewards-grid");
+    for (const badge of badges) {
+      const card = link(
+        badge.name,
+        "badge",
+        scope,
+        {
+          badgeId: badge.badgeId,
+          ruleVersionId: badge.ruleVersionId,
+          category,
+        },
+        "rewards-item rewards-medal",
+      );
+      card.prepend(badgeArt(view, badge));
+      card.append(element("small", state(badge)));
+      grid.append(card);
+    }
+    root.append(grid);
+  }
+
+  render();
+}
+
+function nextAction(view: PageView, condition: Condition): HTMLElement {
+  const expression = condition.metric.includes("expression");
+  const node = element("a", expression ? "去对话" : "去训练", "rewards-button");
+  node.href = `${expression ? "/" : "/training"}?${new URLSearchParams({ childId: view.scope.childId })}`;
+  return node;
+}
+
+export function detail(view: PageView): void {
+  const { scope, result, back, root } = view;
+  const category = currentCategory();
+  back.href = rewardPath("badges", scope.childId, { category });
+  const query = new URLSearchParams(location.search);
+  const ids = query.getAll("badgeId");
+  const versions = query.getAll("ruleVersionId");
+  const badge =
+    ids.length === 1 && code(ids[0]) && versions.length <= 1
+      ? result.data.badges.find(
+          (item) =>
+            item.badgeId === ids[0] &&
+            (versions.length === 0 || item.ruleVersionId === versions[0]),
+        )
+      : undefined;
+  if (!badge) {
+    root.append(
+      describe("这枚勋章当前不可查看。"),
+      link("返回勋章墙", "badges", scope, { category }),
+    );
+    return;
+  }
+  const display = element("section", undefined, "rewards-badge-display");
+  display.append(badgeArt(view, badge), element("h2", badge.name), element("p", state(badge)));
+  if (badge.unlockedAt) {
+    const stamp = element("time", formatDay(badge.unlockedAt, result.data.timezone));
+    stamp.dateTime = badge.unlockedAt;
+    const date = element("p", "获得日期 ");
+    date.append(stamp);
+    display.append(date);
+  }
+  const celebration = element("p", "", "rewards-celebration");
+  celebration.setAttribute("role", "status");
+  display.append(celebration, element("p", badge.description));
+  root.append(display);
+  const conditions = element("section", undefined, "rewards-panel");
+  conditions.append(element("h2", "获得条件"));
+  if (badge.retired) conditions.append(describe("该版本的勋章已停止解锁。"));
+  for (const condition of badge.conditions) {
+    const block = element("div", undefined, "rewards-condition");
+    const title = element("p", condition.label);
+    block.append(title);
+    if (condition.current === null) {
+      block.append(element("p", `目标 ${condition.target}，当前进度不可用`));
+    } else {
+      const reached = condition.current >= condition.target;
+      block.append(progress(condition.label, condition.current, condition.target));
+      block.append(element("p", `当前进度 ${condition.current} / ${condition.target}`));
+      if (!reached && !badge.unlockedAt) block.append(nextAction(view, condition));
+    }
+    conditions.append(block);
+  }
+  root.append(conditions, link("返回勋章墙", "badges", scope, { category }));
+  if (badge.celebrationId) {
+    void claim(scope, badge.celebrationId)
+      .then((show) => {
+        if (!show || scope.signal.aborted) return;
+        celebration.textContent = "新勋章已点亮！";
+        display.classList.add("rewards-celebrate");
+      })
+      .catch((error: unknown) => {
+        if (!scope.signal.aborted && isForbidden(error)) view.fail(error);
+      });
+  }
+}

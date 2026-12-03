@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3f5ff" />
+    <title>我的勋章墙 · 声伴</title>
+  </head>
+  <body class="rewards-body">
+    <main class="rewards-shell" data-reward-page="badges" aria-labelledby="reward-title">
+      <header class="rewards-header">
+        <a id="reward-back" class="rewards-button" href="/companion">返回</a>
+        <h1 id="reward-title">我的勋章墙</h1>
+        <button id="reward-refresh" type="button" class="rewards-button">刷新</button>
+      </header>
+      <p id="reward-state" class="rewards-state" role="status">正在核对儿童模式…</p>
+      <a id="reward-activate" class="rewards-button" href="/children" hidden>打开孩子管理</a>
+      <div id="reward-content" class="rewards-content" hidden></div>
+    </main>
+    <script type="module" src="/src/rewards/main.ts"></script>
+  </body>
+</html>

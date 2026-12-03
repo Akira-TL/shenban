@@ -1,0 +1,145 @@
+import { boundChild } from "../practice/api/transport.ts";
+import { claim, errorMessage, isForbidden, snapshot } from "./api.ts";
+import { type RewardSnapshot, startRewardPage } from "./context.ts";
+import { describe, button, element, formatDay, link, progress, stage } from "./view.ts";
+import "./style.css";
+
+const rewards = document.getElementById("companion-rewards");
+const appearance = document.getElementById("companion-appearance");
+const original = document.getElementById("companion-brand");
+const refresh = document.getElementById("companion-refresh");
+
+if (rewards && appearance && original && refresh) {
+  mount(rewards, appearance, original, refresh);
+}
+
+function mount(
+  rewards: HTMLElement,
+  appearance: HTMLElement,
+  original: HTMLElement,
+  refresh: HTMLElement,
+): void {
+  function reset(): void {
+    rewards.replaceChildren();
+    rewards.hidden = true;
+    appearance.replaceChildren();
+    appearance.hidden = true;
+    original.hidden = false;
+  }
+
+  function failed(error: unknown): void {
+    reset();
+    if (isForbidden(error)) return;
+    const status = describe(errorMessage(error));
+    status.setAttribute("role", "status");
+    rewards.append(status);
+    rewards.hidden = false;
+  }
+
+  const reload = startRewardPage(
+    "companion",
+    reset,
+    (scope, result, retry) => {
+      const { data } = result;
+      const navigation = element("nav", undefined, "rewards-actions");
+      navigation.setAttribute("aria-label", "伙伴与成长");
+      navigation.append(
+        link("伙伴装扮", "outfit", scope, undefined, "rewards-primary"),
+        link("勋章墙", "badges", scope),
+      );
+      const title = element("h2", "成长记录");
+      const greeting = data.trainingCompletedToday
+        ? "今天的练习已经记下来了。你可以看看训练足迹。"
+        : "今天想练习时，可以从今日任务开始。";
+      rewards.append(title, element("p", greeting, "rewards-greeting"), navigation);
+      if (data.companionAssetId) {
+        appearance.append(stage(scope, data, data.outfit.slots));
+        appearance.hidden = false;
+        original.hidden = true;
+      }
+      if (data.policyStatus === "unavailable") {
+        rewards.append(describe("伙伴奖励规则暂未开放。今日任务和训练足迹仍可查看。"));
+      } else if (data.level) {
+        const level = element("section", undefined, "rewards-panel");
+        level.append(element("h3", `${data.level.name} · ${data.level.level} 级`));
+        const { nextGrowth, growth, minimumGrowth, celebrationId } = data.level;
+        level.append(
+          element(
+            "p",
+            nextGrowth === null ? `成长值 ${growth}` : `成长值 ${growth} / ${nextGrowth}`,
+          ),
+        );
+        if (nextGrowth !== null)
+          level.append(
+            progress("本级成长进度", growth - minimumGrowth, nextGrowth - minimumGrowth),
+          );
+        rewards.append(level);
+        if (celebrationId) {
+          void claim(scope, celebrationId)
+            .then((show) => {
+              if (!show || scope.signal.aborted) return;
+              const message = element("p", "伙伴升到新等级了！", "rewards-celebration");
+              message.setAttribute("role", "status");
+              level.classList.add("rewards-celebrate");
+              level.append(message);
+            })
+            .catch((error: unknown) => {
+              if (!scope.signal.aborted && isForbidden(error)) failed(error);
+            });
+        }
+      } else {
+        rewards.append(describe("等级规则暂未开放。"));
+      }
+      if (data.balance !== null)
+        rewards.append(element("p", `星星余额 ${data.balance}`, "rewards-balance"));
+      if (data.settlementPending)
+        rewards.append(describe("还有训练奖励待同步。"), button("继续同步", retry));
+      if (data.ledger.length) {
+        const details = element("details", undefined, "rewards-panel");
+        details.append(element("summary", "查看星星与成长流水"));
+        const list = element("ul", undefined, "rewards-ledger");
+        const feedback = element("p", "", "rewards-live");
+        feedback.setAttribute("role", "status");
+        let cursor = result.cursor;
+        function append(next: RewardSnapshot): void {
+          for (const entry of next.data.ledger) {
+            const day = formatDay(entry.createdAt, data.timezone);
+            const action = entry.kind === "exchange" ? "装扮兑换" : "训练奖励";
+            const stars = entry.delta ? ` · ${entry.delta > 0 ? "+" : ""}${entry.delta} 星星` : "";
+            const growth = entry.growthDelta ? ` · +${entry.growthDelta} 成长值` : "";
+            list.append(element("li", `${day} · ${action}${stars}${growth}`));
+          }
+        }
+        const more = button("查看更多", () => {
+          if (!cursor || more.disabled) return;
+          more.disabled = true;
+          feedback.textContent = "正在读取…";
+          void snapshot(scope, cursor)
+            .then(async (next) => {
+              await boundChild(scope.signal, scope);
+              if (scope.signal.aborted) return;
+              append(next);
+              cursor = next.cursor;
+              more.hidden = !cursor;
+              feedback.textContent = cursor ? "已加载更多记录。" : "已显示全部记录。";
+            })
+            .catch((error: unknown) => {
+              if (scope.signal.aborted) return;
+              if (isForbidden(error)) failed(error);
+              else feedback.textContent = errorMessage(error);
+            })
+            .finally(() => {
+              more.disabled = false;
+            });
+        });
+        more.hidden = !cursor;
+        append(result);
+        details.append(list, more, feedback);
+        rewards.append(details);
+      }
+      rewards.hidden = false;
+    },
+    failed,
+  );
+  refresh.addEventListener("click", reload);
+}

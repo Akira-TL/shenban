@@ -60,8 +60,22 @@
             </div>
           </dl>
         </div>
-        <img src="/assets/brand/companion.png" width="1536" height="1024" alt="" />
+        <img
+          id="companion-brand"
+          src="/assets/brand/companion.png"
+          width="1536"
+          height="1024"
+          alt=""
+        />
+        <div id="companion-appearance" hidden></div>
       </section>
+
+      <section
+        id="companion-rewards"
+        class="companion-section"
+        aria-label="成长记录"
+        hidden
+      ></section>
 
       <section
         id="companion-tasks"
@@ -92,5 +106,6 @@
       </section>
     </main>
     <script type="module" src="/src/companion/main.ts"></script>
+    <script type="module" src="/src/rewards/companion.ts"></script>
   </body>
 </html>
