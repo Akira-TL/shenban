@@ -9,7 +9,7 @@ from uuid import UUID
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import IdentityView
-from shenban.product.report_authority.models import SYNTHETIC_PROVIDER, ReportAction, ReportApprovals
+from shenban.product.report_authority.models import SYNTHETIC_PROVIDER, ApprovalModel, ReportAction, ReportApprovals
 
 MAX_APPROVALS_BYTES = 1024 * 1024
 
@@ -26,26 +26,33 @@ def _reject_duplicate_fields(pairs: list[tuple[str, object]]) -> None:
         raise ValueError("审批材料的 JSON 对象不能包含重复字段")
 
 
-def load_approvals(path: Path | None) -> ReportApprovals:
-    if path is None:
-        raise ValueError("未设置 SHENBAN_REPORT_APPROVALS_PATH")
+def load_approval_document[Document: ApprovalModel](path: Path, model: type[Document]) -> Document:
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
-    with os.fdopen(descriptor, "rb") as stream:
-        info = os.fstat(stream.fileno())
+    try:
+        info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_APPROVALS_BYTES:
             raise ValueError("审批材料须为非空普通文件，且大小不超过 1 MiB")
         if info.st_uid not in (0, os.geteuid()):
             raise ValueError("审批文件须由服务账户或系统管理员持有")
         if info.st_mode & (stat.S_IWGRP | stat.S_IRWXO) or not info.st_mode & (stat.S_IRUSR | stat.S_IRGRP):
             raise ValueError("审批文件须允许所有者或所属组读取，禁止组写入及其他用户访问")
-        payload = stream.read(MAX_APPROVALS_BYTES + 1)
-        if len(payload) != info.st_size or os.fstat(stream.fileno()).st_ctime_ns != info.st_ctime_ns:
+        with os.fdopen(descriptor, "rb", closefd=False) as stream:
+            payload = stream.read(MAX_APPROVALS_BYTES + 1)
+        if len(payload) != info.st_size or os.fstat(descriptor).st_ctime_ns != info.st_ctime_ns:
             raise ValueError("审批文件在读取过程中发生变化")
+    finally:
+        os.close(descriptor)
     try:
         json.loads(payload.decode("utf-8"), object_pairs_hook=_reject_duplicate_fields)
-        return ReportApprovals.model_validate_json(payload)
+        return model.model_validate_json(payload)
     except (UnicodeError, RecursionError, OverflowError):
         raise ValueError("审批材料须使用 UTF-8 JSON 及可表示的带时区时间") from None
+
+
+def load_approvals(path: Path | None) -> ReportApprovals:
+    if path is None:
+        raise ValueError("未设置 SHENBAN_REPORT_APPROVALS_PATH")
+    return load_approval_document(path, ReportApprovals)
 
 
 def _denied() -> ProductError:
