@@ -331,10 +331,10 @@
 补充状态,C01-S1,C01,交流场景；选择当前场景，声伴会提供相关的常用表达。；日常交流 / 在学校 / 在家里 / 去购物；去医院 / 在公园 / 乘坐交通 / 就餐；新增场景：填写名称和常用表达；选择后回到首页，不自动录音或播报；使用此场景 → C01；取消,07,实现并通过隔离浏览器与真实接口验证,docs/product/expression-scenes-page.md
 补充状态,C01-S3,C01,新增交流场景；用熟悉的名字，让表达更轻松。；场景名称；常用表达（每行一条）；仅保存为本人的场景；不自动共享；保存场景 → C01-S1；取消,07,实现并通过隔离浏览器与真实接口验证,docs/product/expression-scenes-page.md
 页面,REQ-C02,C02,正在录音,08,隔离浏览器已实测采样、取消、提交和进入识别；目标真机待验,docs/product/child-recording-page.md
-模块,CH-C02-01,C02,C02-M01 录音状态与计时；按住进入；计时从0开始，按真实输入驱动；目标 C02；演示动画不代表真实麦克风在工作,08,未实现或未验收,
-模块,CH-C02-02,C02,C02-M02 实时音量波形；收到音频帧；波形高度随幅值变化；目标 C02；静音显示低幅并提示,08,未实现或未验收,
-模块,CH-C02-03,C02,C02-M03 松开结束；松开指针/结束按钮；停止收音并提交识别；目标 C03；触摸与键盘均有开始/结束替代,08,未实现或未验收,
-模块,CH-C02-04,C02,C02-M04 取消与中断（补充）；上滑取消或系统中断；丢弃未提交片段，回待录音；目标 C02-S2；录音时导航切换需先确认丢弃,08,未实现或未验收,
+模块,CH-C02-01,C02,C02-M01 录音状态与计时；按住进入；计时从0开始，按真实输入驱动；目标 C02；演示动画不代表真实麦克风在工作,08,手机采音计时从实际收到的音频帧更新。外设按签名启停回执显示状态，实时设备遥测仍待对接。,frontend/src/recording-upload/flow.ts、view.ts；docs/product/device-capture.md
+模块,CH-C02-02,C02,C02-M02 实时音量波形；收到音频帧；波形高度随幅值变化；目标 C02；静音显示低幅并提示,08,手机端按实际帧幅值显示波形，低幅给出贴近麦克风提示。外设实时波形需实际能力和音量数据。,frontend/src/recording-upload/view.ts；docs/product/device-capture.md
+模块,CH-C02-03,C02,C02-M03 松开结束；松开指针/结束按钮；停止收音并提交识别；目标 C03；触摸与键盘均有开始/结束替代,08,按住松开、点按及键盘均可结束手机采音，明确提交后读取真实处理回执并进入识别。外设关联物理停录回执，真机待验。,frontend/src/recording-upload/index.ts、flow.ts；docs/product/recording-uploads.md
+模块,CH-C02-04,C02,C02-M04 取消与中断（补充）；上滑取消或系统中断；丢弃未提交片段，回待录音；目标 C02-S2；录音时导航切换需先确认丢弃,08,上滑取消、系统中断和离开处理回收本机音轨，无权及取消片段不进入识别。外设离开请求停录和丢弃，物理结果仍以回执为准。,frontend/src/recording-upload/hold.ts、index.ts；docs/product/device-capture.md
 补充状态,C02-S1,C02,录音进行中；示意动效，不访问麦克风。；00:03；波形跟随真实音量的实现待接入；松开结束 / 上滑取消；结束并识别 → C03；取消录音,08,真实采音计时、波形和手势已接入；目标手机和实机中断待验,docs/product/child-recording-page.md
 补充状态,C02-S2,C02,录音已中断；可能有来电或应用切到后台。；未提交的片段不会上传；已完成记录不受影响；请准备好后重新开始；重新录音 → C01；回到首页,08,中断会提供重录和返回，未提交片段保持未上传；实机行为待验,docs/product/child-recording-page.md
 页面,REQ-C03,C03,AI识别处理中,09,隔离浏览器通过录音到真实模型再到待确认及取消转文字；实际长时等待和正式模型效果待验,docs/product/expression-recognition.md
@@ -345,10 +345,10 @@
 补充状态,C03-S1,C03,我听到了几个可能的意思；请选择你真正想说的。；我想喝水；我想喝果汁；都不是，我再说一遍；选择第一句 → C04；重新说,09,当前模型仅生成实际单候选；多候选界面和模型输出待验,docs/product/expression-recognition.md
 补充状态,C03-S2,C03,等待时间有点长；识别服务暂未响应。；你可以重试本次识别；也可以直接输入文字；取消后不再自动播报任何结果；重试识别 → C03；手动输入,09,已实现按期限停止轮询与查询原任务；浏览器取消改文字通过；实际长时状态待验,docs/product/expression-recognition.md
 页面,REQ-C04,C04,表达识别确认,10,浏览器通过手动与快捷短语的真实确认；录音确认复测、独立编辑和播报待验,docs/product/expression-recognition.md；docs/product/expression-confirmation.md
-模块,CH-C04-01,C04,C04-M01 识别文字与试听；点击扬声器；仅按用户操作试听当前文本；目标 C04；保存用户原始输入，修改结果另存,10,未实现或未验收,
-模块,CH-C04-02,C04,C04-M02 对就是这个；点击确认；以选定声线播报确认文本；目标 C06；朗读前检查媒体音量与设备状态,10,未实现或未验收,
-模块,CH-C04-03,C04,C04-M03 不是我要修改；点击修改；进入修改与重试；目标 C05；低置信度默认停留此页,10,未实现或未验收,
-模块,CH-C04-04,C04,C04-M04 歧义候选（补充）；存在多条近似结果；展示2–3个候选及重新说；目标 C04-S1；不根据情绪推断用户未说的内容,10,未实现或未验收,
+模块,CH-C04-01,C04,C04-M01 识别文字与试听；点击扬声器；仅按用户操作试听当前文本；目标 C04；保存用户原始输入，修改结果另存,10,保留原始输入、录音和版本。存在有权原音时可主动回听；确认前的试听按源验收统一规则处理。,docs/product/expression-confirmation.md；frontend/src/main.ts
+模块,CH-C04-02,C04,C04-M02 对就是这个；点击确认；以选定声线播报确认文本；目标 C06；朗读前检查媒体音量与设备状态,10,确认保存当前文本版本，C06 使用确切确认版本及声线版本播报；实际手机音量和外设设备状态待验。,src/shenban/product/expression_sessions/confirmation.py；docs/product/expression-playback.md
+模块,CH-C04-03,C04,C04-M03 不是我要修改；点击修改；进入修改与重试；目标 C05；低置信度默认停留此页,10,编辑器维护独立草稿，保存时保留原文，取消可回到待确认，重新说仍走录音入口。,frontend/src/expression-confirmation/editor.ts；docs/product/expression-confirmation.md
+模块,CH-C04-04,C04,C04-M04 歧义候选（补充）；存在多条近似结果；展示2–3个候选及重新说；目标 C04-S1；不根据情绪推断用户未说的内容,10,展示服务实际提供且与当前表达绑定的候选，用户可明确选中或重新录音；儿童语音候选质量待正式评估。,frontend/src/expression-confirmation/controls.ts；docs/product/expression-recognition.md
 补充状态,C04-S1,C04,请选择表达内容；没有自动替你决定答案。；○ 我想喝水；○ 我想喝果汁；○ 都不是；确认选择 → C04；重新说,10,实际多候选要求明确选择或编辑；原始识别及确切标识保留，待联测,docs/product/expression-confirmation.md
 补充状态,C04-S2,C04,先不要播报；不确定时可以重新说或改文字。；原始文字仍保留；确认后才开始语音合成；修改文字 → C05；返回确认,10,核对页允许返回或独立修改，已有明确确认才进入播报的门禁；联测待验,docs/product/expression-confirmation.md
 页面,REQ-C05,C05,修改表达内容,10,浏览器通过独立修改、取消、清空撤销和重录返回；真机输入法待验,docs/product/expression-confirmation.md#c05-独立编辑
@@ -362,61 +362,61 @@
 模块,CH-C06-01,C06,C06-M01 播报声场动效；TTS开始播放；声波随音量变化，显示正在播报；目标 C06；需用户确认后播放，不自动录音,11,浏览器实测实际采样幅值波形及降低动态反馈；实体输出待验,docs/product/expression-playback.md
 模块,CH-C06-02,C06,C06-M02 当前文本与波形；点击文本卡；暂停/继续播放，保留文本；目标 C06-S1；切到后台按音频会话策略处理,11,浏览器实测文字卡点按暂停回车继续；切后台及真机策略待验,docs/product/expression-playback.md
 模块,CH-C06-03,C06,C06-M03 表达完成；播放结束回调；显示完成，再提供重新表达；目标 C01；原图同时出现播报/完成，开发需互斥,11,实际自然结束及服务器回执通过；完成状态可再表达,docs/product/expression-playback.md
-模块,CH-C06-04,C06,C06-M04 播放失败（补充）；输出设备断连或合成失败；提示切手机扬声器或重试；目标 C06-S2；不自动切扬声器外放隐私内容,11,未实现或未验收,
+模块,CH-C06-04,C06,C06-M04 播放失败（补充）；输出设备断连或合成失败；提示切手机扬声器或重试；目标 C06-S2；不自动切扬声器外放隐私内容,11,设备断开或播报异常保留已确认文字，提供主动改用手机或重试，未获得确认的物理状态保留待核对。整机实听待验。,frontend/src/expression-playback/controls.ts；docs/product/device-integration-checklist.md
 补充状态,C06-S1,C06,播报已暂停；我想喝水；当前声线：标准播报；进度：00:01 / 00:03（示例）；点继续，从当前位置播放；继续播报 → C06；结束播报,11,实际暂停、时间、继续和主动停止通过,docs/product/expression-playback.md
 补充状态,C06-S2,C06,播放设备已断开；为了保护隐私，未自动切换外放。；保留已确认文字；可以重新连接设备；或主动选择手机扬声器；使用手机播放 → C06；暂不播放,11,外设实际回执、断连后保留文字及主动选择手机已接入；明天实际设备待验,docs/product/device-integration-checklist.md
 页面,REQ-D01,D01,训练中心,24,浏览器读取本人已生效任务并签收，验证开始实际任务和进入发音、词语。句子、社交和设置仍待验,docs/product/training-practice.md
-模块,CH-D01-01,D01,D01-M01 主题训练横幅；进入训练中心；展示推荐主题与伙伴反馈；目标 D01；不依据未确认诊断直接推荐,24,未实现或未验收,
+模块,CH-D01-01,D01,D01-M01 主题训练横幅；进入训练中心；展示推荐主题与伙伴反馈；目标 D01；不依据未确认诊断直接推荐,24,静态追溯。今日任务横幅显示伙伴图及当前儿童的家庭日。自由练习另提供同资料来源下首个可用声母课程的直达链接，选取依据是目录可用性。横幅缺获准主题推荐与随训练变化的伙伴反馈，联动待验。,frontend/pages/training-center/index.html:38、frontend/src/training-delivery/training.ts:148、src/shenban/web/routes.py:78。提交 b7e89c4
 模块,CH-D01-02,D01,D01-M02 训练中心直接入口；选择发音/词语/句子/社交；点击图标直接进入发音D02、词语D05、句子D08、社交E03，不经过选择训练模块页；目标 D02；句子和社交练习为补充模块说明,24,发音、词语从真实训练中心直接进入。句子与社交的真实流程仍待验,docs/product/training-practice.md
 模块,CH-D01-03,D01,D01-M03 开始训练；选定课程后点击；进入当前难度的首题；目标 D02；支持从上次进度继续,24,实际任务携带任务及内容标识打开D02，接口重试与浏览器续练保留同一会话,docs/product/training-practice.md
-模块,CH-D01-04,D01,D01-M04 训练设置；点击齿轮；设置每次时长与音频提示；目标 D01-S2；监护人可限制单次练习时间,24,未实现或未验收,
+模块,CH-D01-04,D01,D01-M04 训练设置；点击齿轮；设置每次时长与音频提示；目标 D01-S2；监护人可限制单次练习时间,24,静态追溯。齿轮可设置 1 至 60 分钟、手动示范音量及休息提醒，按当前儿童和会话存于浏览器标签页。发音练习到时提示休息，尚无监护人专属的强制限时，手机端待验。,frontend/src/training-delivery/training.ts:291、frontend/src/practice/settings.ts:49、frontend/src/practice/exercise.ts:721。提交 b7e89c4
 补充状态,D01-S2,D01,本次训练设置；建议由监护人协助安排。；单次时长：5分钟（建议值）；标准示范：手动播放；休息提醒：开启；难度：根据已确认档案推荐；保存设置 → D01；取消,24,按当前儿童模式保存练习设置及休息提醒；目标手机联测待验,docs/product/child-practice-and-growth.md
 页面,REQ-D02,D02,声母练习,28,浏览器联动显示声母题，验证试听互斥、录音及D06回执。正式内容与真机待验,docs/product/training-practice.md
-模块,CH-D02-01,D02,D02-M01 题号与字母卡；进入本题；显示b及题号；字卡轻淡入；目标 D02；原图b发音文字需专业人员校对,28,未实现或未验收,
-模块,CH-D02-02,D02,D02-M02 标准发音试听；点击听标准发音；播放一次，可再次点按重听；目标 D02；示范播放结束后才开启跟读,28,未实现或未验收,
-模块,CH-D02-03,D02,D02-M03 声母 b 清晰口型提示；点击口型说明；原生文字：双唇轻轻闭合，短暂蓄气后迅速打开。发音短而轻，不要用力送气。；目标 D02-S1；口型图是静态示意，不当作精准医学模型,28,未实现或未验收,
-模块,CH-D02-04,D02,D02-M04 跟读与上一题下一题；点击麦克风开始/结束；录音后进入反馈，可前后切题；目标 D06；拒绝权限仍可听示范与看提示,28,未实现或未验收,
+模块,CH-D02-01,D02,D02-M01 题号与字母卡；进入本题；显示b及题号；字卡轻淡入；目标 D02；原图b发音文字需专业人员校对,28,静态追溯。声母练习从当前版本题目取得题号、总题数和字卡。合成课程有 b 题，题卡尚无淡入，正式 b 题内容待专业校对及联测。,frontend/src/practice/main.ts:323、frontend/src/practice/view.ts:169、frontend/src/practice/style.css、src/shenban/product/demo_content/lessons.py:29。提交 b7e89c4、bb93553
+模块,CH-D02-02,D02,D02-M02 标准发音试听；点击听标准发音；播放一次，可再次点按重听；目标 D02；示范播放结束后才开启跟读,28,静态追溯。试听读取当前题的示范音，结束后可重听，声母跟读要求浏览器收到播放结束事件。演示使用例字，单独的标准声母示范及播放异常边界待专业核对和真机联测。,frontend/src/practice/exercise.ts:195、frontend/src/practice/exercise.ts:286、frontend/src/practice/interactions/exercise-view.ts:76、src/shenban/product/demo_content/lessons.py:29。提交 b7e89c4、bb93553
+模块,CH-D02-03,D02,D02-M03 声母 b 清晰口型提示；点击口型说明；原生文字：双唇轻轻闭合，短暂蓄气后迅速打开。发音短而轻，不要用力送气。；目标 D02-S1；口型图是静态示意，不当作精准医学模型,28,静态追溯。有口型内容的声母可打开本题原生文字说明，支持独立静态口型图。演示 b 题仅引导听「帮」的开头，尚缺来源所列的 b 口型说明及其获准素材，待专业审核。,frontend/src/practice/view.ts:182、frontend/src/practice/exercise.ts:627、src/shenban/product/demo_content/lessons.py:38、src/shenban/product/demo_content/assembly.py:172。提交 b7e89c4、bb93553
+模块,CH-D02-04,D02,D02-M04 跟读与上一题下一题；点击麦克风开始/结束；录音后进入反馈，可前后切题；目标 D06；拒绝权限仍可听示范与看提示,28,静态追溯。点麦克风可启停，确认上传后凭当前题的有效或未评分尝试进入 D06。支持前后切题，拒麦时可返回本题、听示范或看口型。实际麦克风拒绝、恢复及正式评分待验。,frontend/src/practice/exercise.ts:350、frontend/src/practice/exercise.ts:549、frontend/src/practice/interactions/exercise-view.ts:116、src/shenban/product/training_practice/recordings.py。提交 e6700d0、b7e89c4
 补充状态,D02-S1,D02,声母 b · 口型说明；先听示范，再轻松跟读。；双唇轻轻闭合。；短暂蓄气后迅速打开。；发音短而轻，不要用力送气。；听完开始跟读 → D02；返回,28,已审核声母示范试听和练习入口已接入；实际模型及联测待验,docs/product/child-practice-and-growth.md
 补充状态,D02-S2,D02,没有收到有效录音；我们再试一次，不计为错误。；检查麦克风权限；播放示范时不采集声音；说完后点击结束；再试一次 → D02；先听示范,28,真实原录音的有效与无效分开，可重录或换题；目标手机待验,docs/product/child-practice-and-growth.md
 页面,REQ-D03,D03,韵母练习,28,实际目录进入韵母题并验证休息恢复。正式示范和全部题库待验,docs/product/training-practice.md
-模块,CH-D03-01,D03,D03-M01 韵母字卡；进入本题；显示a与本题进度；目标 D03；字卡、拼音与音频必须一致,28,未实现或未验收,
-模块,CH-D03-02,D03,D03-M02 听标准发音；点击扬声器；播放韵母示范；目标 D03；播放互斥，不与录音同时进行,28,未实现或未验收,
-模块,CH-D03-03,D03,D03-M03 韵母 a 清晰口型提示；点击口型卡；原生文字：嘴自然张大，舌头放平，舌尖轻抵下齿背。放松发声，发出 a 的声音。；目标 D03-S1；不要求儿童长时间憋气或用力,28,未实现或未验收,
-模块,CH-D03-04,D03,D03-M04 跟读与切题；点麦克风录音结束；进入反馈；下一题为音节；目标 D06；无有效音频则重录，不显示0分惩罚,28,未实现或未验收,
+模块,CH-D03-01,D03,D03-M01 韵母字卡；进入本题；显示a与本题进度；目标 D03；字卡、拼音与音频必须一致,28,静态追溯。韵母字卡、拼音、题号和示范音均从同一版本的本题读取。合成课程提供 ui、iu、ang，来源中的 a 字卡、拼音及获准标准音尚待配齐。,frontend/src/practice/view.ts:169、frontend/src/practice/api/catalog.ts、src/shenban/product/demo_content/lessons.py:41。提交 b7e89c4、bb93553
+模块,CH-D03-02,D03,D03-M02 听标准发音；点击扬声器；播放韵母示范；目标 D03；播放互斥，不与录音同时进行,28,静态追溯。试听播放本题绑定的韵母音。试听中禁开麦，录音及待处理时禁再播。本轮仅核对代码，专业标准音和目标手机上的播放中断、互斥待验。,frontend/src/practice/exercise.ts:180、frontend/src/practice/exercise.ts:286、frontend/src/practice/interactions/exercise-view.ts:76。提交 b7e89c4
+模块,CH-D03-03,D03,D03-M03 韵母 a 清晰口型提示；点击口型卡；原生文字：嘴自然张大，舌头放平，舌尖轻抵下齿背。放松发声，发出 a 的声音。；目标 D03-S1；不要求儿童长时间憋气或用力,28,静态追溯。韵母题可打开版本内的口型文字并从说明返回或开始跟读。演示课程未收 a 题，来源指定的放松发声、舌位和口型说明待随 a 题专业审核后提供。,frontend/src/practice/view.ts:185、frontend/src/practice/exercise.ts:627、src/shenban/product/demo_content/lessons.py:41。提交 b7e89c4、bb93553
+模块,CH-D03-04,D03,D03-M04 跟读与切题；点麦克风录音结束；进入反馈；下一题为音节；目标 D06；无有效音频则重录，不显示0分惩罚,28,确认录音后按实际尝试回执进入 D06。韵母自由练习末题可直达审核音节目录，计划任务取得完成回执后可继续音节。无有效音频可重录或休息。录音及续练待真机核对。,frontend/src/practice/main.ts、completion/main.ts；提交 b7e89c4、feb33dc
 补充状态,D03-S1,D03,韵母 a · 口型说明；保持嘴部放松，按照示范练习。；嘴自然张大，舌头放平。；舌尖轻抵下齿背。；放松发声，发出 a 的声音。；开始跟读 → D03；稍后,28,真实韵母示范与跟读已接入；选题、播放和收音待联测,docs/product/child-practice-and-growth.md
 补充状态,D03-S2,D03,先休息一下也可以；没有声音不等于发音错误。；当前题不计分；已完成的题目仍保留；重新开始 → D03；回训练中心,28,休息及续练保留当前题和已提交记录；实际中断恢复待验,docs/product/child-practice-and-growth.md
 页面,REQ-D04,D04,音节练习,28,实际音节目录切换时文字和媒体绑定同题。完整课程及实际发音验收待验,docs/product/training-practice.md
-模块,CH-D04-01,D04,D04-M01 音节字卡及试听；点击听标准发音；播放选中音节；目标 D04；ba/pa/ma与录音题绑定,28,未实现或未验收,
-模块,CH-D04-02,D04,D04-M02 音节切换；点击ba/pa/ma；选中项滑块180ms切换；目标 D04-S1；录音中禁止直接换题，先结束或取消,28,未实现或未验收,
-模块,CH-D04-03,D04,D04-M03 示范伙伴；查看示范；伙伴轻反馈，不遮挡口型或字卡；目标 D04；避免用夸张动画干扰练习,28,未实现或未验收,
-模块,CH-D04-04,D04,D04-M04 录音与题目导航；录音结束；提交本音节评估；目标 D06；返回保留已完成题目,28,未实现或未验收,
+模块,CH-D04-01,D04,D04-M01 音节字卡及试听；点击听标准发音；播放选中音节；目标 D04；ba/pa/ma与录音题绑定,28,静态追溯。音节的字卡、拼音、示范音及录音绑定标识来自选中的同一题。演示使用喝、休、帮三个音节，来源的 ba、pa、ma 组合尚缺获准图文音，实际录音归属待联测。,frontend/src/practice/view.ts:169、frontend/src/practice/exercise.ts:286、frontend/src/practice/exercise.ts:350、src/shenban/product/demo_content/lessons.py:52。提交 b7e89c4、bb93553
+模块,CH-D04-02,D04,D04-M02 音节切换；点击ba/pa/ma；选中项滑块180ms切换；目标 D04-S1；录音中禁止直接换题，先结束或取消,28,静态追溯。音节选择有选中态和确认。录音中可留在原题、明确丢弃再换题，或提交当前音节后进反馈。现为选中按钮高亮，缺 180 毫秒滑块动画，录音途中换题待真机验收。,frontend/src/practice/view.ts:201、frontend/src/practice/exercise.ts:651、frontend/src/practice/style.css:184。提交 b7e89c4
+模块,CH-D04-03,D04,D04-M03 示范伙伴；查看示范；伙伴轻反馈，不遮挡口型或字卡；目标 D04；避免用夸张动画干扰练习,28,静态追溯。D04 当前题卡有示范播放状态和失败提示。练习区尚无与示范动作联动且不遮挡题卡的伙伴轻反馈，本条仍缺实现。,frontend/pages/practice/index.html:81、frontend/src/practice/interactions/exercise-view.ts:130、frontend/src/practice/exercise.ts:286。提交 b7e89c4
+模块,CH-D04-04,D04,D04-M04 录音与题目导航；录音结束；提交本音节评估；目标 D06；返回保留已完成题目,28,静态追溯。录音确认后按当前音节保存独立尝试并可凭回执进入 D06。重开原会话会读取既有尝试，换题显示该题自己的结果。获准音节评分、实机返回与续练待验。,frontend/src/practice/exercise.ts:549、frontend/src/practice/main.ts:372、src/shenban/product/training_practice/attempts.py:126。提交 e6700d0、b7e89c4
 补充状态,D04-S1,D04,切换到 pa；当前未在录音，可以切换。；ba / pa / ma 为同组示例；新音节与标准音频同步；切换后不沿用旧题评分；练习 pa（示意） → D04；取消,28,音节切换及明确确认已接入；实际不同题目和授权待验,docs/product/child-practice-and-growth.md
 补充状态,D04-S2,D04,结束录音再换题；当前正在采集 ba。；直接换题会导致音频错配；可以提交当前录音或取消；结束并评估 → D06；取消本条,28,录音途中切换要求保留、明确提交或丢弃；设备实测待验,docs/product/child-practice-and-growth.md
 页面,REQ-D05,D05,词语练习,28,浏览器读取实际版本的词语、拼音及测试图像。正式词库、示范及完整质量规则待验,docs/product/training-practice.md
-模块,CH-D05-01,D05,D05-M01 图片词语拼音；进入本题；苹果图片、汉字、拼音联合展示；目标 D05；内容需词库校对，不能只复用图片文字,28,未实现或未验收,
-模块,CH-D05-02,D05,D05-M02 标准发音；点击听标准发音；播放词语示范音；目标 D05；可降速试听但不改变原始训练音频,28,未实现或未验收,
-模块,CH-D05-03,D05,D05-M03 词语跟读；点击录音再结束；进入音节级反馈；目标 D06；检测过短、噪声、多人声音则重录,28,未实现或未验收,
-模块,CH-D05-04,D05,D05-M04 上下题导航；点击下一题/上一题；切换题卡并更新进度；目标 D05-S1；跳题不等于完成，保留未练标记,28,未实现或未验收,
+模块,CH-D05-01,D05,D05-M01 图片词语拼音；进入本题；苹果图片、汉字、拼音联合展示；目标 D05；内容需词库校对，不能只复用图片文字,28,静态追溯。词卡按同一版本题目分别渲染图片、汉字和拼音，缺图有明确提示。合成内容使用喝水、休息、帮忙，来源中的苹果词卡及正式词库图文音校对仍待补。,frontend/src/practice/main.ts:342、frontend/src/practice/view.ts:169、src/shenban/product/demo_content/lessons.py:63、src/shenban/product/demo_content/assembly.py:172。提交 b7e89c4、bb93553
+模块,CH-D05-02,D05,D05-M02 标准发音；点击听标准发音；播放词语示范音；目标 D05；可降速试听但不改变原始训练音频,28,静态追溯。标准试听和慢速试听使用当前题的同一个 audioUrl，分别设置播放速率 1 和 0.75，原训练音频文件无写回。两档切换的目标设备表现及正式词语标准音待验。,frontend/src/practice/exercise.ts:123、frontend/src/practice/exercise.ts:286、frontend/src/practice/interactions/exercise-view.ts:76。提交 b7e89c4
+模块,CH-D05-03,D05,D05-M03 词语跟读；点击录音再结束；进入音节级反馈；目标 D06；检测过短、噪声、多人声音则重录,28,静态追溯。可启停并确认上传本题跟读，凭实际尝试进 D06。上传处理能拒绝全静音。有效语音过短、噪声和多人声依赖获准评分网关，反馈已接这些回执的重录提示，提交环节尚无对应质量拦截。实录检出及重录联动待验。,frontend/src/practice/exercise.ts:396、frontend/src/practice/pronunciation-feedback.ts:18、src/shenban/product/recording_uploads/codec.py:66、src/shenban/product/pronunciation/service.py:177。提交 b7e89c4
+模块,CH-D05-04,D05,D05-M04 上下题导航；点击下一题/上一题；切换题卡并更新进度；目标 D05-S1；跳题不等于完成，保留未练标记,28,静态追溯。前后题及词语选择会换题并更新题号、进度和该题回执。显式跳过记录为已跳过，单纯切题不产生完成记录。未练题仍只留空白尝试状态，缺明确未练标记，真机待验。,frontend/src/practice/exercise.ts:509、frontend/src/practice/exercise.ts:613、frontend/src/practice/view.ts:230、frontend/src/practice/interactions/exercise-view.ts:7。提交 e6700d0、b7e89c4
 补充状态,D05-S1,D05,词语选择 · 补充状态；每个词语绑定独立图片、拼音与音频。；当前：苹果 píng guǒ；下一词示例：喝水 hē shuǐ；其他词语图片待补，未冒用原图；返回当前练习 → D05；关闭,28,审核词卡、对应示范、慢速试听与词组选择已接入；待联测,docs/product/child-practice-and-growth.md
 补充状态,D05-S2,D05,这段录音不太清楚；请在安静一点的地方再试试。；不展示惩罚性分数；上一题结果保持不变；重新录制 → D05；跳过本题,28,真实录音失效后可重试或跳过，保留独立练习回执；实际设备待验,docs/product/child-practice-and-growth.md
 页面,REQ-D06,D06,发音反馈,29,按实际尝试显示未评分、处理失败或跳过原因，浏览器已验证原题重试。正式分数与解释留29号,docs/product/training-practice.md
-模块,CH-D06-01,D06,D06-M01 本次评分环；评分返回；从0至实际分数过渡600ms；目标 D06；86%为参考图示例，不是检测结论,29,未实现或未验收,
-模块,CH-D06-02,D06,D06-M02 音节拆解结果；点问题音节；展开示范对比和具体练习建议；目标 D06-S1；示例苹果与p/ing/guo映射需专业校对,29,未实现或未验收,
-模块,CH-D06-03,D06,D06-M03 AI建议；查看建议；用正向具体句子说明改进方向；目标 D06；不显示临床诊断，不作疗效保证,29,未实现或未验收,
-模块,CH-D06-04,D06,D06-M04 再试一次/下一题；点击再试或继续；重试回当前题；完成题组到总结；目标 D07；低分也允许继续，不能强迫重复,29,未实现或未验收,
+模块,CH-D06-01,D06,D06-M01 本次评分环；评分返回；从0至实际分数过渡600ms；目标 D06；86%为参考图示例，不是检测结论,29,静态追溯。可评分回执显示实际量表范围和分值，评分环按实际分数比例过渡 600 毫秒，减少动态效果设置会关闭动画。无分回执显示原因。真实儿童评分、依据及有分路径待验。,frontend/src/practice/pronunciation-feedback.ts:179、frontend/src/practice/style.css:398、src/shenban/product/pronunciation/service.py:76。提交 b7e89c4
+模块,CH-D06-02,D06,D06-M02 音节拆解结果；点问题音节；展开示范对比和具体练习建议；目标 D06-S1；示例苹果与p/ing/guo映射需专业校对,29,静态追溯。有分回执按获准目标标签展示片段，点开可听该段本人录音、整题示范并查看对应建议。缺与问题音节单独对应的示范片段，音素映射及对比效果待专业校对和真机联测。,frontend/src/practice/pronunciation-feedback.ts:279、frontend/src/practice/feedback-audio.ts、src/shenban/product/pronunciation/service.py:99。提交 b7e89c4
+模块,CH-D06-03,D06,D06-M03 AI建议；查看建议；用正向具体句子说明改进方向；目标 D06；不显示临床诊断，不作疗效保证,29,静态追溯。具体建议取自获准评分规则中的对应发音目标，在片段详情显示。缺该目标的建议时显示通用试听提示，未评分只显示原因。专业建议内容及真实儿童适用性待 69 号验收。,frontend/src/practice/pronunciation-feedback.ts:254、frontend/src/practice/pronunciation-feedback.ts:314、src/shenban/product/pronunciation/service.py:99。提交 b7e89c4
+模块,CH-D06-04,D06,D06-M04 再试一次/下一题；点击再试或继续；重试回当前题；完成题组到总结；目标 D07；低分也允许继续，不能强迫重复,29,静态追溯。再试回原题和会话，有下一题时可继续，是否显示继续入口与分数无关。结束训练进入 D07 核对完成条件。正式低分回执到下一题及完成页的联动待验。,frontend/src/practice/main.ts:456、frontend/src/practice/main.ts:497、frontend/src/practice/completion/main.ts:159。提交 b7e89c4
 补充状态,D06-S1,D06,一起练习需要改进的部分；先听一遍，再慢慢跟读。；当前问题音节：guǒ（原图示例）；标准示范与自己的录音可对比；建议内容以专业审阅词库为准；再练一次 → D05；下一题,29,有效练习、无评分及机会提示已接入；正式评分与实机待验,docs/product/child-practice-and-growth.md
 补充状态,D06-S2,D06,评估暂时不可用；本次练习已保留，暂不生成分数。；可重试评估；或继续练习其他题；不把网络失败显示为低分；重新评估 → D06；继续练习,29,无有效录音、未评分及跳过分别显示；真实异常与评分来源待验,docs/product/child-practice-and-growth.md
 页面,REQ-D07,D07,训练完成,30,真实完成总结展示课程、练过和可回顾题目、用时、天数及待同步与已同步状态；正式奖励待验,docs/product/training-practice.md
 模块,CH-D07-01,D07,D07-M01 表扬与伙伴；训练成功提交；彩纸及伙伴表扬仅播放一次；目标 D07；先落库后奖励，断网不伪造已入账,30,真实任务完成与断网待同步均已在浏览器验证，刷新读取原回执；正式奖励待验,docs/product/training-practice.md
 模块,CH-D07-02,D07,D07-M02 星星连续天数能力；结算返回；展示本次星星、连续训练记录；目标 D07-S1；能力提升需历史计算，不固定+3%,30,从实际完成结果显示用时、完成题数及连续训练日。训练奖励明细和能力量化仍待验,docs/product/training-practice.md
 模块,CH-D07-03,D07,D07-M03 训练收获；查看训练总结；列出练习内容与建议复习项；目标 D07；只基于本次有效训练数据,30,完成页读取准确课程及原尝试，显示实际练过和已跳过的可回顾题目,docs/product/training-practice.md
-模块,CH-D07-04,D07,D07-M04 回训练中心；点击返回；返回训练中心，更新状态；目标 D01；重复进入完成页不重复发奖励,30,未实现或未验收,
+模块,CH-D07-04,D07,D07-M04 回训练中心；点击返回；返回训练中心，更新状态；目标 D01；重复进入完成页不重复发奖励,30,静态追溯。完成页返回训练中心后按当前儿童家庭日重新取任务状态。反复打开原总结读取同一训练完成回执，结算按儿童和完成事件唯一入账。正式规则下的重入和重复结算联动待验。,frontend/src/practice/completion/view.ts:53、frontend/src/practice/completion/main.ts:159、frontend/src/training-delivery/training.ts:270、src/shenban/product/rewards/schema.py:28。提交 6c86a70、f1589bf、51c303c
 补充状态,D07-S1,D07,本次奖励明细；每份努力都值得记录。；星星：10（原图示例）；训练时长与完成题数按实际记录；奖励交易标识保证不重复入账；去看我的伙伴 → F01；返回训练,30,实际回执显示真实时长和题数，可直达伙伴足迹；奖励规则与交易尚待验收,docs/product/training-practice.md
 补充状态,D07-S2,D07,记录同步中；你已经完成练习，我们会继续同步。；本地保存训练结果；网络恢复后重试；奖励未确认前显示待同步；回训练中心 → D01；查看同步状态,30,实测浏览器断网时保留标签页原请求，家长端仍为进行中。重连后读取唯一完成回执,docs/product/training-practice.md
 页面,REQ-D08,D08,句子拼一拼,31,版本词块、排序撤销、确认实践和本地试听已接入；正式课程及实机待验,docs/product/child-practice-and-growth.md
-模块,CH-D08-01,D08,D08-M01 词语块排序；点击词语块；组合为我想喝水，可撤销重排；目标 D08；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
-模块,CH-D08-02,D08,D08-M02 整句试听与跟读；点击试听/录音；试听已组合句子；录音结束后确认；目标 D06；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
-模块,CH-D08-03,D08,D08-M03 下一句与返回；点击下一句或返回；题目按任务单推进；返回训练中心；目标 D01；无有效语音不扣分；保留已完成题目,31,未实现或未验收,
+模块,CH-D08-01,D08,D08-M01 词语块排序；点击词语块；组合为我想喝水，可撤销重排；目标 D08；无有效语音不扣分；保留已完成题目,31,静态追溯。拼句读取当前版本的独立词块标识。支持按题点选、前后移位、移除、撤销和清空，当前页面跨题保留各自草稿。演示有「我想喝水」，正式词块、恢复和设备可用性待验。,src/shenban/web/routes.py:89、frontend/src/practice/sentence-editor.ts:73、frontend/src/practice/sentence-editor.ts:105、src/shenban/product/demo_content/lessons.py:83。提交 2ac47da、bb93553
+模块,CH-D08-02,D08,D08-M02 整句试听与跟读；点击试听/录音；试听已组合句子；录音结束后确认；目标 D06；无有效语音不扣分；保留已完成题目,31,组合句子可用浏览器普通话音色试听且与录音互斥。跟读确认并实际保存后进入同一尝试的反馈页；无有效录音时保留原题，正式句子评分待验。,frontend/src/practice/sentence-editor.ts、exercise.ts；提交 2ac47da、e5ca00e
+模块,CH-D08-03,D08,D08-M03 下一句与返回；点击下一句或返回；题目按任务单推进；返回训练中心；目标 D01；无有效语音不扣分；保留已完成题目,31,静态追溯。共用前后题控件按当前任务课程次序推进，可返回训练中心。再进原会话会读取已提交的尝试，未提交的拼句草稿只在当前页面保留。任务与自由练习两种返回路径待联测。,frontend/src/practice/main.ts:105、frontend/src/practice/main.ts:372、frontend/src/practice/exercise.ts:613、frontend/src/practice/sentence-editor.ts:73。提交 2ac47da、b7e89c4
 页面,REQ-E01,E01,绘本书架,32,真实目录、入口及资源重取通过隔离浏览器；正式书单和媒体待验,docs/product/reading.md；docs/content/books/配音审阅.md
 模块,CH-E01-01,E01,E01-M01 绘本主题横幅；点击推荐绘本；进入当前推荐书阅读页；目标 E02；未下载时先展示加载状态,32,隔离浏览器实际验证横幅直达当前书版本,docs/product/reading.md
 模块,CH-E01-02,E01,E01-M02 分类导航；点击生活/动物/情绪/童话；点击分类图标就地更新下方书单，不弹说明页，不进入书架；目标 E01；无内容显示空态，不用无关书填充,32,浏览器验证动物实筛与童话空态；正式分类待审,docs/product/reading.md
@@ -430,61 +430,61 @@
 模块,CH-E02-03,E02,E02-M03 跟读/问答/说一说；点功能；阅读页下方就地切换跟读、问答、说一说面板，不跳转阅读小任务页；目标 E02；自由表达不给唯一正确答案,32,工具原位展开，儿童工作区接入真实采音、确认上传和同书页练习回执。目标设备及录音处理链路待验,docs/product/reading.md；提交 e66d35e
 模块,CH-E02-04,E02,E02-M04 创编故事；点击创编故事；阅读页就地展开创编输入，确认后保存草稿；不出现中间说明页；目标 E02；创编为补充交互；先确认再保存,32,隔离浏览器确认前无写入、明确确认后保存并恢复,docs/product/reading.md
 页面,REQ-E03,E03,情景对话选择,33,五类已审核版本筛选和真实练习历史已接入；正式媒体、许可和离线资源待验,docs/content/drafts/情景对话草稿.md；35dad11；docs/product/child-practice-and-growth.md
-模块,CH-E03-01,E03,E03-M01 情景引导；首次进入；明确选择情景再开始练习；目标 E03；不直接录音,33,未实现或未验收,
-模块,CH-E03-02,E03,E03-M02 五个情景入口；点击学校/家庭/购物/医院/公园；进入该情景任务；目标 E04；仅学校有原图；其他场景内容待补素材,33,未实现或未验收,
-模块,CH-E03-03,E03,E03-M03 我的练习；点击我的练习；展示进行中和已完成任务；目标 E03-S1；未练习显示友好空态,33,未实现或未验收,
+模块,CH-E03-01,E03,E03-M01 情景引导；首次进入；明确选择情景再开始练习；目标 E03；不直接录音,33,进入场景目录时读取已审核情景资源，儿童选择后才进入对应任务，采音需单独主动操作。,frontend/src/practice/main.ts；docs/product/child-practice-and-growth.md
+模块,CH-E03-02,E03,E03-M02 五个情景入口；点击学校/家庭/购物/医院/公园；进入该情景任务；目标 E04；仅学校有原图；其他场景内容待补素材,33,学校、家庭、购物、医院、公园通过各自已载入的版本进入 E04，联测库的五个情景各有插画和独立内容。正式素材权利与专业审核待验。,docs/product/demo-content.md；frontend/src/practice/main.ts
+模块,CH-E03-03,E03,E03-M03 我的练习；点击我的练习；展示进行中和已完成任务；目标 E03-S1；未练习显示友好空态,33,我的练习按当前儿童与实际任务列出进行中和已完成记录，空列表展示空态。,frontend/src/practice/scenario-history.ts；docs/product/child-practice-and-growth.md
 模块,CH-E03-04,E03,E03-M04 场景资源加载（补充）；场景未缓存；显示下载进度或重试；目标 E03-S2；离线优先提供已缓存任务,33,可重试加载，断网可从本会话已授权的实际情景版本预览题目。权限截止、临时答复和复网流程待联调,docs/product/scenario-offline.md；提交 effc0b4
 补充状态,E03-S1,E03,我的情景练习；记录从真实完成的任务产生。；在学校 · 进行中（示例）；在家里 · 尚未开始；其他场景素材待补；继续学校练习 → E04；返回选择,33,进行中与已完成会话列表及空态已接入；权限变化和浏览器待验,docs/product/child-practice-and-growth.md
 补充状态,E03-S2,E03,资源暂未加载；这次可以先练习已有内容。；检查网络后重试；已缓存内容仍可使用；未下载完成不显示空白插画；重试加载 → E03；使用学校示例,33,断网保留真实已载入版本和已有练习的临时文字；未下载可重试。设备断流与授权终止待实测,docs/product/scenario-offline.md；提交 effc0b4
 页面,REQ-E04,E04,学校情景·表达需求,33,版本提问、实际识别、文字确认及会话总结已接入；获准儿童识别与媒体待验,docs/content/drafts/情景对话草稿.md；35dad11；docs/product/child-practice-and-growth.md
-模块,CH-E04-01,E04,E04-M01 任务进度与提问；进入第2步；展示老师提问，可点击重听；目标 E04；问题朗读和收音互斥,33,未实现或未验收,
-模块,CH-E04-02,E04,E04-M02 按住说话；按住说话，松开提交；识别后将句子放入结果卡；目标 E04-S1；允许孩子使用快捷短句替代语音,33,未实现或未验收,
-模块,CH-E04-03,E04,E04-M03 回答结果与试听；点击播放/确认；试听老师我想喝水，保留可修改；目标 E04；语义可接受即可，不强制逐字匹配,33,未实现或未验收,
-模块,CH-E04-04,E04,E04-M04 重说一次/下一步；点击重说或下一步；重录当前步；完成5步后总结；目标 E04-S2；未有有效答案也提供跳过而非死锁,33,未实现或未验收,
+模块,CH-E04-01,E04,E04-M01 任务进度与提问；进入第2步；展示老师提问，可点击重听；目标 E04；问题朗读和收音互斥,33,按确切情景版本显示题目与进度，用户可重听本题；语音示范和采音互斥。,frontend/src/practice/exercise.ts、interactions/exercise-view.ts；docs/product/child-practice-and-growth.md
+模块,CH-E04-02,E04,E04-M02 按住说话；按住说话，松开提交；识别后将句子放入结果卡；目标 E04-S1；允许孩子使用快捷短句替代语音,33,按住说话和点按录音共享现有采集流程，经用户确认后进入实际识别。参考短句或手动输入可进入同一回答区。,frontend/src/practice/exercise.ts、scenario-editor.ts；docs/product/child-practice-and-growth.md
+模块,CH-E04-03,E04,E04-M03 回答结果与试听；点击播放/确认；试听老师我想喝水，保留可修改；目标 E04；语义可接受即可，不强制逐字匹配,33,真实识别文字回到可编辑回答，支持主动试听及确认；同题参考句作为提示，确认自由回答不要求逐字匹配。,frontend/src/practice/scenario-editor.ts；docs/product/child-practice-and-growth.md
+模块,CH-E04-04,E04,E04-M04 重说一次/下一步；点击重说或下一步；重录当前步；完成5步后总结；目标 E04-S2；未有有效答案也提供跳过而非死锁,33,按版本化题组推进，支持本题重说及允许的跳过。完成以实际回执和已审核完成规则判定。,frontend/src/practice/exercise.ts；docs/product/child-practice-and-growth.md
 补充状态,E04-S1,E04,轮到你说啦；你想和老师说什么呢？；正在录音 · 00:03（示意）；可以说：老师，我想喝水；只需表达清楚意思，不必逐字一致；结束并确认 → E04；取消录音,33,录音计时、主动提交、识别等待及文本回复已接入；目标设备待验,docs/product/child-practice-and-growth.md
 补充状态,E04-S2,E04,情景练习完成；这是第5步完成后的补充状态。；✓ 完成需求表达；✓ 学会礼貌地发起交流；可以再练一次，也可以休息；回场景列表 → E03；再练一次,33,实际完成会话提供总结、已练和已跳过题，并可回场景列表；待联测,docs/product/child-practice-and-growth.md
 页面,REQ-F01,F01,我的伙伴,34,伙伴训练与足迹曾实测；真实等级、奖励和装扮入口已接入，批准规则与联测待验,docs/product/training-practice.md；docs/product/child-practice-and-growth.md
-模块,CH-F01-01,F01,F01-M01 伙伴反馈与问候；进入伙伴页；展示与今天训练相关的鼓励；目标 F01；不制造伙伴依赖或愧疚感,34,未实现或未验收,
-模块,CH-F01-02,F01,F01-M02 等级与成长值；奖励入账；进度条变化，满级后更新等级；目标 F01-S1；720/1000是示例，真实值来自账本,34,未实现或未验收,
-模块,CH-F01-03,F01,F01-M03 装扮伙伴/勋章成就；点击入口；分别进入装扮和勋章墙；目标 F02；成长导航统一至F05,34,未实现或未验收,
+模块,CH-F01-01,F01,F01-M01 伙伴反馈与问候；进入伙伴页；展示与今天训练相关的鼓励；目标 F01；不制造伙伴依赖或愧疚感,34,静态追溯。伙伴页根据当前儿童家庭日内的真实训练完成计数，在「已记下练习」与「可以从今日任务开始」两种反馈中选用。真实训练前后及服务不可用状态的联动待验。,frontend/pages/companion/index.html:108、frontend/src/rewards/companion.ts:39、src/shenban/product/rewards/service.py:130。提交 f1589bf
+模块,CH-F01-02,F01,F01-M02 等级与成长值；奖励入账；进度条变化，满级后更新等级；目标 F01-S1；720/1000是示例，真实值来自账本,34,静态追溯。当前等级和下一级阈值按实际账本成长值计算，页面显示本级进度，越过阈值后可领取一次升级庆祝。当前无按等级解锁装扮的门槛或展示，正式成长规则及入账升级待验。,frontend/src/rewards/companion.ts:60、src/shenban/product/rewards/settlement.py:81、src/shenban/product/rewards/settlement.py:261、src/shenban/product/rewards/policy.py:48。提交 f1589bf、227877b
+模块,CH-F01-03,F01,F01-M03 装扮伙伴/勋章成就；点击入口；分别进入装扮和勋章墙；目标 F02；成长导航统一至F05,34,静态追溯。伙伴页分别直达当前儿童的 F02 装扮和 F05 勋章墙，儿童主页成长入口也指向 F05。切换儿童、权限失效及返回的联动待验。,frontend/src/rewards/companion.ts:44、frontend/src/rewards/context.ts:9、frontend/src/expression-scenes/navigation.ts:31、src/shenban/web/routes.py:108。提交 f1589bf
 模块,CH-F01-04,F01,F01-M04 任务中心/成长足迹；点击入口；查看任务及历史成长记录；目标 F01-S2；原图未提供独立详情，标注补充设计,34,真实今日任务与完成足迹可读取，足迹直达原完成回执,docs/product/training-practice.md
 模块,CH-F01-05,F01,F01-M05 语音档案独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 B01；不增加介绍中间页；按来源返回；触控面积至少48px,34,320像素实测入口至少48像素，从伙伴直达语音档案及返回同一孩子,docs/product/training-practice.md
 模块,CH-F01-06,F01,F01-M06 声线建档独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 G01；不增加介绍中间页；按来源返回；触控面积至少48px,34,320像素实测入口至少48像素，从伙伴直达声线建档及返回同一孩子。声线能力按条件另验,docs/product/training-practice.md
 补充状态,F01-S1,F01,等级提升 · 示例；成长值达到阈值后触发。；Lv.6 → Lv.7（示意）；新装扮解锁按真实规则展示；只播放一次庆祝，不重复发奖；去装扮伙伴 → F02；稍后,34,等级和庆祝使用真实账本；正式成长规则与触发联测待验,docs/product/child-practice-and-growth.md
 补充状态,F01-S2,F01,今日任务与足迹；这里记录你的努力，不与别人比较。；完成一次发音练习；读一页绘本并说一说；用自己的方式表达一个需求；成长记录按日期查看；去训练 → D01；返回伙伴,34,实际完成任务、足迹、用时与去训练入口均来自真实接口，回执链接已实测,docs/product/training-practice.md
 页面,REQ-F02,F02,伙伴装扮,34,按真实拥有和槽位试穿、草稿及取消已接入；实际素材和数据联测待验,docs/product/child-practice-and-growth.md
-模块,CH-F02-01,F02,F02-M01 服饰饰品特效场景；点击顶部分组；内容交叉淡入，保留各类选择；目标 F02；未保存装扮只在本地预览,34,未实现或未验收,
-模块,CH-F02-02,F02,F02-M02 伙伴与左右切换；切换已拥有服饰；伙伴保持位置，装备淡入；目标 F02-S1；未拥有物品引导商店，不直接扣星星,34,未实现或未验收,
-模块,CH-F02-03,F02,F02-M03 分类网格；点击上衣/帽子/眼镜等；过滤对应物品；目标 F02；无拥有物品展示空态和商店入口,34,未实现或未验收,
-模块,CH-F02-04,F02,F02-M04 商店与预览；点击衣服图标或试穿；商店购买后到装扮预览；目标 F03；离开未保存状态前确认,34,未实现或未验收,
+模块,CH-F02-01,F02,F02-M01 服饰饰品特效场景；点击顶部分组；内容交叉淡入，保留各类选择；目标 F02；未保存装扮只在本地预览,34,静态追溯。服饰、饰品、特效、场景按拥有清单筛选，换分类保留各部位试穿草稿。部位筛选切换分类时清空，分类网格尚无交叉淡入效果，正式四类资产及联动待验。,frontend/src/rewards/models.ts:5、frontend/src/rewards/wardrobe.ts:131、frontend/src/rewards/wardrobe.ts:159、frontend/src/rewards/draft.ts:66、frontend/src/rewards/style.css:229。提交 f1589bf
+模块,CH-F02-02,F02,F02-M02 伙伴与左右切换；切换已拥有服饰；伙伴保持位置，装备淡入；目标 F02-S1；未拥有物品引导商店，不直接扣星星,34,静态追溯。上一件和下一件只选已拥有且有素材的物品，伙伴底图固定，试穿图层淡入。其他物品可从商店查看，试穿不扣星。多部位同时装备时，切换以列表中第一个试穿项为起点，连续点击可能停在同一件，实际搭配及动效待验。,frontend/src/rewards/wardrobe.ts:55、frontend/src/rewards/wardrobe.ts:192、frontend/src/rewards/view.ts:137、frontend/src/rewards/style.css:192。提交 f1589bf
+模块,CH-F02-03,F02,F02-M03 分类网格；点击上衣/帽子/眼镜等；过滤对应物品；目标 F02；无拥有物品展示空态和商店入口,34,静态追溯。网格可按实际拥有物品的类别和部位过滤，空类有提示及商店入口。演示仅头部、颈部和背景，正式上衣、眼镜等部位配置与素材待补，空类切换待验。,frontend/src/rewards/wardrobe.ts:159、frontend/src/rewards/wardrobe.ts:315、docs/content/demo/v1/rewards/policy.json:54。提交 f1589bf、227877b
+模块,CH-F02-04,F02,F02-M04 商店与预览；点击衣服图标或试穿；商店购买后到装扮预览；目标 F03；离开未保存状态前确认,34,静态追溯。装扮页可进商店或全身预览，成功兑换后携物品标识进 F04 试穿。装扮页点返回会就未保存搭配确认，去商店与预览保留草稿。取消、离页提示和购买后的真实联动待验。,frontend/src/rewards/wardrobe.ts:95、frontend/src/rewards/wardrobe.ts:315、frontend/src/rewards/shop.ts:36、frontend/src/rewards/shop.ts:79。提交 f1589bf
 补充状态,F02-S1,F02,试穿星空卫衣；这是未保存的本地预览。；上衣：星空卫衣；帽子：星星帽；可继续搭配或去预览保存；查看完整搭配 → F04；取消试穿,34,已拥有装扮的可回退试穿已接入；待联测,docs/product/child-practice-and-growth.md
 补充状态,F02-S2,F02,离开前保存吗？；当前搭配尚未保存。；离开可放弃本次修改；原来保存的装扮不会受影响；去保存 → F04；放弃修改,34,未保存搭配可去预览或放弃；关闭与切儿童待联测,docs/product/child-practice-and-growth.md
 页面,REQ-F03,F03,服饰商店,35,商品价格及原子兑换已接入；实际价格和并发联测待验,docs/product/child-practice-and-growth.md
-模块,CH-F03-01,F03,F03-M01 商店筛选；点击推荐/热门/限定/已拥有；展示对应物品列表；目标 F03；限定规则需明确，避免倒计时施压,35,未实现或未验收,
-模块,CH-F03-02,F03,F03-M02 商品与星星价格；点击星空卫衣等；预览价格、余额与确认兑换；目标 F03-S1；只使用训练星星；不引入现金支付,35,未实现或未验收,
-模块,CH-F03-03,F03,F03-M03 兑换确认（补充）；点击兑换；检查余额、扣除星星并入库；目标 F04；请求幂等；余额不足不扣减,35,未实现或未验收,
-模块,CH-F03-04,F03,F03-M04 关闭商店；点击关闭；返回伙伴装扮，保留选择；目标 F02；取消兑换不改变余额,35,未实现或未验收,
+模块,CH-F03-01,F03,F03-M01 商店筛选；点击推荐/热门/限定/已拥有；展示对应物品列表；目标 F03；限定规则需明确，避免倒计时施压,35,静态追溯。推荐、热门、限定按商品配置分组筛选，已拥有按当前儿童的拥有清单过滤。演示商品目前只配置推荐，限定还无独立规则说明，页面只显示报价有效期。真实活动配置与筛选结果待验。,frontend/src/rewards/models.ts:17、frontend/src/rewards/shop.ts:131、frontend/src/rewards/shop.ts:176、src/shenban/product/rewards/catalog.py:24、docs/content/demo/v1/rewards/policy.json:54。提交 f1589bf、227877b
+模块,CH-F03-02,F03,F03-M02 商品与星星价格；点击星空卫衣等；预览价格、余额与确认兑换；目标 F03-S1；只使用训练星星；不引入现金支付,35,静态追溯。商品用服务端有效版本报价和账本余额开确认框，显示所需、当前及可兑换时的预计余额，兑换以训练星星计。正式商品、报价及余额不足分支待验。,frontend/src/rewards/shop.ts:116、frontend/src/rewards/shop.ts:155、src/shenban/product/rewards/catalog.py:24。提交 f1589bf
+模块,CH-F03-03,F03,F03-M03 兑换确认（补充）；点击兑换；检查余额、扣除星星并入库；目标 F04；请求幂等；余额不足不扣减,35,静态追溯。确认请求携报价版本、余额修订和幂等键。服务端在同一事务核对余额、扣星并写入拥有项，余额不足在入账前拒绝，核对兑换回执后才去 F04。并发、丢失回执及过期价格待联测。,frontend/src/rewards/shop.ts:40、frontend/src/rewards/api.ts:150、src/shenban/product/rewards/service.py:170。提交 f1589bf
+模块,CH-F03-04,F03,F03-M04 关闭商店；点击关闭；返回伙伴装扮，保留选择；目标 F02；取消兑换不改变余额,35,静态追溯。关闭商店回当前儿童的 F02。取消确认只关闭弹窗，已试穿的搭配及主分类可从会话草稿恢复，部位筛选仅存于原页面。返回保留选择和余额未变待联测。,frontend/src/rewards/shop.ts:19、frontend/src/rewards/shop.ts:150、frontend/src/rewards/wardrobe.ts:25、frontend/src/rewards/draft.ts:66。提交 f1589bf
 补充状态,F03-S1,F03,确认兑换星空卫衣；只使用训练获得的星星。；价格：200星星；当前余额：260（示例）；兑换后余额：60（示例）；再次点击不会重复扣除；确认兑换（演示） → F04；取消,35,实际价格、余额与明确兑换确认已接入；待联测,docs/product/child-practice-and-growth.md
 补充状态,F03-S2,F03,星星还不够；可以继续使用已经拥有的装扮。；当前余额：120（示例）；需要：200星星；不提供现金补足入口；去看已拥有 → F02；返回商店,35,余额不足反馈和返回已拥有清单已接入；待联测,docs/product/child-practice-and-growth.md
 页面,REQ-F04,F04,装扮预览,34,二维预览、放大、保存以及冲突恢复已接入；获准资产和联测待验,docs/product/child-practice-and-growth.md
-模块,CH-F04-01,F04,F04-M01 全身试穿预览；进入预览；保持伙伴形象与装扮搭配；目标 F04；静态原图非真实3D模型,34,未实现或未验收,
-模块,CH-F04-02,F04,F04-M02 旋转放大；点击旋转/放大；有3D资产才旋转；无资产仅放大2D；目标 F04-S1；不能宣称现有PNG具备360度模型,34,未实现或未验收,
-模块,CH-F04-03,F04,F04-M03 已搭配及移除；点击物品叉号；移除该部位并更新预览；目标 F04；未保存只改变草稿,34,未实现或未验收,
-模块,CH-F04-04,F04,F04-M04 保存装扮；点击保存；保存成功后返回伙伴页；目标 F01；保存失败保留草稿且可重试,34,未实现或未验收,
+模块,CH-F04-01,F04,F04-M01 全身试穿预览；进入预览；保持伙伴形象与装扮搭配；目标 F04；静态原图非真实3D模型,34,静态追溯。全身预览由伙伴底图和当前拥有且位置兼容的二维装扮图层叠合，按试穿草稿呈现。缺图显示素材不可用，正式授权素材及不同搭配的实机效果待验。,frontend/src/rewards/wardrobe.ts:304、frontend/src/rewards/view.ts:137、frontend/src/rewards/style.css:192、src/shenban/product/rewards/catalog.py:51。提交 f1589bf、1205fcb
+模块,CH-F04-02,F04,F04-M02 旋转放大；点击旋转/放大；有3D资产才旋转；无资产仅放大2D；目标 F04-S1；不能宣称现有PNG具备360度模型,34,静态追溯。有二维素材时可用滑杆进行 1 至 2 倍放大，重进预览回到原比例。当前未接双指缩放，二维模式无旋转入口，三维资产及其交互仍未开放，触屏待验。,frontend/src/rewards/wardrobe.ts:25、frontend/src/rewards/wardrobe.ts:334、frontend/src/rewards/style.css:192。提交 f1589bf
+模块,CH-F04-03,F04,F04-M03 已搭配及移除；点击物品叉号；移除该部位并更新预览；目标 F04；未保存只改变草稿,34,静态追溯。当前搭配按部位列出，移除时只删草稿内对应部位并重绘二维预览。放弃后可回到已保存搭配，撤回和跨页草稿恢复待联测。,frontend/src/rewards/wardrobe.ts:50、frontend/src/rewards/wardrobe.ts:351、frontend/src/rewards/draft.ts:66。提交 f1589bf
+模块,CH-F04-04,F04,F04-M04 保存装扮；点击保存；保存成功后返回伙伴页；目标 F01；保存失败保留草稿且可重试,34,静态追溯。明确保存才核对拥有权、部位兼容和装扮修订，核对成功回 F01。一般失败保留草稿，重试先查服务器搭配，必要时复用原请求键。修订冲突可重新应用改动，失权会清草稿。失败重入及并发待联测。,frontend/src/rewards/wardrobe.ts:254、frontend/src/rewards/main.ts:51、frontend/src/rewards/api.ts:164、src/shenban/product/rewards/service.py:228。提交 f1589bf
 补充状态,F04-S1,F04,查看装扮细节；当前原稿为二维图片。；双指放大范围建议1–2倍；没有3D资产时禁用旋转功能；返回时恢复原始比例；返回预览 → F04；关闭,34,二维放大与清空缩放状态已接入；目标设备交互待验,docs/product/child-practice-and-growth.md
 补充状态,F04-S2,F04,保存暂未成功；你的搭配草稿仍在。；网络恢复后可以重试；旧装扮仍然有效；重试保存 → F04；保留草稿,34,真实保存失败后保留搭配草稿；恢复及失权待联测,docs/product/child-practice-and-growth.md
 页面,REQ-F05,F05,我的勋章墙,36,勋章分类、空态及实际条件已接入；正式奖励与页面联动待验,docs/product/child-practice-and-growth.md
-模块,CH-F05-01,F05,F05-M01 已获数量；进入页面；显示已获得的真实数量；目标 F05；不展示无数据支撑的超过86%排名,36,未实现或未验收,
-模块,CH-F05-02,F05,F05-M02 分类标签；点击表达/坚持/进步/特别；过滤勋章网格；目标 F05；保留筛选并避免布局跳动,36,未实现或未验收,
-模块,CH-F05-03,F05,F05-M03 勋章网格；点击已获勋章；进入对应勋章详情；目标 F06；已获与未获须文字和图标双重区分,36,未实现或未验收,
-模块,CH-F05-04,F05,F05-M04 未获得勋章（补充）；点击锁定勋章；查看条件与当前进度；目标 F05-S1；鼓励参与，不用羞辱或损失文案,36,未实现或未验收,
+模块,CH-F05-01,F05,F05-M01 已获数量；进入页面；显示已获得的真实数量；目标 F05；不展示无数据支撑的超过86%排名,36,静态追溯。数量按当前儿童实际已有解锁时间的 badgeId 去重，含历史版本记录。无规则无记录时显示未开放，页面无公开排名。正式解锁数据与数量刷新待验。,frontend/src/rewards/badges.ts:40、src/shenban/product/rewards/settlement.py:218。提交 f1589bf
+模块,CH-F05-02,F05,F05-M02 分类标签；点击表达/坚持/进步/特别；过滤勋章网格；目标 F05；保留筛选并避免布局跳动,36,静态追溯。表达、坚持、进步、特别按规则类别实际过滤，筛选随链接和返回保留。网格随命中数量重排，尚无固定占位避免跳动。演示只有进步、坚持的规则，其他分类内容及联测待补。,frontend/src/rewards/models.ts:11、frontend/src/rewards/badges.ts:35、frontend/src/rewards/style.css:229、docs/content/demo/v1/rewards/policy.json:104。提交 f1589bf、227877b
+模块,CH-F05-03,F05,F05-M03 勋章网格；点击已获勋章；进入对应勋章详情；目标 F06；已获与未获须文字和图标双重区分,36,静态追溯。已获与未获以文字和不同标记显示。F06 按 badgeId 和规则版本取当前儿童的记录，类别随链接用于返回恢复筛选。历史版本、缺图及跨儿童待联测。,frontend/src/rewards/badges.ts:17、frontend/src/rewards/badges.ts:75、frontend/src/rewards/badges.ts:105、frontend/src/rewards/context.ts:36。提交 f1589bf
+模块,CH-F05-04,F05,F05-M04 未获得勋章（补充）；点击锁定勋章；查看条件与当前进度；目标 F05-S1；鼓励参与，不用羞辱或损失文案,36,静态追溯。锁定卡片可进入未获详情查看真实条件、进度或不可用提示；未达条件可去对话或训练。未获文案无排名或惩罚提示，正式条件内容和跳转待验。,frontend/src/rewards/badges.ts:75、frontend/src/rewards/badges.ts:140、src/shenban/product/rewards/settlement.py:162。提交 f1589bf
 补充状态,F05-S1,F05,还差一点点，就能点亮它；未获得的勋章也可以查看条件。；表达小达人；进度：36 / 50（示例）；连续使用：5 / 7天（示例）；只比较自己的进步；去表达一次 → C01；返回勋章墙,36,未解锁勋章可查正式条件和实际进度；规则与联测待验,docs/product/child-practice-and-growth.md
 补充状态,F05-S2,F05,这个分类还没有勋章；以后每次进步都会被记录。；可以查看全部勋章；不显示负面排名；查看全部 → F05；返回,36,分类命中为空时按实际内容显示空态；待联测,docs/product/child-practice-and-growth.md
 页面,REQ-F06,F06,勋章详情,36,实际条件、获得时间及去重庆祝已接入；正式规则和联调待验,docs/product/child-practice-and-growth.md
-模块,CH-F06-01,F06,F06-M01 勋章展示；首次解锁时进入；金色光环一次性播放；目标 F06；再次查看不重复发奖励,36,未实现或未验收,
-模块,CH-F06-02,F06,F06-M02 达成进度；任务记录变动；按真实计数更新50/50；目标 F06；多个条件需全部满足才能解锁,36,未实现或未验收,
-模块,CH-F06-03,F06,F06-M03 获得状态与时间；解锁成功；展示账号时区下的获得日期；目标 F06；2026-11-20为原图示例,36,未实现或未验收,
-模块,CH-F06-04,F06,F06-M04 获取条件；查看条件；逐项查看完成情况与可去完成入口；目标 F06-S1；50次与7天均需真实任务记录,36,未实现或未验收,
+模块,CH-F06-01,F06,F06-M01 勋章展示；首次解锁时进入；金色光环一次性播放；目标 F06；再次查看不重复发奖励,36,静态追溯。详情在服务端首次领取庆祝成功后展示一次金色光环，领取仅记录已看状态。回执丢失时有已标记但未播放的路径。正式解锁、重进及重复领取需联测。,frontend/src/rewards/badges.ts:157、frontend/src/rewards/style.css:386、src/shenban/product/rewards/service.py:271、src/shenban/product/rewards/schema.py:69。提交 f1589bf
+模块,CH-F06-02,F06,F06-M02 达成进度；任务记录变动；按真实计数更新50/50；目标 F06；多个条件需全部满足才能解锁,36,静态追溯。进度用实际训练完成或确认表达事件按批准口径计算，全部条件达标才写解锁。重新读取或同步时更新快照，演示勋章均为单条件。正式多条件组合与实际更新待联测。,src/shenban/product/rewards/settlement.py:122、src/shenban/product/rewards/settlement.py:203、frontend/src/rewards/context.ts:36、docs/content/demo/v1/rewards/policy.json:104。提交 f1589bf、227877b
+模块,CH-F06-03,F06,F06-M03 获得状态与时间；解锁成功；展示账号时区下的获得日期；目标 F06；2026-11-20为原图示例,36,静态追溯。详情按持久化解锁时间显示已获日期，用奖励接口提供的儿童家庭时区格式化。独立账号时区尚未接入，账号时区与家庭时区不同及跨日时的显示待核对。,frontend/src/rewards/badges.ts:127、src/shenban/product/rewards/settlement.py:218、src/shenban/product/rewards/service.py:130、src/shenban/product/child_workspace/access.py:81。提交 f1589bf
+模块,CH-F06-04,F06,F06-M04 获取条件；查看条件；逐项查看完成情况与可去完成入口；目标 F06-S1；50次与7天均需真实任务记录,36,静态追溯。详情逐项显示批准规则的条件、目标和实际计数，未达项可跳到对话或训练首页。当前未定位到对应训练任务，50 次及 7 天示例尚无获准规则或实际达成证据。,frontend/src/rewards/badges.ts:98、frontend/src/rewards/badges.ts:140、src/shenban/product/rewards/settlement.py:162。提交 f1589bf
 补充状态,F06-S1,F06,获取条件详情；全部条件满足后解锁。；表达任务：50 / 50；连续使用：7 / 7天；多样内容：生活 / 学习 / 社交；以上为原图演示数据；查看已获勋章 → F05；返回,36,逐项条件与实际完成进度已接入；联测待验,docs/product/child-practice-and-growth.md
 补充状态,F06-S2,F06,新勋章已点亮 · 示例；只有真实解锁事件才出现庆祝。；表达小达人；首次解锁显示一次；不会要求公开分享儿童信息；收下勋章 → F05；稍后查看,36,庆祝绑定真实解锁和一次性领取；规则与联测待验,docs/product/child-practice-and-growth.md
 页面,REQ-G01,G01,个人声线建档入口,20,独立声线授权与返回来源已接入；真实渠道和旧识别素材授权复用待补,docs/product/personal-voice.md
@@ -509,10 +509,10 @@
 补充状态,G03-S1,G03,试听本次录音；当前试听为采集样本，不冒充已生成声线。；00:00 / 00:05（示例）；播放时暂停采集；个人声线需单独训练完成；确认并继续 → G04；重新录制,22,实际任务状态随服务回执更新；获准个人生成服务待验,docs/product/personal-voice.md
 补充状态,G03-S2,G03,专属声线仍在准备中；尚未完成生成与安全验证。；可先选择预设声音；完成后由监护人启用；不会用动画假装训练完成；先用标准播报 → G04；稍后查看,22,生成失败及不可用状态、保留有效录音后重试已接入；服务联测待验,docs/product/personal-voice.md
 页面,REQ-G04,G04,选择使用的声音,23,实际获准声线的试听与默认选择已接入；真实个人音色及撤回待验,docs/product/personal-voice.md
-模块,CH-G04-01,G04,G04-M01 我的专属声音；点击选择；选中描边与对勾，单选；目标 G04；声线未生成时禁用并说明进度,23,未实现或未验收,
-模块,CH-G04-02,G04,G04-M02 预设声音列表；点击阳光/温柔/活力/标准；切换选中声线；目标 G04-S1；不因选择预设而删除个人声线,23,未实现或未验收,
-模块,CH-G04-03,G04,G04-M03 各声线试听；点击各行播放；试听统一示例文本，互斥播放；目标 G04；试听失败不影响其他声线,23,未实现或未验收,
-模块,CH-G04-04,G04,G04-M04 确定使用；点击确定；保存默认声线，再选择连接设备或稍后；目标 G05；无需设备也能使用手机播放,23,未实现或未验收,
+模块,CH-G04-01,G04,G04-M01 我的专属声音；点击选择；选中描边与对勾，单选；目标 G04；声线未生成时禁用并说明进度,23,目录按当前儿童展示有权声音及可用状态，生成、安全验证和启用条件未满足时禁选。正式个人声线服务待验。,frontend/src/personal-voice/selection.ts；docs/product/personal-voice.md
+模块,CH-G04-02,G04,G04-M02 预设声音列表；点击阳光/温柔/活力/标准；切换选中声线；目标 G04-S1；不因选择预设而删除个人声线,23,标准、阳光、温柔、活力各绑定独立预设与精确版本，通过实际普通话合成参数生成；切换选择不改个人声线档案。实机待听。,src/shenban/product/expression_sessions/playback/render.py；提交 1889f42
+模块,CH-G04-03,G04,G04-M03 各声线试听；点击各行播放；试听统一示例文本，互斥播放；目标 G04；试听失败不影响其他声线,23,各行按当前声线版本请求同一句的试听。同一时间仅播放一条，失败可再次选择；多音色实听待验。,frontend/src/personal-voice/selection.ts；docs/product/personal-voice.md
+模块,CH-G04-04,G04,G04-M04 确定使用；点击确定；保存默认声线，再选择连接设备或稍后；目标 G05；无需设备也能使用手机播放,23,确认后按儿童及预期修订保存默认声线；可进入实际设备配置或返回。播报读取保存的准确版本，手机与真机待验。,src/shenban/product/personal_voice/profiles.py；frontend/src/personal-voice/selection.ts
 补充状态,G04-S1,G04,试听预设声音；同一句示例文本用于公平比较。；示例：你好，我是声伴。；当前：阳光男孩；一次只播放一个声线；选择这个声音 → G04；停止试听,23,试听及独立保存选择已接入；实际合成和恢复待验,docs/product/personal-voice.md
 补充状态,G04-S2,G04,专属声线暂不可用；尚未生成或已被监护人停用。；可以继续使用预设声音；不影响文字表达与训练；使用标准播报 → G04；返回选择,23,失权后保留文字并允许手动选择标准音色；实际撤回待验,docs/product/personal-voice.md
 页面,REQ-G05,G05,搜索与连接设备,58,设备搜索、扫描状态、物理配对与签名绑定已接入；获准型号与回执实测待验,docs/product/device-integration-checklist.md
