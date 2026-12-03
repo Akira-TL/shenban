@@ -119,6 +119,7 @@ export interface ConfirmDialogState {
   readonly configuration: GrantConfiguration;
   readonly confirmed: boolean;
   readonly planWriteConfirmed: boolean;
+  readonly assessmentWriteConfirmed: boolean;
   readonly notice: ViewNotice | null;
   readonly busy: boolean;
   readonly canConfirm: boolean;
@@ -180,6 +181,7 @@ export type FamilyAction =
   | "grant-save"
   | "grant-confirm-check"
   | "grant-confirm-plan-write"
+  | "grant-confirm-assessment-write"
   | "grant-confirm-enable"
   | "grant-confirm-revoke"
   | "consents-open"

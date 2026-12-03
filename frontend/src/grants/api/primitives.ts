@@ -15,7 +15,7 @@ import {
   sameSet,
   unique,
 } from "../../member-invitations/primitives.ts";
-import type { GrantScope, Role, SubjectType } from "./contracts.ts";
+import { grantScopes, type GrantScope, type Role, type SubjectType } from "./contracts.ts";
 
 export {
   isConsentPurpose,
@@ -39,13 +39,7 @@ export function isSubjectType(value: unknown): value is SubjectType {
 }
 
 export function isGrantScope(value: unknown): value is GrantScope {
-  return (
-    value === "report.read" ||
-    value === "plan.read" ||
-    value === "plan.write" ||
-    value === "progress.read" ||
-    value === "audio.read"
-  );
+  return grantScopes.some((scope) => scope === value);
 }
 
 export function isRole(value: unknown): value is Role {

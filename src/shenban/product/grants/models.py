@@ -9,7 +9,7 @@ from shenban.product.errors import ApiModel
 from shenban.product.identity.models import Role
 
 SubjectType = Literal["person", "organization"]
-GrantScope = Literal["report.read", "plan.read", "plan.write", "progress.read", "audio.read"]
+GrantScope = Literal["report.read", "plan.read", "plan.write", "progress.read", "audio.read", "assessment.write"]
 GrantStatus = Literal["configured", "active", "revoked", "expired"]
 EffectiveGrantStatus = GrantStatus | Literal["blocked"]
 DataOrigin = Literal["synthetic", "real"]
@@ -91,7 +91,7 @@ class GrantConfiguration(ApiModel):
 
 class SaveGrant(ApiModel):
     subject_type: SubjectType
-    scopes: Annotated[tuple[GrantScope, ...], Field(min_length=1, max_length=5)]
+    scopes: Annotated[tuple[GrantScope, ...], Field(min_length=1, max_length=6)]
     purposes: Annotated[tuple[ConsentPurpose, ...], Field(min_length=1, max_length=4)]
     consent_id: UUID
     expires_at: AwareDatetime
@@ -99,6 +99,7 @@ class SaveGrant(ApiModel):
     expected_revision: Annotated[StrictInt, Field(ge=0)]
     org_id: UUID | None = None
     confirm_plan_write: StrictBool = False
+    confirm_assessment_write: StrictBool = False
 
     @field_validator("scopes", "purposes")
     @classmethod

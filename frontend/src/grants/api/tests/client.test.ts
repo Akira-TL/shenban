@@ -209,6 +209,43 @@ test("相邻确认必须对应保存配置并返回相邻版本", async (t) => {
   assert.equal(actual.data.needsConfirmation, false);
 });
 
+test("启用评估任务权限时需要独立确认", async (t) => {
+  const scopes = ["assessment.write"] as const;
+  const body = {
+    ...saveOptions.body,
+    scopes,
+    status: "active",
+    expectedRevision: 1,
+    confirmPlanWrite: true,
+  } as const;
+  const fetch = t.mock.method(
+    globalThis,
+    "fetch",
+    async (_input: RequestInfo | URL, init?: RequestInit) => {
+      assert.equal(init?.body, JSON.stringify({ ...body, confirmAssessmentWrite: true }));
+      return response(
+        writeReply({
+          ...active,
+          scopes,
+          authorization: { ...configuration, scopes },
+          effectiveScopes: scopes,
+        }),
+      );
+    },
+  );
+  await assert.rejects(
+    saveGrant({ ...saveOptions, body }),
+    (error: unknown) =>
+      error instanceof GrantError && error.kind === "input" && error.message.includes("评估任务"),
+  );
+  assert.equal(fetch.mock.callCount(), 0);
+  const actual = await saveGrant({
+    ...saveOptions,
+    body: { ...body, confirmAssessmentWrite: true },
+  });
+  assert.deepEqual(actual.data.effectiveScopes, scopes);
+});
+
 test("原操作恢复保持历史事实，再读取当前授权可以得到不同状态", async (t) => {
   const revoked: GrantView = {
     ...active,

@@ -18,8 +18,29 @@ from shenban.product.grants.recipients import recipient
 from shenban.product.identity.models import Role
 from shenban.product.identity.store import IdentityStore
 
-SCOPES: tuple[GrantScope, ...] = ("report.read", "plan.read", "plan.write", "progress.read", "audio.read")
+SCOPES: tuple[GrantScope, ...] = (
+    "report.read",
+    "plan.read",
+    "plan.write",
+    "progress.read",
+    "audio.read",
+    "assessment.write",
+)
 READ_SCOPES: tuple[GrantScope, ...] = ("report.read", "plan.read", "progress.read")
+
+
+def restrict_assessment_scope(policy: GrantPolicy) -> GrantPolicy:
+    therapist_allowed = "assessment.write" in policy.scopes and any(
+        rule.role == Role.THERAPIST and "assessment.write" in rule.scopes for rule in policy.roles
+    )
+    scopes = tuple(scope for scope in policy.scopes if scope != "assessment.write" or therapist_allowed)
+    roles = tuple(
+        rule
+        if therapist_allowed and rule.role == Role.THERAPIST
+        else GrantRoleRule(role=rule.role, scopes=tuple(scope for scope in rule.scopes if scope != "assessment.write"))
+        for rule in policy.roles
+    )
+    return policy.model_copy(update={"scopes": scopes, "roles": roles})
 
 
 class GrantAuthority:
@@ -88,7 +109,7 @@ class GrantAuthority:
             ).post("grants/context", query, VerifiedGrantPolicy, verify=True)
             if verified.binding != query:
                 raise self.denied()
-            policy = verified.policy
+            policy = restrict_assessment_scope(verified.policy)
             subject = recipient(
                 connection, self.settings, self.identities, subject_type, subject_id, org_id, "real", now
             )

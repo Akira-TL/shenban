@@ -191,7 +191,8 @@ class GrantService:
         except ValueError:
             raise ProductError(422, "VALIDATION_FAILED", "请提供本次授权操作的稳定提交标识") from None
         key_digest = hashlib.sha256(operation_id.encode()).hexdigest()
-        request_digest = hashlib.sha256(body.model_dump_json(by_alias=True).encode()).hexdigest()
+        exclude = None if body.confirm_assessment_write else {"confirm_assessment_write"}
+        request_digest = hashlib.sha256(body.model_dump_json(by_alias=True, exclude=exclude).encode()).hexdigest()
         with connect(self.settings) as connection:
             connection.execute("BEGIN IMMEDIATE")
             owner = self.owner(connection, session, child_id)
@@ -247,6 +248,8 @@ class GrantService:
                         raise ProductError(409, "STATE_TRANSITION_INVALID", "请先保存当前对象的配置，再单独确认启用")
                     if "plan.write" in configuration.scopes and not body.confirm_plan_write:
                         raise ProductError(422, "VALIDATION_FAILED", "计划修改权限需要单独明确确认")
+                    if "assessment.write" in configuration.scopes and not body.confirm_assessment_write:
+                        raise ProductError(422, "VALIDATION_FAILED", "评估任务权限需要单独明确确认")
                     authorization = configuration
                 after = GrantRecord(
                     grant_id=previous.grant_id if previous is not None else str(uuid4()),

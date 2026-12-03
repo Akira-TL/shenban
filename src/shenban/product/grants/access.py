@@ -95,6 +95,7 @@ class GrantAccess:
             or member.expires_at <= now
             or scope not in member.actions
             or not {org_id, resource.child_id}.intersection(member.resources)
+            or (scope == "assessment.write" and member.role != Role.THERAPIST)
         ):
             raise self.denied()
         stored = read_member(connection, org_id, member.membership_id, now)
@@ -121,8 +122,11 @@ class GrantAccess:
         self.resource(connection, resource)
         if (resource.data_origin == "synthetic") != (identity.identity_provider == "local_research"):
             raise self.denied()
+        assessment = scope == "assessment.write"
+        if assessment and purpose != "service":
+            raise self.denied()
         now = self.clock()
-        if Role.GUARDIAN in identity.roles and required_grant_id is None and not organization_only:
+        if Role.GUARDIAN in identity.roles and required_grant_id is None and not organization_only and not assessment:
             try:
                 owner = owner_scope(connection, self.settings, identity, resource.child_id, now)
             except ProductError as error:

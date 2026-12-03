@@ -4,11 +4,12 @@ from uuid import UUID
 from pydantic import AwareDatetime, ConfigDict, Field, StrictBool, StrictInt, field_validator
 
 from shenban.product.errors import ApiModel
+from shenban.product.grants.models import GrantScope
 from shenban.product.organizations.bootstrap import ADMIN_ACTIONS
 from shenban.product.organizations.invitations.models import AssignmentRule, MemberPolicy
 from shenban.product.organizations.members.models import MemberRole
 
-DataAction = Literal["report.read", "plan.read", "plan.write", "progress.read", "audio.read"]
+DataAction = GrantScope
 ReadAction = Literal["report.read", "plan.read", "progress.read"]
 
 

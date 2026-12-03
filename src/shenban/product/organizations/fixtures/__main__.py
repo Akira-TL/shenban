@@ -1,6 +1,7 @@
 import argparse
 import sys
 from pathlib import Path
+from typing import get_args
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -40,7 +41,7 @@ def main() -> int:
         "--therapist-action",
         action="append",
         default=[],
-        choices=("report.read", "plan.read", "plan.write", "progress.read", "audio.read"),
+        choices=get_args(DataAction),
     )
     for role in ("teacher", "collaborator"):
         parser.add_argument(

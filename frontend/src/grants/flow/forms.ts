@@ -1,16 +1,9 @@
-import type { GrantConfiguration, GrantScope, ConsentPurpose } from "../api/contracts.ts";
+import { grantScopes, type GrantConfiguration, type ConsentPurpose } from "../api/contracts.ts";
 import type { RangeDraft } from "../view/contracts.ts";
 import { editableDate, expiryFromDate } from "../dates.ts";
 
 export { editableDate, expiryFromDate } from "../dates.ts";
 
-const scopes: readonly GrantScope[] = [
-  "report.read",
-  "plan.read",
-  "plan.write",
-  "progress.read",
-  "audio.read",
-];
 const purposes: readonly ConsentPurpose[] = [
   "service",
   "recognition_adaptation",
@@ -47,7 +40,7 @@ export function mergeRangeDraft(
   timezone: string,
   dateEdited = false,
 ): RangeDraft {
-  const selected = merge(scopes, draft.scopes, base.scopes, fresh.scopes);
+  const selected = merge(grantScopes, draft.scopes, base.scopes, fresh.scopes);
   return {
     scopes: selected,
     purposes: merge(purposes, draft.purposes, base.purposes, fresh.purposes),

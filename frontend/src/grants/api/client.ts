@@ -147,6 +147,12 @@ export async function saveGrant(options: SaveGrantOptions): Promise<GrantWriteRe
   const bound = { ...binding, orgId: binding.orgId ?? body.orgId };
   if (body.status === "active" && body.scopes.includes("plan.write") && !body.confirmPlanWrite)
     throw invalidInput("计划修改权限需要单独明确确认后才能启用。");
+  if (
+    body.status === "active" &&
+    body.scopes.includes("assessment.write") &&
+    !body.confirmAssessmentWrite
+  )
+    throw invalidInput("评估任务权限需要单独明确确认后才能启用。");
   const key = options.idempotencyKey;
   const csrf = options.csrfToken;
   const reply = await putRequest(

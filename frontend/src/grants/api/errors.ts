@@ -79,6 +79,7 @@ function field(value: string): GrantErrorField {
     case "expectedRevision":
     case "orgId":
     case "confirmPlanWrite":
+    case "confirmAssessmentWrite":
     case "operationId":
     case "cursor":
       return value;

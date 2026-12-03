@@ -4,6 +4,7 @@ import type { IconName } from "./dom.ts";
 
 export const scopeLabels: Readonly<Record<GrantScope, string>> = {
   "report.read": "评估报告",
+  "assessment.write": "管理评估任务",
   "plan.read": "训练计划（只读）",
   "plan.write": "修改训练计划",
   "progress.read": "训练进度",
@@ -16,14 +17,6 @@ export const purposeLabels: Readonly<Record<ConsentPurpose, string>> = {
   voice_synthesis: "个人声线",
   model_improvement: "模型改进",
 };
-
-export const scopeOrder: readonly GrantScope[] = [
-  "report.read",
-  "plan.read",
-  "plan.write",
-  "progress.read",
-  "audio.read",
-];
 
 export const purposeOrder: readonly ConsentPurpose[] = [
   "service",

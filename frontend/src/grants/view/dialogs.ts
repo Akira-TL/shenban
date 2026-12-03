@@ -1,3 +1,4 @@
+import { grantScopes } from "../api/contracts.ts";
 import type { ConfirmDialogState, FamilyAction, RangeDialogState } from "./contracts.ts";
 import { actionButton, dialogFrame, element, emptyState, grantTarget, notice } from "./dom.ts";
 import {
@@ -6,7 +7,6 @@ import {
   purposeOrder,
   purposesText,
   scopeLabels,
-  scopeOrder,
   scopesText,
 } from "./presentation.ts";
 
@@ -105,8 +105,15 @@ export function renderRangeDialog(state: RangeDialogState): HTMLDialogElement {
   }
   const scopes = element("fieldset", "family-options");
   scopes.append(element("legend", "", "授权范围"));
-  for (const scope of scopeOrder) {
+  const assessmentAllowed =
+    (subject.role === null || subject.role === "therapist") &&
+    context.policy.scopes.includes("assessment.write") &&
+    context.policy.roles.some(
+      (rule) => rule.role === "therapist" && rule.scopes.includes("assessment.write"),
+    );
+  for (const scope of grantScopes) {
     const checked = draft.scopes.includes(scope);
+    if (scope === "assessment.write" && !assessmentAllowed && !checked) continue;
     scopes.append(
       choice(
         scopeLabels[scope],
@@ -279,6 +286,18 @@ export function renderConfirmDialog(state: ConfirmDialogState): HTMLDialogElemen
         state.busy,
       ),
     );
+  const assessmentRequired = enable && state.configuration.scopes.includes("assessment.write");
+  if (assessmentRequired)
+    body.append(
+      choice(
+        "我确认允许获授权的康复师管理评估任务",
+        "confirmAssessmentWrite",
+        "true",
+        "grant-confirm-assessment-write",
+        state.assessmentWriteConfirmed,
+        state.busy,
+      ),
+    );
   const actions = element("div", "family-dialog-actions");
   actions.append(actionButton(state.busy ? "停止等待" : "取消", "dialog-close", false));
   const submit = actionButton(
@@ -288,7 +307,8 @@ export function renderConfirmDialog(state: ConfirmDialogState): HTMLDialogElemen
       !state.canConfirm ||
       !state.confirmed ||
       blockedEnable ||
-      (writeRequired && !state.planWriteConfirmed),
+      (writeRequired && !state.planWriteConfirmed) ||
+      (assessmentRequired && !state.assessmentWriteConfirmed),
     `family-button ${enable ? "family-button-primary" : "family-button-danger"}`,
   );
   grantTarget(submit, state.grant);

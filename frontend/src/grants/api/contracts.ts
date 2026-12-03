@@ -4,8 +4,15 @@ import type { ApiMeta } from "../../member-invitations/contracts.ts";
 
 export type { ConsentPurpose, DataOrigin, Role };
 export type SubjectType = "person" | "organization";
-export type GrantScope =
-  "report.read" | "plan.read" | "plan.write" | "progress.read" | "audio.read";
+export const grantScopes = [
+  "report.read",
+  "assessment.write",
+  "plan.read",
+  "plan.write",
+  "progress.read",
+  "audio.read",
+] as const;
+export type GrantScope = (typeof grantScopes)[number];
 export type GrantStatus = "configured" | "active" | "revoked" | "expired";
 export type EffectiveGrantStatus = GrantStatus | "blocked";
 
@@ -109,6 +116,7 @@ export interface SaveGrant {
   readonly expectedRevision: number;
   readonly orgId?: string | null;
   readonly confirmPlanWrite?: boolean;
+  readonly confirmAssessmentWrite?: boolean;
 }
 
 export interface GrantRequest {

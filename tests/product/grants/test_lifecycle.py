@@ -47,6 +47,30 @@ class GrantLifecycleTests(GrantCase):
         self.assertEqual(reduced.authorization.scopes if reduced.authorization else (), ("report.read",))
         self.assertFalse(reduced.needs_confirmation)
 
+    def test_assessment_needs_its_own_confirmation_and_preserves_active_plan_access(self) -> None:
+        plan = self.body().model_copy(update={"scopes": ("plan.write",)})
+        self.save(plan)
+        active = self.save(
+            plan.model_copy(update={"status": "active", "expected_revision": 1, "confirm_plan_write": True})
+        ).data
+        self.assertEqual(active.policy_version, "synthetic-child-grant-policy-20261201-v1")
+
+        expansion = plan.model_copy(update={"scopes": ("assessment.write", "plan.write"), "expected_revision": 2})
+        saved = self.save(expansion).data
+        self.assertEqual(saved.effective_scopes, ("plan.write",))
+        self.assertTrue(saved.needs_confirmation)
+        confirmation = expansion.model_copy(
+            update={"status": "active", "expected_revision": 3, "confirm_plan_write": True}
+        )
+        rejected = self.owner.client.put(
+            self.path(), json=confirmation.model_dump(mode="json", by_alias=True), headers=self.owner.headers()
+        )
+        self.assertEqual(rejected.status_code, 422)
+        self.assertIn("评估任务", rejected.text)
+        confirmed = self.save(confirmation.model_copy(update={"confirm_assessment_write": True})).data
+        self.assertEqual(confirmed.effective_scopes, ("assessment.write", "plan.write"))
+        self.assertFalse(confirmed.needs_confirmation)
+
     def test_replay_conflict_revocation_and_expiry_are_authoritative(self) -> None:
         key = str(uuid4())
         first = self.save(self.body(), key=key)

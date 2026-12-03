@@ -83,6 +83,7 @@ export function isSaveGrant(value: unknown): value is SaveGrant {
       "expectedRevision",
       "orgId",
       "confirmPlanWrite",
+      "confirmAssessmentWrite",
     ]) &&
     "subjectType" in value &&
     isSubjectType(value.subjectType) &&
@@ -109,7 +110,10 @@ export function isSaveGrant(value: unknown): value is SaveGrant {
       isUuid(value.orgId)) &&
     (!("confirmPlanWrite" in value) ||
       value.confirmPlanWrite === undefined ||
-      typeof value.confirmPlanWrite === "boolean")
+      typeof value.confirmPlanWrite === "boolean") &&
+    (!("confirmAssessmentWrite" in value) ||
+      value.confirmAssessmentWrite === undefined ||
+      typeof value.confirmAssessmentWrite === "boolean")
   );
 }
 
@@ -126,6 +130,7 @@ export function submittedGrant(value: SaveGrant): SaveGrant {
     expectedRevision: value.expectedRevision,
     orgId: value.orgId?.toLowerCase() ?? null,
     confirmPlanWrite: value.confirmPlanWrite ?? false,
+    confirmAssessmentWrite: value.confirmAssessmentWrite || undefined,
   };
 }
 

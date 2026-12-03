@@ -3,12 +3,12 @@ import type {
   GrantConfiguration,
   GrantContext,
   GrantFieldError,
-  GrantScope,
   GrantTarget,
   GrantView,
   SaveGrant,
   ConsentPurpose,
 } from "../api/index.ts";
+import { isGrantScope } from "../api/primitives.ts";
 import { editableDate, expiryForDraft, mergeRangeDraft } from "../flow/forms.ts";
 import { familyDate } from "../dates.ts";
 import type { FamilyScope } from "../flow/state.ts";
@@ -37,16 +37,10 @@ interface Confirmation {
   readonly grant: GrantView;
   confirmed: boolean;
   planWrite: boolean;
+  assessmentWrite: boolean;
   notice: ViewNotice | null;
 }
 
-const scopes: readonly GrantScope[] = [
-  "report.read",
-  "plan.read",
-  "plan.write",
-  "progress.read",
-  "audio.read",
-];
 const purposes: readonly ConsentPurpose[] = [
   "service",
   "recognition_adaptation",
@@ -191,6 +185,7 @@ export class GrantEditor {
         grant: current,
         confirmed: false,
         planWrite: false,
+        assessmentWrite: false,
         notice: null,
       };
       this.dialog.show(this.confirmView(), this.restoreTarget(current), () => this.cancel());
@@ -242,6 +237,7 @@ export class GrantEditor {
       timezone: this.workspace.timezone,
       confirmed: state.confirmed,
       planWriteConfirmed: state.planWrite,
+      assessmentWriteConfirmed: state.assessmentWrite,
       notice: state.notice,
       busy: this.workspace.state.busy,
       canConfirm: this.workspace.matches(state.scope),
@@ -260,8 +256,8 @@ export class GrantEditor {
     if (state) {
       const draft = state.draft;
       if (target.name === "scopes") {
-        const scope = scopes.find((item) => item === target.value);
-        if (scope)
+        const scope = target.value;
+        if (isGrantScope(scope))
           state.draft = {
             ...draft,
             scopes: target.checked
@@ -288,6 +284,8 @@ export class GrantEditor {
     } else if (this.confirmation) {
       if (target.name === "authorizationConfirmed") this.confirmation.confirmed = target.checked;
       if (target.name === "confirmPlanWrite") this.confirmation.planWrite = target.checked;
+      if (target.name === "confirmAssessmentWrite")
+        this.confirmation.assessmentWrite = target.checked;
       this.render();
     }
   }
@@ -350,7 +348,11 @@ export class GrantEditor {
     const state = this.confirmation;
     if (!state || !state.confirmed || this.workspace.state.busy || this.mutations.currentPending())
       return;
-    if (state.kind === "enable" && state.grant.scopes.includes("plan.write") && !state.planWrite)
+    if (
+      state.kind === "enable" &&
+      ((state.grant.scopes.includes("plan.write") && !state.planWrite) ||
+        (state.grant.scopes.includes("assessment.write") && !state.assessmentWrite))
+    )
       return;
     if (!(await this.workspace.revalidate()) || this.confirmation !== state) return;
     const grant = state.grant;
@@ -364,6 +366,7 @@ export class GrantEditor {
       expectedRevision: grant.revision,
       orgId: grant.orgId,
       confirmPlanWrite: state.planWrite,
+      confirmAssessmentWrite: state.assessmentWrite,
     };
     await this.mutations.run(
       {
