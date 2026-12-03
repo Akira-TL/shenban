@@ -2,7 +2,7 @@ import json
 from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
-from shenban.product.deletion_requests import adaptations, repository, targets, whole_child
+from shenban.product.deletion_requests import adaptations, repository, targets, voice, whole_child
 from shenban.product.deletion_requests.inventory import impact_summary, voice_plan
 from shenban.product.deletion_requests.models import DeletionReceipt, DeletionSubject, SubmitDeletion
 from shenban.product.deletion_requests.proofs import binding, consume, scope_for, verify_scope
@@ -76,6 +76,14 @@ def submit(
         if pending is not None:
             raise ProductError(409, "DELETION_REQUEST_PENDING", "这位儿童已有待处置的删除申请")
         summary = impact_summary(connection, scope, voices=voices)
+        connection.execute("PRAGMA secure_delete=ON")
+        removed_reuses = 0
+        if voices.reuse_ids:
+            erased = voice.erase_reuses(connection, scope.child_id, voices.reuse_ids, now)
+            removed_reuses = erased.removed
+            if removed_reuses != len(voices.reuse_ids):
+                raise ProductError(409, "DELETION_TARGET_CHANGED", "待处置声线复用关联已变化，请重新核对范围")
+            voices = voices.model_copy(update={"reuse_erasure": erased})
         stored_scope = scope.model_copy(update={"voice_plan": voices}) if scope.includes_voices else scope
         connection.execute(
             "INSERT INTO product_data_deletion_jobs (job_id,child_id,actor_id,identity_provider,identity_subject,"
@@ -108,9 +116,8 @@ def submit(
         voice_erasure.register(connection, job_id, scope.child_id, voices.targets, now)
         if scope.whole_child:
             whole_child.register(connection, scope, job_id, now)
-        elif not (registered or models or voices.targets):
+        elif not (registered or models or voices.targets or removed_reuses):
             raise ProductError(409, "DELETION_SCOPE_EMPTY", "当前范围内已没有可处置的资料")
-        connection.execute("PRAGMA secure_delete=ON")
         if scope.includes_models or scope.includes_voice_samples:
             targets.restrict_media(connection, job_id, child_id, now)
         if models:

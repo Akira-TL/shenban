@@ -7,12 +7,18 @@ from shenban.product.access import ProductAccess
 from shenban.product.database import ProductSettings, connect
 from shenban.product.deletion_requests import repository, targets
 from shenban.product.deletion_requests.inventory import voice_plan
-from shenban.product.deletion_requests.models import PreviewRequest, VoiceErasureTarget
+from shenban.product.deletion_requests.models import (
+    PreviewRequest,
+    VoiceErasureTarget,
+    VoiceReuseErasure,
+    VoiceReuseOperationKey,
+)
 from shenban.product.deletion_requests.proofs import local_disposal
 from shenban.product.errors import ProductError
 from shenban.product.grants.ownership import owner_scope
 from shenban.product.identity.models import Role
 from shenban.product.personal_voice import deletion as voice_erasure
+from shenban.product.personal_voice.reuse import store as reuse_store
 from shenban.product.recovery.ledger import binding as ledger_binding
 from shenban.product.recovery.ledger import deletion_transaction
 from shenban.product.report_authority.models import SYNTHETIC_PROVIDER
@@ -70,6 +76,78 @@ def restore_samples(connection: sqlite3.Connection, scope: PreviewRequest, ident
     targets.restrict_media(connection, identifier, child, now)
 
 
+def erase_reuses(
+    connection: sqlite3.Connection,
+    child_id: UUID,
+    reuse_ids: tuple[UUID, ...],
+    now: datetime,
+    *,
+    recorded: VoiceReuseErasure | None = None,
+    whole_child: bool = False,
+) -> VoiceReuseErasure:
+    keys = {(item.actor_id, item.operation_id) for item in recorded.operations} if recorded is not None else set()
+    operations_table = "product_voice_reuse_operations"
+    reuses_table = "product_voice_sample_reuses"
+    tables = tuple(
+        table
+        for table in (operations_table, reuses_table)
+        if (reuse_ids or whole_child or keys) and voice_erasure.has_table(connection, table)
+    )
+    selected = "reuse_id IN (SELECT value FROM json_each(?))"
+    identifiers = json.dumps(tuple(map(str, reuse_ids)))
+    child = str(child_id)
+    for table in tables:
+        if connection.execute(
+            f"SELECT 1 FROM {table} WHERE {selected} AND child_id<>? LIMIT 1", (identifiers, child)
+        ).fetchone():
+            raise ProductError(409, "DELETION_TARGET_CHANGED", "声线复用关联或原操作的儿童归属与处置范围不一致")
+    where = f"WHERE child_id=? AND (? OR {selected})"
+    parameters = (child, whole_child, identifiers)
+    if keys and operations_table in tables:
+        linked = (
+            f"OR EXISTS (SELECT 1 FROM {reuses_table} r WHERE r.reuse_id=o.reuse_id "
+            "AND (r.child_id<>o.child_id OR r.collection_id<>o.collection_id)) "
+            if reuses_table in tables
+            else ""
+        )
+        stored_keys = json.dumps(tuple((str(actor), str(operation)) for actor, operation in sorted(keys)))
+        outside = connection.execute(
+            f"SELECT 1 FROM {operations_table} o JOIN json_each(?) k "
+            "ON o.actor_id=json_extract(k.value,'$[0]') AND o.operation_id=json_extract(k.value,'$[1]') "
+            "WHERE (o.child_id<>? OR (NOT ? AND o.reuse_id NOT IN (SELECT value FROM json_each(?))) "
+            "OR EXISTS (SELECT 1 FROM product_collections c WHERE c.collection_id=o.collection_id "
+            "AND c.child_id<>o.child_id) " + linked + ") LIMIT 1",
+            (stored_keys, child, whole_child, identifiers),
+        ).fetchone()
+        if outside is not None:
+            raise ProductError(409, "DELETION_TARGET_CHANGED", "清单中的声线复用操作在旧副本中指向处置范围外")
+    if operations_table in tables:
+        rows = connection.execute(f"SELECT actor_id,operation_id FROM {operations_table} {where}", parameters)
+        keys.update((UUID(actor), UUID(operation)) for actor, operation in rows)
+    key_pairs = tuple(sorted(keys))
+    reuse_store.tombstone_operations(connection, key_pairs)
+    if operations_table in tables:
+        connection.execute(f"DELETE FROM {operations_table} {where}", parameters)
+    removed = (
+        connection.execute(f"DELETE FROM {reuses_table} {where} RETURNING collection_id,state", parameters).fetchall()
+        if reuses_table in tables
+        else []
+    )
+    collections = sorted({collection for collection, state in removed if state == "active"})
+    if collections:
+        connection.execute(
+            "UPDATE product_collections SET revision=revision+1,updated_at=? "
+            "WHERE child_id=? AND collection_id IN (SELECT value FROM json_each(?))",
+            (now.timestamp(), child, json.dumps(collections)),
+        )
+    return VoiceReuseErasure(
+        removed=len(removed),
+        operations=tuple(
+            VoiceReuseOperationKey(actor_id=actor, operation_id=operation) for actor, operation in key_pairs
+        ),
+    )
+
+
 def prepare(
     connection: sqlite3.Connection,
     settings: ProductSettings,
@@ -83,24 +161,25 @@ def prepare(
         return
     identifier = row["job_id"]
     proofs = voice_erasure.authoritative_receipts(connection, settings, identifier) if restoring else ()
-    if scope.voice_plan is None:
+    frozen = scope.voice_plan
+    if frozen is None:
         legacy = voice_plan(connection, scope, job_id=identifier)
         known = {target.voice_job_id for target, _ in proofs}
         selected = tuple(target for target in legacy.targets if target.voice_job_id not in known)
         selected += tuple(target for target, _ in proofs)
         reuse_ids = legacy.reuse_ids
     else:
-        selected = scope.voice_plan.targets
-        reuse_ids = scope.voice_plan.reuse_ids
+        selected = frozen.targets
+        reuse_ids = frozen.reuse_ids
     voice_erasure.register(connection, identifier, scope.child_id, selected, now)
-    if reuse_ids:
-        values = json.dumps(tuple(map(str, reuse_ids)))
-        for table in ("product_voice_reuse_operations", "product_voice_sample_reuses"):
-            if voice_erasure.has_table(connection, table):
-                connection.execute(
-                    f"DELETE FROM {table} WHERE child_id=? AND reuse_id IN (SELECT value FROM json_each(?))",
-                    (str(scope.child_id), values),
-                )
+    erase_reuses(
+        connection,
+        scope.child_id,
+        reuse_ids,
+        now,
+        recorded=frozen.reuse_erasure if frozen is not None else None,
+        whole_child=scope.whole_child,
+    )
     for target, proof in proofs:
         if target not in selected:
             raise voice_erasure.unavailable()

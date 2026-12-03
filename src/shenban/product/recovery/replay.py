@@ -6,7 +6,7 @@ from shenban.product.access import ProductAccess
 from shenban.product.adaptation.process import storage_root as adaptation_root
 from shenban.product.consents.recovery import restore_withdrawal
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
-from shenban.product.deletion_requests import repository
+from shenban.product.deletion_requests import repository, voice
 from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, reports_remain
 from shenban.product.deletion_requests.worker import erase_step
@@ -82,28 +82,49 @@ def require_removed(settings: ProductSettings, event: AcceptedErasure) -> None:
 
 def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
     identifier = str(event.job_id)
+    scope = event.scope
+    frozen = scope.voice_plan if scope.includes_voices else None
     with connect(access.settings) as connection:
         connection.execute("PRAGMA secure_delete=ON")
         connection.execute("BEGIN IMMEDIATE")
-        if not require_scope(connection, event.scope.child_id, event.owner.family_id):
+        now = access.clock()
+        if not require_scope(connection, scope.child_id, event.owner.family_id):
+            if frozen is not None:
+                voice.erase_reuses(
+                    connection,
+                    scope.child_id,
+                    frozen.reuse_ids,
+                    now,
+                    recorded=frozen.reuse_erasure,
+                    whole_child=scope.whole_child,
+                )
             return False
         row = repository.by_id(connection, identifier)
         if row is None:
-            register(connection, event, access.clock())
+            register(connection, event, now)
             return True
         if (
-            row["child_id"] != str(event.scope.child_id)
+            row["child_id"] != str(scope.child_id)
             or row["actor_id"] != str(event.owner.actor_id)
             or row["operation_id"] != str(event.operation_id)
             or row["request_digest"] != event.request_digest
-            or row["scope_json"] != event.scope.model_dump_json()
+            or row["scope_json"] != scope.model_dump_json()
         ):
             raise RecoveryError("旧快照里的删除申请与独立清单不一致")
         if row["status"] == "failed":
             connection.execute(
                 "UPDATE product_data_deletion_jobs SET status='queued',error_code=NULL,revision=revision+1,"
                 "updated_at=? WHERE job_id=?",
-                (access.clock().timestamp(), identifier),
+                (now.timestamp(), identifier),
+            )
+        if row["status"] == "succeeded" and frozen is not None:
+            voice.erase_reuses(
+                connection,
+                scope.child_id,
+                frozen.reuse_ids,
+                now,
+                recorded=frozen.reuse_erasure,
+                whole_child=scope.whole_child,
             )
         return str(row["status"]) != "succeeded"
 

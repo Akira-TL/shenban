@@ -100,6 +100,10 @@ def erase_step(
             profile_versions=versions,
             child_profiles=erased,
         )
+    if scope.voice_plan is not None and scope.voice_plan.reuse_erasure is not None:
+        result = result.model_copy(
+            update={"collection_samples": result.collection_samples + scope.voice_plan.reuse_erasure.removed}
+        )
     if voice_status is not None:
         count = connection.execute(
             "SELECT count(*) FROM product_data_deletion_voices WHERE job_id=? "

@@ -71,10 +71,27 @@ class VoiceErasureTarget(FrozenModel):
         return self
 
 
+class VoiceReuseOperationKey(FrozenModel):
+    actor_id: UUID
+    operation_id: UUID
+
+
+class VoiceReuseErasure(FrozenModel):
+    removed: Count
+    operations: tuple[VoiceReuseOperationKey, ...]
+
+
 class VoiceErasurePlan(FrozenModel):
     targets: tuple[VoiceErasureTarget, ...] = ()
     sample_ids: tuple[UUID, ...] = ()
     reuse_ids: tuple[UUID, ...] = Field(default=(), exclude_if=lambda value: not value)
+    reuse_erasure: VoiceReuseErasure | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    @model_validator(mode="after")
+    def matched_reuse_count(self) -> Self:
+        if self.reuse_erasure is not None and self.reuse_erasure.removed != len(self.reuse_ids):
+            raise ValueError("声线复用处置数量与冻结范围不一致")
+        return self
 
 
 class PreviewRequest(FrozenModel):

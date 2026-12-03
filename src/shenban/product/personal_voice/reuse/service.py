@@ -287,6 +287,8 @@ class VoiceReuses:
         with transaction(self.access.settings, write=True) as connection:
             now = self.access.clock()
             scope, batch = self.batch(connection, session, identifier, now)
+            actor = scope.workspace.activity.actor_id
+            prior = self.prior(connection, actor, key, digest, batch)
             plan = self.samples.allowed_plan(connection, session, scope, batch)
             policy = self.samples.policies.require(connection, plan, now)
             target = next((item for item in plan.items if item.item_id == body.item_id), None)
@@ -294,8 +296,6 @@ class VoiceReuses:
             original_item = self.originals.plan_item(connection, scope, session.identity, original)
             if target is None or not self.originals.matches(original_item, target):
                 raise ProductError(422, "VOICE_REUSE_ITEM_MISMATCH", "这份录音对应的获准内容版本与声线计划题目不一致。")
-            actor = scope.workspace.activity.actor_id
-            prior = self.prior(connection, actor, key, digest)
             reuse_id = uuid4()
             self.originals.reader(connection, session, original, reuse_id)
             if prior is not None:
@@ -399,7 +399,7 @@ class VoiceReuses:
             now = self.access.clock()
             scope, batch = self.batch(connection, session, identifier, now)
             actor = scope.workspace.activity.actor_id
-            if self.prior(connection, actor, key, digest) is not None:
+            if self.prior(connection, actor, key, digest, batch) is not None:
                 return
             entry = store.find(connection, reuse_id)
             if entry is None or entry.collection_id != identifier or entry.child_id != batch.child_id:
@@ -436,14 +436,16 @@ class VoiceReuses:
         return batch.revision + 1
 
     @staticmethod
-    def prior(connection: sqlite3.Connection, actor: str, key: UUID, digest: str) -> str | None:
+    def prior(connection: sqlite3.Connection, actor: str, key: UUID, digest: str, batch: CollectionView) -> str | None:
+        store.require_operation(connection, actor, key)
         row = connection.execute(
-            "SELECT request_digest,result_json FROM product_voice_reuse_operations WHERE actor_id=? AND operation_id=?",
+            "SELECT request_digest,result_json,child_id,collection_id FROM product_voice_reuse_operations "
+            "WHERE actor_id=? AND operation_id=?",
             (actor, str(key)),
         ).fetchone()
         if row is None:
             return None
-        if row[0] != digest:
+        if (row[0], row[2], row[3]) != (digest, str(batch.child_id), str(batch.collection_id)):
             raise ProductError(409, "IDEMPOTENCY_MISMATCH", "这个操作编号已用于不同的复用请求。")
         return str(row[1])
 

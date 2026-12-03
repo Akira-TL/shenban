@@ -1,9 +1,20 @@
 import sqlite3
 from uuid import UUID
 
+from shenban.product.errors import ProductError
 from shenban.product.personal_voice.reuse.models import ReusedSample
 
-SCHEMA = """
+OPERATION_TOMBSTONES = """
+CREATE TABLE IF NOT EXISTS product_voice_reuse_operation_tombstones (
+    actor_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    PRIMARY KEY(actor_id,operation_id)
+) WITHOUT ROWID;
+"""
+
+SCHEMA = (
+    OPERATION_TOMBSTONES
+    + """
 CREATE TABLE IF NOT EXISTS product_voice_sample_reuses (
     reuse_id TEXT PRIMARY KEY,
     child_id TEXT NOT NULL,
@@ -45,6 +56,25 @@ BEGIN
     WHERE collection_id=NEW.collection_id AND item_id=NEW.item_id AND state='active';
 END;
 """
+)
+
+
+def tombstone_operations(connection: sqlite3.Connection, keys: tuple[tuple[UUID, UUID], ...]) -> None:
+    if not keys:
+        return
+    connection.execute(OPERATION_TOMBSTONES)
+    connection.executemany(
+        "INSERT OR IGNORE INTO product_voice_reuse_operation_tombstones(actor_id,operation_id) VALUES (?,?)",
+        ((str(actor), str(operation)) for actor, operation in keys),
+    )
+
+
+def require_operation(connection: sqlite3.Connection, actor: str, operation: UUID) -> None:
+    if connection.execute(
+        "SELECT 1 FROM product_voice_reuse_operation_tombstones WHERE actor_id=? AND operation_id=?",
+        (actor, str(operation)),
+    ).fetchone():
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "本次声线复用操作已进入资料处置")
 
 
 def active(connection: sqlite3.Connection, collection: UUID) -> tuple[ReusedSample, ...]:
