@@ -6,7 +6,15 @@ from shenban.product.audit_schema import AuditDiff
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
 from shenban.product.ops_models.access import Principal
-from shenban.product.ops_releases.contracts import DeploymentCommand, DeploymentOperation, Release
+from shenban.product.ops_releases.contracts import (
+    RELEASE_STATE_CHANGED,
+    DeploymentCommand,
+    DeploymentOperation,
+    Release,
+    ReleaseStateEvent,
+    ReleaseStatePayload,
+)
+from shenban.product.outbox_schema import OUTBOX_SCHEMA
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS product_ops_releases (
@@ -55,7 +63,7 @@ END;
 
 def initialize(settings: ProductSettings) -> None:
     with connect(settings) as conn:
-        conn.executescript(SCHEMA)
+        conn.executescript(OUTBOX_SCHEMA + SCHEMA)
 
 
 def missing() -> ProductError:
@@ -73,6 +81,44 @@ def read(conn: sqlite3.Connection, org_id: UUID, release_id: UUID) -> Release:
     if (result.org_id, result.release_id) != (org_id, release_id):
         raise missing()
     return result
+
+
+def state_change_id(value: Release) -> UUID:
+    return uuid5(value.release_id, f"{RELEASE_STATE_CHANGED}:{value.revision}")
+
+
+def state_change_event(conn: sqlite3.Connection, value: Release) -> ReleaseStateEvent | None:
+    row = conn.execute(
+        "SELECT r.snapshot_json,o.event_id,o.payload_json FROM product_ops_releases c "
+        "JOIN product_ops_release_revisions r USING(org_id,release_id,revision) "
+        "JOIN product_outbox o ON o.resource_id=c.release_id AND o.resource_version=c.revision "
+        "WHERE c.org_id=? AND c.release_id=? AND c.revision=? AND o.event_id=? AND o.event_type=? "
+        "AND o.child_id IS NULL AND o.occurred_at=?",
+        (
+            str(value.org_id),
+            str(value.release_id),
+            value.revision,
+            str(state_change_id(value)),
+            RELEASE_STATE_CHANGED,
+            value.updated_at.timestamp(),
+        ),
+    ).fetchone()
+    if row is None:
+        return None
+    snapshot_json, event_id, payload_json = row
+    try:
+        snapshot = Release.model_validate_json(snapshot_json)
+        payload = ReleaseStatePayload.model_validate_json(payload_json)
+    except ValueError:
+        return None
+    if snapshot != value or (payload.org_id, payload.state) != (value.org_id, value.state):
+        return None
+    return ReleaseStateEvent(
+        event_id=UUID(event_id),
+        resource_id=value.release_id,
+        resource_version=value.revision,
+        occurred_at=value.updated_at,
+    )
 
 
 def expected(value: Release, revision: int) -> None:
@@ -125,12 +171,19 @@ def save(conn: sqlite3.Connection, result: Release, actor_id: UUID, action: str,
             "failed" if action == "release.operation_failed" else "success",
         ),
     )
-    event = uuid5(result.release_id, f"release.state_changed:{result.revision}")
     conn.execute(
         "INSERT INTO product_outbox "
         "(event_id,event_type,resource_id,child_id,resource_version,occurred_at,payload_json) "
-        "VALUES (?,'release.state_changed',?,NULL,?,?,json_object('orgId',?,'state',?))",
-        (str(event), identifier, result.revision, result.updated_at.timestamp(), org, result.state),
+        "VALUES (?,?,?,NULL,?,?,json_object('orgId',?,'state',?))",
+        (
+            str(state_change_id(result)),
+            RELEASE_STATE_CHANGED,
+            identifier,
+            result.revision,
+            result.updated_at.timestamp(),
+            org,
+            result.state,
+        ),
     )
 
 

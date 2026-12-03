@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Request, Response
 
 from shenban.product.access import ProductAccess
-from shenban.product.ops_models.access import Operation, Organization, for_request, key_header, transaction
+from shenban.product.ops_models.access import Operation, Organization, key_header, require, transaction
 from shenban.product.ops_models.contracts import Environment
 from shenban.product.ops_monitoring.alerts import initialize as initialize_alerts
 from shenban.product.ops_releases import store
@@ -13,6 +13,7 @@ from shenban.product.ops_releases.contracts import (
     DeploymentOperation,
     Promote,
     Release,
+    ReleaseDetail,
     ReviewRelease,
     Rollback,
     State,
@@ -36,8 +37,9 @@ def mount_ops_releases(router: APIRouter, access: ProductAccess) -> Releases:
         cursor: UUID | None = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
     ) -> ApiReply[tuple[Release, ...]]:
-        principal = for_request(access, request, org_id, "ops.releases.read")
+        session = access.session(request)
         with transaction(access.settings) as conn:
+            principal = require(conn, access, session, organization_selection(request, org_id), "ops.releases.read")
             values = store.list_releases(conn, principal.org_id, cursor, environment, status, limit + 1)
         meta = response_meta(response, access.clock)
         meta.has_more = len(values) > limit
@@ -62,10 +64,12 @@ def mount_ops_releases(router: APIRouter, access: ProductAccess) -> Releases:
     @router.get("/ops/releases/{release_id}")
     def detail(
         release_id: UUID, request: Request, response: Response, org_id: Organization = None
-    ) -> ApiReply[Release]:
-        principal = for_request(access, request, org_id, "ops.releases.read")
+    ) -> ApiReply[ReleaseDetail]:
+        session = access.session(request)
         with transaction(access.settings) as conn:
-            value = store.read(conn, principal.org_id, release_id)
+            principal = require(conn, access, session, organization_selection(request, org_id), "ops.releases.read")
+            saved = store.read(conn, principal.org_id, release_id)
+            value = ReleaseDetail(**saved.model_dump(), state_change_event=store.state_change_event(conn, saved))
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
 
     @router.post("/ops/releases/{release_id}/review")
@@ -137,8 +141,9 @@ def mount_ops_releases(router: APIRouter, access: ProductAccess) -> Releases:
         response: Response,
         org_id: Organization = None,
     ) -> ApiReply[DeploymentOperation]:
-        principal = for_request(access, request, org_id, "ops.releases.read")
+        session = access.session(request)
         with transaction(access.settings) as conn:
+            principal = require(conn, access, session, organization_selection(request, org_id), "ops.releases.read")
             _, value = store.operation(conn, principal.org_id, operation_id)
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 

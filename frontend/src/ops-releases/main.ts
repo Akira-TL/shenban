@@ -1,4 +1,11 @@
-import { isObject, isUuid } from "../grants/api/primitives.ts";
+import {
+  isObject,
+  isPositiveInteger,
+  isTimestamp,
+  isUuid,
+  sameId,
+  sameInstant,
+} from "../grants/api/primitives.ts";
 import {
   button,
   card,
@@ -51,11 +58,13 @@ interface Gate {
 
 interface Release {
   readonly releaseId: string;
+  readonly orgId: string;
   readonly submitterId: string;
   readonly reviewerId: string | null;
   readonly reviewedAt: string | null;
   readonly reviewReason: string | null;
   readonly revision: number;
+  readonly updatedAt: string;
   readonly state: keyof typeof states;
   readonly ratio: number;
   readonly trafficKnown: boolean;
@@ -96,6 +105,7 @@ function release(value: unknown): value is Release {
   const policy = value.evidence.policy;
   return (
     isUuid(value.releaseId) &&
+    isUuid(value.orgId) &&
     isUuid(value.submitterId) &&
     (value.reviewerId === null || isUuid(value.reviewerId)) &&
     (value.reviewedAt === null || typeof value.reviewedAt === "string") &&
@@ -103,7 +113,8 @@ function release(value: unknown): value is Release {
     typeof value.state === "string" &&
     Object.hasOwn(states, value.state) &&
     typeof value.ratio === "number" &&
-    typeof value.revision === "number" &&
+    isPositiveInteger(value.revision) &&
+    isTimestamp(value.updatedAt) &&
     typeof value.trafficKnown === "boolean" &&
     (value.deploymentOperationId === null || isUuid(value.deploymentOperationId)) &&
     isUuid(evidence.modelVersionId) &&
@@ -124,9 +135,28 @@ function release(value: unknown): value is Release {
   );
 }
 
-function resultStatus(value: unknown): string {
+function stateChangeEventId(value: unknown, current: Release): string | null {
   if (
     isObject(value) &&
+    value.type === "release.state_changed" &&
+    isUuid(value.eventId) &&
+    isUuid(value.resourceId) &&
+    sameId(value.resourceId, current.releaseId) &&
+    value.resourceVersion === current.revision &&
+    isTimestamp(value.occurredAt) &&
+    sameInstant(value.occurredAt, current.updatedAt)
+  )
+    return value.eventId;
+  return null;
+}
+
+function resultStatus(value: unknown, releaseId: string, operationId?: string): string {
+  if (
+    isObject(value) &&
+    isUuid(value.releaseId) &&
+    sameId(value.releaseId, releaseId) &&
+    isUuid(value.deploymentOperationId) &&
+    (operationId === undefined || sameId(value.deploymentOperationId, operationId)) &&
     typeof value.status === "string" &&
     Object.hasOwn(operations, value.status)
   )
@@ -162,7 +192,10 @@ function page(context: Context): void {
   controls.append(
     row(
       labelled("状态", state),
-      button("刷新清单", () => void loadList()),
+      button("刷新清单", () => {
+        if (current) void loadDetail(current);
+        void loadList();
+      }),
     ),
     notice,
   );
@@ -208,11 +241,11 @@ function page(context: Context): void {
         evidenceSnapshotId: evidence.value.trim(),
         environment: environment.value.trim(),
       });
-      if (!release(value)) throw new OpsError("提交回执暂时无法核对。");
-      current = value.releaseId;
-      drawDetail(value);
+      if (!release(value) || !sameId(value.orgId, context.orgId))
+        throw new OpsError("提交回执暂时无法核对。");
+      notice.textContent = "已收到发布申请回执。";
+      await loadDetail(value.releaseId);
       void loadList();
-      notice.textContent = "申请已登记，等待独立审核。";
     });
     const grid = element("div", "", "ops-grid");
     grid.append(
@@ -225,8 +258,7 @@ function page(context: Context): void {
     return panel;
   }
 
-  function drawDetail(value: Release): void {
-    if (context.signal.aborted || current !== value.releaseId) return;
+  function drawDetail(value: Release, eventId: string | null): void {
     const record = card(states[value.state]);
     const source = value.evidence;
     const base = `/ops/releases/${value.releaseId}`;
@@ -237,11 +269,16 @@ function page(context: Context): void {
         value.trafficKnown
           ? `已确认流量 ${value.ratio}%`
           : `流量未知 · 最近一次确认 ${value.ratio}%`,
-        "ops-metric",
+        value.trafficKnown ? "ops-metric" : "ops-note",
       ),
       element(
         "p",
         `环境 ${source.environment} · 修订 ${value.revision} · 申请 ${value.releaseId}`,
+        "ops-note",
+      ),
+      element(
+        "p",
+        eventId ? `状态变更事件 ${eventId}` : "此修订的状态变更事件暂无法核对。",
         "ops-note",
       ),
       element(
@@ -298,10 +335,15 @@ function page(context: Context): void {
             decision === "approve" ? source.gates.map((item) => item.evidenceId) : [],
           expectedRevision: value.revision,
         });
-        if (!release(result)) throw new OpsError("审核回执暂时无法核对。");
-        drawDetail(result);
+        if (
+          !release(result) ||
+          !sameId(result.orgId, context.orgId) ||
+          !sameId(result.releaseId, value.releaseId)
+        )
+          throw new OpsError("审核回执暂时无法核对。");
+        notice.textContent = "已收到审核回执。";
+        await loadDetail(value.releaseId);
         void loadList();
-        notice.textContent = states[result.state];
       };
       record.append(
         labelled("审核意见（驳回时必填）", reason),
@@ -327,7 +369,7 @@ function page(context: Context): void {
                   healthEvidenceId: health.value.trim(),
                   expectedRevision: value.revision,
                 });
-                notice.textContent = resultStatus(result);
+                notice.textContent = resultStatus(result, value.releaseId);
                 await loadDetail(value.releaseId);
                 void loadList();
               }),
@@ -350,7 +392,7 @@ function page(context: Context): void {
                 reason: reason.value.trim(),
                 expectedRevision: value.revision,
               });
-              notice.textContent = resultStatus(result);
+              notice.textContent = resultStatus(result, value.releaseId);
               await loadDetail(value.releaseId);
               void loadList();
             }),
@@ -358,26 +400,31 @@ function page(context: Context): void {
         );
       }
       if (!value.trafficKnown && value.deploymentOperationId) {
-        const op = `/ops/deployment-operations/${value.deploymentOperationId}`;
+        const operationId = value.deploymentOperationId;
+        const op = `/ops/deployment-operations/${operationId}`;
         record.append(
           formAction("向执行方查询回执", async () => {
             const result = await write(`${op}/reconcile`, {});
-            notice.textContent = resultStatus(result);
+            notice.textContent = resultStatus(result, value.releaseId, operationId);
             await loadDetail(value.releaseId);
             void loadList();
           }),
         );
       }
     }
-    if (value.deploymentOperationId) {
+    const operationId = value.deploymentOperationId;
+    if (operationId) {
+      const version = detailGeneration;
+      const currentDetail = () => version === detailGeneration && !context.signal.aborted;
       const receipt = live("正在读取已登记的执行状态…");
       record.append(receipt);
-      void request(context, `/ops/deployment-operations/${value.deploymentOperationId}`)
+      void request(context, `/ops/deployment-operations/${operationId}`)
         .then(({ data }) => {
-          if (!context.signal.aborted) receipt.textContent = resultStatus(data);
+          if (currentDetail())
+            receipt.textContent = resultStatus(data, value.releaseId, operationId);
         })
         .catch((error: unknown) => {
-          if (!context.recover(error)) receipt.textContent = message(error);
+          if (currentDetail() && !context.recover(error)) receipt.textContent = message(error);
         });
     }
     detail.replaceChildren(record);
@@ -389,8 +436,15 @@ function page(context: Context): void {
     detail.replaceChildren(live("正在读取发布申请…"));
     try {
       const { data } = await request(context, `/ops/releases/${id}`);
-      if (!release(data) || data.releaseId !== id) throw new OpsError("申请与当前选择不一致。");
-      if (version === detailGeneration) drawDetail(data);
+      if (version !== detailGeneration || context.signal.aborted) return;
+      if (
+        !isObject(data) ||
+        !release(data) ||
+        !sameId(data.releaseId, id) ||
+        !sameId(data.orgId, context.orgId)
+      )
+        throw new OpsError("申请与当前选择不一致。");
+      drawDetail(data, stateChangeEventId(data.stateChangeEvent, data));
     } catch (error) {
       if (version === detailGeneration && !context.recover(error))
         detail.replaceChildren(live(message(error)));
@@ -408,6 +462,8 @@ function page(context: Context): void {
       if (!Array.isArray(result.data) || !result.data.every(release))
         throw new OpsError("发布清单暂时无法核对。");
       if (currentGeneration !== generation || context.signal.aborted) return;
+      if (result.data.some((value) => !sameId(value.orgId, context.orgId)))
+        throw new OpsError("发布清单与当前机构不一致。");
       const items = result.data.map((value) => {
         const entry = card(states[value.state]);
         entry.append(

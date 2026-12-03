@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field, StrictInt, StringConstraints, model_validator
@@ -25,6 +25,7 @@ State = Literal[
 ]
 OperationStatus = Literal["pending_dispatch", "accepted", "applied", "failed", "unknown"]
 Action = Literal["promote", "rollback"]
+RELEASE_STATE_CHANGED: Final = "release.state_changed"
 
 
 class CreateRelease(FrozenModel):
@@ -143,6 +144,23 @@ class Release(FrozenModel):
     revision: Revision
     created_at: AwareDatetime
     updated_at: AwareDatetime
+
+
+class ReleaseStatePayload(FrozenModel):
+    org_id: UUID
+    state: State
+
+
+class ReleaseStateEvent(FrozenModel):
+    event_id: UUID
+    type: Literal["release.state_changed"] = RELEASE_STATE_CHANGED
+    resource_id: UUID
+    resource_version: Revision
+    occurred_at: AwareDatetime
+
+
+class ReleaseDetail(Release):
+    state_change_event: ReleaseStateEvent | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class HealthQuery(FrozenModel):
