@@ -61,3 +61,67 @@ class MarkRead(ApiModel):
 
 class MarkReadResult(ApiModel):
     updated_count: int
+
+
+class NotificationKey(ApiModel):
+    notification_id: UUID
+    event_id: UUID
+
+
+class AcknowledgeNotifications(ApiModel):
+    entries: Annotated[tuple[NotificationKey, ...], Field(min_length=1, max_length=100)]
+
+    @model_validator(mode="after")
+    def unique_notices(self) -> Self:
+        if len({entry.notification_id for entry in self.entries}) != len(self.entries):
+            raise ValueError("一次只能确认同一消息一次")
+        return self
+
+
+class ClientReceipt(ApiModel):
+    notification_id: UUID
+    event_id: UUID
+    delivered_at: AwareDatetime
+    received_at: AwareDatetime
+    read_at: AwareDatetime | None
+
+
+class CollaborationNotice(ApiModel):
+    notification_id: UUID
+    recipient_id: UUID
+    event_id: UUID
+    event_type: Literal["collaboration.assigned"]
+    org_id: UUID
+    resource_id: UUID
+    resource_version: int = Field(ge=1)
+    created_at: AwareDatetime
+    delivered_at: AwareDatetime
+    received_at: AwareDatetime | None
+    read_at: AwareDatetime | None
+
+
+class CollaborationNotificationPage(ApiReply[tuple[CollaborationNotice, ...]]):
+    meta: NotificationMeta
+
+
+class DeadLetter(ApiModel):
+    event_id: UUID
+    event_type: str
+    resource_id: UUID
+    resource_version: int = Field(ge=1)
+    reason_code: str
+    attempts: int = Field(ge=1)
+    dead_at: AwareDatetime
+    last_failed_at: AwareDatetime
+    revision: int = Field(ge=1)
+
+
+class ReplayDelivery(ApiModel):
+    expected_revision: Annotated[int, Field(strict=True, ge=1)]
+
+
+class ReplayReceipt(ApiModel):
+    event_id: UUID
+    state: Literal["queued"] = "queued"
+    queued_at: AwareDatetime
+    revision: int = Field(ge=1)

@@ -1,6 +1,7 @@
 import { restoreSession } from "../account/api.ts";
 import type { IdentityResponse } from "../account/contracts.ts";
 import { isUuid, noLaterThan, sameId, sameSet } from "../grants/api/primitives.ts";
+import { sendClientReceipts } from "../parent-messages/client-receipt.ts";
 import { notificationTarget } from "../parent-messages/notification-target.ts";
 import { sameSession } from "../plans/navigation.ts";
 import {
@@ -24,10 +25,12 @@ interface Inbox {
   readonly signal: AbortSignal;
   readonly notices: Map<string, Notification>;
   readonly cursors: Set<string>;
+  readonly unconfirmed: Map<string, Notification>;
   readonly asOf: string | null;
   cursor: string | null;
   canMarkRead: boolean;
   busy: boolean;
+  acknowledging: boolean;
 }
 
 const back = control("messages-back", HTMLAnchorElement);
@@ -46,7 +49,7 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
 });
 let inbox: Inbox | null = null;
-const SYNC_INTERVAL_MS = 12000;
+const SYNC_INTERVAL_MS = 5000;
 
 async function readGuardian(signal: AbortSignal): Promise<IdentityResponse> {
   const session = await restoreSession(AbortSignal.any([signal, AbortSignal.timeout(15000)]));
@@ -179,9 +182,28 @@ function showPage(state: Inbox, rows: readonly Notification[], cursor: string | 
     if (state.notices.has(key)) continue;
     if (childId && !state.session.data.guardianChildIds.some((id) => sameId(id, childId))) continue;
     state.notices.set(key, notice);
+    state.unconfirmed.set(key, notice);
     list.append(renderNotice(state, notice));
   }
   updateControls(state);
+  void acknowledgeVisible(state);
+}
+
+async function acknowledgeVisible(state: Inbox): Promise<void> {
+  if (inbox !== state || state.signal.aborted || state.acknowledging || !state.unconfirmed.size)
+    return;
+  state.acknowledging = true;
+  try {
+    const current = await confirmGuardian(state);
+    const selected = [...state.unconfirmed.values()].slice(0, 100);
+    const receipts = await sendClientReceipts(selected, current.meta.csrfToken, state.signal);
+    if (state.signal.aborted || inbox !== state) return;
+    for (const receipt of receipts) state.unconfirmed.delete(receipt.notificationId.toLowerCase());
+  } catch (error: unknown) {
+    if (!state.signal.aborted && inbox === state && isAccessError(error)) showUnavailable(true);
+  } finally {
+    state.acknowledging = false;
+  }
 }
 
 async function run(state: Inbox, operation: () => Promise<void>, failure: string): Promise<void> {
@@ -241,6 +263,7 @@ function watchInbox(state: Inbox, checkpoint: string): void {
         reload();
         return;
       }
+      void acknowledgeVisible(state);
     } catch (error: unknown) {
       if (state.signal.aborted) return;
       const accessDenied = isAccessError(error);
@@ -272,10 +295,12 @@ async function load(pageSignal: AbortSignal): Promise<void> {
       signal,
       notices: new Map(),
       cursors: new Set(),
+      unconfirmed: new Map(),
       asOf: page.asOf,
       cursor: null,
       canMarkRead: page.canMarkRead,
       busy: false,
+      acknowledging: false,
     };
     showPage(inbox, page.notifications, page.cursor);
     if (page.checkpoint) watchInbox(inbox, page.checkpoint);

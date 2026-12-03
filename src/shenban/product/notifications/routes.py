@@ -13,16 +13,26 @@ from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.grants.access import ChildResource
 from shenban.product.identity.models import Role
+from shenban.product.notifications import collaboration_inbox
+from shenban.product.notifications.dead_letters import dead_letters, operator, queue_replay
+from shenban.product.notifications.inbox import acknowledge as acknowledge_inbox
 from shenban.product.notifications.inbox import inbox_checkpoint, mark_read, page
 from shenban.product.notifications.models import (
+    AcknowledgeNotifications,
+    ClientReceipt,
+    CollaborationNotice,
+    CollaborationNotificationPage,
+    DeadLetter,
     DeliveryReceipt,
     InboxCheckpoint,
     MarkRead,
     MarkReadResult,
     NotificationMeta,
     NotificationPage,
+    ReplayDelivery,
+    ReplayReceipt,
 )
-from shenban.product.notifications.schema import SCHEMA
+from shenban.product.notifications.schema import RELIABLE_DELIVERY_SCHEMA, SCHEMA
 from shenban.product.notifications.store import delivery, receipt, request_transaction, require_effective_delivery
 from shenban.product.notifications.worker import maintain
 from shenban.product.organizations.access import organization_selection
@@ -30,17 +40,33 @@ from shenban.product.plans.permissions import PlanPermissions
 from shenban.product.responses import ApiReply, response_meta
 
 Organization = Annotated[UUID | None, Header(alias="X-Organization-ID")]
+NoticeCursor = Annotated[str | None, Query(min_length=1, max_length=1024)]
+PageLimit = Annotated[int, Query(ge=1, le=100)]
+Unread = Annotated[bool, Query(alias="unreadOnly")]
+
+
+def staff_organization(request: Request, org_id: UUID | None) -> str:
+    selected = organization_selection(request, org_id)
+    if selected is None:
+        raise ProductError(422, "VALIDATION_FAILED", "请选择收件事项所在的机构")
+    return selected
+
+
+def unique_query(request: Request, *fields: str) -> None:
+    if any(len(request.query_params.getlist(field)) > 1 for field in fields):
+        raise ProductError(422, "VALIDATION_FAILED", "同一查询字段只能提供一次")
 
 
 def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
     with connect(access.settings) as conn:
         conn.executescript(SCHEMA)
+        conn.executescript(RELIABLE_DELIVERY_SCHEMA)
     permissions = PlanPermissions(access)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         stop = Event()
-        worker = Thread(target=maintain, args=(access, stop), name="plan-delivery", daemon=True)
+        worker = Thread(target=maintain, args=(access, stop), name="product-notification-delivery", daemon=True)
         worker.start()
         try:
             yield
@@ -113,8 +139,7 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
     ) -> NotificationPage:
         session = access.session(request)
-        if any(len(request.query_params.getlist(field)) > 1 for field in ("cursor", "unreadOnly", "limit")):
-            raise ProductError(422, "VALIDATION_FAILED", "同一查询字段只能提供一次")
+        unique_query(request, "cursor", "unreadOnly", "limit")
         with request_transaction(access.settings) as conn:
             now = access.clock()
             identity = access.identities.current_identity(conn, session, now)
@@ -162,5 +187,181 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
             identity = access.identities.current_identity(conn, session, now)
             data = MarkReadResult(updated_count=mark_read(conn, access, identity, now, body))
         return ApiReply(data=data, meta=response_meta(response, access.clock))
+
+    @routes.post("/notifications/acknowledge")
+    def acknowledge_notifications(
+        body: AcknowledgeNotifications,
+        request: Request,
+        response: Response,
+    ) -> ApiReply[tuple[ClientReceipt, ...]]:
+        session = access.write(request)
+        with request_transaction(access.settings, write=True) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            if Role.GUARDIAN not in identity.roles or Role.CHILD in identity.roles:
+                raise permissions.grants.denied()
+            value = acknowledge_inbox(conn, access, identity, now, body)
+        return ApiReply(data=value, meta=response_meta(response, access.clock))
+
+    @routes.get("/notifications/collaboration")
+    def staff_notifications(
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+        cursor: NoticeCursor = None,
+        unread: Unread = False,
+        limit: PageLimit = 20,
+    ) -> CollaborationNotificationPage:
+        org = staff_organization(request, org_id)
+        unique_query(request, "cursor", "unreadOnly", "limit")
+        session = access.session(request)
+        with request_transaction(access.settings) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            values, as_of, following = collaboration_inbox.page(
+                conn,
+                access,
+                identity,
+                org,
+                now,
+                cursor=cursor,
+                unread=unread,
+                limit=limit,
+            )
+            checkpoint = (
+                collaboration_inbox.checkpoint(
+                    conn,
+                    access,
+                    identity,
+                    org,
+                    session.session_id,
+                    now,
+                )
+                if cursor is None
+                else None
+            )
+        meta = response_meta(response, access.clock)
+        return CollaborationNotificationPage(
+            data=values,
+            meta=NotificationMeta(
+                request_id=meta.request_id,
+                server_time=max(meta.server_time, as_of),
+                as_of=as_of,
+                next_cursor=following,
+                has_more=following is not None,
+                checkpoint=checkpoint,
+            ),
+        )
+
+    @routes.get("/notifications/collaboration/checkpoint")
+    def staff_checkpoint(
+        request: Request, response: Response, org_id: Organization = None
+    ) -> ApiReply[InboxCheckpoint]:
+        org = staff_organization(request, org_id)
+        session = access.session(request)
+        with request_transaction(access.settings) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            value = collaboration_inbox.checkpoint(conn, access, identity, org, session.session_id, now)
+        return ApiReply(
+            data=InboxCheckpoint(session_id=session.session_id, checkpoint=value),
+            meta=response_meta(response, access.clock),
+        )
+
+    @routes.get("/notifications/collaboration/{notification_id}/target")
+    def staff_target(
+        notification_id: UUID,
+        event_id: Annotated[UUID, Query(alias="eventId")],
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+    ) -> ApiReply[CollaborationNotice]:
+        org = staff_organization(request, org_id)
+        unique_query(request, "eventId")
+        session = access.session(request)
+        with request_transaction(access.settings) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            value = collaboration_inbox.target(conn, access, identity, org, now, notification_id, event_id)
+        return ApiReply(data=value, meta=response_meta(response, access.clock))
+
+    @routes.patch("/notifications/collaboration")
+    def staff_mark_read(
+        body: MarkRead,
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+    ) -> ApiReply[MarkReadResult]:
+        org = staff_organization(request, org_id)
+        session = access.write(request)
+        with request_transaction(access.settings, write=True) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            count = collaboration_inbox.mark_read(conn, access, identity, org, now, body)
+        return ApiReply(data=MarkReadResult(updated_count=count), meta=response_meta(response, access.clock))
+
+    @routes.post("/notifications/collaboration/acknowledge")
+    def staff_acknowledge(
+        body: AcknowledgeNotifications,
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+    ) -> ApiReply[tuple[ClientReceipt, ...]]:
+        org = staff_organization(request, org_id)
+        session = access.write(request)
+        with request_transaction(access.settings, write=True) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            value = collaboration_inbox.acknowledge(conn, access, identity, org, now, body)
+        return ApiReply(data=value, meta=response_meta(response, access.clock))
+
+    @routes.get("/notifications/dead-letters")
+    def inspect_dead_letters(
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+        cursor: NoticeCursor = None,
+        limit: PageLimit = 20,
+    ) -> ApiReply[tuple[DeadLetter, ...]]:
+        org = organization_selection(request, org_id)
+        unique_query(request, "cursor", "limit")
+        session = access.session(request)
+        with request_transaction(access.settings) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            values, following = dead_letters(conn, access, operator(conn, identity, org, now), now, cursor, limit)
+        meta = response_meta(response, access.clock)
+        meta.next_cursor, meta.has_more = following, following is not None
+        return ApiReply(data=values, meta=meta)
+
+    @routes.post("/notifications/dead-letters/{event_id}/replay", status_code=202)
+    def replay_dead_letter(
+        event_id: UUID,
+        body: ReplayDelivery,
+        operation: Annotated[UUID, Header(alias="Idempotency-Key")],
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+    ) -> ApiReply[ReplayReceipt]:
+        if operation.int == 0 or request.headers.getlist("Idempotency-Key") != [str(operation)]:
+            raise ProductError(422, "VALIDATION_FAILED", "请提供唯一的重发操作编号")
+        org = organization_selection(request, org_id)
+        session = access.write(request)
+        meta = response_meta(response, access.clock)
+        with request_transaction(access.settings, write=True) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            value = queue_replay(
+                conn,
+                access,
+                operator(conn, identity, org, now, replay=True),
+                event_id,
+                body,
+                operation,
+                meta.request_id,
+                now,
+            )
+        meta.operation_id, meta.revision = str(operation), value.revision
+        return ApiReply(data=value, meta=meta)
 
     router.include_router(routes)

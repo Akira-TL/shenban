@@ -79,6 +79,9 @@ export default defineConfig({
         collaborationTasks: fileURLToPath(
           new URL("./pages/collaboration-tasks/index.html", import.meta.url),
         ),
+        collaborationNotifications: fileURLToPath(
+          new URL("./pages/collaboration-notifications/index.html", import.meta.url),
+        ),
         opsDatasets: fileURLToPath(new URL("./pages/ops-datasets/index.html", import.meta.url)),
         opsTraining: fileURLToPath(new URL("./pages/ops-training/index.html", import.meta.url)),
         opsModelsOverview: fileURLToPath(

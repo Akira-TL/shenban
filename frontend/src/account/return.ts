@@ -177,13 +177,25 @@ function collaborationReturn(value: string): string | null {
   const trends = url.pathname === "/collaboration/trends";
   const batches = url.pathname === "/collaboration/batches";
   const tasks = url.pathname === "/collaboration/tasks";
+  const notifications = url.pathname === "/collaboration/notifications";
   if (
     url.origin !== origin ||
     value !== url.pathname + url.search ||
-    (!children && !trends && !batches && !tasks && url.pathname !== "/collaboration")
+    (!children &&
+      !trends &&
+      !batches &&
+      !tasks &&
+      !notifications &&
+      url.pathname !== "/collaboration")
   )
     return null;
   const keys = [...url.searchParams.keys()];
+  if (notifications) {
+    return !keys.length ||
+      (keys.length === 1 && keys[0] === "orgId" && isUuid(url.searchParams.get("orgId")))
+      ? value
+      : null;
+  }
   const identifiers = children ? ["orgId", "groupId", "childId"] : ["orgId", "groupId"];
   if (batches) identifiers.push("childId", "batchId");
   if (tasks) identifiers.push("childId", "collaborationId");

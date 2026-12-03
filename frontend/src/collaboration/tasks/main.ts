@@ -86,6 +86,10 @@ function setLinks(address: TaskAddress): void {
   extras.delete("childId");
   control("task-nav-trends", HTMLAnchorElement).href = `/collaboration/trends?${extras}`;
   ui.account.href = `/account?${new URLSearchParams({ next: tasksPath(address) })}`;
+  const inbox = control("tasks-notifications", HTMLAnchorElement);
+  inbox.href = address.orgId
+    ? `/collaboration/notifications?${new URLSearchParams({ orgId: address.orgId })}`
+    : "/collaboration/notifications";
   ui.clearChild.href = tasksPath({ ...address, childId: null, collaborationId: null });
   ui.clearChild.hidden = !address.childId;
 }

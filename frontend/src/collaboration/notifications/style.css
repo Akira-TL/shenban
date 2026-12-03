@@ -1,0 +1,108 @@
+.staff-notices {
+  box-sizing: border-box;
+  max-width: 68rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 3vw, 2rem);
+  color: #243257;
+  font:
+    1rem/1.55 "Noto Sans SC Variable",
+    system-ui,
+    sans-serif;
+}
+
+.staff-notices header,
+.staff-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.staff-notices header h1 {
+  margin: 0;
+  margin-inline-end: auto;
+  font-size: clamp(1.35rem, 3vw, 2rem);
+}
+
+.staff-notices button,
+.staff-notices a,
+.staff-notices select {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
+  align-items: center;
+  padding: 0.4rem 0.68rem;
+  border: 1px solid #c7d2e5;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: #274077;
+  font: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.staff-notices button:not(:disabled) {
+  cursor: pointer;
+}
+
+.staff-notices :focus-visible {
+  outline: 3px solid #436acf;
+  outline-offset: 2px;
+}
+
+.staff-notices label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.4rem;
+}
+
+.staff-notices [hidden] {
+  display: none;
+}
+
+.staff-notice-list,
+.staff-dead-letters ul {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.8rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staff-notice-list li,
+.staff-dead-letters {
+  min-width: 0;
+  padding: 0.9rem;
+  border: 1px solid #dce4f0;
+  border-radius: 0.7rem;
+  background: #f7f9fd;
+  overflow-wrap: anywhere;
+}
+
+.staff-notice-list h2,
+.staff-dead-letters h2 {
+  margin: 0;
+  font-size: 1.13rem;
+}
+
+.staff-notice-list p,
+.staff-dead-letters p {
+  margin: 0.3rem 0;
+  color: #42587b;
+}
+
+.staff-notice-list button {
+  margin-block-start: 0.45rem;
+  margin-inline-end: 0.45rem;
+}
+
+.staff-dead-letters {
+  margin-block-start: 1.3rem;
+}
+
+.staff-dead-letters li {
+  padding-block: 0.65rem;
+  border-block-end: 1px solid #dce4f0;
+}

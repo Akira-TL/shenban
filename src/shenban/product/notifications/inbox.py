@@ -9,10 +9,11 @@ from typing import Self
 from pydantic import AwareDatetime, StrictBool
 
 from shenban.product.access import ProductAccess
-from shenban.product.child_workspace.access import guardian_authority
+from shenban.product.child_workspace.access import ActivityAuthority, guardian_authority
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.models import IdentityView
-from shenban.product.notifications.models import MarkRead, Notification
+from shenban.product.notifications.client_receipts import record_receipts
+from shenban.product.notifications.models import AcknowledgeNotifications, ClientReceipt, MarkRead, Notification
 from shenban.product.notifications.report_events import SIGNED_REPORT_EVENT, report_source_exists
 from shenban.product.notifications.store import (
     EPOCH,
@@ -27,8 +28,10 @@ from shenban.product.notifications.store import (
 
 INBOX = f"""
 SELECT n.notification_id,n.recipient_id,n.created_at_us,n.read_at_us,
-    o.event_id,o.event_type,o.child_id,o.resource_id,o.resource_version
+    o.event_id,o.event_type,o.child_id,o.resource_id,o.resource_version,o.delivered_at,
+    t.recipient_id AS bound_recipient,t.relationship_id AS bound_relationship,t.consent_id AS bound_consent
 FROM product_notifications n JOIN product_outbox o ON o.event_id=n.event_id
+LEFT JOIN product_notification_targets t ON t.event_id=o.event_id
 {FAMILY_JOINS}
 WHERE {OPEN_CHILD}
     AND n.recipient_id=? AND f.primary_guardian_id=n.recipient_id AND o.delivered_at IS NOT NULL
@@ -78,7 +81,7 @@ def authorized_rows(
     now: datetime,
     rows: sqlite3.Cursor,
 ) -> Iterator[sqlite3.Row]:
-    allowed: set[str] = set()
+    allowed: dict[str, ActivityAuthority] = {}
     denied: set[str] = set()
     for row in rows:
         child_id = row["child_id"]
@@ -86,13 +89,23 @@ def authorized_rows(
             continue
         if child_id not in allowed:
             try:
-                guardian_authority(conn, access.settings, identity, child_id, identity.user_id, now)
+                allowed[child_id] = guardian_authority(conn, access.settings, identity, child_id, identity.user_id, now)
             except ProductError as error:
                 if error.status not in (401, 403, 404):
                     raise
                 denied.add(child_id)
                 continue
-            allowed.add(child_id)
+        current = allowed[child_id]
+        if row["bound_recipient"] is not None and (
+            row["bound_recipient"],
+            row["bound_relationship"],
+            row["bound_consent"],
+        ) != (
+            identity.user_id,
+            current.relationship_id,
+            current.consent_id,
+        ):
+            continue
         yield row
 
 
@@ -176,3 +189,18 @@ def mark_read(
         "WHERE recipient_id=? AND notification_id=? AND read_at_us IS NULL",
         ((read_at, identity.user_id, identifier) for identifier in identifiers),
     ).rowcount
+
+
+def acknowledge(
+    conn: sqlite3.Connection,
+    access: ProductAccess,
+    identity: IdentityView,
+    now: datetime,
+    body: AcknowledgeNotifications,
+) -> tuple[ClientReceipt, ...]:
+    placeholders = ",".join("?" for _ in body.entries)
+    rows = conn.execute(
+        inbox_query(conn) + f" AND n.notification_id IN ({placeholders})",
+        (identity.user_id, *(str(entry.notification_id) for entry in body.entries)),
+    )
+    return record_receipts(conn, authorized_rows(conn, access, identity, now, rows), body, now)
