@@ -29,6 +29,7 @@ class ExpressionExports:
             scope = self.records.scope(connection, session, str(body.child_id))
             reject_other_export_key(connection, "product_report_exports", scope.activity.actor_id, key)
             reject_other_export_key(connection, "product_organization_metric_exports", scope.activity.actor_id, key)
+            reject_other_export_key(connection, "product_ops_log_exports", scope.activity.actor_id, key)
             now = self.access.clock()
             expires_at = retention_deadline(scope.activity.data_origin, now, scope.expires_at)
             if expires_at <= now:

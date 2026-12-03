@@ -88,6 +88,10 @@ export default defineConfig({
           new URL("./pages/ops-models-versions/index.html", import.meta.url),
         ),
         opsReleases: fileURLToPath(new URL("./pages/ops-releases/index.html", import.meta.url)),
+        opsMonitoring: fileURLToPath(
+          new URL("./pages/ops-monitoring-service/index.html", import.meta.url),
+        ),
+        opsLogs: fileURLToPath(new URL("./pages/ops-monitoring-logs/index.html", import.meta.url)),
         onboarding: fileURLToPath(new URL("./onboarding.html", import.meta.url)),
         children: fileURLToPath(new URL("./children.html", import.meta.url)),
         records: fileURLToPath(new URL("./expression-records.html", import.meta.url)),

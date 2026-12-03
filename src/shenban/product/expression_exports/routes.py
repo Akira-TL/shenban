@@ -13,6 +13,8 @@ from shenban.product.expression_exports.models import CreateExport, ExportFile, 
 from shenban.product.expression_exports.service import ExpressionExports
 from shenban.product.expression_exports.worker import maintain
 from shenban.product.expression_records.service import ExpressionRecords
+from shenban.product.ops_monitoring.exports import CreateLogExport, ExportLogs, ExportProjection, LogExport
+from shenban.product.ops_monitoring.exports import mount_ops_log_exports
 from shenban.product.organization_metrics.exports import OrganizationExports
 from shenban.product.organization_metrics.exports_models import (
     CreateOrganizationExport,
@@ -34,8 +36,8 @@ from shenban.product.responses import ApiReply, response_meta
 
 Organization = Annotated[UUID | None, Header(alias="X-Organization-ID")]
 OrganizationQuery = Annotated[UUID | None, Query(alias="orgId")]
-NewExport = CreateExport | CreateReportExport | CreateOrganizationExport
-ExportReceipt = ExportRequest | ReportExportRequest | OrganizationExportReceipt
+NewExport = CreateExport | CreateReportExport | CreateOrganizationExport | CreateLogExport
+ExportReceipt = ExportRequest | ReportExportRequest | OrganizationExportReceipt | LogExport
 
 
 def selected_org(request: Request, org: UUID | None) -> UUID | None:
@@ -56,6 +58,7 @@ def mount_expression_exports(
     service = ExpressionExports(access, records)
     report_service = ReportExports(reports)
     organization_service = OrganizationExports(OrganizationMetricsService(access))
+    log_service = mount_ops_log_exports(router, access)
     wake = Event()
     wake_reports = Event()
 
@@ -103,6 +106,15 @@ def mount_expression_exports(
             data = organization_service.create(
                 session, body, selected_org(request, org_id), idempotency_key, meta.request_id
             )
+        elif isinstance(body, CreateLogExport):
+            chosen = selected_org(request, org_id)
+            data = log_service.create(
+                session,
+                str(chosen) if chosen is not None else None,
+                ExportLogs(filters=body.filters, purpose=body.purpose),
+                idempotency_key,
+                meta.request_id,
+            )
         else:
             data = service.create(session, body, idempotency_key, meta.request_id)
             pending = wake
@@ -124,6 +136,7 @@ def mount_expression_exports(
         data = (
             report_service.status(session, export_id, org)
             or organization_service.status(session, export_id, org)
+            or log_service.status(session, str(org) if org is not None else None, export_id)
             or service.status(session, export_id)
         )
         return ApiReply(data=data, meta=response_meta(response, access.clock, revision=data.revision))
@@ -140,7 +153,7 @@ def mount_expression_exports(
         response_class=Response,
         responses={
             200: {
-                "model": ExportFile | ReportExportFile | OrganizationExportFile,
+                "model": ExportFile | ReportExportFile | OrganizationExportFile | ExportProjection,
                 "description": "经过当前授权核验的 JSON 或 PDF 附件",
                 "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
                 "headers": {"Content-Disposition": {"schema": {"type": "string"}}},
@@ -171,10 +184,14 @@ def mount_expression_exports(
             summary = organization_service.download(session, export_id, org, meta.request_id)
             if summary is not None:
                 payload, filename = summary, f"organization-training-{export_id}.json"
+            elif log_service.belongs(session, export_id):
+                contents = log_service.download(session, str(org) if org else None, export_id, meta.request_id)
+                payload, filename = contents.encode(), f"operation-logs-{export_id}.json"
             else:
                 payload = service.download(session, export_id, meta.request_id)
                 filename = f"expression-records-{export_id}.json"
         response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
+        response.headers["Cache-Control"] = "private, no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return Response(payload, media_type=media_type, headers=response.headers)
 

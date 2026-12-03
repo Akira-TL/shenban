@@ -60,6 +60,7 @@ class ReportExports:
             now = target.scope.now
             reject_other_export_key(conn, "product_expression_exports", requester, key)
             reject_other_export_key(conn, "product_organization_metric_exports", requester, key)
+            reject_other_export_key(conn, "product_ops_log_exports", requester, key)
             existing = repository.replay(conn, requester, key, digest)
             if existing is not None:
                 return self.verified_status(conn, existing, target)

@@ -222,11 +222,17 @@ function operationsReturn(value: string): string | null {
   const training = url.pathname === "/ops/training";
   const datasets = url.pathname === "/ops/datasets";
   const releases = url.pathname === "/ops/releases";
-  const models = ["/ops", "/ops/model-versions", "/ops/members"].includes(url.pathname);
+  const organizationPages = [
+    "/ops",
+    "/ops/model-versions",
+    "/ops/monitoring",
+    "/ops/logs",
+    "/ops/members",
+  ].includes(url.pathname);
   if (
     url.origin !== origin ||
     value !== url.pathname + url.search ||
-    (!training && !datasets && !models && !releases)
+    (!training && !datasets && !organizationPages && !releases)
   )
     return null;
   const keys = [...url.searchParams.keys()];

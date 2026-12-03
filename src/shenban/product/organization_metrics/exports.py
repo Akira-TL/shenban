@@ -115,6 +115,7 @@ class OrganizationExports:
             requester = scope.member.user_id
             reject_other_export_key(conn, "product_expression_exports", requester, key)
             reject_other_export_key(conn, "product_report_exports", requester, key)
+            reject_other_export_key(conn, "product_ops_log_exports", requester, key)
             request_digest = secret_digest(body.model_dump_json())
             scope_key = scope_digest(conn, scope)
             prior = conn.execute(

@@ -140,17 +140,16 @@ function showIdentity(session: IdentityResponse, enabled: boolean): void {
       .filter((member) => member.status === "active" && Date.parse(member.expiresAt) > now)
       .flatMap((member) => member.actions),
   );
-  const operationsPath = activeActions.has("ops.datasets.read")
-    ? "/ops/datasets"
-    : activeActions.has("ops.training.read")
-      ? "/ops/training"
-      : activeActions.has("ops.models.read")
-        ? "/ops/model-versions"
-        : activeActions.has("ops.releases.read")
-          ? "/ops/releases"
-          : activeActions.has("members.read")
-            ? "/ops/members"
-            : null;
+  const operationsPaths = [
+    ["ops.monitoring.read", "/ops"],
+    ["ops.datasets.read", "/ops/datasets"],
+    ["ops.training.read", "/ops/training"],
+    ["ops.models.read", "/ops/model-versions"],
+    ["ops.releases.read", "/ops/releases"],
+    ["ops.logs.read", "/ops/logs"],
+    ["members.read", "/ops/members"],
+  ] as const;
+  const operationsPath = operationsPaths.find(([required]) => activeActions.has(required))?.[1];
   operations.hidden = !(
     enabled &&
     identity.status === "active" &&

@@ -40,6 +40,7 @@ from shenban.product.notifications import mount_notifications
 from shenban.product.observations.routes import mount_observations
 from shenban.product.ops_datasets.routes import mount_ops_datasets
 from shenban.product.ops_models.routes import mount_ops_models
+from shenban.product.ops_monitoring.routes import mount_ops_monitoring
 from shenban.product.ops_releases.routes import mount_ops_releases
 from shenban.product.ops_training.routes import mount_ops_training
 from shenban.product.organization_groups.routes import mount_organization_groups
@@ -195,6 +196,7 @@ def mount_product(
     mount_ops_training(router, access, datasets)
     mount_ops_models(router, access)
     mount_ops_releases(router, access)
+    mount_ops_monitoring(router, access)
     mount_rewards(router, access)
     mount_voice_playback(router, expressions, voice_profiles)
     mount_recognition(router, access, recognition)
