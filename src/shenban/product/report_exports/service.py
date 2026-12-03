@@ -119,17 +119,22 @@ class ReportExports:
             current = self.current(conn, session, export_id, org_id)
             if current is None:
                 return None
-            job, view = current
+            _, view = current
             if view.status == "completed":
+                file_ref = view.file_ref
+                payload = conn.execute(
+                    "SELECT payload FROM product_report_exports WHERE export_id=? AND file_ref=?",
+                    (str(export_id), str(file_ref)),
+                ).fetchone()
+                checked = self.current(conn, session, export_id, org_id)
+                if checked is None:
+                    raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法核对本次报告附件。")
+                job, view = checked
                 now = self.access.clock()
-                if now >= view.expires_at:
-                    view = repository.expire(conn, job, now, now)
-                else:
-                    payload = conn.execute(
-                        "SELECT payload FROM product_report_exports WHERE export_id=? AND file_ref=?",
-                        (str(export_id), str(view.file_ref)),
-                    ).fetchone()
-                    if payload is None or not isinstance(payload[0], bytes):
+                if view.status == "completed" and now >= view.expires_at:
+                    view = repository.expire(conn, job, now, view.expires_at)
+                if view.status == "completed":
+                    if view.file_ref != file_ref or payload is None or not isinstance(payload[0], bytes):
                         raise ProductError(503, "SERVICE_UNAVAILABLE", "本次报告导出文件暂时无法读取。")
                     repository.audit(conn, job, view, now, "downloaded", ("fileRef",), request_id=request_id)
                     return ReportDownload(view.format, payload[0])
