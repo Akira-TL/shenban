@@ -8,6 +8,7 @@ from pydantic import AwareDatetime, Field, RootModel
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.deletion_requests.models import ImpactSummary, PreviewRequest
 from shenban.product.expression_sessions.models import FrozenModel
+from shenban.product.grants.models import DataOrigin, SubjectType
 
 
 class AcceptedOwner(FrozenModel):
@@ -118,7 +119,26 @@ class VoiceDisabled(FrozenModel):
     disabled_at: AwareDatetime
 
 
-ErasureEntry = AcceptedErasure | ExpressionRecordErasure | RecordingErasure | ConsentWithdrawal | VoiceDisabled
+class GrantRevocation(FrozenModel):
+    kind: Literal["grant_revocation"] = "grant_revocation"
+    job_id: UUID
+    grant_id: UUID
+    child_id: UUID
+    family_id: UUID
+    guardian_id: UUID
+    relationship_id: UUID
+    data_origin: DataOrigin
+    subject_type: SubjectType
+    subject_id: UUID
+    revision: Annotated[int, Field(ge=2)]
+    grant_version: Annotated[int, Field(ge=2)]
+    grant_created_at: AwareDatetime
+    revoked_at: AwareDatetime
+
+
+ErasureEntry = (
+    AcceptedErasure | ExpressionRecordErasure | RecordingErasure | ConsentWithdrawal | VoiceDisabled | GrantRevocation
+)
 
 
 class LedgerEntry(RootModel[Annotated[ErasureEntry, Field(discriminator="kind")]]):

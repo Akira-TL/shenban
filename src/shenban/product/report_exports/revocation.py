@@ -1,7 +1,9 @@
 import sqlite3
 
 
-def _invalidate_receipts(conn: sqlite3.Connection, predicate: str, references: tuple[str, ...], error: str) -> None:
+def _invalidate_receipts(
+    conn: sqlite3.Connection, predicate: str, references: tuple[str | int | None, ...], error: str
+) -> None:
     if (
         conn.execute("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_report_exports'").fetchone()
         is None
@@ -15,9 +17,15 @@ def _invalidate_receipts(conn: sqlite3.Connection, predicate: str, references: t
     )
 
 
-def invalidate_grant(conn: sqlite3.Connection, child_id: str, grant_id: str) -> None:
+def invalidate_grant(
+    conn: sqlite3.Connection, child_id: str, grant_id: str, *, through_version: int | None = None
+) -> None:
     _invalidate_receipts(
-        conn, "child_id=? AND json_extract(binding_json,'$.reader.grant_id')=?", (child_id, grant_id), "GRANT_DENIED"
+        conn,
+        "child_id=? AND json_extract(binding_json,'$.reader.grant_id')=? "
+        "AND (? IS NULL OR json_extract(binding_json,'$.reader.grant_version')<=?)",
+        (child_id, grant_id, through_version, through_version),
+        "GRANT_DENIED",
     )
 
 

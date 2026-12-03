@@ -11,6 +11,7 @@ from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, reports_remain
 from shenban.product.deletion_requests.worker import erase_step
 from shenban.product.errors import ProductError
+from shenban.product.grants.recovery import apply_revocation
 from shenban.product.personal_voice.consent_recovery import apply_disabled_voice
 from shenban.product.recording_uploads.lifecycle import clean as clean_recording_retention
 from shenban.product.recording_uploads.schema import REPLAYED_DELETIONS
@@ -20,6 +21,7 @@ from shenban.product.recovery.events import (
     ConsentWithdrawal,
     ErasureEntry,
     ExpressionRecordErasure,
+    GrantRevocation,
     LedgerEntry,
     RecordingErasure,
     VoiceDisabled,
@@ -137,6 +139,12 @@ def apply_event(access: ProductAccess, event: ErasureEntry) -> None:
         with connect(access.settings) as connection:
             connection.execute("BEGIN IMMEDIATE")
             apply_disabled_voice(connection, event)
+        return
+    if isinstance(event, GrantRevocation):
+        with connect(access.settings) as connection:
+            connection.execute("PRAGMA secure_delete=ON")
+            connection.execute("BEGIN IMMEDIATE")
+            apply_revocation(connection, event)
         return
     if isinstance(event, ExpressionRecordErasure):
         restore_record(access.settings, event, access.clock())

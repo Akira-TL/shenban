@@ -165,7 +165,7 @@ def persist(
             after.updated_at.timestamp(),
         ),
     )
-    revoked = after.status == "revoked" and before is not None and before.status in ("configured", "active")
+    revoked = after.status == "revoked"
     event_type = GRANT_REVOKED if revoked else "grant.changed"
     event_id = revocation_event_id(after) if revoked else uuid4()
     event = GrantEventPayload(

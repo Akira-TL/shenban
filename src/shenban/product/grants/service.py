@@ -21,9 +21,11 @@ from shenban.product.grants.ownership import GrantOwner, require_owner, require_
 from shenban.product.grants.paging import GrantCursor, GrantPage, decode_cursor
 from shenban.product.grants.policy import GrantAuthority
 from shenban.product.grants.projection import project
+from shenban.product.grants.recovery import remember_revocation
 from shenban.product.grants.schema import SCHEMA
 from shenban.product.grants.store import expire, load_record, operation, persist
 from shenban.product.identity.models import ActiveSession
+from shenban.product.recovery.ledger import deletion_transaction
 from shenban.product.report_exports.revocation import invalidate_grant
 
 
@@ -194,8 +196,7 @@ class GrantService:
         key_digest = hashlib.sha256(operation_id.encode()).hexdigest()
         exclude = None if body.confirm_assessment_write else {"confirm_assessment_write"}
         request_digest = hashlib.sha256(body.model_dump_json(by_alias=True, exclude=exclude).encode()).hexdigest()
-        with connect(self.settings) as connection:
-            connection.execute("BEGIN IMMEDIATE")
+        with deletion_transaction(self.settings, unavailable_message="暂时无法保存对象授权，请稍后重试") as connection:
             owner = self.owner(connection, session, child_id)
             cached = operation(
                 connection,
@@ -275,6 +276,8 @@ class GrantService:
             )
             if previous is not None and previous.grant_version != after.grant_version:
                 invalidate_grant(connection, child_id, previous.grant_id)
+            if after.status == "revoked":
+                remember_revocation(connection, after)
             result = GrantOperation(
                 operation_id=operation_id,
                 child_id=child_id,
