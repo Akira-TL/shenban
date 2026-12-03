@@ -7,16 +7,22 @@ from shenban.product.errors import ProductError
 from shenban.product.grants.access import GrantPermit
 from shenban.product.plan_withdrawals.models import WithdrawalResult
 
+PUBLICATION_MATCH = (
+    " LEFT JOIN product_plan_publications p ON p.plan_version_id=v.plan_version_id "
+    "AND p.child_id=v.child_id AND p.version=v.version"
+)
 WITHDRAWALS = (
-    "SELECT w.*,p.child_id,p.revision AS version_revision,p.status AS version_status,p.version "
-    "FROM product_plan_withdrawals w JOIN product_plan_versions p USING(plan_version_id)"
+    "SELECT w.*,v.child_id,v.revision AS version_revision,v.status AS version_status,v.version,"
+    "p.effective_on AS published_on FROM product_plan_withdrawals w JOIN product_plan_versions v USING(plan_version_id)"
+    + PUBLICATION_MATCH
 )
 
 
 def target_version(conn: sqlite3.Connection, plan_version_id: UUID) -> sqlite3.Row:
     row: sqlite3.Row | None = conn.execute(
-        "SELECT v.*,p.effective_on,p.superseded_on FROM product_plan_versions v "
-        "LEFT JOIN product_plan_publications p USING(plan_version_id) WHERE v.plan_version_id=?",
+        "SELECT v.*,p.effective_on,p.superseded_on FROM product_plan_versions v"
+        + PUBLICATION_MATCH
+        + " WHERE v.plan_version_id=?",
         (str(plan_version_id),),
     ).fetchone()
     if row is None:

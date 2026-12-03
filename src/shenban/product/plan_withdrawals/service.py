@@ -8,14 +8,13 @@ from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.plan_withdrawals.models import WithdrawalAccepted, WithdrawalResult, WithdrawPlan
 from shenban.product.plan_withdrawals.store import audit, result, target_version, withdrawal
-from shenban.product.plans.publication import require_release
 from shenban.product.plans.service import Plans
 
 
 def require_current_version(status: str, version: int, closes: str | None, starts: str | None, today: date) -> None:
-    if version < 1 or status not in ("published", "active"):
+    if starts is None or version < 1 or status not in ("published", "active"):
         raise ProductError(409, "STATE_TRANSITION_INVALID", "只能撤回已发布且仍有效的计划版本")
-    if closes is not None and (closes <= today.isoformat() or (starts is not None and closes <= starts)):
+    if closes is not None and (closes <= today.isoformat() or closes <= starts):
         raise ProductError(409, "STATE_TRANSITION_INVALID", "该计划版本已被替换")
 
 
@@ -60,7 +59,6 @@ class Withdrawals:
                 ):
                     raise ProductError(409, "IDEMPOTENCY_MISMATCH", "原撤回编号已用于其他请求或机构")
                 return WithdrawalAccepted(withdrawal_id=previous["withdrawal_id"])
-            require_release(access.child)
             now = self.plans.clock()
             zone = ZoneInfo(access.timezone)
             today = now.astimezone(zone).date()
