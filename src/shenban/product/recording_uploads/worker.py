@@ -6,11 +6,12 @@ from uuid import uuid4
 from pydantic import TypeAdapter
 
 from shenban.product.access import ProductAccess
+from shenban.product.assessment_scales.catalog import AssessmentScales
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
-from shenban.product.recording_uploads import scanner
-from shenban.product.recording_uploads.authority import verify_worker
+from shenban.product.recording_uploads import assessment, scanner
+from shenban.product.recording_uploads.authority import verify_worker, worker_identity
 from shenban.product.recording_uploads.codec import DecodedWave, decode
 from shenban.product.recording_uploads.models import ReserveUpload, UploadBinding
 from shenban.product.recording_uploads.schema import transaction
@@ -48,7 +49,9 @@ def claim(access: ProductAccess, job_id: str) -> Claim | None:
         )
 
 
-def authorized(connection: sqlite3.Connection, access: ProductAccess, work: Claim) -> sqlite3.Row:
+def authorized(
+    connection: sqlite3.Connection, access: ProductAccess, work: Claim, scales: AssessmentScales | None
+) -> sqlite3.Row:
     row: sqlite3.Row | None = connection.execute(
         "SELECT u.* FROM recording_uploads u JOIN recording_processing_jobs j USING(upload_id) "
         "WHERE u.upload_id=? AND u.state='queued' AND j.status='running' AND j.lease_id=?",
@@ -60,7 +63,11 @@ def authorized(connection: sqlite3.Connection, access: ProductAccess, work: Clai
     if row["expires_at"] <= now.timestamp():
         raise ProductError(410, "RESOURCE_EXPIRED", "本次录音处理已到期")
     scope = UploadBinding.model_validate_json(row["binding_json"])
-    verify_worker(connection, access, scope)
+    if scope.assessment is None:
+        verify_worker(connection, access, scope)
+    else:
+        identity = worker_identity(connection, access, scope, now)
+        assessment.verify_worker(connection, access, identity, scope, scales)
     policy_for_row(connection, row, now)
     return row
 
@@ -93,23 +100,31 @@ def write_private(settings: ProductSettings, recording_id: str, payload: bytes) 
         raise
 
 
-def publish(access: ProductAccess, work: Claim, payload: bytes, measured: DecodedWave, job_id: str) -> None:
+def publish(
+    access: ProductAccess,
+    work: Claim,
+    payload: bytes,
+    measured: DecodedWave,
+    job_id: str,
+    scales: AssessmentScales | None,
+) -> None:
     audio = None
     try:
         with transaction(access.settings, write=True) as connection:
-            row = authorized(connection, access, work)
+            row = authorized(connection, access, work, scales)
             scope = UploadBinding.model_validate_json(row["binding_json"])
+            reference = scope.assessment.reference if scope.assessment is not None else None
             audio = write_private(access.settings, work.recording_id, payload)
             info = audio.validate()
             now = access.clock().timestamp()
-            authorized(connection, access, work)
+            authorized(connection, access, work, scales)
             ids = tuple(sorted(item.consent_id for item in scope.consent_bindings))
             connection.execute(
                 "INSERT INTO product_recordings "
                 "(recording_id,child_id,actor_id,consent_ids_json,purpose,mime,byte_size,duration_ms,sample_rate,"
                 "channels,sha256,retention_until,status,revision,data_origin,fixture_provenance,"
-                "file_device,file_inode,file_modified_ns,created_at) "
-                "VALUES (?,?,?,?,?,'audio/wav',?,?,16000,1,?,?,'ready',1,'synthetic',NULL,?,?,?,?)",
+                "file_device,file_inode,file_modified_ns,created_at,assessment_id) "
+                "VALUES (?,?,?,?,?,'audio/wav',?,?,16000,1,?,?,'ready',1,'synthetic',NULL,?,?,?,?,?)",
                 (
                     work.recording_id,
                     scope.child_id,
@@ -124,6 +139,7 @@ def publish(access: ProductAccess, work: Claim, payload: bytes, measured: Decode
                     info.st_ino,
                     info.st_mtime_ns,
                     now,
+                    str(reference.assessment_id) if reference is not None else None,
                 ),
             )
             connection.execute(
@@ -140,8 +156,18 @@ def publish(access: ProductAccess, work: Claim, payload: bytes, measured: Decode
                 "INSERT INTO product_audit_events "
                 "(audit_id,actor_id,org_id,child_id,resource_type,resource_id,action,diff,purpose,"
                 "request_id,server_time,result) "
-                "VALUES (?,?,NULL,?,'recording',?,'recording.created',?,?,?,?,'success')",
-                (str(uuid4()), scope.actor_id, scope.child_id, work.recording_id, diff, scope.purpose, job_id, now),
+                "VALUES (?,?,?,?,'recording',?,'recording.created',?,?,?,?,'success')",
+                (
+                    str(uuid4()),
+                    scope.actor_id,
+                    str(reference.org_id) if reference is not None else None,
+                    scope.child_id,
+                    work.recording_id,
+                    diff,
+                    scope.purpose,
+                    job_id,
+                    now,
+                ),
             )
             connection.execute(
                 "INSERT INTO product_outbox (event_id,event_type,resource_id,child_id,resource_version,"
@@ -154,13 +180,13 @@ def publish(access: ProductAccess, work: Claim, payload: bytes, measured: Decode
             audio.close()
 
 
-def process(access: ProductAccess, job_id: str) -> None:
+def process(access: ProductAccess, job_id: str, scales: AssessmentScales | None = None) -> None:
     work = claim(access, job_id)
     if work is None:
         return
     try:
         with transaction(access.settings) as connection:
-            authorized(connection, access, work)
+            authorized(connection, access, work, scales)
             row = connection.execute(
                 "SELECT payload FROM recording_upload_objects WHERE upload_id=?", (work.upload_id,)
             ).fetchone()
@@ -169,7 +195,7 @@ def process(access: ProductAccess, job_id: str) -> None:
             payload = bytes(row[0])
         measured = decode(payload, work.request)
         scanner.scan(payload)
-        publish(access, work, payload, measured, job_id)
+        publish(access, work, payload, measured, job_id, scales)
         return
     except ProductError as error:
         code = error.code

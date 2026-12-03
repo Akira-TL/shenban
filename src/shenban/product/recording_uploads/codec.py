@@ -34,7 +34,7 @@ def duration_ms(frames: int) -> int:
 
 
 def dimensions(request: ReserveUpload) -> int:
-    maximum = duration_limit(request.purpose)
+    maximum = duration_limit(request.purpose, assessment=request.assessment is not None)
     if request.byte_size > pcm_size(maximum):
         raise ProductError(413, "FILE_TOO_LARGE", f"录音超过当前用途的 {maximum // 1000} 秒上限")
     frames, remainder = divmod(request.byte_size - 44, 2)

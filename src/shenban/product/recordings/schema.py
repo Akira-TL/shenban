@@ -2,6 +2,16 @@ from shenban.product.recordings.limits import MIN_DURATION_MS, RECOGNITION_DURAT
 
 CAPACITY_CONSTRAINT = "recording_capacity_by_purpose"
 
+CORE_IMMUTABLE = """
+CREATE TRIGGER IF NOT EXISTS product_recording_core_immutable
+BEFORE UPDATE OF recording_id, child_id, actor_id, consent_ids_json, purpose, mime,
+byte_size, duration_ms, sample_rate, channels, sha256, retention_until, data_origin,
+fixture_provenance, file_device, file_inode, file_modified_ns, created_at, assessment_id ON product_recordings
+BEGIN
+    SELECT RAISE(ABORT, 'immutable recording core');
+END;
+"""
+
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS product_recordings (
     recording_id TEXT PRIMARY KEY,
@@ -25,9 +35,11 @@ CREATE TABLE IF NOT EXISTS product_recordings (
     file_modified_ns INTEGER NOT NULL,
     created_at REAL NOT NULL,
     deleted_at REAL,
+    assessment_id TEXT CHECK(assessment_id IS NULL OR (purpose = 'service' AND fixture_provenance IS NULL)),
     CHECK(status != 'deleted' OR deleted_at IS NOT NULL),
     CONSTRAINT {CAPACITY_CONSTRAINT} CHECK(
         (purpose = 'recognition_adaptation' AND fixture_provenance IS NULL)
+        OR assessment_id IS NOT NULL
         OR (byte_size <= 1048576 AND duration_ms <= {STANDARD_DURATION_MS})
     )
 );
@@ -38,13 +50,7 @@ CREATE TABLE IF NOT EXISTS product_recording_stage_operations (
     recording_id TEXT NOT NULL UNIQUE REFERENCES product_recordings(recording_id),
     PRIMARY KEY(actor_id, operation_id)
 );
-CREATE TRIGGER IF NOT EXISTS product_recording_core_immutable
-BEFORE UPDATE OF recording_id, child_id, actor_id, consent_ids_json, purpose, mime,
-byte_size, duration_ms, sample_rate, channels, sha256, retention_until, data_origin,
-fixture_provenance, file_device, file_inode, file_modified_ns, created_at ON product_recordings
-BEGIN
-    SELECT RAISE(ABORT, 'immutable recording core');
-END;
+{CORE_IMMUTABLE}
 CREATE TRIGGER IF NOT EXISTS product_recording_stage_immutable
 BEFORE UPDATE ON product_recording_stage_operations
 BEGIN

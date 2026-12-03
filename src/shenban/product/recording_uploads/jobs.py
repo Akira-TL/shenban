@@ -5,6 +5,7 @@ from shenban.product.consents.models import ConsentImpactJob
 from shenban.product.consents.service import ConsentService
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
+from shenban.product.recording_uploads import assessment
 from shenban.product.recording_uploads.authority import denied, request_binding
 from shenban.product.recording_uploads.deletion import deletion_view
 from shenban.product.recording_uploads.models import JobInput, RecordingDeletionJob, RecordingJob, UploadBinding
@@ -43,9 +44,12 @@ def read_job(
                 if row["actor_id"] != session.identity.user_id:
                     raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可读取的录音任务")
                 original = UploadBinding.model_validate_json(row["binding_json"])
-                current = request_binding(connection, access, session, row["child_id"], original.purpose)
-                if current.model_copy(update={"session_id": original.session_id}) != original:
-                    raise denied()
+                if original.assessment is not None:
+                    assessment.require_upload(connection, access, session, original, require_session=False)
+                else:
+                    current = request_binding(connection, access, session, row["child_id"], original.purpose)
+                    if current.model_copy(update={"session_id": original.session_id}) != original:
+                        raise denied()
                 return RecordingJob(
                     job_id=identifier,
                     child_id=row["child_id"],

@@ -90,7 +90,7 @@ def retention(
             datetime.fromtimestamp(row["valid_until"], UTC),
             datetime.fromtimestamp(row["retention_until"], UTC),
         )
-    if not is_fixture(request):
+    if scope.assessment is not None or not is_fixture(request):
         raise unavailable()
     until = now + timedelta(seconds=fixture_retention())
     return None, until, until
@@ -108,7 +108,7 @@ def recheck_policy(
     if now.timestamp() >= retained:
         raise ProductError(410, "RESOURCE_EXPIRED", "录音保留期限已结束")
     if identifier is None:
-        if retained > created + fixture_retention() or not is_fixture(request):
+        if scope.assessment is not None or retained > created + fixture_retention() or not is_fixture(request):
             raise unavailable()
         return
     found = connection.execute(

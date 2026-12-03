@@ -6,6 +6,7 @@ from pydantic import AwareDatetime, Field, StrictInt, StringConstraints, model_v
 
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ApiModel
+from shenban.product.grants.access import GrantPermit
 from shenban.product.grants.models import PurposeConsent
 from shenban.product.recordings.limits import MIN_DURATION_MS, RECOGNITION_DURATION_MS, STANDARD_DURATION_MS, pcm_size
 
@@ -19,6 +20,12 @@ class PracticeRecordingRef(ApiModel):
     attempt_id: UUID
 
 
+class AssessmentRecordingRef(ApiModel):
+    org_id: UUID
+    assessment_id: UUID
+    question_id: UUID
+
+
 class ReserveUpload(ApiModel):
     child_id: UUID
     purpose: ConsentPurpose
@@ -28,11 +35,14 @@ class ReserveUpload(ApiModel):
     expected_duration_ms: Annotated[StrictInt, Field(ge=MIN_DURATION_MS, le=RECOGNITION_DURATION_MS)]
     sha256: Digest
     practice: PracticeRecordingRef | None = None
+    assessment: AssessmentRecordingRef | None = None
 
     @model_validator(mode="after")
-    def validate_practice_purpose(self) -> Self:
-        if self.practice is not None and self.purpose != "service":
-            raise ValueError("练习录音仅支持必要服务用途")
+    def validate_recording_scope(self) -> Self:
+        if self.practice is not None and self.assessment is not None:
+            raise ValueError("同一录音只能绑定练习或评估")
+        if (self.practice is not None or self.assessment is not None) and self.purpose != "service":
+            raise ValueError("练习和评估录音仅支持必要服务用途")
         return self
 
 
@@ -105,6 +115,12 @@ class RecordingJob(ApiModel):
     data_origin: Literal["synthetic"] = "synthetic"
 
 
+class AssessmentUploadBinding(ApiModel):
+    reference: AssessmentRecordingRef
+    grant: GrantPermit
+    assessment_revision: int
+
+
 class UploadBinding(ApiModel):
     session_id: str
     actor_id: str
@@ -119,6 +135,7 @@ class UploadBinding(ApiModel):
     child_id: str
     data_origin: Literal["synthetic"]
     purpose: ConsentPurpose
+    assessment: AssessmentUploadBinding | None = None
 
 
 class UploadContext(ApiModel):

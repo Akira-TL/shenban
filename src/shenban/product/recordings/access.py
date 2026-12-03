@@ -3,13 +3,14 @@ import sqlite3
 from shenban.product.access import ProductAccess
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ProductError
-from shenban.product.grants.access import GrantAccess, GrantPermit
+from shenban.product.grants.access import GrantPermit
 from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.recordings.files import open_recording
 from shenban.product.recordings.models import RecordingAuthorization, RecordingRecord, RecordingView
 from shenban.product.recordings.repository import (
     initialize_recordings,
     load_recording,
+    published_upload,
     recording_connection,
     require_ready,
 )
@@ -22,9 +23,12 @@ def bound_consents(record: RecordingRecord, permit: GrantPermit) -> None:
 
 class RecordingMediaAccess:
     def __init__(self, access: ProductAccess) -> None:
+        from shenban.product.assessments.authority import AssessmentAuthority
+
         self.access = access
         self.settings, self.clock = access.settings, access.clock
-        self.gate = GrantAccess(self.settings, self.clock)
+        self.assessment_authority = AssessmentAuthority(access)
+        self.gate = self.assessment_authority.grants
         initialize_recordings(self.settings)
 
     def child_permit(
@@ -78,17 +82,9 @@ class RecordingMediaAccess:
         )
 
     def upload_source(self, connection: sqlite3.Connection, record: RecordingRecord) -> None:
-        if record.view.fixture_provenance is not None:
-            return
-        row = connection.execute(
-            "SELECT 1 FROM recording_processing_jobs j JOIN recording_uploads u USING(upload_id) "
-            "LEFT JOIN recording_test_capture_permits p ON p.permit_id=u.permit_id "
-            "WHERE j.recording_id=? AND j.status='succeeded' AND u.state='ready' AND u.actor_id=? AND u.child_id=? "
-            "AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL))",
-            (record.view.recording_id, record.view.created_by, record.view.child_id),
-        ).fetchone()
-        if row is None:
+        if record.assessment_id is not None:
             raise self.gate.denied()
+        published_upload(connection, record)
 
     def authorize(
         self, session: ActiveSession, recording_id: str, purpose: ConsentPurpose | None, org_id: str | None
@@ -107,8 +103,12 @@ class RecordingMediaAccess:
     ) -> RecordingAuthorization:
         record = load_recording(connection, recording_id)
         requested = purpose if purpose is not None else record.view.purpose
-        self.upload_source(connection, record)
-        if Role.CHILD in session.identity.roles:
+        source = published_upload(connection, record)
+        if record.assessment_id is not None:
+            from shenban.product.recording_uploads.assessment import audio_permit
+
+            permit = audio_permit(connection, self.assessment_authority, session, record, source, org_id)
+        elif Role.CHILD in session.identity.roles:
             permit = self.child_permit(connection, session, record, requested, org_id)
         else:
             permit = self.gate.require(
@@ -138,8 +138,16 @@ class RecordingMediaAccess:
                 ):
                     raise self.gate.denied()
             record = load_recording(connection, snapshot.resource_id)
-            self.upload_source(connection, record)
-            if session is not None and Role.CHILD in session.identity.roles:
+            source = published_upload(connection, record)
+            if record.assessment_id is not None:
+                from shenban.product.recording_uploads.assessment import audio_permit
+
+                if session is None:
+                    raise self.gate.denied()
+                current = audio_permit(connection, self.assessment_authority, session, record, source, snapshot.org_id)
+                if current != snapshot:
+                    raise self.gate.denied()
+            elif session is not None and Role.CHILD in session.identity.roles:
                 current = self.child_permit(connection, session, record, snapshot.purpose, snapshot.org_id)
                 if current != snapshot:
                     raise self.gate.denied()

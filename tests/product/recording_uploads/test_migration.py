@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.database import connect
 from shenban.product.recordings.models import SyntheticRecordingInput
-from shenban.product.recordings.repository import initialize_recordings
+from shenban.product.recordings.repository import initialize_recordings, load_recording
 from shenban.product.recordings.schema import SCHEMA
 from shenban.product.recordings.stage import stage_synthetic_recording
 from shenban.product.recordings.wave_fixture import write_synthetic_wave
@@ -29,10 +29,20 @@ class RegistryMigrationTests(ProductTestCase):
             connection.execute("BEGIN IMMEDIATE")
             table = SCHEMA.partition(";")[0].replace("IF NOT EXISTS product_recordings", "legacy_recording_table")
             table = table.replace("fixture_provenance TEXT CHECK", "fixture_provenance TEXT NOT NULL CHECK")
+            assessment = next(line for line in table.splitlines() if line.strip().startswith("assessment_id TEXT"))
+            table = table.replace(assessment + "\n", "").replace("        OR assessment_id IS NOT NULL\n", "")
             connection.execute(table)
-            connection.execute("INSERT INTO legacy_recording_table SELECT * FROM product_recordings")
+            fields = ", ".join(
+                row[1]
+                for row in connection.execute("PRAGMA table_info(product_recordings)")
+                if row[1] != "assessment_id"
+            )
+            connection.execute(f"INSERT INTO legacy_recording_table SELECT {fields} FROM product_recordings")
             connection.execute("DROP TABLE product_recordings")
             connection.execute("ALTER TABLE legacy_recording_table RENAME TO product_recordings")
+            legacy = load_recording(connection, view.recording_id)
+            self.assertIsNone(legacy.assessment_id)
+            self.assertEqual(legacy.view, view)
         initialize_recordings(self.settings)
         replay = stage_synthetic_recording(self.settings, request, clock=lambda: self.now)
         self.assertEqual(replay, view)

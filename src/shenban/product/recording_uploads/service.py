@@ -4,14 +4,17 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from shenban.product.access import ProductAccess
+from shenban.product.assessment_scales.catalog import AssessmentScales
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.children.onboarding.service import require_key
 from shenban.product.contents.catalog import ContentCatalog
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
+from shenban.product.recording_uploads import assessment
 from shenban.product.recording_uploads.authority import denied, request_binding
 from shenban.product.recording_uploads.codec import dimensions
 from shenban.product.recording_uploads.models import (
+    AssessmentRecordingRef,
     CompleteUpload,
     JobAccepted,
     ReserveUpload,
@@ -19,7 +22,7 @@ from shenban.product.recording_uploads.models import (
     UploadContext,
     UploadReservation,
 )
-from shenban.product.recording_uploads.policy import fixture_retention, permit, recheck_policy, retention
+from shenban.product.recording_uploads.policy import fixture_retention, permit, recheck_policy, retention, unavailable
 from shenban.product.recording_uploads.scanner import scanner_path
 from shenban.product.recording_uploads.schema import transaction
 from shenban.product.recordings.limits import STANDARD_DURATION_MS, duration_limit, pcm_size
@@ -50,7 +53,12 @@ def reserve_view(row: sqlite3.Row) -> UploadReservation:
 
 
 def owned(
-    connection: sqlite3.Connection, access: ProductAccess, session: ActiveSession, identifier: str
+    connection: sqlite3.Connection,
+    access: ProductAccess,
+    session: ActiveSession,
+    identifier: str,
+    selected_org: str | None,
+    scales: AssessmentScales | None = None,
 ) -> sqlite3.Row:
     row: sqlite3.Row | None = connection.execute(
         "SELECT * FROM recording_uploads WHERE upload_id = ? AND actor_id = ?", (identifier, session.identity.user_id)
@@ -58,8 +66,9 @@ def owned(
     if row is None:
         raise missing()
     saved = UploadBinding.model_validate_json(row["binding_json"])
-    scope = request_binding(connection, access, session, saved.child_id, saved.purpose)
-    if scope != saved:
+    if saved.assessment is not None:
+        assessment.require_upload(connection, access, session, saved, selected_org, scales=scales)
+    elif request_binding(connection, access, session, saved.child_id, saved.purpose) != saved:
         raise denied()
     return row
 
@@ -74,6 +83,8 @@ def live(row: sqlite3.Row, now: datetime) -> None:
 def policy_for_row(connection: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> ReserveUpload:
     body = ReserveUpload.model_validate_json(row["request_json"])
     scope = UploadBinding.model_validate_json(row["binding_json"])
+    if body.assessment != (scope.assessment.reference if scope.assessment is not None else None):
+        raise denied()
     recheck_policy(connection, row["permit_id"], scope, body, row["created_at"], row["retention_until"], now)
     return body
 
@@ -82,6 +93,7 @@ class UploadService:
     def __init__(self, access: ProductAccess) -> None:
         self.access = access
         self.catalog = ContentCatalog(access.settings, access.clock)
+        self.scales = AssessmentScales(access.settings)
 
     def capture_allowed(self, session: ActiveSession, child: str) -> bool:
         try:
@@ -97,20 +109,31 @@ class UploadService:
     def context_in(
         self, connection: sqlite3.Connection, session: ActiveSession, child: str, purpose: ConsentPurpose
     ) -> UploadContext:
-        scope = request_binding(connection, self.access, session, child, purpose)
-        consent = next(item.consent_id for item in scope.consent_bindings if item.purpose == purpose)
-        fixture_only = permit(connection, scope, self.access.clock()) is None
+        return self.upload_context(connection, request_binding(connection, self.access, session, child, purpose))
+
+    def assessment_context(self, session: ActiveSession, reference: AssessmentRecordingRef) -> UploadContext:
+        with transaction(self.access.settings) as connection:
+            scope = assessment.reserve_binding(connection, self.access, session, reference, self.scales)
+            return self.upload_context(connection, scope)
+
+    def upload_context(self, connection: sqlite3.Connection, scope: UploadBinding) -> UploadContext:
+        consent = next(item.consent_id for item in scope.consent_bindings if item.purpose == scope.purpose)
+        is_assessment = scope.assessment is not None
+        has_permit = permit(connection, scope, self.access.clock()) is not None
+        fixture_only = not (has_permit or is_assessment)
         reason = None
         try:
             scanner_path()
+            if is_assessment and not has_permit:
+                raise unavailable()
             if fixture_only:
                 fixture_retention()
         except ProductError as error:
             reason = error.message
-        maximum = STANDARD_DURATION_MS if fixture_only else duration_limit(purpose)
+        maximum = STANDARD_DURATION_MS if fixture_only else duration_limit(scope.purpose, assessment=is_assessment)
         return UploadContext(
-            child_id=child,
-            purpose=purpose,
+            child_id=scope.child_id,
+            purpose=scope.purpose,
             consent_id=consent,
             available=reason is None,
             fixture_only=fixture_only,
@@ -119,11 +142,20 @@ class UploadService:
             max_bytes=pcm_size(maximum),
         )
 
-    def reserve(self, session: ActiveSession, body: ReserveUpload, key: str | None) -> UploadReservation:
+    def reserve(
+        self, session: ActiveSession, body: ReserveUpload, key: str | None, selected_org: str | None = None
+    ) -> UploadReservation:
         operation = key_digest(key)
         dimensions(body)
         with transaction(self.access.settings, write=True) as connection:
-            scope = request_binding(connection, self.access, session, str(body.child_id), body.purpose)
+            if body.assessment is None:
+                scope = request_binding(connection, self.access, session, str(body.child_id), body.purpose)
+            else:
+                if selected_org is not None and selected_org != str(body.assessment.org_id):
+                    raise denied()
+                scope = assessment.reserve_binding(
+                    connection, self.access, session, body.assessment, self.scales, body.child_id
+                )
             if not any(
                 item.purpose == body.purpose and item.consent_id == str(body.consent_id)
                 for item in scope.consent_bindings
@@ -136,7 +168,10 @@ class UploadService:
             if previous is not None:
                 if body != ReserveUpload.model_validate_json(previous["request_json"]):
                     raise mismatch()
-                owned(connection, self.access, session, previous["upload_id"])
+                row = owned(connection, self.access, session, previous["upload_id"], selected_org, self.scales)
+                if body.assessment is not None and row["state"] in ("reserved", "uploaded"):
+                    live(row, now)
+                    policy_for_row(connection, row, now)
             if body.practice is not None:
                 from shenban.product.training_practice.recordings import authorize_practice_recording
 
@@ -170,8 +205,8 @@ class UploadService:
                     scope.actor_id,
                     scope.child_id,
                     operation,
-                    body.model_dump_json(),
-                    scope.model_dump_json(),
+                    body.model_dump_json(exclude={"assessment"} if body.assessment is None else None),
+                    scope.model_dump_json(exclude={"assessment"} if scope.assessment is None else None),
                     permit_id,
                     expires.timestamp(),
                     retained.timestamp(),
@@ -182,17 +217,17 @@ class UploadService:
                 upload_id=identifier, upload_url=f"/api/v1/recordings/uploads/{identifier}/content", expires_at=expires
             )
 
-    def expected(self, session: ActiveSession, identifier: str) -> int:
+    def expected(self, session: ActiveSession, identifier: str, selected_org: str | None = None) -> int:
         with transaction(self.access.settings) as connection:
-            row = owned(connection, self.access, session, identifier)
+            row = owned(connection, self.access, session, identifier, selected_org, self.scales)
             now = self.access.clock()
             live(row, now)
             return policy_for_row(connection, row, now).byte_size
 
-    def put(self, session: ActiveSession, identifier: str, payload: bytes) -> None:
+    def put(self, session: ActiveSession, identifier: str, payload: bytes, selected_org: str | None = None) -> None:
         fingerprint = hashlib.sha256(payload).hexdigest()
         with transaction(self.access.settings, write=True) as connection:
-            row = owned(connection, self.access, session, identifier)
+            row = owned(connection, self.access, session, identifier, selected_org, self.scales)
             now = self.access.clock()
             live(row, now)
             body = policy_for_row(connection, row, now)
@@ -202,10 +237,17 @@ class UploadService:
                 connection.execute("INSERT INTO recording_upload_objects VALUES (?,?)", (identifier, payload))
                 connection.execute("UPDATE recording_uploads SET state='uploaded' WHERE upload_id=?", (identifier,))
 
-    def complete(self, session: ActiveSession, identifier: str, body: CompleteUpload, key: str | None) -> JobAccepted:
+    def complete(
+        self,
+        session: ActiveSession,
+        identifier: str,
+        body: CompleteUpload,
+        key: str | None,
+        selected_org: str | None = None,
+    ) -> JobAccepted:
         operation = key_digest(key)
         with transaction(self.access.settings, write=True) as connection:
-            row = owned(connection, self.access, session, identifier)
+            row = owned(connection, self.access, session, identifier, selected_org)
             now = self.access.clock()
             request = ReserveUpload.model_validate_json(row["request_json"])
             previous = connection.execute(
@@ -223,6 +265,8 @@ class UploadService:
                 "SELECT job_id FROM recording_processing_jobs WHERE upload_id=?", (identifier,)
             ).fetchone()
             if job is None:
+                if request.assessment is not None:
+                    owned(connection, self.access, session, identifier, selected_org, self.scales)
                 live(row, now)
                 if row["state"] != "uploaded":
                     raise conflict()
@@ -241,9 +285,9 @@ class UploadService:
             )
             return JobAccepted(job_id=job_id)
 
-    def cancel(self, session: ActiveSession, identifier: str) -> None:
+    def cancel(self, session: ActiveSession, identifier: str, selected_org: str | None = None) -> None:
         with transaction(self.access.settings, write=True) as connection:
-            row = owned(connection, self.access, session, identifier)
+            row = owned(connection, self.access, session, identifier, selected_org)
             if row["state"] in ("cancelled", "expired", "failed"):
                 return
             if row["state"] == "ready":

@@ -2,7 +2,7 @@ import sqlite3
 from datetime import datetime
 from uuid import UUID
 
-from shenban.product.assessment_scales.models import AssessmentType, ScaleOption, ScaleSnapshot
+from shenban.product.assessment_scales.models import AssessmentType, ScaleApproval, ScaleOption, ScaleSnapshot
 from shenban.product.assessment_scales.store import StoredScale, initialize, read_versions
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
@@ -15,7 +15,7 @@ def _not_found() -> ProductError:
 
 def _require_usable(
     stored: StoredScale, age_years: int, now: datetime, assessment_type: AssessmentType | None = None
-) -> ScaleSnapshot:
+) -> ScaleApproval:
     approval = stored.approval()
     scale = approval.scale
     if (
@@ -28,7 +28,7 @@ def _require_usable(
         raise ProductError(410, "RESOURCE_EXPIRED", "量表版本已撤下")
     if now >= approval.expires_at:
         raise ProductError(410, "RESOURCE_EXPIRED", "量表版本的审核已到期")
-    return scale.snapshot
+    return approval
 
 
 class AssessmentScales:
@@ -51,12 +51,12 @@ class AssessmentScales:
         options: list[ScaleOption] = []
         for stored in versions:
             try:
-                snapshot = _require_usable(stored, age_years, now)
+                approval = _require_usable(stored, age_years, now)
             except ProductError as error:
                 if error.status not in (404, 410):
                     raise
                 continue
-            options.append(snapshot.option())
+            options.append(approval.scale.snapshot.option())
         return tuple(options)
 
     def require(
@@ -69,6 +69,25 @@ class AssessmentScales:
         age_years: int,
         now: datetime,
     ) -> ScaleSnapshot:
+        return self.approved(
+            conn,
+            scale_version_id,
+            assessment_type=assessment_type,
+            origin=origin,
+            age_years=age_years,
+            now=now,
+        ).scale.snapshot
+
+    def approved(
+        self,
+        conn: sqlite3.Connection,
+        scale_version_id: UUID,
+        *,
+        assessment_type: AssessmentType,
+        origin: DataOrigin,
+        age_years: int,
+        now: datetime,
+    ) -> ScaleApproval:
         if origin == "synthetic" and not self.settings.allow_synthetic_data:
             raise _not_found()
         if now.utcoffset() is None:

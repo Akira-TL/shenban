@@ -61,6 +61,7 @@ class RecordingRecord:
     device: int
     inode: int
     modified_ns: int
+    assessment_id: str | None = None
 
     def resource(self, now: datetime) -> ChildResource:
         return ChildResource(

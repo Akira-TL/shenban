@@ -3,6 +3,7 @@ import sqlite3
 from threading import Event
 
 from shenban.product.access import ProductAccess
+from shenban.product.assessment_scales.catalog import AssessmentScales
 from shenban.product.errors import ProductError
 from shenban.product.recording_uploads.deletion import dispose, unlink_record, unlink_unpublished
 from shenban.product.recording_uploads.schema import transaction
@@ -73,7 +74,7 @@ def clean(access: ProductAccess) -> None:
             connection.execute("DELETE FROM recording_file_cleanup WHERE recording_id=?", (identifier,))
 
 
-def maintain(access: ProductAccess, stop: Event) -> None:
+def maintain(access: ProductAccess, stop: Event, scales: AssessmentScales) -> None:
     while not stop.is_set():
         try:
             clean(access)
@@ -93,7 +94,7 @@ def maintain(access: ProductAccess, stop: Event) -> None:
             for job in jobs:
                 if stop.is_set():
                     return
-                process(access, str(job[0]))
+                process(access, str(job[0]), scales)
         except (OSError, sqlite3.Error, ProductError):
             logging.getLogger(__name__).warning("录音维护暂未完成，将按队列重试")
         stop.wait(30)

@@ -20,6 +20,10 @@ def denied() -> ProductError:
     return ProductError(403, "GRANT_DENIED", "这份录音的账号、儿童或用途授权已不可用")
 
 
+def retention_unapproved() -> ProductError:
+    return ProductError(503, "RETENTION_POLICY_UNAVAILABLE", "正式录音采集的保留政策尚未批准")
+
+
 def binding(
     connection: sqlite3.Connection,
     identity: IdentityView,
@@ -30,7 +34,7 @@ def binding(
 ) -> UploadBinding:
     activity = scope.activity
     if activity.data_origin != "synthetic":
-        raise ProductError(503, "RETENTION_POLICY_UNAVAILABLE", "正式录音采集的保留政策尚未批准")
+        raise retention_unapproved()
     consents = current_consents(connection, activity.primary_guardian_id, activity.child_id, activity.data_origin, now)
     purposes: tuple[ConsentPurpose, ...] = ("service",) if purpose == "service" else ("service", purpose)
     bindings = bind_consents(consents, purposes, scope.consent_id)
@@ -70,8 +74,9 @@ def request_binding(
     return binding(connection, identity, session.session_id, scope, purpose, now)
 
 
-def verify_worker(connection: sqlite3.Connection, access: ProductAccess, original: UploadBinding) -> ActivityAuthority:
-    now = access.clock()
+def worker_identity(
+    connection: sqlite3.Connection, access: ProductAccess, original: UploadBinding, now: datetime
+) -> IdentityView:
     session = connection.execute(
         "SELECT 1 FROM identity_sessions WHERE session_id = ? AND user_id = ? "
         "AND revoked_at IS NULL AND expires_at > ?",
@@ -80,6 +85,14 @@ def verify_worker(connection: sqlite3.Connection, access: ProductAccess, origina
     if session is None:
         raise denied()
     identity = access.identities.identity(connection, original.actor_id, now=now)
+    if (identity.identity_provider, identity.identity_subject) != (original.provider, original.subject):
+        raise denied()
+    return identity
+
+
+def verify_worker(connection: sqlite3.Connection, access: ProductAccess, original: UploadBinding) -> ActivityAuthority:
+    now = access.clock()
+    identity = worker_identity(connection, access, original, now)
     guardian = access.identities.identity(connection, original.guardian_id, now=now)
     child = principal_child(connection, original.actor_id)
     if child is not None:

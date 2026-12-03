@@ -6,6 +6,8 @@ from fastapi import APIRouter, Header, Query, Request, Response
 from shenban.product.access import ProductAccess
 from shenban.product.assessment_scales.models import ScaleOption
 from shenban.product.assessments.models import (
+    AnswerInput,
+    AnswerSaved,
     Assessment,
     AssessmentDetail,
     AssessmentStatus,
@@ -114,6 +116,27 @@ def mount_assessments(router: APIRouter, access: ProductAccess) -> None:
             session, organization(request, org_id), assessment_id, body, idempotency_key, meta.request_id
         )
         meta.operation_id, meta.revision, meta.server_time = str(idempotency_key), result.revision, access.clock()
+        return ApiReply(data=result, meta=meta)
+
+    @routes.put("/{assessment_id}/answers/{question_id}")
+    def assessment_answer(
+        assessment_id: UUID,
+        question_id: UUID,
+        body: AnswerInput,
+        request: Request,
+        response: Response,
+        idempotency_key: Operation,
+        org_id: Organization = None,
+    ) -> ApiReply[AnswerSaved]:
+        session = access.write(request)
+        unique_operation(request)
+        meta = response_meta(response, access.clock)
+        result = service.save_answer(
+            session, organization(request, org_id), assessment_id, question_id, body, idempotency_key, meta.request_id
+        )
+        meta.operation_id = str(idempotency_key)
+        meta.revision = result.assessment_revision
+        meta.server_time = access.clock()
         return ApiReply(data=result, meta=meta)
 
     router.include_router(routes)

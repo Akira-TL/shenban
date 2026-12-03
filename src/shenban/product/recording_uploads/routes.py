@@ -11,9 +11,11 @@ from starlette.requests import ClientDisconnect
 from shenban.product.access import ProductAccess
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ProductError
+from shenban.product.organizations.access import organization_selection
 from shenban.product.recording_uploads.deletion import dispose, request_deletion
 from shenban.product.recording_uploads.lifecycle import maintain
 from shenban.product.recording_uploads.models import (
+    AssessmentRecordingRef,
     CompleteUpload,
     DeleteRecording,
     DeletionAccepted,
@@ -28,6 +30,8 @@ from shenban.product.recording_uploads.worker import process
 from shenban.product.recordings.limits import RECOGNITION_DURATION_MS, pcm_size
 from shenban.product.responses import ApiReply, response_meta
 
+Organization = Annotated[UUID | None, Header(alias="X-Organization-ID")]
+
 
 def unique(request: Request, name: str) -> None:
     if len(request.headers.getlist(name)) > 1:
@@ -41,7 +45,7 @@ def mount_recording_uploads(router: APIRouter, access: ProductAccess) -> None:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         stop = Event()
-        worker = Thread(target=maintain, args=(access, stop), name="recording-uploads", daemon=True)
+        worker = Thread(target=maintain, args=(access, stop, service.scales), name="recording-uploads", daemon=True)
         worker.start()
         try:
             yield
@@ -60,25 +64,40 @@ def mount_recording_uploads(router: APIRouter, access: ProductAccess) -> None:
         value = service.context(access.session(request), str(child_id), purpose)
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
+    @uploads.get("/assessments/{assessment_id}/questions/{question_id}/recording-context")
+    def assessment_context(
+        assessment_id: UUID,
+        question_id: UUID,
+        request: Request,
+        response: Response,
+        org_id: Annotated[UUID, Header(alias="X-Organization-ID")],
+    ) -> ApiReply[UploadContext]:
+        unique(request, "x-organization-id")
+        reference = AssessmentRecordingRef(org_id=org_id, assessment_id=assessment_id, question_id=question_id)
+        value = service.assessment_context(access.session(request), reference)
+        return ApiReply(data=value, meta=response_meta(response, access.clock))
+
     @uploads.post("/recordings/uploads", status_code=201)
     def reserve(
         body: ReserveUpload,
         request: Request,
         response: Response,
         idempotency_key: Annotated[str | None, Header()] = None,
+        org_id: Organization = None,
     ) -> ApiReply[UploadReservation]:
         unique(request, "idempotency-key")
-        value = service.reserve(access.write(request), body, idempotency_key)
+        value = service.reserve(access.write(request), body, idempotency_key, organization_selection(request, org_id))
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
     @uploads.put(
         "/recordings/uploads/{upload_id}/content", status_code=204, max_body_size=pcm_size(RECOGNITION_DURATION_MS)
     )
-    async def put(upload_id: UUID, request: Request) -> Response:
+    async def put(upload_id: UUID, request: Request, org_id: Organization = None) -> Response:
         for header in ("origin", "content-length", "content-type", "content-encoding", "x-csrf-token"):
             unique(request, header)
         session = await run_in_threadpool(access.write, request)
-        expected = await run_in_threadpool(service.expected, session, str(upload_id))
+        selected = organization_selection(request, org_id)
+        expected = await run_in_threadpool(service.expected, session, str(upload_id), selected)
         if (
             request.headers.get("content-type", "").lower() != "audio/wav"
             or request.headers.get("content-encoding", "identity").lower() != "identity"
@@ -100,7 +119,7 @@ def mount_recording_uploads(router: APIRouter, access: ProductAccess) -> None:
                 data.extend(chunk)
         except ClientDisconnect:
             raise ProductError(400, "UPLOAD_INTERRUPTED", "上传中断，请重新提交录音") from None
-        await run_in_threadpool(service.put, session, str(upload_id), bytes(data))
+        await run_in_threadpool(service.put, session, str(upload_id), bytes(data), selected)
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
     @uploads.post("/recordings/uploads/{upload_id}/complete", status_code=202)
@@ -111,15 +130,18 @@ def mount_recording_uploads(router: APIRouter, access: ProductAccess) -> None:
         response: Response,
         tasks: BackgroundTasks,
         idempotency_key: Annotated[str | None, Header()] = None,
+        org_id: Organization = None,
     ) -> ApiReply[JobAccepted]:
         unique(request, "idempotency-key")
-        value = service.complete(access.write(request), str(upload_id), body, idempotency_key)
-        tasks.add_task(process, access, value.job_id)
+        value = service.complete(
+            access.write(request), str(upload_id), body, idempotency_key, organization_selection(request, org_id)
+        )
+        tasks.add_task(process, access, value.job_id, service.scales)
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
     @uploads.delete("/recordings/uploads/{upload_id}", status_code=204)
-    def cancel(upload_id: UUID, request: Request) -> Response:
-        service.cancel(access.write(request), str(upload_id))
+    def cancel(upload_id: UUID, request: Request, org_id: Organization = None) -> Response:
+        service.cancel(access.write(request), str(upload_id), organization_selection(request, org_id))
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
     @uploads.delete("/recordings/{recording_id}", status_code=202)

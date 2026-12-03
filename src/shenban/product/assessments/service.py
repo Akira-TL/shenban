@@ -6,15 +6,25 @@ from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
 from shenban.product.assessment_scales.catalog import AssessmentScales
-from shenban.product.assessment_scales.models import ScaleOption
+from shenban.product.assessment_scales.models import ScaleApproval, ScaleOption
 from shenban.product.assessments import repository
+from shenban.product.assessments.answers import (
+    merge_answer,
+    next_cursor,
+    question_index,
+    require_in_progress,
+    require_revision,
+)
 from shenban.product.assessments.authority import AssessmentAuthority, AssessmentChild, TherapistScope
 from shenban.product.assessments.models import (
+    AnswerInput,
+    AnswerSaved,
     Assessment,
     AssessmentAction,
     AssessmentDetail,
     AssessmentStatus,
     CreateAssessment,
+    CurrentScoring,
     TransitionAssessment,
     invalid,
 )
@@ -107,10 +117,10 @@ class Assessments:
         child = self.authority.child(conn, therapist, UUID(row["child_id"]), assessment_id)
         return AssessmentContext(therapist, child, repository.stored(row))
 
-    def require_current_scale(self, conn: sqlite3.Connection, context: AssessmentContext) -> None:
+    def require_current_scale(self, conn: sqlite3.Connection, context: AssessmentContext) -> ScaleApproval:
         child = context.child
         stored = context.stored
-        current = self.catalog.require(
+        current = self.catalog.approved(
             conn,
             stored.assessment.scale_version_id,
             assessment_type=stored.assessment.type,
@@ -118,25 +128,33 @@ class Assessments:
             age_years=child.age_years,
             now=context.therapist.now,
         )
-        if current != stored.snapshot:
+        if current.scale.snapshot != stored.snapshot:
             raise unavailable()
+        return current
 
     def read(self, session: ActiveSession, org_id: UUID, assessment_id: UUID) -> AssessmentDetail:
         with self.transaction() as conn:
             context = self.context(conn, session, org_id, assessment_id)
+            scoring = None
             try:
-                self.require_current_scale(conn, context)
+                approval = self.require_current_scale(conn, context)
             except ProductError as error:
                 if error.status not in (404, 410):
                     raise
                 snapshot = None
             else:
                 snapshot = context.stored.snapshot
+                rule = approval.scale.scoring
+                if rule is not None:
+                    scoring = CurrentScoring(
+                        min_score=rule.min_score, max_score=rule.max_score, instructions=rule.instructions
+                    )
             return AssessmentDetail(
                 assessment=context.stored.assessment,
                 answers=repository.answers(conn, assessment_id),
                 scale_snapshot=snapshot,
                 scale_available=snapshot is not None,
+                scoring=scoring,
             )
 
     def create(
@@ -198,10 +216,7 @@ class Assessments:
             prior = repository.receipt(conn, therapist, task.child_id, operation, digest)
             if prior is not None:
                 return prior
-            if task.revision != body.expected_revision:
-                raise ProductError(
-                    409, "REVISION_CONFLICT", "评估任务已改变，请核对当前进度", current_revision=task.revision
-                )
+            require_revision(task, body.expected_revision)
             target = TRANSITIONS.get((task.status, body.action))
             if target is None:
                 raise ProductError(
@@ -219,6 +234,70 @@ class Assessments:
                     "cancel_reason": body.reason if body.action == "cancel" else None,
                 }
             )
-            repository.store_transition(conn, updated, body.expected_revision)
+            repository.update_task(conn, updated, body.expected_revision)
             repository.remember(conn, therapist, updated, operation, digest, target, request_id)
             return updated
+
+    def save_answer(
+        self,
+        session: ActiveSession,
+        org_id: UUID,
+        assessment_id: UUID,
+        question_id: UUID,
+        body: AnswerInput,
+        operation: UUID,
+        request_id: str,
+    ) -> AnswerSaved:
+        encoded = body.model_dump_json(by_alias=True, exclude_unset=True)
+        digest = secret_digest(f"answer:{assessment_id}:{question_id}:{encoded}")
+        with self.transaction(True) as conn:
+            context = self.context(conn, session, org_id, assessment_id)
+            task, therapist = context.stored.assessment, context.therapist
+            prior = repository.task_receipt(conn, therapist, task, operation, digest, AnswerSaved)
+            if prior is not None:
+                return prior
+            require_in_progress(task, body.expected_revision)
+            approval = self.require_current_scale(conn, context)
+            snapshot = approval.scale.snapshot
+            index = question_index(snapshot, question_id)
+            previous = repository.selected_answer(conn, task.assessment_id, question_id)
+            answer = merge_answer(task, question_id, previous, body, approval.scale.scoring)
+            if answer is not None and answer.recording_id is not None:
+                added = previous is None or previous.recording_id != answer.recording_id
+                relies_on_audio = body.advance and not answer.observation and answer.score is None
+
+                if added or relies_on_audio:
+                    from shenban.product.recording_uploads.assessment import require_assessment_recording
+
+                    require_assessment_recording(
+                        conn,
+                        self.access,
+                        session,
+                        child_id=task.child_id,
+                        org_id=org_id,
+                        assessment_id=assessment_id,
+                        question_id=question_id,
+                        recording_id=answer.recording_id,
+                        require_uploader=added,
+                    )
+            cursor = next_cursor(task, snapshot, index, body, answer)
+            updated = task.model_copy(
+                update={"cursor": cursor, "revision": task.revision + 1, "updated_at": therapist.now}
+            )
+            if answer is not None and answer != previous:
+                repository.store_answer(conn, answer)
+            repository.update_task(conn, updated, body.expected_revision)
+            result = AnswerSaved(answer=answer, cursor=cursor, assessment_revision=updated.revision)
+            fields = (
+                ("observation", "score", "recordingId", "cursor")
+                if body.advance
+                else (
+                    "observation",
+                    "score",
+                    "recordingId",
+                )
+            )
+            repository.write_outcome(
+                conn, therapist, updated, operation, digest, "answer_saved", request_id, result, fields
+            )
+            return result
