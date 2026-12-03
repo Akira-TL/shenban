@@ -23,8 +23,9 @@ from shenban.product.rewards.models import (
     TrainingReward,
 )
 from shenban.product.rewards.models import Rewards as RewardView
-from shenban.product.rewards.policy import RewardPolicy, current_policy
+from shenban.product.rewards.policy import RewardPolicy, active_policy, configured_policies
 from shenban.product.rewards.settlement import (
+    SettlementPolicies,
     badge_views,
     level_view,
     pending_training,
@@ -83,31 +84,61 @@ class Rewards:
     def context(
         self, conn: sqlite3.Connection, session: ActiveSession, child: str, now: datetime
     ) -> tuple[ActivityAuthority, RewardPolicy | None]:
+        authority = self.authority(conn, session, child, now)
+        return authority, self.approved_policy(conn, authority.activity, now)
+
+    def authority(
+        self, conn: sqlite3.Connection, session: ActiveSession, child: str, now: datetime
+    ) -> ActivityAuthority:
         identity = self.access.identities.current_identity(conn, session, now)
         authority = bound_authority(conn, self.access.settings, self.access.identities, session, identity, child, now)
         require_open(conn, child)
-        return authority, self.approved_policy(conn, authority.activity, now)
+        return authority
 
     def approved_policy(self, conn: sqlite3.Connection, child: ChildActivity, now: datetime) -> RewardPolicy | None:
-        return store.available_policy(conn, current_policy(self.approvals, child.data_origin, now))
+        return store.available_policy(conn, active_policy(configured_policies(self.approvals, child.data_origin), now))
+
+    def settlement_policies(self, conn: sqlite3.Connection, child: ChildActivity, now: datetime) -> SettlementPolicies:
+        policies = configured_policies(self.approvals, child.data_origin)
+        active = store.available_policy(conn, active_policy(policies, now))
+        if active is None:
+            return SettlementPolicies(None, {})
+        pending_versions = {
+            row[0]
+            for row in conn.execute(
+                "SELECT DISTINCT s.rule_version_id FROM product_reward_training_sources s WHERE s.child_id=? "
+                "AND NOT EXISTS (SELECT 1 FROM product_reward_processed_training p "
+                "WHERE p.child_id=s.child_id AND p.source_event_id=s.completion_event_id)",
+                (child.child_id,),
+            )
+        }
+        approved = {
+            policy.version: policy
+            for policy in policies
+            if policy.training is not None
+            and (policy is active or (policy.version in pending_versions and store.available_policy(conn, policy)))
+        }
+        return SettlementPolicies(active, approved)
 
     def read(
         self, session: ActiveSession, child: UUID, cursor: UUID | None, limit: int
     ) -> tuple[RewardView, str | None]:
         with store.transaction(self.access.settings) as conn:
             now = self.access.clock()
-            scope, policy = self.context(conn, session, str(child), now)
-            return self.snapshot(conn, scope, policy, now, cursor, limit)
+            scope = self.authority(conn, session, str(child), now)
+            policies = self.settlement_policies(conn, scope.activity, now)
+            return self.snapshot(conn, scope, policies, now, cursor, limit)
 
     def snapshot(
         self,
         conn: sqlite3.Connection,
         scope: ActivityAuthority,
-        policy: RewardPolicy | None,
+        policies: SettlementPolicies,
         now: datetime,
         cursor: UUID | None,
         limit: int,
     ) -> tuple[RewardView, str | None]:
+        policy = policies.active
         child = scope.activity.child_id
         current = store.totals(conn, child)
         entries, next_cursor = store.ledger(conn, child, cursor, limit)
@@ -125,7 +156,7 @@ class Rewards:
             badge if badge.asset_id in available.assets else badge.model_copy(update={"asset_id": None})
             for badge in badges
         )
-        pending = bool(policy and pending_training(conn, child, policy, now, 1)) or any(
+        pending = bool(pending_training(conn, child, policies, now, 1)) or any(
             badge.unlocked_at is None
             and badge.conditions
             and all(
@@ -161,8 +192,9 @@ class Rewards:
     def training(self, session: ActiveSession, child: UUID, event: UUID) -> TrainingReward:
         with store.transaction(self.access.settings) as conn:
             now = self.access.clock()
-            _, policy = self.context(conn, session, str(child), now)
-            result = training_reward(conn, str(child), event, policy, now)
+            scope = self.authority(conn, session, str(child), now)
+            policies = self.settlement_policies(conn, scope.activity, now)
+            result = training_reward(conn, str(child), event, policies, now)
             if result is None:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "没有这次训练的完成事件")
             return result
@@ -170,12 +202,13 @@ class Rewards:
     def settle(self, session: ActiveSession, child: UUID) -> tuple[RewardView, str | None]:
         with store.transaction(self.access.settings, write=True) as conn:
             now = self.access.clock()
-            scope, configured = self.context(conn, session, str(child), now)
-            policy = policy_required(configured)
+            scope = self.authority(conn, session, str(child), now)
+            policies = self.settlement_policies(conn, scope.activity, now)
+            policy = policy_required(policies.active)
             store.open_account(conn, str(child), policy)
-            settle_training(conn, str(child), policy, now)
+            settle_training(conn, str(child), policies, now)
             settle_badges(conn, scope, policy, now)
-            return self.snapshot(conn, scope, policy, now, None, 20)
+            return self.snapshot(conn, scope, policies, now, None, 20)
 
     def exchange(
         self, session: ActiveSession, child: UUID, body: ExchangeRequest, key: UUID, request_id: str

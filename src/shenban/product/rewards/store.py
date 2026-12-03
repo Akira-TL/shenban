@@ -78,6 +78,17 @@ def open_account(conn: sqlite3.Connection, child: str, policy: RewardPolicy) -> 
     conn.execute("INSERT OR IGNORE INTO product_reward_accounts(child_id) VALUES (?)", (child,))
 
 
+def record_training_source(
+    conn: sqlite3.Connection, child: str, event: UUID, policy: RewardPolicy, confirmed_at: datetime
+) -> None:
+    open_account(conn, child, policy)
+    conn.execute(
+        "INSERT INTO product_reward_training_sources (completion_event_id,child_id,rule_version_id,confirmed_at) "
+        "VALUES (?,?,?,?)",
+        (str(event), child, policy.version, confirmed_at.timestamp()),
+    )
+
+
 def totals(conn: sqlite3.Connection, child: str) -> Totals:
     row = conn.execute(
         "SELECT balance_after,growth_after,revision FROM product_reward_ledger "

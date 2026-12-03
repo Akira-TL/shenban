@@ -44,6 +44,15 @@ CREATE TABLE IF NOT EXISTS product_reward_processed_training (
     outcome TEXT NOT NULL CHECK(outcome IN ('awarded','ineligible','daily_limit')),
     PRIMARY KEY(child_id,source_event_id)
 );
+CREATE TABLE IF NOT EXISTS product_reward_training_sources (
+    completion_event_id TEXT PRIMARY KEY
+        REFERENCES product_training_completions(completion_event_id) ON DELETE CASCADE,
+    child_id TEXT NOT NULL REFERENCES product_reward_accounts(child_id) ON DELETE CASCADE,
+    rule_version_id TEXT NOT NULL REFERENCES product_reward_policies(version),
+    confirmed_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS product_reward_training_sources_child
+    ON product_reward_training_sources(child_id,rule_version_id);
 CREATE TABLE IF NOT EXISTS product_reward_entitlements (
     child_id TEXT NOT NULL REFERENCES product_reward_accounts(child_id) ON DELETE CASCADE,
     item_id TEXT NOT NULL,

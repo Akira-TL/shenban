@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -28,7 +29,10 @@ JOIN product_outbox e ON e.event_id=c.completion_event_id AND e.child_id=c.child
 )
 JOIN product_training_sessions s ON s.training_session_id=c.training_session_id
   AND s.child_id=c.child_id AND s.status='completed'
-WHERE c.child_id=? AND c.ended_at>=? AND c.ended_at<=?
+"""
+TRAINING_WINDOW = " WHERE c.child_id=? AND c.ended_at>=? AND c.ended_at<=? "
+REWARD_SOURCE = """
+LEFT JOIN product_reward_training_sources p ON p.completion_event_id=c.completion_event_id AND p.child_id=c.child_id
 """
 EXPRESSIONS = """
 SELECT r.occurred_at,json_extract(v.snapshot_json,'$.sceneId') AS scene
@@ -43,18 +47,44 @@ WHERE r.child_id=? AND s.family_id=? AND s.guardian_id=? AND s.service_consent_i
 BATCH_SIZE = 100
 
 
+@dataclass(frozen=True)
+class SettlementPolicies:
+    active: RewardPolicy | None
+    approved_training: dict[str, RewardPolicy]
+
+    def for_training(self, recorded_version: str | None) -> RewardPolicy | None:
+        if recorded_version is not None:
+            return self.approved_training.get(recorded_version)
+        return self.active
+
+
 def pending_training(
-    conn: sqlite3.Connection, child: str, policy: RewardPolicy, now: datetime, limit: int
+    conn: sqlite3.Connection, child: str, policies: SettlementPolicies, now: datetime, limit: int
 ) -> list[sqlite3.Row]:
-    if policy.training is None:
+    active = policies.active
+    versions = tuple(policies.approved_training)
+    if active is None or not versions:
         return []
+    placeholders = ",".join("?" for _ in versions)
     return conn.execute(
-        "SELECT c.completion_event_id,c.completed_on,c.task_instance_id,s.content_version_id "
+        "SELECT c.completion_event_id,c.completed_on,c.task_instance_id,s.content_version_id,p.rule_version_id "
         + COMPLETIONS
-        + "AND NOT EXISTS (SELECT 1 FROM product_reward_processed_training p "
-        "WHERE p.child_id=c.child_id AND p.source_event_id=c.completion_event_id) "
+        + REWARD_SOURCE
+        + "WHERE c.child_id=? AND c.ended_at<=? AND ("
+        + f"(p.rule_version_id IN ({placeholders}) AND p.confirmed_at<=?) "
+        + "OR (p.rule_version_id IS NULL AND ? AND c.ended_at>=?)) "
+        + "AND NOT EXISTS (SELECT 1 FROM product_reward_processed_training done "
+        "WHERE done.child_id=c.child_id AND done.source_event_id=c.completion_event_id) "
         "ORDER BY c.ended_at,c.completion_event_id LIMIT ?",
-        (child, policy.valid_from.timestamp(), now.timestamp(), limit),
+        (
+            child,
+            now.timestamp(),
+            *versions,
+            now.timestamp(),
+            active.training is not None,
+            active.valid_from.timestamp(),
+            limit,
+        ),
     ).fetchall()
 
 
@@ -65,10 +95,14 @@ def training_availability(policy: RewardPolicy | None, ended_at: datetime) -> Tr
 
 
 def training_reward(
-    conn: sqlite3.Connection, child: str, event: UUID, policy: RewardPolicy | None, now: datetime
+    conn: sqlite3.Connection, child: str, event: UUID, policies: SettlementPolicies, now: datetime
 ) -> TrainingReward | None:
     source = conn.execute(
-        "SELECT c.ended_at " + COMPLETIONS + " AND c.completion_event_id=?",
+        "SELECT c.ended_at,p.rule_version_id,p.confirmed_at "
+        + COMPLETIONS
+        + REWARD_SOURCE
+        + TRAINING_WINDOW
+        + "AND c.completion_event_id=?",
         (child, -1e20, now.timestamp(), str(event)),
     ).fetchone()
     if source is None:
@@ -92,23 +126,30 @@ def training_reward(
     ).fetchone()
     if processed is not None:
         return TrainingReward(completion_event_id=event, status=processed["outcome"])
-    return TrainingReward(
-        completion_event_id=event, status=training_availability(policy, datetime.fromtimestamp(source["ended_at"], UTC))
-    )
+    policy = policies.for_training(source["rule_version_id"])
+    ended_at = datetime.fromtimestamp(source["ended_at"], UTC)
+    status = training_availability(policy, ended_at)
+    if source["confirmed_at"] is not None and source["confirmed_at"] > now.timestamp():
+        status = "unavailable"
+    return TrainingReward(completion_event_id=event, status=status)
 
 
-def settle_training(conn: sqlite3.Connection, child: str, policy: RewardPolicy, now: datetime) -> None:
-    rule = policy.training
-    if rule is None:
+def settle_training(conn: sqlite3.Connection, child: str, policies: SettlementPolicies, now: datetime) -> None:
+    active = policies.active
+    if active is None:
         return
     current = totals(conn, child)
     prior_growth = current.growth
-    allowed_versions = {str(value) for value in rule.content_version_ids}
-    for row in pending_training(conn, child, policy, now, BATCH_SIZE):
+    for row in pending_training(conn, child, policies, now, BATCH_SIZE):
+        policy = policies.for_training(row["rule_version_id"])
+        if policy is None or policy.training is None:
+            continue
+        rule = policy.training
         identifier = row["completion_event_id"]
         day = row["completed_on"]
         outcome = "ineligible"
-        if row["content_version_id"] in allowed_versions and (row["task_instance_id"] or not rule.scheduled_only):
+        approved_content = any(str(identifier) == row["content_version_id"] for identifier in rule.content_version_ids)
+        if approved_content and (row["task_instance_id"] or not rule.scheduled_only):
             count = conn.execute(
                 "SELECT COUNT(*) FROM product_reward_ledger WHERE child_id=? AND activity_date=? AND kind='training'",
                 (child, day),
@@ -123,9 +164,9 @@ def settle_training(conn: sqlite3.Connection, child: str, policy: RewardPolicy, 
             "(child_id,source_event_id,rule_version_id,outcome) VALUES (?,?,?,?)",
             (child, identifier, policy.version, outcome),
         )
-    crossed = [rule for rule in policy.levels if prior_growth < rule.minimum_growth <= current.growth]
+    crossed = [rule for rule in active.levels if prior_growth < rule.minimum_growth <= current.growth]
     if crossed:
-        celebration = add_celebration(conn, child, policy, "level", str(crossed[-1].level), policy.version, now)
+        celebration = add_celebration(conn, child, active, "level", str(crossed[-1].level), active.version, now)
         if celebration is not None and any(rule.unlock_item_ids for rule in crossed):
             owned = set(owned_items(conn, child))
             conn.executemany(
@@ -161,7 +202,7 @@ def badge_metrics(
     zone = ZoneInfo(child.timezone)
     if active_metrics & {"training_completions", "training_streak_days", "distinct_training_contents"}:
         rows = conn.execute(
-            "SELECT c.ended_at,s.content_version_id " + COMPLETIONS, (child.child_id, start, end)
+            "SELECT c.ended_at,s.content_version_id " + COMPLETIONS + TRAINING_WINDOW, (child.child_id, start, end)
         ).fetchall()
         values["training_completions"] = len(rows)
         values["training_streak_days"] = longest_streak(

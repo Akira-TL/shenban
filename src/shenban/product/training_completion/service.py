@@ -11,9 +11,9 @@ from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.overview.access import OverviewAccess
 from shenban.product.recordings.access import RecordingMediaAccess
-from shenban.product.rewards.policy import RewardPolicy
 from shenban.product.rewards.service import Rewards
-from shenban.product.rewards.settlement import training_availability, training_reward
+from shenban.product.rewards.settlement import SettlementPolicies, training_availability, training_reward
+from shenban.product.rewards.store import record_training_source
 from shenban.product.training_completion.evidence import verify_items
 from shenban.product.training_completion.models import (
     CompleteTraining,
@@ -97,12 +97,12 @@ class TrainingCompletion:
         self,
         conn: sqlite3.Connection,
         receipt: CompletionReceipt,
-        policy: RewardPolicy | None,
+        policies: SettlementPolicies | None,
         now: datetime,
     ) -> CompletionReceipt:
-        if self.rewards is None:
+        if policies is None:
             return receipt
-        reward = training_reward(conn, str(receipt.child_id), receipt.completion_event_id, policy, now)
+        reward = training_reward(conn, str(receipt.child_id), receipt.completion_event_id, policies, now)
         return receipt.model_copy(update={"reward_status": reward.status if reward is not None else "unavailable"})
 
     def complete(self, session: ActiveSession, training_id: UUID, body: CompleteTraining) -> CompletionReceipt:
@@ -110,19 +110,26 @@ class TrainingCompletion:
             now = self.access.clock()
             row = stored_session(conn, training_id)
             child = require_practice_child(conn, self.access, session, row["child_id"], now).activity
-            reward_policy = self.rewards.approved_policy(conn, child, now) if self.rewards is not None else None
             digest = secret_digest(f"{training_id}\n{body.model_dump_json(by_alias=True)}")
             previous = operation_receipt(conn, child.actor_id, body.operation_id)
             if previous is not None:
                 receipt, recorded_digest = previous
                 if receipt.training_session_id != training_id or recorded_digest != digest:
                     raise ProductError(409, "IDEMPOTENCY_MISMATCH", "该操作编号已用于另一个完成请求")
-                return self.receipt_with_reward(conn, receipt, reward_policy, now)
+                return self.read_reward(conn, child, receipt, now)
             current = current_receipt(conn, training_id)
             if current is None:
-                current = self.record(conn, session, row, child, body, reward_policy, now)
+                current = self.record(conn, session, row, child, body, now)
+            else:
+                current = self.read_reward(conn, child, current, now)
             remember_operation(conn, child.actor_id, body.operation_id, current.completion_event_id, digest)
-            return self.receipt_with_reward(conn, current, reward_policy, now)
+            return current
+
+    def read_reward(
+        self, conn: sqlite3.Connection, child: ChildActivity, receipt: CompletionReceipt, now: datetime
+    ) -> CompletionReceipt:
+        policies = self.rewards.settlement_policies(conn, child, now) if self.rewards is not None else None
+        return self.receipt_with_reward(conn, receipt, policies, now)
 
     def record(
         self,
@@ -131,7 +138,6 @@ class TrainingCompletion:
         row: sqlite3.Row,
         child: ChildActivity,
         body: CompleteTraining,
-        reward_policy: RewardPolicy | None,
         now: datetime,
     ) -> CompletionReceipt:
         training = view(row)
@@ -162,6 +168,8 @@ class TrainingCompletion:
         zone = ZoneInfo(child.timezone)
         completed_on = body.ended_at.astimezone(zone).date()
         today = now.astimezone(zone).date()
+        confirmed_at = self.access.clock()
+        reward_policy = self.rewards.approved_policy(conn, child, confirmed_at) if self.rewards is not None else None
         receipt = CompletionReceipt(
             completion_event_id=uuid4(),
             training_session_id=training.training_session_id,
@@ -180,7 +188,9 @@ class TrainingCompletion:
                 completed_on=completed_on,
             ),
         )
-        save_completion(conn, receipt, training.revision, INTERVALS.dump_json(intervals, by_alias=True), now)
+        save_completion(conn, receipt, training.revision, INTERVALS.dump_json(intervals, by_alias=True), confirmed_at)
+        if reward_policy is not None and receipt.reward_status == "pending":
+            record_training_source(conn, child.child_id, receipt.completion_event_id, reward_policy, confirmed_at)
         return receipt
 
     def read(self, session: ActiveSession, training_id: UUID) -> CompletionReceipt:
@@ -191,8 +201,7 @@ class TrainingCompletion:
             receipt = current_receipt(conn, training_id)
             if receipt is None:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "这次训练还没有完成回执")
-            policy = self.rewards.approved_policy(conn, child, now) if self.rewards is not None else None
-            return self.receipt_with_reward(conn, receipt, policy, now)
+            return self.read_reward(conn, child, receipt, now)
 
     def footprints(self, session: ActiveSession, child_id: UUID) -> TrainingFootprints:
         with transaction(self.access.settings) as conn:
@@ -201,9 +210,9 @@ class TrainingCompletion:
             footprints = activity(conn, child_id, now.astimezone(ZoneInfo(child.timezone)).date())
             if self.rewards is None:
                 return footprints
-            policy = self.rewards.approved_policy(conn, child, now)
+            policies = self.rewards.settlement_policies(conn, child, now)
             completions = tuple(
-                self.receipt_with_reward(conn, receipt, policy, now) for receipt in footprints.completions
+                self.receipt_with_reward(conn, receipt, policies, now) for receipt in footprints.completions
             )
             return footprints.model_copy(update={"completions": completions})
 

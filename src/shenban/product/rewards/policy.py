@@ -139,14 +139,15 @@ class RewardApprovals(ApprovalModel):
         return self
 
 
-def current_policy(path: Path | None, origin: str, now: datetime) -> RewardPolicy | None:
+def configured_policies(path: Path | None, origin: str) -> tuple[RewardPolicy, ...]:
     if path is None:
-        return None
+        return ()
     try:
         document = load_approval_document(path, RewardApprovals)
     except (OSError, ValueError):
-        return None
-    return next(
-        (policy for policy in document.policies if policy.data_origin == origin and policy.valid_at(now)),
-        None,
-    )
+        return ()
+    return tuple(policy for policy in document.policies if policy.data_origin == origin)
+
+
+def active_policy(policies: tuple[RewardPolicy, ...], now: datetime) -> RewardPolicy | None:
+    return next((policy for policy in policies if policy.valid_at(now)), None)
