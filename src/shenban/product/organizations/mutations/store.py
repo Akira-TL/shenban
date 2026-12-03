@@ -10,6 +10,7 @@ from shenban.product.organizations.invitations.store import audit
 from shenban.product.organizations.members.models import MemberStatus, MemberView
 from shenban.product.organizations.mutations.models import MemberMutationOperation, MemberRecord, MutationPlan
 from shenban.product.organizations.mutations.policy import require_activation
+from shenban.product.organizations.mutations.suspension import record_suspension
 from shenban.product.organizations.roster import STATUS_SQL, membership_from_row
 
 STORED_STATUSES: dict[str, MemberStatus] = {
@@ -184,7 +185,8 @@ def apply_mutation(
     if changed.rowcount != 1:
         raise ProductError(409, "REVISION_CONFLICT", "成员版本已有变化，请重新读取")
     protect_administrator(connection, target.view.org_id, now)
-    if after.status == "suspended" and plan.before.status != "suspended":
+    suspended = after.status == "suspended" and plan.before.status != "suspended"
+    if suspended:
         connection.execute(
             "UPDATE identity_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
             (now.timestamp(), target.view.user_id),
@@ -245,4 +247,6 @@ def apply_mutation(
             now.timestamp(),
         ),
     )
+    if suspended:
+        record_suspension(connection, result, now)
     return result

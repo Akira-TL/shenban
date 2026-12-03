@@ -1,4 +1,8 @@
-SCHEMA = """
+from shenban.product.outbox_schema import OUTBOX_SCHEMA
+
+SCHEMA = (
+    OUTBOX_SCHEMA
+    + """
 CREATE TABLE IF NOT EXISTS product_member_mutation_operations (
     actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
     org_id TEXT NOT NULL REFERENCES product_organizations(org_id),
@@ -32,3 +36,4 @@ BEGIN
     SELECT RAISE(ABORT, 'immutable permission history');
 END;
 """
+)
