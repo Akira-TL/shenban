@@ -14,6 +14,7 @@ import type { AssessmentDetail, TransitionAction } from "./contracts.ts";
 import { TaskActions, taskIsEditable } from "./task-actions.ts";
 import { TaskEditor } from "./task-editor.ts";
 import { TaskLeaveDialog } from "./task-leave.ts";
+import { therapistReportsPath } from "./report-link.ts";
 import { assessmentPath, mountWorkspace } from "./workspace.ts";
 
 const root = control("assessment-task", HTMLElement);
@@ -36,6 +37,7 @@ const review = control("assessment-review", HTMLElement);
 const reviewLabel = control("assessment-review-label", HTMLElement);
 const reviewPicker = control("assessment-review-question", HTMLSelectElement);
 const complete = control("assessment-complete", HTMLButtonElement);
+const report = control("assessment-report", HTMLAnchorElement);
 const loading = control("assessment-task-loading", HTMLElement);
 const feedback = control("assessment-task-feedback", HTMLElement);
 const retry = control("assessment-task-retry", HTMLButtonElement);
@@ -127,6 +129,12 @@ function updateButtons(): void {
   buttons.pause.hidden = task?.status !== "in_progress";
   buttons.cancel.hidden = !task || !canCancel(task);
   complete.hidden = !available || task?.status !== "in_progress" || task.cursor !== null;
+  const reportPath =
+    task?.status === "completed" && task.reportId
+      ? therapistReportsPath(task.orgId, task.childId, task.reportId)
+      : null;
+  report.hidden = reportPath === null;
+  report.href = reportPath ?? "/therapist/reports";
   for (const button of [...Object.values(buttons), complete]) {
     button.disabled = operation !== null;
   }
@@ -537,8 +545,12 @@ complete.addEventListener("click", () => {
         reportId: receipt.reportDraftId,
       },
     });
-    feedback.textContent =
-      receipt.reportDraftId === null ? "评估已完成。" : "评估已完成，报告草稿已生成。";
+    feedback.textContent = receipt.reportDraftId
+      ? "评估已完成，报告草稿已生成。"
+      : "评估已完成，可回看已保存作答。";
+    if (receipt.reportDraftId && work.context.child.scopes?.includes("report.read")) {
+      location.assign(report.href);
+    }
   });
 });
 reviewPicker.addEventListener("change", () => {

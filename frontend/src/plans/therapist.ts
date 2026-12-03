@@ -4,6 +4,7 @@ import "@phosphor-icons/web/bold/style.css";
 import "./style.css";
 import "./therapist.css";
 import { restoreSession } from "../account/api.ts";
+import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
 import { PlanError, childDetail, childPage, listChildren } from "./api.ts";
 import type { ChildSummary } from "./contracts.ts";
 import {
@@ -32,6 +33,8 @@ const more = control("therapist-more", HTMLButtonElement);
 const assessments = control("therapist-assessments", HTMLAnchorElement);
 const overviewAssessment = control("therapist-overview-assessment", HTMLAnchorElement);
 const childAssessment = control("therapist-child-assessment", HTMLAnchorElement);
+const reports = control("therapist-reports", HTMLAnchorElement);
+const overviewReports = control("therapist-overview-reports", HTMLAnchorElement);
 
 let root: AbortController | null = null;
 let reading: AbortController | null = null;
@@ -79,6 +82,14 @@ function links(
   assessments.href = overviewAssessment.href = childAssessment.href = assessmentPath;
   assessments.hidden = overviewAssessment.hidden = !hasAssessmentChild;
   childAssessment.hidden = !canAssessChild;
+  const canReadChildReports = scopes.includes("report.read");
+  const hasReportChild =
+    canReadChildReports || children.some((child) => child.scopes?.includes("report.read"));
+  reports.href = overviewReports.href = therapistReportsPath(
+    organizationId,
+    canReadChildReports ? childId : null,
+  );
+  reports.hidden = overviewReports.hidden = !hasReportChild;
   control("therapist-account", HTMLAnchorElement).href =
     `/account?${new URLSearchParams({ next: url })}`;
 }
@@ -113,6 +124,8 @@ function clear(): void {
     link.href = "/therapist/assessments";
     link.hidden = true;
   }
+  reports.href = overviewReports.href = "/therapist/reports";
+  reports.hidden = overviewReports.hidden = true;
 }
 
 function renderChildren(): void {

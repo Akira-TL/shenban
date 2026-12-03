@@ -143,7 +143,7 @@ function confirmScope(url: string, options: RequestInit, permitted = true): Resp
       childId: scope.childId,
       nickname: "测试儿童",
       ageYears: 7,
-      scopes: permitted ? ["assessment.write"] : ["plan.read"],
+      scopes: permitted ? ["assessment.write", "report.read"] : ["plan.read"],
     },
   ]);
 }
@@ -581,6 +581,8 @@ test("评分等待观察回执，离开前保存失败保留草稿且允许原�
   });
   const writes: { body: AnswerInput; key: string }[] = [];
   const taskUrl = `/api/v1/assessments/${assessmentId}`;
+  const reportId = id(37);
+  let completion: "demonstration" | "professional" | null = null;
   let answer = {
     assessmentId,
     questionId,
@@ -592,7 +594,36 @@ test("评分等待观察回执，离开前保存失败保留草稿且允许原�
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     const authorized = confirmScope(url, options);
     if (authorized) return authorized;
-    if (url === taskUrl) return reply(professionalDetail, { revision: 3 });
+    if (url === taskUrl) {
+      if (!completion) return reply(professionalDetail, { revision: 3 });
+      const original = completion === "professional" ? professionalDetail : activeDetail;
+      return reply(
+        {
+          ...original,
+          assessment: { ...original.assessment, cursor: null },
+          answers: [answer],
+        },
+        { revision: 3 },
+      );
+    }
+    if (url === `${taskUrl}/complete`) {
+      const headers = new Headers(options.headers);
+      assert.ok(completion);
+      assert.equal(options.method, "POST");
+      assert.equal(headers.get("X-Organization-ID"), scope.orgId);
+      assert.equal(headers.get("X-CSRF-Token"), "test-csrf");
+      assert.deepEqual(JSON.parse(String(options.body)), { expectedRevision: 3 });
+      const operationId = headers.get("Idempotency-Key") ?? "";
+      assert.match(operationId, /^[a-f0-9-]{36}$/u);
+      return reply(
+        {
+          assessmentStatus: "completed",
+          reportDraftId: completion === "professional" ? reportId : null,
+          assessmentRevision: 4,
+        },
+        { revision: 4, operationId },
+      );
+    }
     assert.equal(url, `${taskUrl}/answers/${questionId}`);
     const key = new Headers(options.headers).get("Idempotency-Key") ?? "";
     const body: AnswerInput = JSON.parse(String(options.body));
@@ -680,4 +711,30 @@ test("评分等待观察回执，离开前保存失败保留草稿且允许原�
   assert.equal(writes.length, 5);
   const childQuery = new URLSearchParams({ ...scope, childId: otherChild });
   assert.equal(location.assign.mock.calls[1]?.arguments[0], `/therapist/assessments?${childQuery}`);
+
+  await t.test("完成回执决定留在作答历史或打开对应报告草稿", async () => {
+    const completedReport = control("assessment-report");
+    completion = "demonstration";
+    window.dispatchEvent(new Event("popstate"));
+    await setImmediate();
+    assert.equal(control("assessment-complete").hidden, false);
+    click("assessment-complete");
+    await setImmediate();
+    assert.equal(completedReport.hidden, true);
+    assert.equal(location.assign.mock.callCount(), 2);
+    assert.equal(control("assessment-review-question").value, questionId);
+    assert.equal(observation.value, answer.observation);
+    assert.equal(observation.readOnly, true);
+
+    completion = "professional";
+    window.dispatchEvent(new Event("popstate"));
+    await setImmediate();
+    click("assessment-complete");
+    await setImmediate();
+    assert.equal(completedReport.hidden, false);
+    assert.equal(
+      location.assign.mock.calls[2]?.arguments[0],
+      `/therapist/reports?${new URLSearchParams({ ...scope, reportId })}`,
+    );
+  });
 });

@@ -1,6 +1,7 @@
 import { canCancel, entryAction } from "../actions.ts";
 import { assessmentStatuses, assessmentTypes, scaleKinds } from "../contracts.ts";
 import type { Assessment, AssessmentType, ScaleOption } from "../contracts.ts";
+import { therapistReportsPath } from "../report-link.ts";
 import { assessmentTaskPath } from "../workspace.ts";
 import { scaleLabel } from "./create-dialog.ts";
 
@@ -61,6 +62,12 @@ export function assessmentRow(
     launch.addEventListener("click", () => actions.begin(task, action));
     controls.append(launch);
   } else {
+    if (task.status === "completed" && task.reportId) {
+      const report = node("a", "查看评估报告", "plan-button plan-primary");
+      report.href = therapistReportsPath(task.orgId, task.childId, task.reportId);
+      report.dataset.assessmentAction = "report";
+      controls.append(report);
+    }
     const history = node("a", canCancel(task) ? "查看任务" : "查看记录", "plan-button");
     history.href = assessmentTaskPath(task, task.assessmentId);
     history.dataset.assessmentAction = "view";
