@@ -38,6 +38,7 @@ class LevelRule(ApprovalModel):
     level: PositiveAmount
     name: Label
     minimum_growth: Amount
+    unlock_item_ids: Annotated[tuple[Code, ...], Field(max_length=300)] = ()
 
 
 class Price(Validity):
@@ -110,6 +111,11 @@ class RewardPolicy(Validity):
             raise ValueError("勋章须引用已批准的图标")
         if self.levels and self.levels[0].minimum_growth != 0:
             raise ValueError("最低等级的成长起点必须为零")
+        unlocks = [item_id for level in self.levels for item_id in level.unlock_item_ids]
+        if len(set(unlocks)) != len(unlocks) or not set(unlocks).issubset(item_ids):
+            raise ValueError("同一策略的升级装扮须明确归属一个等级并引用已批准的物品")
+        if self.levels and self.levels[0].unlock_item_ids:
+            raise ValueError("升级装扮须从有实际成长门槛的等级开始配置")
         for previous, current in zip(self.levels, self.levels[1:]):
             if previous.level >= current.level or previous.minimum_growth >= current.minimum_growth:
                 raise ValueError("等级及成长门槛必须递增")

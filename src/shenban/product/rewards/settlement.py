@@ -7,7 +7,7 @@ from shenban.product.child_workspace.access import ActivityAuthority
 from shenban.product.errors import ProductError
 from shenban.product.rewards.models import Badge, BadgeMetric, BadgeProgress, CelebrationEvent, Level, TrainingReward
 from shenban.product.rewards.policy import BadgeRule, LevelRule, RewardPolicy
-from shenban.product.rewards.store import Posting, Totals, outbox, post, totals
+from shenban.product.rewards.store import Posting, Totals, outbox, owned_items, post, totals
 
 COMPLETIONS = """
 FROM product_training_completions c
@@ -106,7 +106,18 @@ def settle_training(conn: sqlite3.Connection, child: str, policy: RewardPolicy, 
         )
     crossed = [rule for rule in policy.levels if prior_growth < rule.minimum_growth <= current.growth]
     if crossed:
-        add_celebration(conn, child, policy, "level", str(crossed[-1].level), policy.version, now)
+        celebration = add_celebration(conn, child, policy, "level", str(crossed[-1].level), policy.version, now)
+        if celebration is not None and any(rule.unlock_item_ids for rule in crossed):
+            owned = set(owned_items(conn, child))
+            conn.executemany(
+                "INSERT INTO product_reward_level_items (child_id,item_id,level,celebration_id) VALUES (?,?,?,?)",
+                (
+                    (child, item_id, rule.level, str(celebration))
+                    for rule in crossed
+                    for item_id in rule.unlock_item_ids
+                    if item_id not in owned
+                ),
+            )
 
 
 def longest_streak(days: set[date]) -> int:
@@ -266,15 +277,26 @@ def level_view(conn: sqlite3.Connection, child: str, policy: RewardPolicy | None
     level = levels[index]
     following = levels[index + 1] if index + 1 < len(levels) else None
     celebration = conn.execute(
-        "SELECT celebration_id FROM product_reward_celebrations WHERE child_id=? AND kind='level' AND resource_id=? "
-        "AND rule_version_id=? AND seen_at IS NULL",
+        "SELECT celebration_id,seen_at FROM product_reward_celebrations "
+        "WHERE child_id=? AND kind='level' AND resource_id=? AND rule_version_id=?",
         (child, str(level.level), policy.version),
     ).fetchone()
+    unlocked_items: tuple[str, ...] = ()
+    if celebration is not None:
+        unlocked_items = tuple(
+            row[0]
+            for row in conn.execute(
+                "SELECT item_id FROM product_reward_level_items WHERE child_id=? AND celebration_id=? "
+                "ORDER BY level,item_id",
+                (child, celebration["celebration_id"]),
+            )
+        )
     return Level(
         level=level.level,
         name=level.name,
         growth=current.growth,
         minimum_growth=level.minimum_growth,
         next_growth=following.minimum_growth if following else None,
-        celebration_id=celebration["celebration_id"] if celebration else None,
+        celebration_id=celebration["celebration_id"] if celebration and celebration["seen_at"] is None else None,
+        unlocked_item_ids=unlocked_items,
     )

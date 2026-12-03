@@ -6,6 +6,8 @@
 
 伙伴与成长页面使用 `/companion`、`/companion/outfit`、`/companion/shop`、`/companion/preview`、`/companion/badges` 和 `/companion/badges/detail`。奖励账本逐条关联实际训练完成事件，兑换扣减和物品归属同事务保存。装扮预览仅在当前儿童界面修改草稿，明确保存后才更新服务器版本。勋章条件和一次性庆祝依据服务器记录。训练总结在当前儿童下使用确切 `completionEventId` 查询到账结果。
 
+获准奖励规则可在 `levels[].unlockItemIds` 列出升级装扮。实际成长值跨过阈值后，服务端在奖励结算事务内把新物品写入当前儿童的拥有清单，并与同次升级庆祝关联。购买获得和等级获得的装扮都可用于试穿。API-49 的 `level.unlockedItemIds` 来自该次庆祝实际新增的记录，现有拥有项和已达到的历史门槛沿用原结算事实。
+
 正式奖励规则和二维素材分别使用 `SHENBAN_REWARD_APPROVALS_PATH` 与 `SHENBAN_REWARD_ASSETS_DIR`。缺少获准规则时余额为未知，兑换和奖励发放保持不可用。五类情景的文字、插画和提问配音已纳入演示包，正式内容许可及专业发布仍按74号议题核对。儿童实机收音、识别质量、音色和媒体中断在真实环境验收。[演示内容清单](demo-content.md)
 
 训练中心已接入当前儿童会话的训练设置。发音练习可试听、重录、跳过、休息后续练，切换题目时清楚处理在途录音。反馈区分有效练习、已提交录音但未评分、无有效录音和跳过。正式评分需要获准模型、评分材料及实际记录关联，配套网关使用 `SHENBAN_PRONUNCIATION_GATEWAY_URL` 和私密令牌。联测演示素材已发布到本机独立资料库。[演示内容清单](demo-content.md)

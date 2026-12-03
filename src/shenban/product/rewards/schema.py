@@ -76,6 +76,15 @@ CREATE TABLE IF NOT EXISTS product_reward_celebrations (
     seen_at REAL,
     UNIQUE(child_id,kind,resource_id,rule_version_id)
 );
+CREATE TABLE IF NOT EXISTS product_reward_level_items (
+    child_id TEXT NOT NULL REFERENCES product_reward_accounts(child_id) ON DELETE CASCADE,
+    item_id TEXT NOT NULL,
+    level INTEGER NOT NULL CHECK(level>0),
+    celebration_id TEXT NOT NULL REFERENCES product_reward_celebrations(celebration_id) ON DELETE CASCADE,
+    PRIMARY KEY(child_id,item_id)
+);
+CREATE INDEX IF NOT EXISTS product_reward_level_items_celebration
+    ON product_reward_level_items(child_id,celebration_id);
 CREATE TABLE IF NOT EXISTS product_reward_badges (
     child_id TEXT NOT NULL REFERENCES product_reward_accounts(child_id) ON DELETE CASCADE,
     badge_id TEXT NOT NULL,

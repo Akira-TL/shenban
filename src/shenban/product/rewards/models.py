@@ -65,6 +65,7 @@ class Level(ApiModel):
     minimum_growth: Quantity
     next_growth: Quantity | None
     celebration_id: UUID | None = None
+    unlocked_item_ids: tuple[Code, ...] = ()
 
 
 class PriceQuote(ApiModel):

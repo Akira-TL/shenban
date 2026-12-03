@@ -50,7 +50,12 @@ def available_policy(conn: sqlite3.Connection, policy: RewardPolicy | None) -> R
         return None
     row = conn.execute("SELECT policy_json FROM product_reward_policies WHERE version=?", (policy.version,)).fetchone()
     if row is not None and row["policy_json"] != policy.model_dump_json():
-        return None
+        try:
+            stored_policy = RewardPolicy.model_validate_json(row["policy_json"])
+        except ValueError:
+            return None
+        if stored_policy != policy:
+            return None
     for badge in policy.badges:
         stored = conn.execute(
             "SELECT definition_json FROM product_reward_badge_rules WHERE badge_id=? AND rule_version_id=?",
@@ -167,7 +172,9 @@ def owned_items(conn: sqlite3.Connection, child: str) -> tuple[str, ...]:
     return tuple(
         row[0]
         for row in conn.execute(
-            "SELECT item_id FROM product_reward_entitlements WHERE child_id=? ORDER BY item_id", (child,)
+            "SELECT item_id FROM product_reward_entitlements WHERE child_id=? UNION "
+            "SELECT item_id FROM product_reward_level_items WHERE child_id=? ORDER BY item_id",
+            (child, child),
         )
     )
 
