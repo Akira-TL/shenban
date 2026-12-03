@@ -205,3 +205,24 @@
   background: #eef3ff;
   font-weight: 650;
 }
+.guardian-audit-list {
+  display: grid;
+  gap: 0.7rem;
+  max-height: min(24rem, 50vh);
+  overflow: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.guardian-audit-list > li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.8rem;
+  border-radius: 0.75rem;
+  background: #f5f5ff;
+}
+
+.guardian-audit-list time {
+  font-size: 0.875rem;
+  opacity: 0.8;
+}

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS product_audit_events (
     result TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS product_audit_events_org ON product_audit_events(org_id, server_time, audit_id);
+CREATE INDEX IF NOT EXISTS product_audit_events_child ON product_audit_events(child_id, server_time, audit_id);
 """
 
 

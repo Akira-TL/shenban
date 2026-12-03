@@ -73,7 +73,33 @@
           ></span>
           <span>家庭与授权</span><i class="ph-bold ph-caret-right" aria-hidden="true"></i>
         </a>
+        <button
+          id="home-audit-open"
+          type="button"
+          class="guardian-link"
+          aria-haspopup="dialog"
+          hidden
+        >
+          <span class="guardian-link-icon grants" aria-hidden="true"
+            ><i class="ph-duotone ph-clock-counter-clockwise"></i
+          ></span>
+          <span>变更记录</span><i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+        </button>
       </nav>
+
+      <dialog id="home-audit-dialog" class="guardian-deletion" aria-labelledby="home-audit-title">
+        <form method="dialog" class="guardian-deletion-header">
+          <h2 id="home-audit-title">变更记录</h2>
+          <button type="submit" aria-label="关闭变更记录">
+            <i class="ph-bold ph-x" aria-hidden="true"></i>
+          </button>
+        </form>
+        <p id="home-audit-message" role="status"></p>
+        <ol id="home-audit-list" class="guardian-audit-list"></ol>
+        <button id="home-audit-more" class="guardian-deletion-submit" type="button" hidden>
+          加载更早记录
+        </button>
+      </dialog>
 
       <button
         id="home-deletion-open"

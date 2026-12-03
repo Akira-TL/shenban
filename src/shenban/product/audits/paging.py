@@ -11,7 +11,8 @@ from shenban.product.errors import ApiModel, FieldError, ProductError
 
 class AuditCursor(ApiModel):
     requester_id: UUID
-    org_id: UUID
+    org_id: UUID | None = None
+    child_id: UUID | None = None
     filters: AuditFilters
     server_time: AwareDatetime
     audit_id: UUID
@@ -20,7 +21,9 @@ class AuditCursor(ApiModel):
         return base64.urlsafe_b64encode(self.model_dump_json(by_alias=True).encode()).decode().rstrip("=")
 
 
-def decode_cursor(value: str | None, requester_id: str, org_id: str, filters: AuditFilters) -> AuditCursor | None:
+def decode_cursor(
+    value: str | None, requester_id: str, org_id: UUID | None, filters: AuditFilters, child_id: UUID | None = None
+) -> AuditCursor | None:
     if value is None:
         return None
     try:
@@ -28,7 +31,12 @@ def decode_cursor(value: str | None, requester_id: str, org_id: str, filters: Au
             raise ValueError
         decoded = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
         cursor = AuditCursor.model_validate_json(decoded)
-        if str(cursor.requester_id) != requester_id or str(cursor.org_id) != org_id or cursor.filters != filters:
+        if (str(cursor.requester_id), cursor.org_id, cursor.child_id, cursor.filters) != (
+            requester_id,
+            org_id,
+            child_id,
+            filters,
+        ):
             raise ValueError
         return cursor
     except (ValueError, ValidationError, binascii.Error):

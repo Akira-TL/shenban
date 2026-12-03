@@ -7,6 +7,7 @@ import { AccountError } from "../account/api.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { isUuid } from "../grants/api/primitives.ts";
 import { readGuardianHome, type GuardianHome } from "./access.ts";
+import { GuardianAudit } from "./audit.ts";
 import { DeletionDialog } from "./deletion-dialog.ts";
 import { guardianHomePath, readPrivacyEntry } from "./routes.ts";
 import type { PrivacyEntry } from "./routes.ts";
@@ -36,6 +37,13 @@ const childLinks = [
 const feedback = control("feedback", HTMLElement);
 const message = control("message", HTMLParagraphElement);
 const retry = control("retry", HTMLButtonElement);
+const audit = new GuardianAudit({
+  trigger: control("audit-open", HTMLButtonElement),
+  dialog: control("audit-dialog", HTMLDialogElement),
+  message: control("audit-message", HTMLParagraphElement),
+  list: control("audit-list", HTMLOListElement),
+  more: control("audit-more", HTMLButtonElement),
+});
 const deletion = new DeletionDialog(
   {
     trigger: control("deletion-open", HTMLButtonElement),
@@ -100,6 +108,7 @@ function retireChild(childId: string): void {
     element.removeAttribute("href");
   }
   account.href = accountPath(null);
+  audit.bind(null);
   openAt(null);
 }
 
@@ -121,6 +130,7 @@ function clear(): void {
   reading = null;
   clearTimeout(expiry);
   deletion.bind(null);
+  audit.bind(null);
   page.setAttribute("aria-busy", "false");
   navigation.hidden = family.hidden = true;
   familyTitle.textContent = "家庭管理";
@@ -153,6 +163,7 @@ function display(home: GuardianHome, requested: string | null, entry: PrivacyEnt
     }
   }
   account.href = accountPath(childId);
+  audit.bind(home.canManage ? childId : null);
   deletion.bind({ preferredChild: requested, verifiedChild: childId, csrfToken: home.csrfToken });
   navigation.hidden = family.hidden = false;
   page.setAttribute("aria-busy", "false");
