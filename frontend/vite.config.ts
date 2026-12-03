@@ -66,6 +66,9 @@ export default defineConfig({
         collaborationChildren: fileURLToPath(
           new URL("./pages/collaboration-children/index.html", import.meta.url),
         ),
+        collaborationTrends: fileURLToPath(
+          new URL("./pages/collaboration-trends/index.html", import.meta.url),
+        ),
         onboarding: fileURLToPath(new URL("./onboarding.html", import.meta.url)),
         children: fileURLToPath(new URL("./children.html", import.meta.url)),
         records: fileURLToPath(new URL("./expression-records.html", import.meta.url)),

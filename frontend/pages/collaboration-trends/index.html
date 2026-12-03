@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3f5fd" />
+    <title>趋势分析 · 声伴</title>
+  </head>
+  <body data-mode="collaboration">
+    <a class="plan-skip" href="#org-trends-main">跳到主要内容</a>
+    <div class="plan-shell collaboration-shell">
+      <aside class="plan-sidebar collaboration-sidebar">
+        <a class="plan-brand" href="/collaboration" data-overview-path>
+          <i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴
+        </a>
+        <nav aria-label="协同管理">
+          <a href="/collaboration" data-overview-path>
+            <i class="ph-duotone ph-squares-four" aria-hidden="true"></i>数据总览
+          </a>
+          <a id="org-trends-children" role="link" aria-disabled="true">
+            <i class="ph-duotone ph-users" aria-hidden="true"></i>班组儿童
+          </a>
+          <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
+            <i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>
+            <span>训练计划管理 <small>暂不可用</small></span>
+          </span>
+          <a id="org-trends-current" href="/collaboration/trends" aria-current="page">
+            <i class="ph-duotone ph-chart-line-up" aria-hidden="true"></i>趋势分析
+          </a>
+          <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
+            <i class="ph-duotone ph-handshake" aria-hidden="true"></i>
+            <span>团队协同 <small>暂不可用</small></span>
+          </span>
+        </nav>
+      </aside>
+
+      <main id="org-trends-main" class="plan-main collaboration-main" tabindex="-1">
+        <header class="collaboration-header">
+          <div>
+            <h1>趋势分析</h1>
+            <p id="org-trends-context" class="plan-caption" hidden></p>
+          </div>
+          <a class="plan-button collaboration-account" href="/account">
+            <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+            <span id="org-trends-account">账号</span>
+          </a>
+        </header>
+
+        <section class="org-trends-filters" aria-label="统计范围" hidden id="org-trends-filters">
+          <div class="org-trends-scope">
+            <label class="collaboration-org" id="org-trends-org-field" hidden>
+              当前机构
+              <select id="org-trends-org"></select>
+            </label>
+            <label class="collaboration-org" id="org-trends-group-field" hidden>
+              班组
+              <select id="org-trends-group" aria-describedby="org-trends-no-groups"></select>
+              <span class="plan-caption" id="org-trends-no-groups" hidden>暂无可查看的班组。</span>
+            </label>
+            <div class="collaboration-date" id="org-trends-date-field" hidden>
+              <p class="plan-caption" id="org-trends-period"></p>
+              <button
+                type="button"
+                class="plan-button"
+                id="org-trends-dates"
+                aria-haspopup="dialog"
+                aria-controls="overview-date-dialog"
+                aria-describedby="org-trends-period"
+              >
+                <i class="ph-duotone ph-calendar-blank" aria-hidden="true"></i> 筛选日期
+              </button>
+            </div>
+          </div>
+          <div
+            class="org-trends-modes"
+            id="org-trends-modes"
+            role="group"
+            aria-label="统计周期"
+            hidden
+          >
+            <button type="button" class="plan-button" data-trend-mode="4w" aria-pressed="false">
+              近4周
+            </button>
+            <button type="button" class="plan-button" data-trend-mode="3m" aria-pressed="false">
+              近3个月
+            </button>
+            <button
+              type="button"
+              class="plan-button"
+              data-trend-mode="compare"
+              aria-pressed="false"
+            >
+              同长周期对比
+            </button>
+          </div>
+        </section>
+
+        <div class="collaboration-feedback">
+          <p class="plan-notice" id="org-trends-status" role="status">正在核对账号和机构…</p>
+          <button type="button" class="plan-button" id="org-trends-retry" hidden>重新读取</button>
+        </div>
+
+        <div id="org-trends-results" hidden>
+          <div class="org-trends-grid">
+            <section class="plan-card" aria-labelledby="org-trends-chart-heading">
+              <header class="plan-card-heading">
+                <h2 id="org-trends-chart-heading">训练与能力趋势</h2>
+              </header>
+              <div
+                class="org-trends-chart-periods"
+                id="org-trends-chart-periods"
+                role="group"
+                aria-label="图表统计周期"
+                hidden
+              >
+                <button
+                  type="button"
+                  class="plan-button"
+                  id="org-trends-chart-current"
+                  aria-pressed="true"
+                >
+                  本期
+                </button>
+                <button
+                  type="button"
+                  class="plan-button"
+                  id="org-trends-chart-previous"
+                  aria-pressed="false"
+                >
+                  上期
+                </button>
+              </div>
+              <div id="org-trends-chart"></div>
+            </section>
+            <section class="plan-card" aria-labelledby="org-trends-coverage-heading">
+              <header class="plan-card-heading">
+                <h2 id="org-trends-coverage-heading">训练覆盖</h2>
+              </header>
+              <p class="plan-caption" id="org-trends-children-count"></p>
+              <dl class="org-trends-totals" id="org-trends-totals"></dl>
+              <p class="plan-caption">
+                按当前授权范围汇总有效计划实例。完成率使用已完成任务总数除以计划任务总数，排除已撤回且未开始的任务。
+              </p>
+              <button
+                type="button"
+                class="plan-button"
+                id="org-trends-export-open"
+                disabled
+                aria-haspopup="dialog"
+                aria-controls="org-trends-export-dialog"
+              >
+                <i class="ph-duotone ph-download-simple" aria-hidden="true"></i> 导出当前汇总
+              </button>
+            </section>
+          </div>
+
+          <section
+            class="plan-card org-trends-comparison"
+            id="org-trends-comparison"
+            hidden
+            aria-labelledby="org-trends-comparison-heading"
+          >
+            <header class="plan-card-heading">
+              <h2 id="org-trends-comparison-heading">同长周期对比</h2>
+            </header>
+            <div class="org-trends-table-scroll" role="region" aria-label="指标对比" tabindex="0">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">指标</th>
+                    <th scope="col" id="org-trends-current-period">本期</th>
+                    <th scope="col" id="org-trends-previous-period">上期</th>
+                    <th scope="col">变化</th>
+                  </tr>
+                </thead>
+                <tbody id="org-trends-comparison-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="overview-date-dialog" class="plan-dialog" aria-labelledby="org-trends-date-title">
+      <form id="overview-date-form" class="plan-dialog-form" novalidate>
+        <h2 id="org-trends-date-title">筛选日期</h2>
+        <p id="overview-date-zone" class="plan-caption"></p>
+        <div class="plan-dates">
+          <label>开始日期 <input id="overview-start" type="date" required autofocus /></label>
+          <label>结束日期 <input id="overview-end" type="date" required /></label>
+        </div>
+        <p id="overview-date-error" class="plan-error" role="alert"></p>
+        <div class="plan-dialog-actions">
+          <button type="button" id="overview-date-cancel" class="plan-button">取消</button>
+          <button type="submit" class="plan-button plan-primary">应用日期</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog
+      id="org-trends-export-dialog"
+      class="plan-dialog"
+      aria-labelledby="org-trends-export-title"
+    >
+      <form id="org-trends-export-form" class="plan-dialog-form" novalidate>
+        <h2 id="org-trends-export-title">确认导出当前汇总</h2>
+        <dl id="org-trends-export-scope" class="org-trends-export-scope"></dl>
+        <p class="plan-caption">
+          分母来自当前统计。申请时会核验最新授权，文件包含所列范围的汇总指标、样本量和统计口径。
+        </p>
+        <label>
+          导出用途
+          <textarea id="org-trends-purpose" rows="3" required autofocus></textarea>
+        </label>
+        <p class="plan-error" id="org-trends-export-error" role="alert"></p>
+        <p class="plan-caption" id="org-trends-export-status" role="status"></p>
+        <div class="plan-dialog-actions">
+          <button type="button" class="plan-button" id="org-trends-export-close">取消</button>
+          <button type="submit" class="plan-button plan-primary" id="org-trends-export-submit">
+            确认导出
+          </button>
+          <button type="button" class="plan-button" id="org-trends-export-refresh" hidden>
+            重新读取统计
+          </button>
+          <button
+            type="button"
+            class="plan-button plan-primary"
+            id="org-trends-export-download"
+            hidden
+          >
+            下载 JSON
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/collaboration/trends/main.ts"></script>
+  </body>
+</html>

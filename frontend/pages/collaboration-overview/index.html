@@ -24,10 +24,10 @@
             <i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>
             <span>训练计划管理 <small>暂不可用</small></span>
           </span>
-          <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
+          <a role="link" aria-disabled="true" data-trends-link>
             <i class="ph-duotone ph-chart-line-up" aria-hidden="true"></i>
-            <span>趋势分析 <small>暂不可用</small></span>
-          </span>
+            <span>趋势分析</span>
+          </a>
           <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
             <i class="ph-duotone ph-handshake" aria-hidden="true"></i>
             <span>团队协同 <small>暂不可用</small></span>
@@ -93,7 +93,9 @@
               <h2>训练完成率</h2>
               <p id="overview-completion" class="collaboration-value"></p>
               <p id="overview-stat-count" class="plan-caption"></p>
-              <p class="collaboration-unavailable">趋势分析暂不可用</p>
+              <a role="link" aria-disabled="true" data-trends-link>
+                查看趋势 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+              </a>
             </article>
             <article class="plan-card collaboration-metric">
               <h2>待处理事项</h2>

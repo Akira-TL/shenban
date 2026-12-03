@@ -35,6 +35,7 @@ export class OverviewView {
   private readonly chart = new OverviewChart(control("overview-chart", HTMLElement));
   private readonly childrenLinks =
     document.querySelectorAll<HTMLAnchorElement>("[data-children-link]");
+  private readonly trendsLinks = document.querySelectorAll<HTMLAnchorElement>("[data-trends-link]");
   private readonly overviewLink = document.querySelector<HTMLAnchorElement>("[data-overview-link]");
 
   status(message: string, retry = false): void {
@@ -92,13 +93,18 @@ export class OverviewView {
   setLinks(query: URLSearchParams | null): void {
     const suffix = query ? `?${query}` : "";
     if (this.overviewLink) this.overviewLink.href = `/collaboration${suffix}`;
-    for (const link of this.childrenLinks) {
-      if (query) {
-        link.href = `/collaboration/children${suffix}`;
-        link.removeAttribute("aria-disabled");
-      } else {
-        link.removeAttribute("href");
-        link.setAttribute("aria-disabled", "true");
+    for (const [links, route] of [
+      [this.childrenLinks, "/collaboration/children"],
+      [this.trendsLinks, "/collaboration/trends"],
+    ] as const) {
+      for (const link of links) {
+        if (query) {
+          link.href = route + suffix;
+          link.removeAttribute("aria-disabled");
+        } else {
+          link.removeAttribute("href");
+          link.setAttribute("aria-disabled", "true");
+        }
       }
     }
   }

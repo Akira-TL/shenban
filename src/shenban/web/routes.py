@@ -179,10 +179,17 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             raise HTTPException(status_code=503, detail="语音样本页面尚未构建，请先运行前端构建")
         return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
 
+    collaboration_pages = {
+        "/collaboration": "collaboration-overview",
+        "/collaboration/children": "collaboration-children",
+        "/collaboration/trends": "collaboration-trends",
+    }
+
     @app.get("/collaboration", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/collaboration/children", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/collaboration/trends", response_class=HTMLResponse, include_in_schema=False)
     def collaboration(request: Request) -> Response:
-        page = "collaboration-children" if request.url.path == "/collaboration/children" else "collaboration-overview"
+        page = collaboration_pages[request.url.path]
         document = directory / "pages" / page / "index.html"
         if not document.is_file():
             raise HTTPException(status_code=503, detail="协同页面尚未构建，请先运行前端构建")

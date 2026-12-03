@@ -134,6 +134,8 @@ export class ChildrenView {
       control(id, HTMLAnchorElement).href = back;
     }
     control("collaboration-current", HTMLAnchorElement).href = current;
+    control("collaboration-trends", HTMLAnchorElement).href =
+      "/collaboration/trends" + new URL(back, location.origin).search;
     control("collaboration-account", HTMLAnchorElement).href =
       `/account?${new URLSearchParams({ next: current })}`;
   }
