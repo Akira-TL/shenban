@@ -15,8 +15,10 @@ from shenban.product.families.invitations.resources import (
     FamilyInvitationRecord,
     FamilyInvitationView,
 )
+from shenban.product.outbox_schema import OUTBOX_SCHEMA
 
-SCHEMA = """
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS product_family_invitation_policies (
     family_id TEXT NOT NULL REFERENCES product_families(family_id),
     child_id TEXT NOT NULL REFERENCES product_children(child_id),
@@ -67,12 +69,9 @@ CREATE TABLE IF NOT EXISTS product_family_invitation_operations (
     PRIMARY KEY(actor_id, kind, key_digest),
     UNIQUE(actor_id, kind, operation_id)
 );
-CREATE TABLE IF NOT EXISTS product_outbox (
-    event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, resource_id TEXT NOT NULL,
-    child_id TEXT, resource_version INTEGER NOT NULL, occurred_at REAL NOT NULL,
-    payload_json TEXT NOT NULL, delivered_at REAL,
-    UNIQUE(event_type, resource_id, resource_version)
-);
+"""
+    + OUTBOX_SCHEMA
+    + """
 CREATE TRIGGER IF NOT EXISTS product_family_policy_no_update
 BEFORE UPDATE ON product_family_invitation_policies BEGIN SELECT RAISE(ABORT, 'immutable family policy'); END;
 CREATE TRIGGER IF NOT EXISTS product_family_policy_no_delete
@@ -87,6 +86,7 @@ name, role, scopes_json, expires_at, policy_version, policy_digest, prepared_jso
 token_digest, data_origin, created_at ON product_family_invitations
 BEGIN SELECT RAISE(ABORT, 'immutable family invitation'); END;
 """
+)
 
 
 def initialize(settings: ProductSettings) -> None:
