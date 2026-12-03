@@ -3,7 +3,12 @@ import type { IdentityResponse } from "../account/contracts.ts";
 import { isUuid, noLaterThan, sameId, sameSet } from "../grants/api/primitives.ts";
 import { notificationTarget } from "../parent-messages/notification-target.ts";
 import { sameSession } from "../plans/navigation.ts";
-import { DeliveryError, markNotificationsRead, readNotifications } from "./api.ts";
+import {
+  DeliveryError,
+  markNotificationsRead,
+  readInboxCheckpoint,
+  readNotifications,
+} from "./api.ts";
 import type { MarkReadSelection, Notification } from "./contracts.ts";
 import {
   bindReturn,
@@ -41,6 +46,7 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
 });
 let inbox: Inbox | null = null;
+const SYNC_INTERVAL_MS = 12000;
 
 async function readGuardian(signal: AbortSignal): Promise<IdentityResponse> {
   const session = await restoreSession(AbortSignal.any([signal, AbortSignal.timeout(15000)]));
@@ -215,7 +221,7 @@ async function markRead(state: Inbox, selection: MarkReadSelection, href?: strin
         if (href) location.assign(href);
         return;
       }
-      if (state.signal.aborted) return;
+      if (state.signal.aborted || inbox !== state) return;
       if (href) location.assign(href);
       else reload();
     },
@@ -223,7 +229,37 @@ async function markRead(state: Inbox, selection: MarkReadSelection, href?: strin
   );
 }
 
+function watchInbox(state: Inbox, checkpoint: string): void {
+  let timer = 0;
+
+  async function sync(): Promise<void> {
+    if (state.signal.aborted) return;
+    try {
+      const current = await readInboxCheckpoint(state.session.meta.sessionId, state.signal);
+      if (state.signal.aborted) return;
+      if (!state.busy && (inbox !== state || current !== checkpoint)) {
+        reload();
+        return;
+      }
+    } catch (error: unknown) {
+      if (state.signal.aborted) return;
+      const accessDenied = isAccessError(error);
+      showUnavailable(accessDenied);
+      if (accessDenied) return;
+    }
+    timer = window.setTimeout(() => void sync(), SYNC_INTERVAL_MS);
+  }
+
+  state.signal.addEventListener("abort", () => window.clearTimeout(timer), { once: true });
+  timer = window.setTimeout(() => void sync(), SYNC_INTERVAL_MS);
+}
+
 async function load(pageSignal: AbortSignal): Promise<void> {
+  if (!navigator.onLine) {
+    showUnavailable(false);
+    message.textContent = "网络已断开，恢复后会核对账号并同步消息。";
+    return;
+  }
   refresh.disabled = true;
   try {
     const session = await readGuardian(pageSignal);
@@ -242,6 +278,7 @@ async function load(pageSignal: AbortSignal): Promise<void> {
       busy: false,
     };
     showPage(inbox, page.notifications, page.cursor);
+    if (page.checkpoint) watchInbox(inbox, page.checkpoint);
   } catch (error: unknown) {
     if (!pageSignal.aborted) showUnavailable(isAccessError(error));
   } finally {
@@ -252,6 +289,8 @@ async function load(pageSignal: AbortSignal): Promise<void> {
 bindReturn(back, ["/parent", "/parent/me", "/parent/training", "/family", "/children"]);
 const reload = reloadablePage(clear, load);
 refresh.addEventListener("click", reload);
+window.addEventListener("online", reload);
+window.addEventListener("offline", reload);
 more.addEventListener("click", () => {
   const state = inbox;
   const cursor = state?.cursor;

@@ -35,6 +35,12 @@ class Notification(ApiModel):
 
 class NotificationMeta(ApiMeta):
     as_of: AwareDatetime
+    checkpoint: str | None = None
+
+
+class InboxCheckpoint(ApiModel):
+    session_id: UUID
+    checkpoint: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
 class NotificationPage(ApiReply[tuple[Notification, ...]]):

@@ -2,6 +2,7 @@ import sqlite3
 from base64 import b64decode, urlsafe_b64encode
 from collections.abc import Iterator
 from datetime import datetime
+from hashlib import sha256
 from itertools import islice
 from typing import Self
 
@@ -108,6 +109,21 @@ def notification(row: sqlite3.Row) -> Notification:
         read_at=instant_us(read_at) if read_at is not None else None,
         created_at=instant_us(row["created_at_us"]),
     )
+
+
+def inbox_checkpoint(
+    conn: sqlite3.Connection,
+    access: ProductAccess,
+    identity: IdentityView,
+    session_id: str,
+    now: datetime,
+) -> str:
+    digest = sha256(session_id.encode())
+    rows = conn.execute(inbox_query(conn) + " ORDER BY n.created_at_us DESC", (identity.user_id,))
+    for row in authorized_rows(conn, access, identity, now, rows):
+        timestamp = row["read_at_us"] or 0
+        digest.update(f"{row['event_id']}:{row['resource_version']}:{timestamp}\n".encode())
+    return digest.hexdigest()
 
 
 def page(

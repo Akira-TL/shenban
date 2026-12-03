@@ -13,9 +13,10 @@ from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.grants.access import ChildResource
 from shenban.product.identity.models import Role
-from shenban.product.notifications.inbox import mark_read, page
+from shenban.product.notifications.inbox import inbox_checkpoint, mark_read, page
 from shenban.product.notifications.models import (
     DeliveryReceipt,
+    InboxCheckpoint,
     MarkRead,
     MarkReadResult,
     NotificationMeta,
@@ -120,6 +121,11 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
             data, as_of, following = page(
                 conn, access, identity, now, cursor=cursor, unread_only=unread_only, limit=limit
             )
+            current = (
+                inbox_checkpoint(conn, access, identity, session.session_id, now)
+                if cursor is None and Role.GUARDIAN in identity.roles and Role.CHILD not in identity.roles
+                else None
+            )
         meta = response_meta(response, access.clock)
         return NotificationPage(
             data=data,
@@ -129,7 +135,23 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
                 as_of=as_of,
                 next_cursor=following,
                 has_more=following is not None,
+                checkpoint=current,
             ),
+        )
+
+    @routes.get("/notifications/checkpoint")
+    def get_checkpoint(request: Request, response: Response) -> ApiReply[InboxCheckpoint]:
+        session = access.session(request)
+        with request_transaction(access.settings) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            if Role.GUARDIAN not in identity.roles or Role.CHILD in identity.roles:
+                raise permissions.grants.denied()
+            value = inbox_checkpoint(conn, access, identity, session.session_id, now)
+        response.headers["Cache-Control"] = "no-store"
+        return ApiReply(
+            data=InboxCheckpoint(session_id=UUID(session.session_id), checkpoint=value),
+            meta=response_meta(response, access.clock),
         )
 
     @routes.patch("/notifications")

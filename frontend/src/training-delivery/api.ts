@@ -22,6 +22,7 @@ interface Reply {
   readonly data: unknown;
   readonly cursor: string | null;
   readonly asOf: string | null;
+  readonly checkpoint: string | null;
   readonly allow: string | null;
 }
 
@@ -30,6 +31,11 @@ interface NotificationPage {
   readonly cursor: string | null;
   readonly asOf: string | null;
   readonly canMarkRead: boolean;
+  readonly checkpoint: string | null;
+}
+
+function isCheckpoint(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }
 
 async function request(path: string, signal: AbortSignal, options?: RequestInit): Promise<Reply> {
@@ -67,6 +73,7 @@ async function request(path: string, signal: AbortSignal, options?: RequestInit)
     data: reply.data,
     cursor,
     asOf: isTimestamp(reply.meta.asOf) ? reply.meta.asOf : null,
+    checkpoint: isCheckpoint(reply.meta.checkpoint) ? reply.meta.checkpoint : null,
     allow: response.headers.get("Allow"),
   };
 }
@@ -129,9 +136,19 @@ export async function readNotifications(
     notifications: data,
     cursor: page.cursor,
     asOf,
+    checkpoint: page.checkpoint,
     canMarkRead:
       allow === null ? asOf !== null : allow.split(",").some((method) => method.trim() === "PATCH"),
   };
+}
+
+export async function readInboxCheckpoint(sessionId: string, signal: AbortSignal): Promise<string> {
+  const { data } = await request("/notifications/checkpoint", signal);
+  if (!object(data) || !isCheckpoint(data.checkpoint) || !isUuid(data.sessionId)) {
+    throw new DeliveryError(0);
+  }
+  if (!sameId(data.sessionId, sessionId)) throw new DeliveryError(403);
+  return data.checkpoint;
 }
 
 export async function markNotificationsRead(
