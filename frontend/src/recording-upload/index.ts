@@ -1,3 +1,4 @@
+import { selectRecordingDevice } from "./device-source.ts";
 import { RecordingFlow } from "./flow.ts";
 import { RecordingHold } from "./hold.ts";
 import { RecordingView } from "./view.ts";
@@ -25,6 +26,7 @@ export class ChildRecordingDialog {
   private opener: HTMLElement | null = null;
   private sceneId: string | null = null;
   private readonly hold = new RecordingHold();
+  private deviceMode: AbortController | null = null;
   private confirming = false;
   private opening: Promise<void> = Promise.resolve();
 
@@ -66,6 +68,7 @@ export class ChildRecordingDialog {
     view.hold.addEventListener("lostpointercapture", (event) => this.release(event, true), events);
     view.action.addEventListener("click", () => this.action(false), events);
     view.cancel.addEventListener("click", () => void this.flow.cancel(), events);
+    view.device.addEventListener("click", () => this.openDevice(), events);
     view.text.addEventListener(
       "click",
       () => {
@@ -111,7 +114,7 @@ export class ChildRecordingDialog {
     window.addEventListener(
       "beforeunload",
       (event) => {
-        if (this.flow.needsConfirmation) {
+        if (this.flow.needsConfirmation || this.deviceMode) {
           event.preventDefault();
           event.returnValue = "";
         }
@@ -174,6 +177,7 @@ export class ChildRecordingDialog {
 
   private press(event: PointerEvent, opener?: HTMLButtonElement): void {
     if (
+      this.deviceMode ||
       !event.isPrimary ||
       event.button !== 0 ||
       this.hold.active ||
@@ -201,6 +205,7 @@ export class ChildRecordingDialog {
   }
 
   private action(mic: boolean): void {
+    if (this.deviceMode) return;
     const flow = this.flow;
     if (["ready", "failed", "interrupted", "cancelled"].includes(flow.phase)) void flow.start();
     else if (flow.phase === "recording") {
@@ -212,6 +217,30 @@ export class ChildRecordingDialog {
     else if (flow.phase === "cancel-error") void flow.cancel();
     else if (flow.phase === "unavailable") this.opening = flow.open();
     else if (flow.phase === "succeeded") this.deliver();
+  }
+
+  private openDevice(): void {
+    const childId = this.options.currentChildId();
+    if (!childId || this.hold.active || this.flow.needsConfirmation || this.deviceMode) return;
+    const controller = new AbortController();
+    this.deviceMode = controller;
+    this.view.setDeviceMode(true);
+    void selectRecordingDevice(this.view.devicePanel, childId, controller.signal, {
+      beforeStart: () => {
+        if (this.options.currentChildId() !== childId || !this.view.dialog.open)
+          throw new Error("当前儿童工作区已变化。");
+        this.options.beforeOpen?.();
+      },
+      onRecordingReady: (recordingId) => {
+        if (controller.signal.aborted || this.options.currentChildId() !== childId) return;
+        const result = { childId, sceneId: this.sceneId, recordingId };
+        const opener = this.opener;
+        this.suspend();
+        if (opener?.isConnected && !opener.matches(":disabled"))
+          opener.focus({ preventScroll: true });
+        this.options.onReady?.(result);
+      },
+    });
   }
 
   private deliver(): void {
@@ -226,17 +255,15 @@ export class ChildRecordingDialog {
   }
 
   requestClose(): boolean {
-    if (this.flow.needsConfirmation) {
+    if (this.flow.needsConfirmation || this.deviceMode) {
       this.confirming = true;
       try {
-        if (
-          !window.confirm(
-            this.flow.hasReservation
-              ? "要离开录音页吗？已受理的处理任务仍以服务端状态为准。"
-              : "要丢弃本页录音并返回吗？",
-          )
-        )
-          return false;
+        const prompt = this.deviceMode
+          ? "要返回吗？声伴会尝试停止外设采音并丢弃尚未提交的片段。"
+          : this.flow.hasReservation
+            ? "要离开录音页吗？已受理的处理任务仍以服务端状态为准。"
+            : "要丢弃本页录音并返回吗？";
+        if (!window.confirm(prompt)) return false;
       } finally {
         this.confirming = false;
       }
@@ -251,6 +278,9 @@ export class ChildRecordingDialog {
 
   private hide(): void {
     this.hold.clear();
+    this.deviceMode?.abort();
+    this.deviceMode = null;
+    this.view.setDeviceMode(false);
     if (this.view.dialog.open) this.view.dialog.close();
     this.view.dialog.remove();
     this.opener = null;

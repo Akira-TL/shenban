@@ -43,6 +43,8 @@ export class RecordingView {
   readonly hold = button("", "c02-mic");
   readonly action = button("点按开始录音", "c02-primary");
   readonly cancel = button("取消录音", "c02-secondary");
+  readonly device = button("使用外接麦克风", "c02-link c02-device-trigger");
+  readonly devicePanel = node("div", "c02-device-panel");
   readonly text = button("打字表达", "c02-link");
   readonly phrases = button("快捷短语", "c02-link");
   private readonly title = node("h2", "c02-title");
@@ -74,9 +76,10 @@ export class RecordingView {
     body.append(this.title, this.scene, this.hold, this.timer, this.wave, this.help);
     const footer = node("footer", "c02-actions");
     const alternatives = node("div", "c02-alternatives");
-    alternatives.append(this.text, this.phrases);
+    alternatives.append(this.text, this.phrases, this.device);
     footer.append(this.action, this.cancel, alternatives);
-    this.dialog.append(header, body, footer);
+    this.devicePanel.hidden = true;
+    this.dialog.append(header, body, this.devicePanel, footer);
   }
 
   focus(): void {
@@ -86,6 +89,22 @@ export class RecordingView {
   setScene(label: string): void {
     this.scene.textContent = label;
     this.scene.hidden = !label;
+  }
+
+  setDeviceMode(enabled: boolean): void {
+    this.devicePanel.hidden = !enabled;
+    if (enabled) {
+      this.dialog.dataset.captureSource = "device";
+      this.dialog.removeAttribute("aria-labelledby");
+      this.dialog.removeAttribute("aria-describedby");
+      this.dialog.setAttribute("aria-label", "外设录音");
+    } else {
+      this.devicePanel.replaceChildren();
+      delete this.dialog.dataset.captureSource;
+      this.dialog.setAttribute("aria-labelledby", "c02-title");
+      this.dialog.setAttribute("aria-describedby", "c02-help");
+      this.dialog.removeAttribute("aria-label");
+    }
   }
 
   render(flow: RecordingFlow, sliding: boolean): void {
@@ -159,6 +178,7 @@ export class RecordingView {
         "unavailable",
       ].includes(phase);
     this.cancel.hidden = !flow.needsConfirmation || phase === "cancelling";
+    this.device.hidden = !(canStart || phase === "unavailable") || sliding;
     setText(
       this.cancel,
       phase === "review"

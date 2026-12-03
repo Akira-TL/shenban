@@ -20,6 +20,7 @@ from shenban.product.consents.routes import mount_consents
 from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.deletion_requests.routes import mount_deletion_requests
+from shenban.product.devices.media.recording_routes import mount_device_recordings
 from shenban.product.devices.routes import mount_devices
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
 from shenban.product.expression_exports.routes import mount_expression_exports
@@ -193,6 +194,7 @@ def mount_product(
     mount_deletion_requests(router, access)
     mount_pronunciation(router, access)
     device_bindings = mount_devices(router, access)
+    mount_device_recordings(router, device_bindings, uploads)
     mount_sample_annotations(router, access, expressions.media)
     datasets = mount_ops_datasets(router, access)
     mount_ops_training(router, access, datasets)

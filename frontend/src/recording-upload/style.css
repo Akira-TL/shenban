@@ -138,8 +138,35 @@
 }
 .c02-alternatives {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 1rem;
+}
+.c02-dialog[data-capture-source="device"]
+  :is(.c02-body, .c02-primary, .c02-secondary, .c02-device-trigger) {
+  display: none;
+}
+.c02-device-panel {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.9rem 0;
+}
+.c02-device-panel .plan-card {
+  display: grid;
+  gap: 0.6rem;
+}
+.c02-device-panel :is(h2, p) {
+  margin: 0;
+}
+.c02-device-panel .plan-button {
+  padding: 0.65rem 1rem;
+  border: 1px solid #b6c8e2;
+  border-radius: 1rem;
+  background: #f8faff;
+  color: #25487b;
+}
+.c02-device-panel .plan-button:disabled {
+  opacity: 0.65;
 }
 @media (max-width: 480px) {
   .c02-dialog {
