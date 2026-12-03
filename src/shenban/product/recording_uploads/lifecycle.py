@@ -11,7 +11,7 @@ from shenban.product.recording_uploads.worker import process
 from shenban.product.recordings.repository import load_recording
 
 
-def clean(access: ProductAccess) -> None:
+def clean(access: ProductAccess, *, strict: bool = False) -> None:
     with transaction(access.settings, write=True) as connection:
         now = access.clock().timestamp()
         connection.execute(
@@ -32,16 +32,11 @@ def clean(access: ProductAccess) -> None:
             (now,),
         )
         rows = connection.execute(
-            "SELECT r.recording_id FROM product_recordings r JOIN recording_processing_jobs j "
-            "ON r.recording_id=j.recording_id WHERE r.retention_until<=? AND r.status='ready'",
-            (now,),
+            "UPDATE product_recordings SET status='deleted',revision=revision+1,deleted_at=? "
+            "WHERE retention_until<=? AND status='ready' RETURNING recording_id",
+            (now, now),
         ).fetchall()
-        for row in rows:
-            connection.execute(
-                "UPDATE product_recordings SET status='deleted',revision=revision+1,deleted_at=? WHERE recording_id=?",
-                (now, row[0]),
-            )
-            connection.execute("INSERT OR IGNORE INTO recording_file_cleanup VALUES (?)", (row[0],))
+        connection.executemany("INSERT OR IGNORE INTO recording_file_cleanup VALUES (?)", rows)
         pending = [
             str(row[0])
             for row in connection.execute(
@@ -54,12 +49,15 @@ def clean(access: ProductAccess) -> None:
             "SELECT i.recording_id FROM recording_publish_intents i "
             "JOIN recording_processing_jobs j USING(recording_id) "
             "LEFT JOIN product_recordings r USING(recording_id) WHERE r.recording_id IS NULL "
-            "AND j.status IN ('failed','cancelled') LIMIT 64"
+            "AND j.status IN ('failed','cancelled') LIMIT ?",
+            (-1 if strict else 64,),
         ).fetchall()
         for (identifier,) in abandoned:
             try:
                 unlink_unpublished(access, identifier)
             except (OSError, ProductError):
+                if strict:
+                    raise
                 continue
             connection.execute("DELETE FROM recording_publish_intents WHERE recording_id=?", (identifier,))
     for identifier in pending:
@@ -70,6 +68,8 @@ def clean(access: ProductAccess) -> None:
             try:
                 unlink_record(access, record)
             except (OSError, ProductError):
+                if strict:
+                    raise
                 continue
             connection.execute("DELETE FROM recording_file_cleanup WHERE recording_id=?", (identifier,))
 

@@ -10,7 +10,9 @@ from shenban.product.deletion_requests import repository
 from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, reports_remain
 from shenban.product.deletion_requests.worker import erase_step
+from shenban.product.errors import ProductError
 from shenban.product.personal_voice.consent_recovery import apply_disabled_voice
+from shenban.product.recording_uploads.lifecycle import clean as clean_recording_retention
 from shenban.product.recording_uploads.schema import REPLAYED_DELETIONS
 from shenban.product.recordings.files import storage_root as recording_root
 from shenban.product.recovery.events import (
@@ -173,6 +175,10 @@ def replay(settings: ProductSettings, clock: Clock = utc_now) -> int:
                 with connect(settings) as connection:
                     connection.execute("BEGIN IMMEDIATE")
                     acknowledge(connection, sequence)
+        try:
+            clean_recording_retention(access, strict=True)
+        except (OSError, sqlite3.Error, ProductError):
+            raise RecoveryError("恢复副本的过期录音或暂存文件尚未完成处置") from None
         with connect(settings) as connection:
             attach(connection, settings)
             connection.execute("BEGIN IMMEDIATE")
