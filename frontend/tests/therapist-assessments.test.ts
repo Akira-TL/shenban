@@ -3,6 +3,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import "../src/grants/controller/test-loader.ts";
+import "../src/therapist-reports/tests/workflow.test.ts";
 import type { AnswerInput } from "../src/therapist-assessments/contracts.ts";
 
 const { completeAssessment, readAssessment, writeAssessmentAnswer } =

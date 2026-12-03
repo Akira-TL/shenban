@@ -1,0 +1,163 @@
+.report-toolbar,
+.report-version-heading,
+.report-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.report-toolbar {
+  justify-content: space-between;
+  margin-block-end: 0.85rem;
+}
+
+.report-toolbar h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.report-actions a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.report-columns,
+.report-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.report-columns h3,
+.report-returned h4 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.report-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+.report-score-summary {
+  padding: 0.82rem;
+  border-radius: 0.8rem;
+  background: #eef3ff;
+}
+
+.report-score-summary + .report-score-summary {
+  margin-block-start: 0.55rem;
+}
+
+.report-score-summary p {
+  margin: 0;
+}
+
+.report-score-value {
+  color: #253d86;
+  font-size: 1.8rem;
+  font-weight: 760;
+  line-height: 1.35;
+}
+
+.report-score-value small {
+  font-size: 0.9rem;
+  margin-inline-start: 0.3rem;
+}
+
+.report-score-summary dl {
+  margin-block-end: 0;
+}
+
+.report-returned {
+  padding: 0.75rem;
+  margin-block: 0.8rem;
+  background: #fff5e7;
+  color: #714925;
+  border-radius: 0.75rem;
+}
+
+.report-returned p {
+  margin: 0.35rem 0 0;
+}
+
+.report-score-panel,
+.report-record {
+  overflow-wrap: anywhere;
+}
+
+.report-record {
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--plan-line);
+}
+
+.report-library {
+  margin-block-start: 1rem;
+}
+
+.report-list {
+  margin: 0;
+  padding: 0;
+  gap: 0.4rem;
+  list-style: none;
+}
+
+.report-list a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--plan-line);
+  border-radius: 0.75rem;
+  text-decoration: none;
+}
+
+.report-list a:is(:hover, [aria-current="true"]) {
+  background: #eef3ff;
+}
+
+.report-list strong {
+  overflow-wrap: anywhere;
+}
+
+.report-list .plan-caption {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.report-library > button,
+.report-recovery {
+  margin-block-start: 0.75rem;
+}
+
+.report-recovery:has(> button:not([hidden])) {
+  margin-block-end: 0.85rem;
+}
+
+.assessment-state[data-status="signed"] {
+  background: #def3e9;
+  color: #22604b;
+}
+
+.assessment-state[data-status="returned"] {
+  background: #fff1da;
+  color: #714925;
+}
+
+#report-dialog {
+  max-height: min(85dvh, 48rem);
+}
+
+.plan-dialog textarea {
+  resize: vertical;
+}
+
+@media (min-width: 64rem) {
+  .report-columns {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    align-items: start;
+  }
+}

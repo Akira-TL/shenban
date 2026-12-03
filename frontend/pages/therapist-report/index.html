@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef2ff" />
+    <title>评估报告 · 声伴</title>
+  </head>
+  <body data-mode="therapist">
+    <a class="plan-skip" href="#report-main">跳到主要内容</a>
+    <div class="plan-shell">
+      <aside class="plan-sidebar" aria-label="报告工作区导航">
+        <a id="report-brand" class="plan-brand" href="/account">
+          <i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴
+        </a>
+        <nav>
+          <a id="report-home" href="/therapist" hidden>
+            <i class="ph-duotone ph-squares-four" aria-hidden="true"></i>工作台
+          </a>
+          <a id="report-directory" href="/therapist/children" hidden>
+            <i class="ph-duotone ph-users" aria-hidden="true"></i>儿童档案
+          </a>
+          <a id="report-assessments" href="/therapist/assessments" hidden>
+            <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>评估任务
+          </a>
+          <a id="report-library-link" href="/therapist/reports" aria-current="page">
+            <i class="ph-duotone ph-files" aria-hidden="true"></i>评估报告
+          </a>
+        </nav>
+      </aside>
+      <main id="report-main" class="plan-main" tabindex="-1" aria-labelledby="report-title">
+        <header class="assessment-header">
+          <div class="assessment-heading">
+            <a id="report-back" class="plan-icon-link" href="/account" aria-label="返回">
+              <i class="ph-bold ph-arrow-left" aria-hidden="true"></i>
+            </a>
+            <div>
+              <h1 id="report-title">评估报告</h1>
+              <p id="report-subject"></p>
+            </div>
+          </div>
+          <div id="report-scope" class="plan-selectors assessment-selectors" hidden>
+            <label>
+              当前机构
+              <select id="report-org"></select>
+            </label>
+            <label>
+              当前儿童
+              <select id="report-child" disabled></select>
+            </label>
+          </div>
+        </header>
+
+        <p id="report-notice" class="plan-notice" role="status">正在核对机构和儿童授权…</p>
+        <button id="report-scope-retry" class="plan-button" type="button" hidden>重新核对</button>
+        <article id="report-detail" aria-labelledby="report-heading" hidden>
+          <header class="report-toolbar">
+            <div class="report-version-heading">
+              <h2 id="report-heading" tabindex="-1"></h2>
+              <span id="report-status" class="assessment-state"></span>
+            </div>
+            <div class="report-actions">
+              <button id="report-edit" class="plan-button" type="button" hidden>编辑结论</button>
+              <button id="report-submit" class="plan-button plan-primary" type="button" hidden>
+                提交复核
+              </button>
+              <button id="report-return" class="plan-button" type="button" hidden>退回</button>
+              <button id="report-approve" class="plan-button plan-primary" type="button" hidden>
+                批准
+              </button>
+              <button id="report-sign" class="plan-button plan-primary" type="button" hidden>
+                签发
+              </button>
+            </div>
+          </header>
+          <p id="report-feedback" class="plan-notice" role="status"></p>
+          <div class="report-actions report-recovery">
+            <button id="report-retry-operation" class="plan-button" type="button" hidden>
+              重试原操作
+            </button>
+            <button id="report-read-latest" class="plan-button" type="button" hidden>
+              读取当前版本
+            </button>
+          </div>
+          <div class="report-columns">
+            <section class="plan-card report-score-panel" aria-labelledby="report-score-heading">
+              <h3 id="report-score-heading">量表评分与来源</h3>
+              <p id="report-scale"></p>
+              <div id="report-scores"></div>
+              <dl id="report-source" class="assessment-summary"></dl>
+            </section>
+            <section class="plan-card" aria-labelledby="report-conclusion-heading">
+              <h3 id="report-conclusion-heading">专业结论与建议</h3>
+              <p id="report-conclusion" class="report-text"></p>
+              <aside id="report-returned" class="report-returned" hidden>
+                <h4>退回理由</h4>
+                <p id="report-return-reason" class="report-text"></p>
+              </aside>
+              <form id="report-edit-form" novalidate hidden>
+                <label for="report-conclusion-input">待保存结论</label>
+                <textarea id="report-conclusion-input" rows="6" required></textarea>
+                <div class="report-actions">
+                  <button id="report-cancel-edit" class="plan-button" type="button">
+                    取消编辑
+                  </button>
+                  <button id="report-save" class="plan-button plan-primary" type="submit">
+                    保存草稿
+                  </button>
+                </div>
+              </form>
+              <dl id="report-record" class="assessment-summary report-record"></dl>
+              <p class="plan-caption">受控报告导出服务暂未开放。</p>
+            </section>
+          </div>
+        </article>
+        <section
+          id="report-library"
+          class="plan-card report-library"
+          aria-labelledby="report-library-title"
+          hidden
+        >
+          <div class="report-toolbar">
+            <h2 id="report-library-title">报告列表</h2>
+            <div class="report-actions">
+              <a id="report-all" class="plan-button" href="/therapist/reports" hidden>全部报告</a>
+              <a id="report-current" class="plan-button" href="/therapist/reports" hidden>
+                打开当前报告
+              </a>
+            </div>
+          </div>
+          <p id="report-list-notice" class="plan-notice" role="status"></p>
+          <ul id="report-list" class="report-list"></ul>
+          <button id="report-more" class="plan-button" type="button" hidden>加载更多</button>
+        </section>
+      </main>
+    </div>
+    <dialog id="report-dialog" class="plan-dialog" aria-labelledby="report-dialog-title">
+      <form id="report-dialog-form" class="plan-dialog-form" novalidate>
+        <h2 id="report-dialog-title"></h2>
+        <p id="report-dialog-subject" class="plan-caption"></p>
+        <div id="report-sign-preview" hidden>
+          <p id="report-sign-conclusion" class="report-text"></p>
+          <dl class="assessment-summary">
+            <dt>版本标识</dt>
+            <dd id="report-sign-version"></dd>
+            <dt>快照摘要</dt>
+            <dd id="report-sign-hash"></dd>
+          </dl>
+          <p class="plan-caption">确认后，此版本将锁定并可供获准的家长与机构人员读取。</p>
+        </div>
+        <label id="report-reason-label">
+          退回理由
+          <textarea id="report-reason-input" rows="4"></textarea>
+        </label>
+        <p id="report-dialog-error" class="plan-error" role="status"></p>
+        <div class="plan-dialog-actions">
+          <button id="report-dialog-cancel" class="plan-button" type="button" autofocus>
+            取消
+          </button>
+          <button id="report-dialog-submit" class="plan-button plan-primary" type="submit"></button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/therapist-reports/main.ts"></script>
+  </body>
+</html>
