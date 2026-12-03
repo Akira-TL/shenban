@@ -4,11 +4,13 @@ import { isCursor, isTimestamp, isUuid, sameId } from "../../grants/api/primitiv
 import { object } from "../../plans/contracts.ts";
 
 export class PracticeError extends Error {
-  constructor(
-    message: string,
-    readonly status = 0,
-  ) {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status = 0, code?: string) {
     super(message);
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -75,8 +77,12 @@ export async function request<T, Input = never>(
   const raw: unknown = await response.json().catch(() => null);
   signal.throwIfAborted();
   if (response.status !== status) {
-    const message = isErrorResponse(raw) ? raw.error.message : "练习服务暂时未返回所需结果。";
-    throw new PracticeError(message, response.status);
+    const error = isErrorResponse(raw) ? raw.error : null;
+    throw new PracticeError(
+      error?.message ?? "练习服务暂时未返回所需结果。",
+      response.status,
+      error?.code,
+    );
   }
   if (
     !object(raw) ||

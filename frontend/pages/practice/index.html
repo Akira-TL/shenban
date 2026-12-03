@@ -139,6 +139,9 @@
           <button id="practice-skip" class="delivery-button practice-quiet" type="button">
             跳过本题
           </button>
+          <button id="practice-finish" class="delivery-button practice-finish" type="button">
+            结束训练
+          </button>
         </nav>
       </section>
 
@@ -178,6 +181,104 @@
           >
             练下一题
           </a>
+          <a
+            id="practice-feedback-finish"
+            class="delivery-button practice-finish"
+            href="/training"
+            hidden
+            >结束训练</a
+          >
+        </div>
+      </section>
+
+      <section
+        id="practice-completion"
+        class="practice-completion"
+        aria-labelledby="completion-title"
+        hidden
+      >
+        <div class="completion-intro practice-card">
+          <div id="completion-hero" class="completion-hero" hidden>
+            <img src="/assets/brand/companion.png" alt="" loading="lazy" decoding="async" />
+            <span class="completion-confetti" aria-hidden="true"></span>
+          </div>
+          <h2 id="completion-title" tabindex="-1">确认完成训练</h2>
+          <p id="completion-message" role="status"></p>
+        </div>
+
+        <div id="completion-summary" class="completion-summary" hidden>
+          <dl class="completion-stats">
+            <div class="practice-card">
+              <dt>有效时长</dt>
+              <dd id="completion-duration"></dd>
+            </div>
+            <div class="practice-card">
+              <dt>完成题数</dt>
+              <dd id="completion-items"></dd>
+            </div>
+            <div class="practice-card">
+              <dt>连续训练</dt>
+              <dd id="completion-streak"></dd>
+            </div>
+          </dl>
+
+          <section
+            class="practice-card completion-details"
+            aria-labelledby="completion-detail-title"
+          >
+            <h3 id="completion-detail-title">本次训练收获</h3>
+            <dl>
+              <div id="completion-lesson-row" hidden>
+                <dt>练习课程</dt>
+                <dd id="completion-lesson"></dd>
+              </div>
+              <div id="completion-practiced-row" hidden>
+                <dt>练过的题目</dt>
+                <dd id="completion-practiced"></dd>
+              </div>
+              <div id="completion-review-row" hidden>
+                <dt>可以回顾</dt>
+                <dd id="completion-review"></dd>
+              </div>
+              <div>
+                <dt>完成日期</dt>
+                <dd><time id="completion-date"></time></dd>
+              </div>
+              <div>
+                <dt>必练题数</dt>
+                <dd id="completion-required"></dd>
+              </div>
+              <div>
+                <dt>跳过题数</dt>
+                <dd id="completion-skipped"></dd>
+              </div>
+              <div>
+                <dt>训练奖励</dt>
+                <dd id="completion-reward"></dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <div class="completion-actions">
+          <button
+            id="completion-confirm"
+            class="delivery-button practice-primary"
+            type="button"
+            hidden
+          >
+            确认完成训练
+          </button>
+          <button
+            id="completion-check"
+            class="delivery-button practice-primary"
+            type="button"
+            hidden
+          >
+            查看同步状态
+          </button>
+          <a id="completion-resume" class="delivery-button" href="/training" hidden>继续练习</a>
+          <a id="completion-home" class="delivery-button" href="/training">回到训练中心</a>
         </div>
       </section>
     </main>

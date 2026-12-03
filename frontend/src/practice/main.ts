@@ -7,8 +7,16 @@ import type { SessionInput } from "./api/sessions.ts";
 import { accessDenied, boundChild, PracticeError, practiceError } from "./api/transport.ts";
 import type { ChildBinding } from "./api/transport.ts";
 import { PracticeClock } from "./clock.ts";
+import { mountCompletion } from "./completion/main.ts";
 import { Exercise } from "./exercise.ts";
-import { feedbackPath, practiceHref, practiceKinds, practicePath } from "./routes.ts";
+import {
+  completionHref,
+  completionPath,
+  feedbackPath,
+  practiceHref,
+  practiceKinds,
+  practicePath,
+} from "./routes.ts";
 import type { PracticeKind } from "./routes.ts";
 import { attemptLabel, clearQuestion, ui, versionCard } from "./view.ts";
 import "./style.css";
@@ -19,11 +27,6 @@ const feedback = location.pathname === feedbackPath;
 const kind = (Object.keys(practiceKinds) as PracticeKind[]).find(
   (value) => practicePath(value) === location.pathname,
 );
-const title = feedback ? "发音反馈" : kind ? practiceKinds[kind].label : "训练练习";
-ui.title.textContent = title;
-document.title = `${title} · 声伴`;
-if (kind) ui.root.dataset.kind = kind;
-
 let expectedChild: ChildBinding | undefined;
 let exercise: Exercise | null = null;
 let restingSessionId: string | null = null;
@@ -60,7 +63,8 @@ function reset(): void {
     ui.catalog.hidden =
       true;
   ui.feedbackItem.textContent = ui.feedbackStatus.textContent = "";
-  ui.again.hidden = ui.feedbackNext.hidden = true;
+  ui.again.hidden = ui.feedbackNext.hidden = ui.feedbackFinish.hidden = true;
+  ui.feedbackFinish.href = "/training";
   ui.reasons.replaceChildren();
   ui.versions.replaceChildren();
   ui.catalogMessage.textContent = "";
@@ -171,6 +175,13 @@ async function showExercise(
   const session = reply.data;
   if (!matchesSession(session, binding))
     throw new PracticeError("练习会话与当前儿童、任务或课程不一致。", 400);
+  if (session.status === "completed") {
+    await boundChild(signal, child);
+    location.replace(completionHref(session.trainingSessionId));
+    return;
+  }
+  if (session.status === "cancelled")
+    throw new PracticeError("这次训练已取消，请返回训练中心。", 410);
 
   const attempts = await readAttempts(session, signal);
   const items = new Set(content.items.map((item) => item.itemId.toLowerCase()));
@@ -257,7 +268,7 @@ async function showFeedback(
     }),
   );
   ui.reasons.hidden = !attempt.reasons.length;
-  if (item && content?.dataOrigin === child.dataOrigin) {
+  if (session.status === "active" && item && content?.dataOrigin === child.dataOrigin) {
     const href = practiceHref(content.kind, { ...session, itemId: item.itemId });
     ui.back.href = ui.again.href = href;
     ui.back.setAttribute("aria-label", "返回本题");
@@ -266,6 +277,15 @@ async function showFeedback(
       ui.feedbackNext.href = practiceHref(content.kind, { ...session, itemId: next.itemId });
       ui.feedbackNext.hidden = false;
     }
+  }
+  if (session.status !== "cancelled") {
+    const completed = session.status === "completed";
+    ui.feedbackFinish.href = completionHref(
+      session.trainingSessionId,
+      completed ? undefined : item?.itemId,
+    );
+    ui.feedbackFinish.textContent = completed ? "查看训练总结" : "结束训练";
+    ui.feedbackFinish.hidden = false;
   }
   ui.status.hidden = true;
   ui.feedback.hidden = false;
@@ -288,6 +308,14 @@ async function load(pageSignal: AbortSignal): Promise<void> {
   }
 }
 
-const reload = reloadablePage(reset, load);
-ui.reload.addEventListener("click", reload);
-reload();
+if (location.pathname === completionPath) {
+  mountCompletion();
+} else {
+  const title = feedback ? "发音反馈" : kind ? practiceKinds[kind].label : "训练练习";
+  ui.title.textContent = title;
+  document.title = `${title} · 声伴`;
+  if (kind) ui.root.dataset.kind = kind;
+  const reload = reloadablePage(reset, load);
+  ui.reload.addEventListener("click", reload);
+  reload();
+}

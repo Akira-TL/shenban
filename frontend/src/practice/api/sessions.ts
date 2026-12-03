@@ -23,13 +23,16 @@ export interface SessionInput {
   readonly contentVersionId: string;
 }
 
-export interface TrainingSession extends SessionInput {
+export interface TrainingBinding extends SessionInput {
   readonly trainingSessionId: string;
+}
+
+export interface TrainingSession extends TrainingBinding {
   readonly startedAt: string;
   readonly activeIntervals: readonly ActiveInterval[];
   readonly effectiveDurationMs: number;
-  readonly status: "active";
-  readonly endedAt: null;
+  readonly status: "active" | "completed" | "cancelled";
+  readonly endedAt: string | null;
   readonly revision: number;
 }
 
@@ -82,8 +85,9 @@ function session(value: unknown): value is TrainingSession {
     isTimestamp(value.startedAt) &&
     isList(value.activeIntervals, interval) &&
     isRevision(value.effectiveDurationMs) &&
-    value.status === "active" &&
-    value.endedAt === null &&
+    ((value.status === "active" && value.endedAt === null) ||
+      (value.status === "completed" && isTimestamp(value.endedAt)) ||
+      (value.status === "cancelled" && nullable(value.endedAt, isTimestamp))) &&
     isRevision(value.revision)
   );
 }
@@ -139,7 +143,7 @@ export function matchesAttempt(value: TrainingAttempt, input: AttemptInput): boo
   return input.recordingId === null ? value.status === "invalid" : value.status !== "skipped";
 }
 
-function belongs(value: TrainingAttempt, target: TrainingSession): boolean {
+function belongs(value: TrainingAttempt, target: TrainingBinding): boolean {
   return sameId(value.trainingSessionId, target.trainingSessionId) && matchesSession(value, target);
 }
 
@@ -162,7 +166,7 @@ export async function readSession(trainingSessionId: string, signal: AbortSignal
   return reply;
 }
 
-export async function readAttempts(target: TrainingSession, signal: AbortSignal) {
+export async function readAttempts(target: TrainingBinding, signal: AbortSignal) {
   const path = `${root}/${target.trainingSessionId}/attempts`;
   const { data } = await request(path, 200, (value) => isList(value, attempt), signal);
   if (

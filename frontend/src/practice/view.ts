@@ -47,6 +47,7 @@ export const ui = {
   previous: control("practice-previous", HTMLButtonElement),
   next: control("practice-next", HTMLButtonElement),
   skip: control("practice-skip", HTMLButtonElement),
+  finish: control("practice-finish", HTMLButtonElement),
   rest: control("practice-rest", HTMLButtonElement),
   paused: control("practice-paused", HTMLElement),
   resume: control("practice-resume", HTMLButtonElement),
@@ -56,6 +57,7 @@ export const ui = {
   reasons: control("practice-feedback-reasons", HTMLUListElement),
   again: control("practice-feedback-again", HTMLAnchorElement),
   feedbackNext: control("practice-feedback-next", HTMLAnchorElement),
+  feedbackFinish: control("practice-feedback-finish", HTMLAnchorElement),
 };
 
 export function versionCard(kind: PracticeKind, version: ContentVersion): HTMLLIElement {

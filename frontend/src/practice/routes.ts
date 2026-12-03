@@ -7,6 +7,7 @@ export const practiceKinds = {
 
 export type PracticeKind = keyof typeof practiceKinds;
 export const feedbackPath = "/training/feedback";
+export const completionPath = "/training/complete";
 
 export function practiceKind(type: string, category: string): PracticeKind | null {
   if (type === "word") return "words";
@@ -47,4 +48,10 @@ export function practiceHref(kind: PracticeKind, target: PracticeLocation): stri
 
 export function feedbackHref(trainingSessionId: string, attemptId: string): string {
   return `${feedbackPath}?${new URLSearchParams({ trainingSessionId, attemptId })}`;
+}
+
+export function completionHref(trainingSessionId: string, itemId?: string): string {
+  const query = new URLSearchParams({ trainingSessionId });
+  if (itemId) query.set("itemId", itemId);
+  return `${completionPath}?${query}`;
 }

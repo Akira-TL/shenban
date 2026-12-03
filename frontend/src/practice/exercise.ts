@@ -12,7 +12,7 @@ import type {
 import { accessDenied, boundChild, PracticeError, practiceError } from "./api/transport.ts";
 import type { ChildBinding } from "./api/transport.ts";
 import type { PracticeClock } from "./clock.ts";
-import { practiceHref } from "./routes.ts";
+import { completionHref, practiceHref } from "./routes.ts";
 import { showAttempt, showQuestion, ui } from "./view.ts";
 
 interface ExerciseContext {
@@ -72,6 +72,7 @@ export class Exercise {
     listen(ui.previous, () => this.move(-1));
     listen(ui.next, () => this.move(1));
     listen(ui.skip, () => this.skip());
+    listen(ui.finish, () => this.finish());
     listen(ui.rest, () => this.rest());
     listen(ui.resume, () => this.resume());
     context.signal.addEventListener("abort", () => this.dispose(), { once: true });
@@ -178,6 +179,7 @@ export class Exercise {
     ui.previous.disabled = !canNavigate || position === 0;
     ui.next.disabled = !canNavigate || position + 1 >= this.context.content.items.length;
     ui.skip.disabled = !canNavigate || typeof crypto.randomUUID !== "function";
+    ui.finish.disabled = !canNavigate;
     for (const button of ui.choices.querySelectorAll("button")) button.disabled = !canNavigate;
   }
 
@@ -421,6 +423,13 @@ export class Exercise {
     const items = this.context.content.items;
     const item = items[items.indexOf(this.item) + step];
     if (item) this.select(item);
+  }
+
+  private finish(): void {
+    if (!this.canChangeItem) return;
+    const href = completionHref(this.context.session.trainingSessionId, this.item.itemId);
+    this.dispose();
+    location.assign(href);
   }
 
   private select(item: PracticeItem): void {

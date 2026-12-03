@@ -1,0 +1,151 @@
+.practice-finish {
+  width: 100%;
+}
+
+.practice-completion,
+.completion-summary,
+.completion-actions {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.completion-intro {
+  display: grid;
+  gap: 0.5rem;
+  text-align: center;
+}
+
+.completion-intro h2,
+.completion-intro p,
+.completion-details h3,
+.completion-details dl,
+.practice-completion dd,
+.completion-stats {
+  margin: 0;
+}
+
+.completion-intro h2 {
+  font-size: clamp(1.35rem, 6vw, 1.9rem);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.completion-intro p {
+  color: var(--delivery-muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.completion-hero {
+  position: relative;
+  display: grid;
+  min-height: 8.5rem;
+  max-height: 13rem;
+  place-items: center;
+  overflow: hidden;
+  margin-block-end: 0.15rem;
+  border-radius: 1rem;
+  background:
+    radial-gradient(ellipse at 51% 68%, #fff0b8 0%, transparent 53%),
+    linear-gradient(135deg, #cfefff, #e7e1ff 69%, #ffedf6);
+}
+
+.completion-hero img {
+  width: min(100%, 18rem);
+  max-height: 13rem;
+  object-fit: contain;
+}
+
+.completion-hero:not([hidden]) + h2 {
+  color: #925715;
+}
+
+.completion-confetti {
+  position: absolute;
+  top: 36%;
+  left: calc(50% - 0.2rem);
+  display: none;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 0.15rem;
+  box-shadow:
+    -5rem -0.8rem #2195b3,
+    -4.5rem 2.4rem #b56bc9,
+    -3rem -2rem #d9746b,
+    5rem 0.9rem #5a67cd,
+    3.9rem -1.8rem #c47e18,
+    4.4rem 3.2rem #248b84;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .completion-hero[data-celebrate="true"] .completion-confetti {
+    display: block;
+    animation: completion-confetti 800ms ease-out both;
+  }
+}
+
+@keyframes completion-confetti {
+  0% {
+    opacity: 0;
+    transform: translateY(1.1rem) scale(0.8) rotate(-10deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-1rem) scale(1.45) rotate(12deg);
+  }
+}
+
+.completion-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+  gap: 0.5rem;
+  text-align: center;
+}
+
+.completion-stats > div {
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+  padding-inline: 0.45rem;
+  border-radius: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.completion-stats dt,
+.completion-details dt {
+  color: var(--delivery-muted);
+}
+
+.completion-stats dd {
+  grid-row: 1;
+  color: var(--practice-accent);
+  font-size: clamp(1.12rem, 4.2vw, 1.4rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.completion-details dl {
+  display: grid;
+  gap: 0.35rem;
+  margin-block-start: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.completion-details dl > div:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.15rem 0.5rem;
+}
+
+.completion-details dd {
+  font-weight: 640;
+}
+
+.completion-actions .delivery-button {
+  border-radius: 2rem;
+}
