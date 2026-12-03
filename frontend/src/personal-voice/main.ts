@@ -1,3 +1,4 @@
+import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { readWorkspace, VoiceError } from "./api.ts";
 import { WorkspaceError } from "../child-workspace/session.ts";
@@ -105,6 +106,12 @@ async function start(): Promise<void> {
         : pageName === "review" && collectionId
           ? link("capture", { collectionId, itemId: itemId ?? undefined })
           : link("intro");
+    watchOfflineInvalidation((id) => {
+      if (inactive || (id !== null && id.toLowerCase() !== workspace.childId.toLowerCase())) return;
+      locked("会话或个人声线合成用途已变化，请重新核对。");
+      back.href = origin;
+      data.append(anchor("打开声音选择", link("selection")));
+    }, "voice_synthesis");
     if (typeof BroadcastChannel !== "undefined") {
       const channel = new BroadcastChannel("shenban.child-context");
       channel.onmessage = (event: MessageEvent<unknown>) => {

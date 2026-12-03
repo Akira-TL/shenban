@@ -31,7 +31,8 @@ export { ConsentError } from "./http.ts";
 
 function notifyRevocation(childId: string, purpose: ConsentPurpose): void {
   if (purpose === "service") publishOfflineInvalidation(childId);
-  else if (purpose === "recognition_adaptation") publishOfflineInvalidation(childId, purpose);
+  else if (purpose === "recognition_adaptation" || purpose === "voice_synthesis")
+    publishOfflineInvalidation(childId, purpose);
 }
 
 function identifier(value: string): string {
