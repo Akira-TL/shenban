@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f8ff" />
+    <title>设备管理 · 声伴</title>
+  </head>
+  <body>
+    <main class="device-page">
+      <header class="device-header">
+        <a class="device-back" href="/device-search" id="device-back" aria-label="返回搜索与连接"
+          ><i class="ph ph-caret-left" aria-hidden="true"></i
+        ></a>
+        <h1>设备管理</h1>
+      </header>
+      <section
+        class="device-card device-summary"
+        id="binding-summary"
+        hidden
+        aria-labelledby="binding-title"
+      >
+        <div class="device-mark" aria-hidden="true"><i class="ph ph-bluetooth-connected"></i></div>
+        <div>
+          <p class="device-kicker" id="binding-child"></p>
+          <h2 id="binding-title"></h2>
+          <p id="binding-connection" class="device-connection"></p>
+          <p id="binding-telemetry"></p>
+        </div>
+      </section>
+      <section class="device-inline-feedback">
+        <p id="binding-message" role="status" aria-live="polite">正在核对设备与当前儿童…</p>
+        <div class="device-actions">
+          <button class="device-button" type="button" id="binding-reload" hidden>重新读取</button>
+          <a class="device-button" href="/device-search" id="binding-reconnect" hidden>重新连接</a>
+          <a class="device-button" id="binding-sign-in" href="/account?next=/children" hidden
+            >验证监护会话</a
+          >
+        </div>
+      </section>
+      <section class="device-section" id="controls-section" aria-labelledby="control-title" hidden>
+        <h2 id="control-title">设备设置</h2>
+        <div class="device-card device-controls">
+          <label class="device-control" id="volume-row" hidden>
+            <span>音量 <output for="device-volume" id="volume-readout"></output></span>
+            <input id="device-volume" type="range" disabled />
+          </label>
+          <label class="device-control" id="noise-row" hidden>
+            <span>降噪 <span class="device-parameter" id="noise-readout"></span></span>
+            <input id="device-noise" type="checkbox" role="switch" disabled aria-label="降噪" />
+          </label>
+          <label class="device-control" id="latency-row" hidden>
+            <span>低延迟 <span class="device-parameter" id="latency-readout"></span></span>
+            <input id="device-latency" type="checkbox" role="switch" disabled aria-label="低延迟" />
+          </label>
+        </div>
+      </section>
+      <section
+        class="device-section device-stack"
+        id="binding-details"
+        hidden
+        aria-label="设备版本与维护"
+      >
+        <details class="device-card device-detail">
+          <summary>设备信息</summary>
+          <dl id="device-information"></dl>
+        </details>
+        <details class="device-card device-detail" id="firmware-panel">
+          <summary>固件更新</summary>
+          <p id="firmware-current"></p>
+          <label class="firmware-picker" id="firmware-picker" hidden
+            >已批准版本<select id="firmware-target"></select
+          ></label>
+          <p id="firmware-note"></p>
+          <button class="device-button primary" id="firmware-upgrade" type="button" hidden>
+            准备升级
+          </button>
+        </details>
+        <button class="device-button device-danger" id="binding-unbind" type="button" hidden>
+          解绑设备
+        </button>
+      </section>
+      <section
+        class="device-card device-operation"
+        id="operation-card"
+        aria-labelledby="operation-title"
+        hidden
+      >
+        <h2 id="operation-title">设备操作</h2>
+        <p id="operation-message" role="status" aria-live="polite"></p>
+        <progress
+          id="operation-progress"
+          max="100"
+          aria-label="设备报告的实际进度"
+          hidden
+        ></progress>
+        <p id="recovery-instructions" hidden></p>
+        <div class="device-actions">
+          <button class="device-button" id="operation-read" type="button" hidden>
+            核对操作结果
+          </button>
+          <button class="device-button primary" id="firmware-recover" type="button" hidden>
+            按批准方案恢复
+          </button>
+        </div>
+      </section>
+    </main>
+    <dialog
+      id="guardian-dialog"
+      class="device-dialog"
+      aria-labelledby="guardian-title"
+      aria-describedby="guardian-description"
+    >
+      <form id="guardian-form">
+        <h2 id="guardian-title"></h2>
+        <p id="guardian-description"></p>
+        <label class="device-proof"
+          >监护人一次性核验凭证<input
+            id="guardian-credential"
+            type="password"
+            autocomplete="off"
+            required
+            maxlength="4096"
+        /></label>
+        <p id="guardian-error" role="status"></p>
+        <div class="device-actions">
+          <button class="device-button" id="guardian-cancel" type="button" autofocus>取消</button>
+          <button class="device-button primary" id="guardian-confirm" type="submit">
+            核验并提交
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/devices/manage.ts"></script>
+  </body>
+</html>

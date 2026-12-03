@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f8ff" />
+    <title>搜索与连接设备 · 声伴</title>
+  </head>
+  <body>
+    <main class="device-page">
+      <header class="device-header">
+        <a class="device-back" href="/companion" id="device-back" aria-label="返回"
+          ><i class="ph ph-caret-left" aria-hidden="true"></i
+        ></a>
+        <h1>搜索与连接设备</h1>
+      </header>
+      <label id="child-picker" class="device-picker" hidden
+        >当前儿童<select id="device-child"></select
+      ></label>
+      <section class="device-search-hero" aria-labelledby="scan-heading">
+        <div class="device-emblem" aria-hidden="true"><i class="ph ph-bluetooth"></i></div>
+        <h2 id="scan-heading">搜索附近的声伴设备</h2>
+        <p id="search-message" role="status" aria-live="polite">正在核对设备接入条件…</p>
+        <div class="device-actions">
+          <button class="device-button primary" type="button" id="scan-start" hidden>
+            开始搜索
+          </button>
+          <button class="device-button" type="button" id="scan-stop" hidden>停止搜索</button>
+          <button class="device-button" type="button" id="search-reload" hidden>重新读取</button>
+          <a class="device-button" id="search-sign-in" href="/account?next=/children" hidden
+            >验证监护会话</a
+          >
+        </div>
+      </section>
+      <section
+        class="device-section"
+        id="candidate-section"
+        aria-labelledby="candidate-heading"
+        hidden
+      >
+        <h2 id="candidate-heading">附近设备</h2>
+        <ul id="candidate-list" class="device-list"></ul>
+      </section>
+      <section class="device-section" id="saved-section" aria-labelledby="saved-heading" hidden>
+        <h2 id="saved-heading">已绑定设备</h2>
+        <ul id="saved-list" class="device-list"></ul>
+      </section>
+      <div class="device-footer">
+        <a class="device-button" href="/companion" id="skip-device">暂不连接</a>
+      </div>
+    </main>
+    <dialog
+      id="pair-dialog"
+      class="device-dialog"
+      aria-labelledby="pair-title"
+      aria-describedby="pair-message"
+    >
+      <h2 id="pair-title">确认要连接的设备</h2>
+      <p class="device-dialog-target" id="pair-target"></p>
+      <p id="pair-message" role="status" aria-live="polite"></p>
+      <div class="device-actions">
+        <button class="device-button" type="button" id="pair-cancel" autofocus>取消配对</button>
+        <button class="device-button primary" type="button" id="pair-action">开始配对</button>
+      </div>
+    </dialog>
+    <script type="module" src="/src/devices/search.ts"></script>
+  </body>
+</html>

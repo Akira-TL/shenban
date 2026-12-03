@@ -41,6 +41,10 @@ export default defineConfig({
         personalVoiceSelection: fileURLToPath(
           new URL("./pages/personal-voice-selection/index.html", import.meta.url),
         ),
+        deviceSearch: fileURLToPath(new URL("./pages/device-search/index.html", import.meta.url)),
+        deviceManagement: fileURLToPath(
+          new URL("./pages/device-management/index.html", import.meta.url),
+        ),
         parentMessages: fileURLToPath(
           new URL("./pages/parent-messages/index.html", import.meta.url),
         ),

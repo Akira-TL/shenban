@@ -134,6 +134,14 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             raise HTTPException(status_code=503, detail="个人声线页面尚未构建，请先运行前端构建")
         return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
 
+    @app.get("/device-search", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/device-management", response_class=HTMLResponse, include_in_schema=False)
+    def device_page(request: Request) -> Response:
+        document = directory / "pages" / request.url.path.removeprefix("/") / "index.html"
+        if not document.is_file():
+            raise HTTPException(status_code=503, detail="设备页面尚未构建，请先运行前端构建")
+        return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
+
     @app.get("/parent/messages", response_class=HTMLResponse, include_in_schema=False)
     def parent_messages() -> Response:
         document = directory / "pages" / "parent-messages" / "index.html"

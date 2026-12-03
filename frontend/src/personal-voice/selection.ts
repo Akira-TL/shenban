@@ -91,6 +91,11 @@ export async function renderSelection(page: Page): Promise<void> {
     true,
   );
   save.disabled = !selected;
+  const deviceSelection = new URLSearchParams({
+    childId: page.workspace.childId,
+    from: "voice-selection",
+    source: page.origin.startsWith("/?") ? "C01" : "F01",
+  });
   actions.append(
     save,
     action("取消本次选择", () => {
@@ -99,6 +104,7 @@ export async function renderSelection(page: Page): Promise<void> {
       page.status.textContent = "";
     }),
     action("停止试听", () => page.audio.stop()),
+    anchor("连接外接设备", `/device-search?${deviceSelection}`),
     anchor("稍后设置设备", page.origin),
   );
   page.data.append(choices, audioState(page), actions);
