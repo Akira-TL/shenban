@@ -74,6 +74,7 @@ class VoiceErasureTarget(FrozenModel):
 class VoiceErasurePlan(FrozenModel):
     targets: tuple[VoiceErasureTarget, ...] = ()
     sample_ids: tuple[UUID, ...] = ()
+    reuse_ids: tuple[UUID, ...] = Field(default=(), exclude_if=lambda value: not value)
 
 
 class PreviewRequest(FrozenModel):

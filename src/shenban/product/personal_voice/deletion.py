@@ -328,6 +328,9 @@ def disposition(connection: sqlite3.Connection, job_id: str) -> VoiceDisposition
 
 
 def whole_child_cleanup(connection: sqlite3.Connection, child: str) -> None:
+    for table in ("product_voice_reuse_operations", "product_voice_sample_reuses"):
+        if has_table(connection, table):
+            connection.execute(f"DELETE FROM {table} WHERE child_id=?", (child,))
     if not has_table(connection, "product_voice_profiles"):
         return
     if connection.execute("SELECT 1 FROM product_voice_jobs WHERE child_id=? LIMIT 1", (child,)).fetchone() is not None:

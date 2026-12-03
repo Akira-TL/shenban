@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from datetime import datetime
 from uuid import UUID, uuid4
@@ -68,9 +69,19 @@ def prepare(
         known = {target.voice_job_id for target, _ in proofs}
         selected = tuple(target for target in legacy.targets if target.voice_job_id not in known)
         selected += tuple(target for target, _ in proofs)
+        reuse_ids = legacy.reuse_ids
     else:
         selected = scope.voice_plan.targets
+        reuse_ids = scope.voice_plan.reuse_ids
     voice_erasure.register(connection, identifier, scope.child_id, selected, now)
+    if reuse_ids:
+        values = json.dumps(tuple(map(str, reuse_ids)))
+        for table in ("product_voice_reuse_operations", "product_voice_sample_reuses"):
+            if voice_erasure.has_table(connection, table):
+                connection.execute(
+                    f"DELETE FROM {table} WHERE child_id=? AND reuse_id IN (SELECT value FROM json_each(?))",
+                    (str(scope.child_id), values),
+                )
     for target, proof in proofs:
         if target not in selected:
             raise voice_erasure.unavailable()

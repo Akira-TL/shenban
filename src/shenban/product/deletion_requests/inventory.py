@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from uuid import UUID
 
@@ -9,7 +10,7 @@ from shenban.product.deletion_requests.models import (
     PreviewRequest,
     VoiceErasurePlan,
 )
-from shenban.product.personal_voice.deletion import find_targets
+from shenban.product.personal_voice.deletion import find_targets, has_table
 
 TARGETS = """
 WITH requested(child_id, whole_child, raw_audio, expressions, recognition, voice) AS (VALUES(?,?,?,?,?,?)),
@@ -155,7 +156,16 @@ def voice_plan(
             parameters,
         )
         samples = tuple(UUID(row[0]) for row in rows)
-    return VoiceErasurePlan(targets=targets, sample_ids=samples)
+    reuses: tuple[UUID, ...] = ()
+    all_reuses = request.whole_child or request.includes_voice_samples
+    if (all_reuses or recordings) and has_table(connection, "product_voice_sample_reuses"):
+        reused = connection.execute(
+            "SELECT reuse_id FROM product_voice_sample_reuses WHERE child_id=? "
+            "AND (? OR recording_id IN (SELECT value FROM json_each(?))) ORDER BY reuse_id",
+            (str(request.child_id), all_reuses, json.dumps(sorted(recordings))),
+        )
+        reuses = tuple(UUID(row[0]) for row in reused)
+    return VoiceErasurePlan(targets=targets, sample_ids=samples, reuse_ids=reuses)
 
 
 def plan_versions(connection: sqlite3.Connection, child_id: str) -> tuple[tuple[str, int], ...]:
@@ -188,10 +198,12 @@ def impact_summary(
         expected_zero.update(("recognition_samples", "adaptation_jobs", "recognition_model_references"))
     if voice:
         expected_zero.add("voice_samples")
+    voice_scope = voices if voices is not None else voice_plan(connection, request)
+    extra_voice_samples = len(voice_scope.reuse_ids)
     inventory = tuple(
-        ImpactEntry(resource=resource, count=count)
+        ImpactEntry(resource=resource, count=count + (extra_voice_samples if resource == "voice_samples" else 0))
         for resource, count in rows
-        if count or whole_child or resource in expected_zero
+        if count or whole_child or resource in expected_zero or (resource == "voice_samples" and extra_voice_samples)
     )
     if whole_child:
         inventory += (
@@ -203,7 +215,6 @@ def impact_summary(
     plans = plan_versions(connection, child_id) if whole_child else ()
     if plans:
         inventory += (ImpactEntry(resource="training_plan_versions", count=len(plans)),)
-    voice_scope = voices if voices is not None else voice_plan(connection, request)
     if "voice_profiles" in request.resource_types or voice_scope.targets:
         inventory += (
             ImpactEntry(resource="voice_model_jobs", count=len(voice_scope.targets)),
