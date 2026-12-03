@@ -215,7 +215,11 @@ class Workspace {
     retry.hidden = false;
   }
 
-  private change(childId: string | null, orgId: string | null): void {
+  private change(
+    childId: string | null,
+    orgId: string | null,
+    versionId: string | null = null,
+  ): void {
     if (
       this.pending ||
       (this.editor.dirty && !window.confirm("切换后会放弃当前未保存的修改。继续吗？"))
@@ -224,7 +228,7 @@ class Workspace {
       organization.value = this.scope?.organizationId ?? parameter("orgId") ?? "";
       return;
     }
-    this.locationFor(childId, orgId);
+    this.locationFor(childId, orgId, versionId);
     void this.load();
   }
 
@@ -361,7 +365,8 @@ class Workspace {
     const canDerive =
       !copy && editable && selected !== null && !plans.some((plan) => plan.status === "draft");
     const showCurrent = mode === "guardian" && selected !== null && selected.status !== "draft";
-    versionRegion.hidden = plans.length <= 1 && !canDerive && !showCurrent;
+    versionRegion.hidden =
+      plans.length <= 1 && !canDerive && !showCurrent && !selected?.derivedFrom;
     versionPicker.replaceChildren(
       ...plans.map((plan) => new Option(planLabel(plan), plan.planVersionId)),
     );
@@ -378,6 +383,27 @@ class Workspace {
       : selected
         ? `最近保存者角色 · ${source}`
         : "";
+    if (!copy && selected?.derivedFrom) {
+      const origin = plans.find(
+        (plan) =>
+          plan.version > 0 &&
+          plan.planVersionId === selected.derivedFrom &&
+          plan.childId === context.childId,
+      );
+      const scope = this.scope;
+      if (origin && scope) {
+        const inspect = document.createElement("button");
+        inspect.type = "button";
+        inspect.className = "plan-button";
+        inspect.textContent = `查看来源第 ${origin.version} 版`;
+        inspect.addEventListener("click", () =>
+          this.change(scope.childId, scope.organizationId, origin.planVersionId),
+        );
+        versionDetail.append(" ", inspect);
+      } else {
+        versionDetail.append(" · 来源版本暂不可查看");
+      }
+    }
     if (versionRegion.hidden && selected) scopeNote.textContent = `最近保存 · ${source}`;
     else scopeNote.textContent = context.canEdit ? "可编辑草稿" : "当前权限可查看计划";
   }
