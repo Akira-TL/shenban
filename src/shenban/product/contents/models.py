@@ -108,6 +108,9 @@ class CompletionPolicy(ApiModel):
     required_item_ids: tuple[UUID, ...]
     skippable_item_ids: tuple[UUID, ...]
     condition: Text
+    evidence: Literal["validated_attempt", "processed_recording"] | None = Field(
+        default=None, exclude_if=lambda evidence: evidence is None
+    )
 
 
 class VersionFields(ApiModel):

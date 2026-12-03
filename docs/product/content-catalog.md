@@ -41,6 +41,8 @@ scripts/product/content-catalog.sh withdraw "$VERSION_ID" --by "$OPERATOR_ID" --
 
 训练课程须随版本提供 `completionPolicy`，含 `completionPolicyId`、`requiredItemIds`、`skippableItemIds`、内容方给出的 `condition`。两组标识无重复且覆盖本版本训练单元。情景或绘本可不提供该规则。分类、文字、规则或媒体变化时都要创建新版本。系统可检查声明与媒体的对应关系，具体发音、语义与图像是否适于儿童仍需在原专业审核中核实。
 
+`completionPolicy.evidence` 可随课程版本明确声明。省略时沿用 `validated_attempt` 的证据要求。若专业审核批准以处理成功的准确题目录音作为完成证据，清单须写入 `processed_recording`。该字段随正文进入内容摘要和上架审核范围。改变证据条件时必须新建版本并重新审核，既有内容及其许可保持原样。
+
 ## 应用接口
 
 三个读取入口使用当前会话 Cookie。内容目录独立于儿童档案和训练记录。
