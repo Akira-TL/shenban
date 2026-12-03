@@ -2,9 +2,9 @@ import sqlite3
 from typing import Literal
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, StrictInt
+from pydantic import AwareDatetime, Field, StrictInt
 
-from shenban.product.assessment_scales.models import ScaleApproval, ScaleScoring
+from shenban.product.assessment_scales.models import CapabilityMetric, ScaleApproval, ScaleScoring
 from shenban.product.assessments import repository
 from shenban.product.assessments.answers import require_in_progress, required_answer
 from shenban.product.assessments.models import Assessment, AssessmentAnswer, Revision
@@ -49,6 +49,10 @@ class ScoreSummary(ApiModel):
     sample_count: Revision
 
 
+class CapabilityScore(ScoreSummary):
+    metric: CapabilityMetric
+
+
 class CompletionEvidence(ApiModel):
     assessment_id: UUID
     child_id: UUID
@@ -59,6 +63,41 @@ class CompletionEvidence(ApiModel):
     completed_at: AwareDatetime
     answers: tuple[AssessmentAnswer, ...]
     scores: ScoreSummary | None
+    capability_scores: tuple[CapabilityScore, ...] = Field(default=(), exclude_if=lambda scores: not scores)
+
+
+def summarize(scores: list[int], method: Literal["sum", "mean"]) -> ScoreSummary:
+    return ScoreSummary(
+        method=method,
+        numerator=sum(scores),
+        denominator=len(scores) if method == "mean" else 1,
+        sample_count=len(scores),
+    )
+
+
+def capability_scores(answers: tuple[AssessmentAnswer, ...], approval: ScaleApproval) -> tuple[CapabilityScore, ...]:
+    scoring = approval.scale.scoring
+    if scoring is None or not scoring.capabilities:
+        return ()
+    values = {answer.question_id: answer.score for answer in answers if answer.score is not None}
+    results: list[CapabilityScore] = []
+    for rule in scoring.capabilities:
+        scores = [values[question_id] for question_id in rule.question_ids if question_id in values]
+        if len(scores) < rule.minimum_sample_count or (
+            rule.aggregation.missing_optional == "reject" and len(scores) != len(rule.question_ids)
+        ):
+            continue
+        result = summarize(scores, rule.aggregation.method)
+        results.append(
+            CapabilityScore(
+                metric=rule.metric,
+                method=result.method,
+                numerator=result.numerator,
+                denominator=result.denominator,
+                sample_count=result.sample_count,
+            )
+        )
+    return tuple(results)
 
 
 def aggregate(answers: tuple[AssessmentAnswer, ...], approval: ScaleApproval) -> ScoreSummary | None:
@@ -84,12 +123,7 @@ def calculate(answers: tuple[AssessmentAnswer, ...], question_count: int, rule: 
         raise ProductError(422, "ASSESSMENT_INCOMPLETE", "有效评分尚未达到该量表批准的汇总条件")
     if any(not rule.min_score <= score <= rule.max_score for score in scores):
         raise ProductError(422, "ASSESSMENT_INCOMPLETE", "现有作答的评分超出当前量表批准的范围")
-    return ScoreSummary(
-        method=aggregation.method,
-        numerator=sum(scores),
-        denominator=len(scores) if aggregation.method == "mean" else 1,
-        sample_count=len(scores),
-    )
+    return summarize(scores, aggregation.method)
 
 
 def check_complete(task: Assessment, approval: ScaleApproval, answers: tuple[AssessmentAnswer, ...]) -> None:
@@ -173,6 +207,7 @@ def complete_assessment(
             completed_at=therapist.now,
             answers=assessed,
             scores=summary,
+            capability_scores=capability_scores(assessed, approval),
         )
         conn.execute(
             "INSERT INTO product_assessment_completions (assessment_id,completed_by,completed_at,evidence_json) "
