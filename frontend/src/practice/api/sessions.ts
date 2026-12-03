@@ -29,6 +29,7 @@ export interface TrainingBinding extends SessionInput {
 
 export interface TrainingSession extends TrainingBinding {
   readonly startedAt: string;
+  readonly practiceDeadlineAt?: string | null;
   readonly activeIntervals: readonly ActiveInterval[];
   readonly effectiveDurationMs: number;
   readonly status: "active" | "completed" | "cancelled";
@@ -85,6 +86,7 @@ function session(value: unknown): value is TrainingSession {
     nullable(value.taskInstanceId, isUuid) &&
     isUuid(value.contentVersionId) &&
     isTimestamp(value.startedAt) &&
+    (value.practiceDeadlineAt === undefined || nullable(value.practiceDeadlineAt, isTimestamp)) &&
     isList(value.activeIntervals, interval) &&
     isRevision(value.effectiveDurationMs) &&
     ((value.status === "active" && value.endedAt === null) ||

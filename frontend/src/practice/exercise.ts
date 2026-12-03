@@ -17,13 +17,20 @@ import {
   type ChildBinding,
 } from "./api/transport.ts";
 import type { PracticeClock } from "./clock.ts";
+import { trainingLimitMessage, type PracticeDeadline } from "./deadline.ts";
+import { Demonstration } from "./interactions/demonstration.ts";
 import { PracticeDialog } from "./interactions/dialog.ts";
-import { renderExercise, showWordSelection } from "./interactions/exercise-view.ts";
+import {
+  renderExercise,
+  showRecordingRecovery,
+  showWordSelection,
+} from "./interactions/exercise-view.ts";
+import { PracticeRestReminder } from "./interactions/rest-reminder.ts";
 import { completionHref, feedbackHref, isArticulation, practiceHref } from "./routes.ts";
 import { ScenarioEditor, type ScenarioRecording } from "./scenario-editor.ts";
 import type { ScenarioDrafts } from "./scenarios/offline-cache.ts";
 import { SentenceEditor } from "./sentence-editor.ts";
-import { audioVolume, currentPreferences, type TrainingPreferences } from "./settings.ts";
+import { audioVolume, currentPreferences } from "./settings.ts";
 import { showAttempt, showQuestion, ui, type ScenarioIllustrationLoader } from "./view.ts";
 
 interface ExerciseContext {
@@ -33,6 +40,7 @@ interface ExerciseContext {
   readonly attempts: readonly TrainingAttempt[];
   readonly signal: AbortSignal;
   readonly clock: PracticeClock;
+  readonly deadline?: PracticeDeadline;
   readonly paused: boolean;
   readonly failAccess: (error: unknown) => void;
   readonly pending?: PendingAttempt;
@@ -57,18 +65,13 @@ interface CaptureAttempt {
   submitWhenReady: boolean;
 }
 
-interface Demonstration {
-  readonly audio: HTMLAudioElement;
-  readonly rate: number;
-  playing: boolean;
-}
-
 export class Exercise {
   private readonly receipts: Map<string, TrainingAttempt>;
   private readonly sentence: SentenceEditor;
   private readonly scenario: ScenarioEditor;
   private readonly dialog: PracticeDialog | null;
-  private readonly preferences: TrainingPreferences | null;
+  private readonly reminder: PracticeRestReminder | null;
+  private readonly stopWatchingDeadline: (() => void) | undefined;
   private item: PracticeItem;
   private clip: CaptureAttempt | null = null;
   private demo: Demonstration | null = null;
@@ -77,14 +80,11 @@ export class Exercise {
   private heldPointer: number | null = null;
   private paused: boolean;
   private disposed = false;
+  private limitApplied = false;
   private message = "";
   private unavailableDemo = false;
   private demoCompleted = false;
   private nextAfterFeedback: string | undefined;
-  private reminderBase = 0;
-  private reminderDue = false;
-  private reminderTimer: ReturnType<typeof setTimeout> | undefined;
-  private demoTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly context: ExerciseContext,
@@ -93,7 +93,15 @@ export class Exercise {
     this.item = item;
     this.paused = context.paused;
     this.dialog = isArticulation(context.content.kind) ? new PracticeDialog(context.signal) : null;
-    this.preferences = this.dialog ? currentPreferences(context.child) : null;
+    const preferences = this.dialog ? currentPreferences(context.child) : null;
+    this.reminder = preferences?.remind
+      ? new PracticeRestReminder(
+          context.clock,
+          preferences.minutes,
+          () => this.canPractice,
+          () => this.render(),
+        )
+      : null;
     if (this.dialog && context.pending && sameId(context.pending.input.itemId, item.itemId)) {
       this.pending = context.pending.input;
       this.nextAfterFeedback = context.pending.nextItemId;
@@ -151,6 +159,9 @@ export class Exercise {
     listen(ui.resume, () => this.resume());
     context.signal.addEventListener("abort", () => this.dispose(), { once: true });
     this.showItem();
+    this.stopWatchingDeadline = context.deadline?.watch(context.signal, ui.exercise, () =>
+      this.reachLimit(),
+    );
   }
 
   get restingSessionId(): string | null {
@@ -173,12 +184,22 @@ export class Exercise {
     return !this.disposed && !this.context.signal.aborted && !this.paused && !document.hidden;
   }
 
+  private get deadlineReached(): boolean {
+    return this.limitApplied || this.context.deadline?.reached === true;
+  }
+
+  private get canPractice(): boolean {
+    return this.usable && !this.deadlineReached;
+  }
+
   private get clipBusy(): boolean {
     return this.clip?.flow.phase === "checking" || this.clip?.flow.needsConfirmation === true;
   }
 
   private get canChangeItem(): boolean {
-    return this.usable && this.clip?.flow.phase !== "recording" && !this.clipBusy && !this.pending;
+    return (
+      this.canPractice && this.clip?.flow.phase !== "recording" && !this.clipBusy && !this.pending
+    );
   }
 
   private get canChooseItem(): boolean {
@@ -186,7 +207,7 @@ export class Exercise {
     return (
       this.canChangeItem ||
       (this.context.content.kind === "syllables" &&
-        this.usable &&
+        this.canPractice &&
         !this.pending &&
         (phase === "recording" || phase === "review"))
     );
@@ -194,7 +215,7 @@ export class Exercise {
 
   private get canRecord(): boolean {
     return (
-      this.usable &&
+      this.canPractice &&
       !this.pending &&
       !this.demo &&
       !this.sentence.playing &&
@@ -209,7 +230,9 @@ export class Exercise {
 
   private get canSubmitEmpty(): boolean {
     const clip = this.clip;
-    return !!clip?.finished && clip.flow.phase === "interrupted" && !this.pending;
+    return (
+      this.canPractice && !!clip?.finished && clip.flow.phase === "interrupted" && !this.pending
+    );
   }
 
   private showItem(): void {
@@ -234,16 +257,20 @@ export class Exercise {
 
   private render(): void {
     if (this.disposed || this.context.signal.aborted) return;
+    if (!this.limitApplied && this.deadlineReached) {
+      this.reachLimit();
+      return;
+    }
     const flow = this.clip?.flow;
     const recording = flow?.phase === "recording";
     const canNavigate = this.canChangeItem;
     const active =
-      this.usable &&
+      this.canPractice &&
       !this.pending &&
       this.clip?.intervals == null &&
       (canNavigate || flow?.phase === "review" || recording);
     this.context.clock.setActive(active);
-    this.reminder(active);
+    this.reminder?.update(active);
     renderExercise({
       content: this.context.content,
       item: this.item,
@@ -256,6 +283,7 @@ export class Exercise {
       mediaPending: this.clip?.intervals != null,
       saving: this.saving,
       usable: this.usable,
+      deadlineReached: this.limitApplied,
       holding: this.heldPointer !== null,
       canRecord: this.canRecord,
       canSubmitEmpty: this.canSubmitEmpty,
@@ -265,22 +293,42 @@ export class Exercise {
       demoCompleted: this.demoCompleted,
       unavailableDemo: this.unavailableDemo,
       message: this.message,
+      reminder: this.limitApplied
+        ? (this.context.deadline?.notice ?? trainingLimitMessage)
+        : (this.reminder?.message ?? ""),
     });
     this.sentence.update(canNavigate && !recording);
     this.scenario.update(canNavigate && !recording);
   }
 
+  private reachLimit(): void {
+    if (this.limitApplied || this.disposed || this.context.signal.aborted) return;
+    this.limitApplied = true;
+    this.stopWatchingDeadline?.();
+    const restoreFocus = this.paused || this.dialog?.opened;
+    const focused = document.activeElement;
+    this.paused = false;
+    const pointer = this.heldPointer;
+    this.heldPointer = null;
+    if (pointer !== null && ui.hold.hasPointerCapture(pointer))
+      ui.hold.releasePointerCapture(pointer);
+    this.dialog?.close();
+    this.stopDemo();
+    if (this.clip?.intervals == null) this.stopCapture();
+    this.render();
+    if (
+      !document.hidden &&
+      (restoreFocus || (focused instanceof HTMLButtonElement && focused.disabled))
+    )
+      ui.finish.focus();
+  }
+
   private stopDemo(): void {
     this.sentence.stop();
     this.scenario.stopPlayback();
-    const audio = this.demo?.audio;
+    const demo = this.demo;
     this.demo = null;
-    clearTimeout(this.demoTimer);
-    if (audio) {
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
-    }
+    demo?.stop();
   }
 
   private playDemo(rate: number): void {
@@ -289,40 +337,22 @@ export class Exercise {
     this.stopDemo();
     this.message = "";
     if (restart) {
-      const audio = new Audio();
-      const demo: Demonstration = { audio, rate, playing: false };
+      const demo = new Demonstration(
+        rate,
+        () => this.render(),
+        (result) => {
+          if (this.demo !== demo) return;
+          this.unavailableDemo = result === "failed";
+          if (result === "completed") this.demoCompleted = true;
+          if (this.unavailableDemo && this.dialog)
+            this.message = "本题示范暂时无法播放。可以再听一次、休息或跳过本题。";
+          this.stopDemo();
+          this.render();
+        },
+      );
       this.demo = demo;
       this.unavailableDemo = false;
-      const finish = (failed = false, completed = false) => {
-        if (this.demo !== demo) return;
-        this.unavailableDemo = failed;
-        if (completed) this.demoCompleted = true;
-        if (failed && this.dialog)
-          this.message = "本题示范暂时无法播放。可以再听一次、休息或跳过本题。";
-        this.stopDemo();
-        this.render();
-      };
-      audio.addEventListener("playing", () => {
-        if (this.demo !== demo) return;
-        clearTimeout(this.demoTimer);
-        demo.playing = true;
-        this.render();
-      });
-      audio.addEventListener("ended", () => finish(false, true));
-      audio.addEventListener("pause", () => finish());
-      audio.addEventListener("error", () => finish(true));
-      if (this.dialog) {
-        const wait = () => {
-          clearTimeout(this.demoTimer);
-          this.demoTimer = setTimeout(() => finish(true), 12_000);
-        };
-        audio.addEventListener("waiting", wait);
-        wait();
-      }
-      audio.src = this.item.audioUrl;
-      audio.playbackRate = rate;
-      if (this.dialog) audio.volume = audioVolume(this.context.child);
-      void audio.play().catch(() => finish(true));
+      demo.play(this.item.audioUrl, this.dialog ? audioVolume(this.context.child) : undefined);
     }
     this.render();
   }
@@ -337,6 +367,7 @@ export class Exercise {
 
   private releaseHold(event: PointerEvent, interrupted = false): void {
     if (event.pointerId !== this.heldPointer) return;
+    if (this.deadlineReached) return this.reachLimit();
     this.heldPointer = null;
     const flow = this.clip?.flow;
     if (!interrupted && this.usable && flow?.phase === "recording") {
@@ -348,6 +379,7 @@ export class Exercise {
   }
 
   private async record(pointer: number | null = null): Promise<void> {
+    if (this.deadlineReached) return this.reachLimit();
     if (this.usable && this.clip?.flow.phase === "recording") {
       await this.clip.flow.finish();
       return;
@@ -370,7 +402,7 @@ export class Exercise {
     const flow = new RecordingFlow(
       () => child.childId,
       () => this.captureChanged(flow),
-      undefined,
+      this.context.deadline?.capture(() => this.reachLimit()),
       authorization,
     );
     this.clip = {
@@ -384,6 +416,7 @@ export class Exercise {
     const opening = flow.open();
     flow.prepare();
     await opening;
+    if (this.deadlineReached) return this.reachLimit();
     if (
       this.usable &&
       this.clip?.flow === flow &&
@@ -396,6 +429,7 @@ export class Exercise {
   private captureChanged(flow: RecordingFlow): void {
     const clip = this.clip;
     if (!this.usable || clip?.flow !== flow) return;
+    if (this.deadlineReached && clip.intervals === null) return this.reachLimit();
     if (flow.phase === "encoding") clip.finished = true;
     if (flow.phase === "review" && clip.submitWhenReady) {
       clip.submitWhenReady = false;
@@ -462,11 +496,12 @@ export class Exercise {
     this.render();
   }
 
-  private stopCapture(): void {
+  private stopCapture(preserveReceipt = false): void {
     const flow = this.clip?.flow;
     this.clip = null;
     if (!flow) return;
     if (
+      !preserveReceipt &&
       flow.hasReservation &&
       ["completing", "processing", "job-error", "cancel-error"].includes(flow.phase)
     ) {
@@ -487,7 +522,7 @@ export class Exercise {
 
   private submitRecording(): void {
     const clip = this.clip;
-    if (!this.usable || this.pending || clip?.flow.phase !== "review" || !clip.flow.fitsUpload)
+    if (!this.canPractice || this.pending || clip?.flow.phase !== "review" || !clip.flow.fitsUpload)
       return;
     clip.intervals = this.context.clock.take();
     void clip.flow.submit();
@@ -604,6 +639,8 @@ export class Exercise {
       }
       if (error instanceof PracticeError && [404, 409, 410, 422].includes(error.status))
         this.pending = null;
+      if (error instanceof PracticeError && error.code === "TRAINING_LIMIT_REACHED")
+        this.reachLimit();
       this.message = practiceError(error);
     } finally {
       this.saving = false;
@@ -673,7 +710,7 @@ export class Exercise {
             label: "结束并评估",
             primary: true,
             run: () => {
-              if (this.clip !== clip || !this.usable) return;
+              if (this.clip !== clip || !this.canPractice) return;
               this.nextAfterFeedback = item.itemId;
               if (clip.flow.phase === "recording") {
                 clip.submitWhenReady = true;
@@ -694,56 +731,17 @@ export class Exercise {
   }
 
   private showRecovery(reason: string): void {
-    if (!this.dialog || !this.usable) return;
-    const kind = this.context.content.kind;
-    const title =
-      kind === "words"
-        ? "这段录音暂时无法使用"
-        : kind === "finals"
-          ? "先休息一下也可以"
-          : "没有收到有效录音";
-    const alternative =
-      kind === "words"
-        ? { label: "跳过本题", run: () => this.skip() }
-        : kind === "finals"
-          ? { label: "先休息", run: () => this.rest() }
-          : { label: "先听示范", run: () => this.playDemo(1) };
-    this.dialog.show(title, `${reason} 可以再试一次。`, [
-      { label: "返回本题", run: () => ui.target.focus() },
-      alternative,
-      {
-        label: kind === "finals" ? "重新开始" : "重新录制",
-        run: () => this.startFollowing(),
-        primary: true,
-      },
-    ]);
-  }
-
-  private reminder(active: boolean): void {
-    if (!this.dialog) return;
-    ui.reminder.hidden = !this.reminderDue;
-    ui.reminder.textContent = this.reminderDue ? "到你设置的休息时间了，可以点右上角休息。" : "";
-    if (!active || !this.preferences?.remind || this.reminderDue) {
-      clearTimeout(this.reminderTimer);
-      this.reminderTimer = undefined;
-      return;
-    }
-    if (this.reminderTimer !== undefined) return;
-    const remaining =
-      this.preferences.minutes * 60_000 - (this.context.clock.elapsedActiveMs - this.reminderBase);
-    this.reminderTimer = setTimeout(
-      () => {
-        this.reminderTimer = undefined;
-        if (!this.usable) return;
-        this.reminderDue = true;
-        this.render();
-      },
-      Math.max(0, remaining),
-    );
+    if (!this.dialog || !this.canPractice) return;
+    showRecordingRecovery(this.dialog, this.context.content.kind, reason, {
+      skip: () => this.skip(),
+      rest: () => this.rest(),
+      demo: () => this.playDemo(1),
+      record: () => this.startFollowing(),
+    });
   }
 
   private finish(): void {
-    if (!this.canChangeItem) return;
+    if (!this.usable || (!this.deadlineReached && !this.canChangeItem)) return;
     const href = completionHref(this.context.session.trainingSessionId, this.item.itemId);
     this.dispose();
     location.assign(href);
@@ -764,7 +762,7 @@ export class Exercise {
   }
 
   private rest(): void {
-    if (!this.usable) return;
+    if (!this.canPractice) return;
     if (this.dialog && (this.saving || this.pending || this.clip?.intervals != null)) return;
     this.paused = true;
     this.heldPointer = null;
@@ -778,10 +776,10 @@ export class Exercise {
   }
 
   private resume(): void {
+    if (this.deadlineReached) return this.reachLimit();
     if (!this.paused || this.disposed) return;
     this.paused = false;
-    this.reminderBase = this.context.clock.elapsedActiveMs;
-    this.reminderDue = false;
+    this.reminder?.reset();
     this.render();
     ui.target.focus();
   }
@@ -789,11 +787,12 @@ export class Exercise {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    clearTimeout(this.reminderTimer);
+    this.stopWatchingDeadline?.();
+    this.reminder?.stop();
     this.dialog?.close();
     this.context.clock.setActive(false);
     this.stopDemo();
     this.scenario.dispose();
-    this.stopCapture();
+    this.stopCapture(this.deadlineReached);
   }
 }

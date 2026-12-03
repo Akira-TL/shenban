@@ -20,6 +20,7 @@ import {
 import type { ChildBinding } from "./api/transport.ts";
 import { PracticeClock } from "./clock.ts";
 import { mountCompletion } from "./completion/main.ts";
+import { PracticeDeadline } from "./deadline.ts";
 import { Exercise } from "./exercise.ts";
 import type { PendingAttempt } from "./exercise.ts";
 import {
@@ -369,6 +370,7 @@ async function showExercise(
     showCachedScenarios(offlineScenarios, active, target, signal, true);
     return;
   }
+  const requestedAt = performance.now();
   const training = trainingSessionId
     ? await readSession(trainingSessionId, signal)
     : await startSession(binding, active.meta.csrfToken, createKey(binding), signal);
@@ -384,6 +386,9 @@ async function showExercise(
     offlineScenarios?.forget(contentVersionId);
     throw new PracticeError("这次训练已取消，请返回训练中心。", 410);
   }
+  const deadline = session.practiceDeadlineAt
+    ? new PracticeDeadline(session.practiceDeadlineAt, training.serverTime, requestedAt)
+    : undefined;
 
   const attempts = await readAttempts(session, signal);
   const pending =
@@ -422,6 +427,7 @@ async function showExercise(
       attempts,
       signal,
       clock: new PracticeClock(session.startedAt, training.serverTime, training.observedAt),
+      deadline,
       paused: restingSessionId !== null && sameId(restingSessionId, session.trainingSessionId),
       failAccess: showFailure,
       pending,
