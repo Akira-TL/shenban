@@ -1,11 +1,12 @@
 from dataclasses import dataclass
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 
 from shenban.product.errors import ProductError
 from shenban.product.rewards.assets import asset_available
 from shenban.product.rewards.models import OutfitItem, PriceQuote
-from shenban.product.rewards.policy import RewardPolicy
+from shenban.product.rewards.policy import ItemRule, RewardPolicy
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,18 @@ class Catalog:
     companion_asset_id: str | None
     items: tuple[OutfitItem, ...]
     assets: frozenset[str]
+
+
+def quote_for(policy: RewardPolicy, item: ItemRule, now: datetime) -> PriceQuote | None:
+    price = item.price
+    if price is None or not policy.valid_at(now) or not price.valid_at(now):
+        return None
+    start = max(policy.valid_from, price.valid_from)
+    expiry = min(policy.expires_at, price.expires_at)
+    terms = "\n".join(
+        (policy.version, str(policy.approval_ref), start.isoformat(), expiry.isoformat(), item.model_dump_json())
+    )
+    return PriceQuote(stars=price.stars, version=sha256(terms.encode()).hexdigest(), expires_at=expiry)
 
 
 def catalog(root: Path | None, policy: RewardPolicy | None, now: datetime) -> Catalog:
@@ -23,14 +36,6 @@ def catalog(root: Path | None, policy: RewardPolicy | None, now: datetime) -> Ca
     items: list[OutfitItem] = []
     for item in policy.items:
         available = item.asset_id if companion and item.asset_id in assets else None
-        price = item.price
-        quote = None
-        if available and price is not None and price.valid_at(now):
-            quote = PriceQuote(
-                stars=price.stars,
-                version=f"{policy.version}:{price.version}:{price.stars}",
-                expires_at=min(price.expires_at, policy.expires_at),
-            )
         items.append(
             OutfitItem(
                 item_id=item.item_id,
@@ -42,7 +47,7 @@ def catalog(root: Path | None, policy: RewardPolicy | None, now: datetime) -> Ca
                 conflicts_with=item.conflicts_with,
                 asset_id=available,
                 shop_groups=item.shop_groups,
-                price=quote,
+                price=quote_for(policy, item, now) if available else None,
             )
         )
     return Catalog(companion, tuple(items), assets)

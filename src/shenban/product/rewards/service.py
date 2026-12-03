@@ -12,7 +12,7 @@ from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.rewards import store
 from shenban.product.rewards.assets import MediaType, read_asset
-from shenban.product.rewards.catalog import catalog, slot_available, verify_outfit
+from shenban.product.rewards.catalog import catalog, quote_for, slot_available, verify_outfit
 from shenban.product.rewards.models import (
     CelebrationClaim,
     CelebrationReceipt,
@@ -38,6 +38,10 @@ def policy_required(policy: RewardPolicy | None) -> RewardPolicy:
     if policy is None:
         raise ProductError(503, "REWARD_POLICY_UNAVAILABLE", "奖励规则暂未开放")
     return policy
+
+
+def price_changed() -> ProductError:
+    return ProductError(409, "PRICE_CHANGED", "价格或兑换状态有变化，请重新确认")
 
 
 def matched(expected: int, current: int, message: str) -> None:
@@ -174,26 +178,28 @@ class Rewards:
         with store.transaction(self.access.settings, write=True) as conn:
             now = self.access.clock()
             child_id = str(child)
-            scope, configured = self.context(conn, session, child_id, now)
+            _, configured = self.context(conn, session, child_id, now)
             previous = store.replay(conn, session, child_id, "exchange", key, body, ExchangeReceipt)
             if previous is not None:
                 return previous
             policy = policy_required(configured)
             if body.item_id in store.owned_items(conn, child_id):
                 raise ProductError(409, "ITEM_ALREADY_OWNED", "已拥有这件装扮")
-            offered = next(
-                (item for item in catalog(self.assets, policy, now).items if item.item_id == body.item_id), None
-            )
+            offered = next((item for item in policy.items if item.item_id == body.item_id), None)
             if offered is None:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "这件装扮暂不可兑换")
-            quote = offered.price
+            quote = quote_for(policy, offered, now)
             if quote is None or quote.version != body.price_version:
-                raise ProductError(409, "PRICE_CHANGED", "价格或兑换状态有变化，请重新确认")
+                raise price_changed()
             current = store.totals(conn, child_id)
             matched(body.expected_balance_revision, current.revision, "星星余额已经变化，请重新确认兑换")
             if current.balance < quote.stars:
                 raise ProductError(409, "INSUFFICIENT_BALANCE", "星星还不够，可以使用已有的装扮")
             self.verify_art(policy, {policy.companion_asset_id, offered.asset_id})
+            scope, approved = self.context(conn, session, child_id, self.access.clock())
+            now = self.access.clock()
+            if approved != policy or quote_for(policy, offered, now) != quote:
+                raise price_changed()
             store.open_account(conn, child_id, policy)
             exchange_id = uuid4()
             posting = store.Posting(exchange_id, "exchange", -quote.stars)
