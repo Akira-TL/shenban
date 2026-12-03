@@ -8,7 +8,7 @@ from shenban.product.audit_schema import AuditDiff
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.store import secret_digest
-from shenban.product.ops_datasets.models import ConsentSnapshot, IsolationReport, SampleEvidence
+from shenban.product.ops_datasets.models import ConsentSnapshot, ExpectedRevision, IsolationReport, SampleEvidence
 from shenban.product.ops_datasets.policy import ProjectScope
 
 VERSION = """
@@ -86,7 +86,64 @@ def members(conn: sqlite3.Connection, snapshot_id: str) -> tuple[SampleEvidence,
 def isolation_report(conn: sqlite3.Connection, identifier: str | UUID | None) -> IsolationReport | None:
     if identifier is None:
         return None
-    row = conn.execute("SELECT * FROM ops_dataset_isolation WHERE report_id=?", (str(identifier),)).fetchone()
+    row = conn.execute(
+        "SELECT i.*, b.approved_revision FROM ops_dataset_isolation i "
+        "LEFT JOIN ops_dataset_isolation_bindings b USING(report_id) WHERE i.report_id=?",
+        (str(identifier),),
+    ).fetchone()
+    return isolation_view(row)
+
+
+def approved_isolation(
+    conn: sqlite3.Connection, dataset: sqlite3.Row, identifier: UUID | None = None
+) -> IsolationReport | None:
+    if dataset["status"] != "approved" or dataset["approved_at"] is None or dataset["reviewer_id"] is None:
+        return None
+    version_id, revision = dataset["dataset_version_id"], dataset["revision"]
+    legacy_digest = request_digest(version_id, ExpectedRevision(expected_revision=revision))
+    report_id = str(identifier) if identifier is not None else None
+    row = conn.execute(
+        "SELECT i.*, ? AS approved_revision FROM ops_dataset_isolation i "
+        "LEFT JOIN ops_dataset_isolation_bindings b USING(report_id) "
+        "WHERE i.dataset_version_id=? AND i.manifest_hash=? AND i.split=? AND (? IS NULL OR i.report_id=?) "
+        "AND (b.approved_revision=? OR (b.report_id IS NULL AND EXISTS ("
+        "SELECT 1 FROM ops_dataset_operations o WHERE o.action='isolation' AND o.result_id=i.report_id AND o.digest=?"
+        "))) ORDER BY b.check_sequence DESC,i.rowid DESC LIMIT 1",
+        (
+            revision,
+            version_id,
+            dataset["manifest_hash"],
+            dataset["split"],
+            report_id,
+            report_id,
+            revision,
+            legacy_digest,
+        ),
+    ).fetchone()
+    return isolation_view(row)
+
+
+def matches_isolation(report: IsolationReport, dataset: sqlite3.Row) -> bool:
+    return (
+        str(report.dataset_version_id) == dataset["dataset_version_id"]
+        and report.manifest_hash == dataset["manifest_hash"]
+        and report.split == dataset["split"]
+    )
+
+
+def frozen_isolation(conn: sqlite3.Connection, dataset: sqlite3.Row) -> IsolationReport | None:
+    report = isolation_report(conn, dataset["isolation_report_id"])
+    if (
+        report is not None
+        and report.passed
+        and matches_isolation(report, dataset)
+        and report.approved_revision in (None, dataset["revision"] - 1)
+    ):
+        return report
+    return None
+
+
+def isolation_view(row: sqlite3.Row | None) -> IsolationReport | None:
     if row is None:
         return None
     return IsolationReport(
@@ -96,6 +153,7 @@ def isolation_report(conn: sqlite3.Connection, identifier: str | UUID | None) ->
         split=row["split"],
         passed=bool(row["passed"]),
         checked_at=instant(row["checked_at"]),
+        approved_revision=row["approved_revision"],
     )
 
 
@@ -114,6 +172,7 @@ def isolate(conn: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> Isolat
         split=row["split"],
         passed=collision is None,
         checked_at=now,
+        approved_revision=row["revision"],
     )
     conn.execute(
         "INSERT INTO ops_dataset_isolation VALUES (?,?,?,?,?,?)",
@@ -125,6 +184,10 @@ def isolate(conn: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> Isolat
             int(report.passed),
             now.timestamp(),
         ),
+    )
+    conn.execute(
+        "INSERT INTO ops_dataset_isolation_bindings(report_id,approved_revision) VALUES (?,?)",
+        (str(report.isolation_report_id), report.approved_revision),
     )
     return report
 
@@ -163,10 +226,12 @@ def audit(
     now: datetime,
     revision: int,
     fields: tuple[str, ...],
+    *,
+    result: str = "success",
 ) -> None:
     conn.execute(
         "INSERT INTO product_audit_events (audit_id,actor_id,org_id,resource_type,resource_id,action,diff,purpose,"
-        "request_id,server_time,result) VALUES (?,?,?,'dataset',?,?,?,'model_improvement',?,?,'success')",
+        "request_id,server_time,result) VALUES (?,?,?,'dataset',?,?,?,'model_improvement',?,?,?)",
         (
             str(uuid4()),
             scope.identity.user_id,
@@ -176,5 +241,6 @@ def audit(
             AuditDiff(fields=fields, revision=revision).model_dump_json(by_alias=True),
             request_id,
             now.timestamp(),
+            result,
         ),
     )

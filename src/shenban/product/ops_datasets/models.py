@@ -100,6 +100,7 @@ class IsolationReport(ApiModel):
     split: Split
     passed: bool
     checked_at: Instant
+    approved_revision: Revision | None = None
 
 
 class Dataset(ApiModel):

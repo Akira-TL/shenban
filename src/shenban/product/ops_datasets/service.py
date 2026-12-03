@@ -22,7 +22,7 @@ from shenban.product.ops_datasets.models import (
     SampleSelection,
     Split,
 )
-from shenban.product.ops_datasets.policy import ProjectAuthority, ProjectScope, SpeakerAuthority
+from shenban.product.ops_datasets.policy import ProjectAuthority, ProjectScope, SpeakerAuthority, unavailable
 
 
 def invalid_transition(message: str) -> ProductError:
@@ -31,6 +31,10 @@ def invalid_transition(message: str) -> ProductError:
 
 def blocked() -> ProductError:
     return ProductError(409, "DATASET_BLOCKED", "数据版本的既有用途已阻断，请准备并重新审核新版本")
+
+
+def isolation_failed() -> ProductError:
+    return ProductError(409, "DATASET_ISOLATION_FAILED", "检测到跨划分说话者或重复音频")
 
 
 class Datasets:
@@ -113,7 +117,16 @@ class Datasets:
                     state, reason = "unknown", "EVIDENCE_UNAVAILABLE"
                 else:
                     raise
-        report = store.isolation_report(conn, row["isolation_report_id"])
+        report = None
+        if row["status"] == "frozen":
+            try:
+                report = store.frozen_isolation(conn, row)
+            except ValueError:
+                report = None
+            if report is None and state == "available":
+                state, reason = "unknown", "ISOLATION_REPORT_UNVERIFIED"
+        elif state == "available":
+            report = store.approved_isolation(conn, row)
         changed = row["blocked_at"] if row["blocked_at"] is not None else row["updated_at"]
         return Dataset(
             dataset_id=row["dataset_id"],
@@ -352,14 +365,19 @@ class Datasets:
             stored = store.operation(conn, scope, "isolation", key, digest)
             if stored:
                 report = store.isolation_report(conn, stored)
-                if report is None or report.dataset_version_id != identifier:
+                if (
+                    report is None
+                    or not store.matches_isolation(report, row)
+                    or report.approved_revision not in (None, body.expected_revision)
+                ):
                     raise store.missing()
-                return report
+                return report.model_copy(update={"approved_revision": body.expected_revision})
             store.check_revision(body.expected_revision, row)
-            if row["status"] != "approved":
+            if row["status"] != "approved" or row["approved_at"] is None or row["reviewer_id"] is None:
                 raise invalid_transition("须在审核通过后检查划分")
             now = self.access.clock()
-            self.live(conn, scope, row, now)
+            if material_hash(self.live(conn, scope, row, now)) != row["manifest_hash"]:
+                raise invalid_evidence()
             report = store.isolate(conn, row, now)
             store.remember(conn, scope, "isolation", key, digest, report.isolation_report_id)
             store.audit(
@@ -376,40 +394,78 @@ class Datasets:
             digest = store.request_digest(identifier, body)
             if store.operation(conn, scope, "freeze", key, digest):
                 return self.describe(conn, scope, row, include_samples=True)
+            failed = store.operation(conn, scope, "freeze_isolation_failed", key, digest)
+            if failed:
+                report = store.isolation_report(conn, failed)
+                if (
+                    report is None
+                    or report.passed
+                    or not store.matches_isolation(report, row)
+                    or report.approved_revision != body.expected_revision
+                ):
+                    raise invalid_evidence()
+                raise isolation_failed()
             store.check_revision(body.expected_revision, row)
-            if row["status"] != "approved" or not row["reviewer_id"] or row["creator_id"] == scope.identity.user_id:
+            if (
+                row["status"] != "approved"
+                or row["approved_at"] is None
+                or not row["reviewer_id"]
+                or row["creator_id"] == scope.identity.user_id
+            ):
                 raise invalid_transition("只有经过独立审核的数据版本可由非创建人冻结")
             now = self.access.clock()
             evidence = self.live(conn, scope, row, now)
             if material_hash(evidence) != row["manifest_hash"]:
                 raise invalid_evidence()
             if body.isolation_report_id is not None:
-                report = store.isolation_report(conn, body.isolation_report_id)
-                if not (
-                    report
-                    and report.passed
-                    and report.dataset_version_id == identifier
-                    and report.split == row["split"]
-                    and report.manifest_hash == row["manifest_hash"]
-                    and report.checked_at >= store.instant(row["approved_at"])
-                ):
-                    raise invalid_transition("隔离报告须通过并对应本版清单")
+                report = store.approved_isolation(conn, row, body.isolation_report_id)
+                if report is None or not report.passed:
+                    raise invalid_transition("隔离报告须通过并对应当前批准修订的清单与划分")
             report = store.isolate(conn, row, now)
-            if not report.passed:
-                raise ProductError(409, "DATASET_ISOLATION_FAILED", "检测到跨划分说话者或重复音频")
-            self.authority.require(conn, session, project, "ops.datasets.freeze")
-            revision = row["revision"] + 1
-            conn.execute(
-                "UPDATE ops_dataset_versions SET status='frozen',frozen_at=?,isolation_report_id=?, "
-                "revision=?,updated_at=? "
-                "WHERE dataset_version_id=?",
-                (now.timestamp(), str(report.isolation_report_id), revision, now.timestamp(), str(identifier)),
-            )
-            store.remember(conn, scope, "freeze", key, digest, identifier)
+            scope = self.authority.require(conn, session, project, "ops.datasets.freeze")
+            if (
+                str(scope.approval.org_id) != row["org_id"]
+                or str(scope.approval.approval_ref) != row["project_approval_ref"]
+            ):
+                raise invalid_evidence()
+            if report.passed:
+                revision = row["revision"] + 1
+                conn.execute(
+                    "UPDATE ops_dataset_versions SET status='frozen',frozen_at=?,isolation_report_id=?, "
+                    "revision=?,updated_at=? "
+                    "WHERE dataset_version_id=?",
+                    (now.timestamp(), str(report.isolation_report_id), revision, now.timestamp(), str(identifier)),
+                )
+                store.remember(conn, scope, "freeze", key, digest, identifier)
+                store.audit(
+                    conn,
+                    scope,
+                    identifier,
+                    "dataset.frozen",
+                    request_id,
+                    now,
+                    revision,
+                    ("status", "isolationReportId"),
+                )
+                frozen = self.describe(conn, scope, self.scope_row(conn, scope, identifier), include_samples=True)
+                if frozen.availability == "unknown":
+                    raise unavailable("冻结前暂无法复核数据用途")
+                if frozen.availability != "available" or frozen.isolation_report is None:
+                    raise invalid_evidence()
+                return frozen
+            store.remember(conn, scope, "freeze_isolation_failed", key, digest, report.isolation_report_id)
             store.audit(
-                conn, scope, identifier, "dataset.frozen", request_id, now, revision, ("status", "isolationReportId")
+                conn,
+                scope,
+                identifier,
+                "dataset.freeze_isolation_failed",
+                request_id,
+                now,
+                row["revision"],
+                ("isolationReportId",),
+                result="failure",
             )
-            return self.describe(conn, scope, self.scope_row(conn, scope, identifier), include_samples=True)
+        raise isolation_failed()
 
     def block(
         self, session: ActiveSession, project: UUID, identifier: UUID, body: DatasetBlock, key: UUID, request_id: str
@@ -445,15 +501,8 @@ class Datasets:
         if row["status"] != "frozen" or row["split"] != split:
             raise ProductError(409, "DATASET_SPLIT_INVALID", "须选择用途划分匹配的冻结数据版本")
         evidence = self.live(conn, scope, row, self.access.clock())
-        report = store.isolation_report(conn, row["isolation_report_id"])
-        if (
-            report is None
-            or not report.passed
-            or report.dataset_version_id != identifier
-            or report.split != split
-            or report.manifest_hash != row["manifest_hash"]
-            or material_hash(evidence) != row["manifest_hash"]
-        ):
+        report = store.frozen_isolation(conn, row)
+        if report is None or material_hash(evidence) != row["manifest_hash"]:
             raise invalid_evidence()
         return FrozenDataset(
             dataset_id=row["dataset_id"],

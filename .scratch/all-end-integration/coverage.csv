@@ -165,7 +165,7 @@
 接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,指令与签名参数回执共用设备声明及批准的能力校验，音量含共同档位。超时保留未知。此次只做语法检查，实机待验。,docs/product/device-integration-checklist.md
 接口,API-78,,"POST /devices/{deviceId}/firmware-upgrades；firmwareVersionId,guardianProofRef；202 upgradeJobId；签名、电量、型号、恢复方案检查；OTA期间禁止解绑；G06",60,型号、签名、电量、固件回执与恢复互锁已接入；正式固件与恢复待实测,docs/product/device-integration-checklist.md
 接口,API-79,,"GET/POST /ops/datasets；GET q?,split?,cursor?；POST name,split,sampleIds,consentSnapshotId；DatasetVersion[]或201 draft；样本数服务计算，不能只登记数量作为真数据集；M04",51,可用样本清单、用途审核和实际数量已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
-接口,API-80,,"POST /ops/datasets/{datasetVersionId}/review 或 /freeze；expectedRevision,decision?,reason?,isolationReportId?；DatasetVersion；frozen必须approved、授权有效、分组隔离证据通过；冻结版本只读；M04",51,独立审核、跨划分隔离和不可变冻结已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-80,,"POST /ops/datasets/{datasetVersionId}/review 或 /freeze；expectedRevision,decision?,reason?,isolationReportId?；DatasetVersion；frozen必须approved、授权有效、分组隔离证据通过；冻结版本只读；M04",51,隔离检查按批准修订持久保存，冻结重查失败保留报告和原版本状态。新增逻辑仅做语法检查，正式数据和并发冻结待验。,docs/product/model-operations.md
 接口,API-81,,"POST /ops/training-runs；name,modelFamily,trainDatasetVersionId,validationDatasetVersionId?,seed,codeCommit,parameters；202 TrainingRun；只用frozen且可用train；validation不可作为训练输入；M03",52,训练和验证分别使用获准冻结版本。调度器读取单条原音时新增前后审批、样本和版本校验，仅做语法检查。正式调度及在途撤权待验。,docs/product/model-operations.md
 接口,API-82,,"GET /ops/training-runs；query q?,status?,cursor?；TrainingRun[]；返回真实调度状态、日志摘要和进度；M01 M03",52,读取实际调度状态与同范围运行记录。按原运行返回输入阻断及停止来源。新增逻辑仅做语法检查，正式角色及运行待联测。,docs/product/model-operations.md
 接口,API-83,,"POST /ops/training-runs/{runId}/cancel 或 /retry；reason?,expectedRevision；202 TrainingRun；取消等回执，重试新runId且重验授权；M03",52,手动取消和数据阻断触发持久停止队列。执行方实际回执决定终态，旧输入受阻时拒绝重试。新增逻辑仅做语法检查，真实调度及恢复待验。,docs/product/model-operations.md
@@ -217,7 +217,7 @@
 跨端验收,AT-20,,P1；H01 H04 K01 K04；分母0、样本不足、基期0、两个时区跨日；分别暂无安排/不足以评估/不算增长率；窗口边界不重计,77,H01零分母和缺测、H04基期为零及等长比较已有实证；双时区跨端和K01、K04仍待验,docs/product/parent-trends-analysis.md
 跨端验收,AT-21,,P0；HMSG；插入新计划通知置顶再点击；撤权后打开历史通知；按类型和资源ID正确定位版本；失权不展示内容,77,计划消息置顶和旧版本仍可打开。签发报告也从原消息打开确切版本，已读及失权隐藏经工程接口实测,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md
 跨端验收,AT-22,,P1；K05；给无权限成员派单；关闭无结果；重开无原因；均阻止；合法转派保存前后值与操作者，儿童关联明确可见,77,未实现或未验收,docs/product/collaboration.md（拒绝后保留表单输入及原提交；仅语法检查；实际分派、关闭、重开和历史核对待验）
-跨端验收,AT-23,,P0；M03 M04；选validation/test训练；冻结后改split；跨说话人泄漏；均拒绝；修改新版本重新审；freeze需要自动隔离检测证据,77,未实现或未验收,
+跨端验收,AT-23,,P0；M03 M04；选validation/test训练；冻结后改split；跨说话人泄漏；均拒绝；修改新版本重新审；freeze需要自动隔离检测证据,77,未实现或未验收,docs/product/model-operations.md#数据和训练（冻结重查及持久隔离报告已接入；仅做语法检查；真实跨划分竞争和账号联动待验）
 跨端验收,AT-24,,P0；M03；任务运行中取消；撤销用途后重试；取消先cancel_requested，回执后cancelled；重试被授权门禁阻断,77,未实现或未验收,docs/product/model-operations.md#数据和训练（停止队列与输入阻断已接入；仅做语法检查；真实运行及调度回执待验）
 跨端验收,AT-25,,P0；M06；提交人自审；首次100%；无观察证据放量；全部拒绝；每次操作服务端校验，隐藏按钮不可绕过,77,未实现或未验收,
 跨端验收,AT-26,,P0；M06 M05；回滚服务超时/失败；人工接单告警；回滚不假成功，真实状态未知/失败并告警；接单不等于恢复,77,未实现或未验收,

@@ -44,6 +44,13 @@ CREATE TABLE IF NOT EXISTS ops_dataset_isolation(
     manifest_hash TEXT NOT NULL, split TEXT NOT NULL,
     passed INTEGER NOT NULL CHECK(passed IN (0,1)), checked_at REAL NOT NULL
 );
+CREATE INDEX IF NOT EXISTS ops_dataset_isolation_manifest
+    ON ops_dataset_isolation(dataset_version_id,manifest_hash,split);
+CREATE TABLE IF NOT EXISTS ops_dataset_isolation_bindings(
+    check_sequence INTEGER PRIMARY KEY,
+    report_id TEXT NOT NULL UNIQUE REFERENCES ops_dataset_isolation(report_id) ON DELETE CASCADE,
+    approved_revision INTEGER NOT NULL CHECK(approved_revision>0)
+);
 CREATE TABLE IF NOT EXISTS ops_dataset_blocks(
     dataset_version_id TEXT PRIMARY KEY REFERENCES ops_dataset_versions(dataset_version_id),
     reason_code TEXT NOT NULL, reason TEXT, blocked_at REAL NOT NULL, actor_id TEXT
@@ -52,6 +59,8 @@ CREATE TABLE IF NOT EXISTS ops_dataset_operations(
     actor_id TEXT NOT NULL, action TEXT NOT NULL, operation_id TEXT NOT NULL,
     digest TEXT NOT NULL, result_id TEXT NOT NULL, PRIMARY KEY(actor_id,action,operation_id)
 );
+CREATE INDEX IF NOT EXISTS ops_dataset_isolation_operations
+    ON ops_dataset_operations(result_id,digest) WHERE action='isolation';
 CREATE VIEW IF NOT EXISTS ops_dataset_sources AS
     SELECT v.dataset_version_id,s.* FROM ops_dataset_versions v JOIN ops_dataset_samples s USING(snapshot_id);
 CREATE TRIGGER IF NOT EXISTS ops_dataset_frozen_version
@@ -70,6 +79,8 @@ CREATE TRIGGER IF NOT EXISTS ops_dataset_sealed_sample BEFORE INSERT ON ops_data
     BEGIN SELECT RAISE(ABORT,'a bound manifest cannot receive new entries'); END;
 CREATE TRIGGER IF NOT EXISTS ops_dataset_fixed_isolation BEFORE UPDATE ON ops_dataset_isolation
     BEGIN SELECT RAISE(ABORT,'isolation reports are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS ops_dataset_fixed_isolation_binding BEFORE UPDATE ON ops_dataset_isolation_bindings
+    BEGIN SELECT RAISE(ABORT,'isolation bindings are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS ops_dataset_consent_revoked AFTER UPDATE OF revoked_at ON product_consents
     WHEN OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL
     BEGIN

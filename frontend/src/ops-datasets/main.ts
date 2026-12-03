@@ -17,6 +17,7 @@ import {
   anchor,
   appendRow,
   confirmAction,
+  denied,
   el,
   facts,
   field,
@@ -24,6 +25,7 @@ import {
   listOf,
   mountWorkspace,
   OperationKeys,
+  OpsError,
   panel,
   query,
   select,
@@ -33,6 +35,33 @@ import {
 } from "./shared.ts";
 
 mountWorkspace("ops.datasets.read", show);
+
+function matchesIsolation(report: Isolation, item: Dataset): boolean {
+  return (
+    report.datasetVersionId === item.datasetVersionId &&
+    report.manifestHash === item.manifestHash &&
+    report.split === item.split
+  );
+}
+
+function versionIsolation(item: Dataset): Isolation | null {
+  const report = item.isolationReport;
+  if (!report || !matchesIsolation(report, item)) return null;
+  if (item.frozenAt && (item.status === "frozen" || item.status === "blocked") && report.passed) {
+    if (
+      report.approvedRevision == null ||
+      report.approvedRevision + 1 === item.revision ||
+      (item.status === "blocked" && report.approvedRevision + 2 === item.revision)
+    )
+      return report;
+    return null;
+  }
+  return item.status === "approved" &&
+    item.availability === "available" &&
+    report.approvedRevision === item.revision
+    ? report
+    : null;
+}
 
 function show(root: HTMLElement, workspace: Workspace): void {
   const { project, signal, request, message, fail } = workspace;
@@ -65,9 +94,13 @@ function show(root: HTMLElement, workspace: Workspace): void {
   let detailSequence = 0;
   let loaded = 0;
   let active: Dataset | null = null;
-  let isolation: Isolation | null = null;
+  let viewedVersion: string | null = null;
+  let checkingVersion: string | null = null;
   let writing = false;
   let selectedFrom: string | null = null;
+
+  const matchesVersion = (item: Dataset, id: string) =>
+    item.projectId === project.projectId && item.datasetVersionId === id;
 
   function appendVersion(item: Dataset): void {
     if (item.projectId !== project.projectId) return;
@@ -115,21 +148,40 @@ function show(root: HTMLElement, workspace: Workspace): void {
     }
   }
 
-  async function loadDetail(id: string): Promise<void> {
+  async function loadDetail(id: string): Promise<Dataset | null> {
+    if (signal.aborted) return null;
+    const version = id.toLowerCase();
     const sequence = ++detailSequence;
+    viewedVersion = version;
     active = null;
-    isolation = null;
     detail.replaceChildren(el("p", "正在读取所选版本…", "ops-note"));
     try {
-      const { data } = await request(versionQuery(id), isDataset);
-      if (signal.aborted || sequence !== detailSequence || data.projectId !== project.projectId)
-        return;
+      const { data } = await request(versionQuery(version), isDataset);
+      if (signal.aborted || sequence !== detailSequence) return null;
+      if (!matchesVersion(data, version)) throw new OpsError("无法核对所选数据版本。", 0);
       active = data;
-      isolation = data.isolationReport;
       renderDetail();
+      return data;
     } catch (error: unknown) {
-      if (!signal.aborted && sequence === detailSequence) fail(error);
+      if (!signal.aborted && sequence === detailSequence) {
+        detail.replaceChildren(action("重新读取数据版本", () => void loadDetail(version)));
+        fail(error);
+      }
+      return null;
     }
+  }
+
+  async function recover(id: string, error: unknown, readDetail: boolean): Promise<void> {
+    if (signal.aborted || viewedVersion !== id) return;
+    if (denied(error)) {
+      ++detailSequence;
+      active = null;
+      viewedVersion = null;
+      fail(error);
+      return;
+    }
+    fail(error);
+    if (readDetail) await loadDetail(id);
   }
 
   async function mutate(
@@ -138,57 +190,61 @@ function show(root: HTMLElement, workspace: Workspace): void {
     body: object,
     success: string,
   ): Promise<void> {
-    if (writing || signal.aborted) return;
+    if (writing || signal.aborted || active !== current) return;
+    const id = current.datasetVersionId;
+    const freezing = path === "/freeze";
     writing = true;
+    if (freezing) checkingVersion = id;
     renderDetail();
     try {
-      const result = await request(versionQuery(current.datasetVersionId, path), isDataset, {
+      const { data } = await request(versionQuery(id, path), isDataset, {
         body,
-        key: keys.get(current.datasetVersionId + path, body),
+        key: keys.get(id + path, body),
       });
       if (signal.aborted) return;
+      if (!matchesVersion(data, id)) throw new OpsError("无法核对数据版本的操作回执。", 0);
       keys.clear();
-      if (active?.datasetVersionId === current.datasetVersionId) {
-        active = result.data;
-        isolation = result.data.isolationReport;
+      if (viewedVersion === id) {
+        if (freezing || active !== current) await loadDetail(id);
+        else active = data;
+        if (active && !signal.aborted && viewedVersion === id) message(success);
       }
-      message(success);
-      void loadList();
+      if (!signal.aborted) void loadList();
     } catch (error: unknown) {
-      if (signal.aborted) return;
-      fail(error);
+      await recover(id, error, freezing);
     } finally {
       writing = false;
+      checkingVersion = null;
       if (!signal.aborted) renderDetail();
     }
   }
 
   async function check(item: Dataset): Promise<void> {
-    if (writing || signal.aborted) return;
+    if (writing || signal.aborted || active !== item) return;
+    const id = item.datasetVersionId;
     writing = true;
+    checkingVersion = id;
     renderDetail();
     const body = { expectedRevision: item.revision };
     try {
-      const result = await request(
-        versionQuery(item.datasetVersionId, "/isolation-checks"),
-        isIsolation,
-        {
-          body,
-          key: keys.get(item.datasetVersionId + "/isolation", body),
-          status: 201,
-        },
-      );
+      const { data } = await request(versionQuery(id, "/isolation-checks"), isIsolation, {
+        body,
+        key: keys.get(id + "/isolation", body),
+        status: 201,
+      });
       if (signal.aborted) return;
+      if (!matchesIsolation(data, item) || data.approvedRevision !== item.revision)
+        throw new OpsError("无法核对当前批准修订的隔离检查回执。", 0);
       keys.clear();
-      if (active?.datasetVersionId === item.datasetVersionId) isolation = result.data;
-      message(
-        result.data.passed ? "已记录本版通过的隔离报告。" : "检测到跨划分说话者或音频重复。",
-        !result.data.passed,
-      );
+      if (viewedVersion !== id) return;
+      const latest = await loadDetail(id);
+      if (latest && !signal.aborted && viewedVersion === id)
+        message("已重读当前数据版本的隔离证据。");
     } catch (error: unknown) {
-      if (!signal.aborted) fail(error);
+      await recover(id, error, true);
     } finally {
       writing = false;
+      checkingVersion = null;
       if (!signal.aborted) renderDetail();
     }
   }
@@ -196,6 +252,8 @@ function show(root: HTMLElement, workspace: Workspace): void {
   function renderDetail(): void {
     const item = active;
     if (!item) return;
+    const checking = checkingVersion === item.datasetVersionId;
+    const isolation = checking ? null : versionIsolation(item);
     const box = panel(item.name);
     box.append(
       facts([
@@ -208,11 +266,14 @@ function show(root: HTMLElement, workspace: Workspace): void {
         ["授权快照", item.consentSnapshotId],
         ["清单摘要", item.manifestHash],
         [
-          "隔离报告",
-          isolation
-            ? `${isolation.passed ? "通过" : "有冲突"} · ${when(isolation.checkedAt)}`
-            : "暂无",
+          item.frozenAt ? "冻结时隔离报告" : "最近一次隔离检查",
+          checking
+            ? "正在核对…"
+            : isolation
+              ? `${isolation.passed ? "通过" : "有冲突"} · ${when(isolation.checkedAt)}`
+              : "暂无",
         ],
+        ...(isolation ? [["报告标识", isolation.isolationReportId] as const] : []),
         ...(item.frozenAt ? [["冻结时间", when(item.frozenAt)] as const] : []),
         ...(item.derivedFromVersionId ? [["来源版本", item.derivedFromVersionId] as const] : []),
       ]),
@@ -307,7 +368,7 @@ function show(root: HTMLElement, workspace: Workspace): void {
                       item,
                       {
                         expectedRevision: item.revision,
-                        isolationReportId: isolation?.isolationReportId,
+                        isolationReportId: isolation.isolationReportId,
                       },
                       "数据版本已冻结。",
                     ),

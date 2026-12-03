@@ -18,6 +18,7 @@ export interface Isolation {
   readonly split: Split;
   readonly passed: boolean;
   readonly checkedAt: string;
+  readonly approvedRevision?: number | null;
 }
 
 export interface Dataset {
@@ -75,7 +76,10 @@ export function isIsolation(value: unknown): value is Isolation {
     digest(value.manifestHash) &&
     isSplit(value.split) &&
     typeof value.passed === "boolean" &&
-    isTimestamp(value.checkedAt)
+    isTimestamp(value.checkedAt) &&
+    (value.approvedRevision === undefined ||
+      value.approvedRevision === null ||
+      (isCount(value.approvedRevision) && value.approvedRevision > 0))
   );
 }
 
