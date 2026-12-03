@@ -13,7 +13,7 @@ export TMPDIR="$scratch"
 export PYTHONDONTWRITEBYTECODE=1
 unset SSLKEYLOGFILE
 case "${1:-}" in
-    prepare-access|access-credential|purpose-evidence|approve-capture|start-access)
+    prepare-access|access-credential|purpose-evidence|approve-capture|prepare-assessment-recording|start-access)
         exec env -i PATH="$PATH" PYTHONPATH="$root" TMPDIR="$scratch" PYTHONDONTWRITEBYTECODE=1 \
             uv run --no-cache --offline --frozen --no-sync scripts/product/family-demo/access.py "$@"
         ;;

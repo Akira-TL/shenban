@@ -17,3 +17,12 @@ bash scripts/product/demo/assessments.sh --synthetic-only \
 ```
 
 发布后，康复师在 `/therapist/assessments` 按当前儿童和类型读取可用版本，选择标题含「合成演示」的量表。逐题页面沿用 `/therapist/assessments/task`。目录接口仍为 `GET /api/v1/assessments/scales?childId=…`，机构权限及监护人 `assessment.write` 授权由现有服务核对。演示适龄字段仅用于合成档案筛选。正式量表、临床资质、评分有效性和报告许可继续按 69、76 号议题验收。[发布脚本](../../scripts/product/demo/assessments.sh)
+
+## 12 月 4 日录音联测任务
+
+「合成小星」的「日常构音观察（合成演示）」已开到第一题，康复师可从评估列表续评。任务中的文字、录音和结果由联测参与者填写。本次必要服务录音许可签至北京时间 12 月 4 日 21:00，处理仍依赖实际 ClamAV。命令通过现有评估服务创建及开展任务，并签发当前儿童、康复师和用途的本机许可。重复执行复用原任务，已暂停或结束的任务由康复师在页面处理。
+
+```bash
+bash scripts/product/family-demo/demo.sh prepare-assessment-recording \
+  --run dec04-showcase --synthetic-only
+```

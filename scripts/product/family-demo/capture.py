@@ -1,23 +1,27 @@
 import os
 import pwd
+import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from stat import S_ISSOCK
 from typing import Literal
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from shenban.product.access import ProductAccess
 from shenban.product.assessment_scales.catalog import AssessmentScales
 from shenban.product.assessments.authority import AssessmentAuthority, TherapistScope
+from shenban.product.assessments.models import CreateAssessment, TransitionAssessment
+from shenban.product.assessments.service import Assessments
 from shenban.product.child_workspace.access import guardian_authority, principal_child, principal_provider
 from shenban.product.child_workspace.schema import initialize as initialize_child_workspace
 from shenban.product.child_workspace.service import child_identity
 from shenban.product.consents.current import effective_consents
 from shenban.product.database import ProductSettings, connect, utc_now
+from shenban.product.deletion_requests.schema import SCHEMA as DELETION_SCHEMA
 from shenban.product.errors import ProductError
 from shenban.product.grants.consents import bind_consents, current_consents
 from shenban.product.grants.store import load_record
-from shenban.product.identity.models import Role
+from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.organizations.mutations.store import read_member
 from shenban.product.recording_uploads.assessment import question_scope, require_capture
 from shenban.product.recording_uploads.authority import denied
@@ -28,6 +32,7 @@ CapturePurpose = Literal["service", "recognition_adaptation", "voice_synthesis"]
 CAPTURE_PURPOSES: tuple[CapturePurpose, ...] = ("service", "recognition_adaptation", "voice_synthesis")
 MAX_HOURS = 24
 SCANNER_VARIABLE = "SHENBAN_RECORDING_CLAMD_SOCKET"
+DEMO_OBSERVATION_SCALE = UUID("cbe53b01-4681-5a3a-9912-7065fb18305f")
 
 
 def checked_scanner_socket(path: Path | None) -> Path | None:
@@ -120,6 +125,7 @@ def issue_assessment_capture_approval(
     scales = AssessmentScales(settings)
     org = str(reference.org_id)
     with connect(settings) as connection:
+        connection.row_factory = sqlite3.Row
         connection.execute("BEGIN")
         now = access.clock()
         identity = access.identities.identity(connection, str(therapist_id), now=now)
@@ -160,7 +166,6 @@ def issue_assessment_capture_approval(
             now + timedelta(hours=hours),
             member.expires_at,
             record.authorization.expires_at,
-            record.policy.valid_until,
             scope.expires_at,
         )
         until = min(cutoff for cutoff in cutoffs if cutoff is not None)
@@ -173,3 +178,47 @@ def issue_assessment_capture_approval(
         settings, therapist_id, child_id, "service", evidence, until, until, clock=access.clock
     )
     return permit_id, until
+
+
+def open_demo_assessment(
+    access: ProductAccess, session: ActiveSession, org: UUID, child: UUID
+) -> AssessmentRecordingRef:
+    with connect(access.settings) as connection:
+        connection.executescript(DELETION_SCHEMA)
+    service = Assessments(access)
+    scale = next(
+        (
+            scale
+            for scale in service.scales(session, org, child)
+            if scale.scale_version_id == DEMO_OBSERVATION_SCALE
+            and scale.kind == "demonstration"
+            and scale.type == "articulation"
+        ),
+        None,
+    )
+    if scale is None:
+        raise ProductError(409, "ASSESSMENT_SCALE_UNAVAILABLE", "当前儿童未取得已发布的合成联测观察题")
+
+    operation = uuid5(
+        NAMESPACE_URL, f"urn:shenban:synthetic:dec04:assessment:v1:{org}:{child}:{scale.scale_version_id}"
+    )
+    body = CreateAssessment(
+        child_id=child,
+        type=scale.type,
+        scale_version_id=scale.scale_version_id,
+        reason="12 月 4 日音频联测的合成日常构音观察",
+    )
+    created = service.create(session, org, body, operation, str(uuid4()))
+    task = service.read(session, org, created.assessment_id).assessment
+    if task.status == "pending":
+        task = service.transition(
+            session,
+            org,
+            task.assessment_id,
+            TransitionAssessment(action="start", expected_revision=task.revision),
+            uuid5(operation, "open"),
+            str(uuid4()),
+        )
+    if task.status != "in_progress" or task.cursor is None:
+        raise ProductError(409, "STATE_TRANSITION_INVALID", "该联测评估已暂停或结束，请在康复师页核对")
+    return AssessmentRecordingRef(org_id=org, assessment_id=task.assessment_id, question_id=task.cursor)

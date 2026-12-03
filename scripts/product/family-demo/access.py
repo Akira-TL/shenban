@@ -13,7 +13,13 @@ from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime
 
-from capture import CAPTURE_PURPOSES, MAX_HOURS, issue_assessment_capture_approval, issue_capture_approval
+from capture import (
+    CAPTURE_PURPOSES,
+    MAX_HOURS,
+    issue_assessment_capture_approval,
+    issue_capture_approval,
+    open_demo_assessment,
+)
 from shenban.product.access import ProductAccess
 from shenban.product.consents.issuance.cli import main as issue_consent_evidence
 from shenban.product.database import connect, utc_now
@@ -296,6 +302,24 @@ def issue_access_credential(instance: Instance, manifest: AccessManifest, role: 
     return path
 
 
+def prepare_demo_assessment(instance: Instance, manifest: AccessManifest, hours: int) -> None:
+    access = ProductAccess(instance.settings, utc_now)
+    credential = access.identities.issue(str(manifest.therapist_id), access.clock())
+    with temporary_session(access, credential.credential) as session:
+        reference = open_demo_assessment(access, session, manifest.organization_id, manifest.child_id)
+    print(f"已开始合成观察任务 {reference.assessment_id}，当前题目 {reference.question_id}。")
+    permit, expires = issue_assessment_capture_approval(
+        instance.settings,
+        therapist_id=manifest.therapist_id,
+        guardian_id=manifest.guardian_id,
+        child_id=manifest.child_id,
+        group_id=manifest.group_id,
+        reference=reference,
+        hours=hours,
+    )
+    print(f"录音许可 {permit}，有效和保留截止 {expires.isoformat()}。")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="准备专用合成账号、机构班组与可撤回授权")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -317,6 +341,10 @@ def main() -> int:
     capture.add_argument("--hours", type=int, choices=range(1, MAX_HOURS + 1), default=MAX_HOURS)
     capture.add_argument("--assessment-id", type=UUID, help="康复师主动录音的进行中评估标识")
     capture.add_argument("--question-id", type=UUID, help="该评估的当前题目标识")
+    demo_assessment = commands.add_parser("prepare-assessment-recording")
+    demo_assessment.add_argument("--run", choices=(ASSESSMENT_CAPTURE_RUN,), required=True)
+    demo_assessment.add_argument("--synthetic-only", action="store_true", required=True)
+    demo_assessment.add_argument("--hours", type=int, choices=range(1, MAX_HOURS + 1), default=MAX_HOURS)
     start = commands.add_parser("start-access")
     start.add_argument("--run", required=True)
     start.add_argument("--device-config", type=Path)
@@ -357,6 +385,8 @@ def main() -> int:
                     hours=args.hours,
                 )
             print(f"合成录音许可 {permit_id}，用途 {args.purpose}，有效和保留截止 {until.isoformat()}。")
+        elif args.command == "prepare-assessment-recording":
+            prepare_demo_assessment(instance, manifest, args.hours)
         elif args.command == "start-access":
             from access_server import start_access
 
@@ -383,7 +413,7 @@ def main() -> int:
             return issue_consent_evidence(flags, settings=instance.settings)
         return 0
     except ProductError as error:
-        print(f"演示操作未完成，错误代码 {error.code}。")
+        print(f"演示操作未完成，{error.code}。{error.message}")
         return 1
     except (ValueError, OSError, RuntimeError, sqlite3.Error, subprocess.SubprocessError):
         print("演示操作未完成，请核对实例、有效期、私有文件权限、本机端口或扫描套接字。")
