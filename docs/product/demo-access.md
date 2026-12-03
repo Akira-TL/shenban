@@ -92,6 +92,8 @@ bash scripts/product/family-demo/demo.sh start-access --run dec04-access
 
 默认入口为 [本机账号页](http://127.0.0.1:18785/account)。如端口已占用，准备新实例时显式传入 `--port`。启动时使用已安装的前端工具，将构建结果写入该实例的临时目录。服务只监听本机回环地址，数据库、凭证及清单均保存在该实例内。
 
+启动日志记录在 `logs/family-demo/<实例名>.access.log`。联测实例对应 `logs/family-demo/dec04-showcase.access.log`，用于查看前端构建错误及服务启动和停止记录。
+
 ```sh
 bash scripts/product/family-demo/stop.sh --run dec04-access
 ```

@@ -273,30 +273,49 @@ def start_access(
         raise ValueError("实例锁和启停套接字须使用本实例路径")
     with lock_path.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        os.environ.update(
-            {
-                "HF_HOME": str(ROOT / "models/hf-cache"),
-                "HF_HUB_OFFLINE": "1",
-                "TRANSFORMERS_OFFLINE": "1",
-            }
-        )
-        with tempfile.TemporaryDirectory(prefix="access-web-", dir=instance.directory) as temp:
-            frontend = ROOT / "frontend"
-            subprocess.run(
-                (
-                    str(frontend / "node_modules/.bin/vite"),
-                    "build",
-                    "--configLoader",
-                    "native",
-                    "--logLevel",
-                    "error",
-                    "--outDir",
-                    temp,
-                ),
-                cwd=frontend,
-                env={"PATH": os.environ["PATH"], "TMPDIR": str(instance.directory)},
-                check=True,
+        log_directory = ROOT / "logs/family-demo"
+        if log_directory.resolve() != log_directory:
+            raise ValueError("联测运行日志须保存在项目日志目录的实际路径")
+        log_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        log_path = log_directory / f"{instance.directory.name}.access.log"
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+        with os.fdopen(os.open(log_path, flags, 0o600), "a", buffering=1, encoding="utf-8") as log:
+            require_private_path(log_path, os.fstat(log.fileno()))
+            print(f"联测运行日志 {log_path}", flush=True)
+            print(f"{utc_now().isoformat()} 准备演示页面", file=log)
+            os.environ.update(
+                {
+                    "HF_HOME": str(ROOT / "models/hf-cache"),
+                    "HF_HUB_OFFLINE": "1",
+                    "TRANSFORMERS_OFFLINE": "1",
+                }
             )
-            prepared = Path(temp)
-            mark_demo_pages(prepared)
-            asyncio.run(serve(instance, prepared, device_config, scanner_socket, authority))
+            try:
+                with tempfile.TemporaryDirectory(prefix="access-web-", dir=instance.directory) as temp:
+                    frontend = ROOT / "frontend"
+                    subprocess.run(
+                        (
+                            str(frontend / "node_modules/.bin/vite"),
+                            "build",
+                            "--configLoader",
+                            "native",
+                            "--logLevel",
+                            "error",
+                            "--outDir",
+                            temp,
+                        ),
+                        cwd=frontend,
+                        env={"PATH": os.environ["PATH"], "TMPDIR": str(instance.directory)},
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        check=True,
+                    )
+                    prepared = Path(temp)
+                    mark_demo_pages(prepared)
+                    print(f"{utc_now().isoformat()} 演示页面已构建，启动本机入口", file=log)
+                    asyncio.run(serve(instance, prepared, device_config, scanner_socket, authority))
+            except Exception as error:
+                print(f"{utc_now().isoformat()} 联测入口异常退出 {type(error).__name__}", file=log)
+                raise
+            else:
+                print(f"{utc_now().isoformat()} 联测入口已停止", file=log)
