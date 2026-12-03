@@ -1,4 +1,10 @@
-import { isObject, isTimestamp, isUuid } from "../grants/api/primitives.ts";
+import {
+  isObject,
+  isPositiveInteger,
+  isTimestamp,
+  isUuid,
+  sameId,
+} from "../grants/api/primitives.ts";
 import {
   button,
   card,
@@ -35,6 +41,8 @@ interface Alert {
   readonly observation: {
     readonly alertId: string;
     readonly ruleVersionId: string;
+    readonly environment: string;
+    readonly operationId?: string | null;
     readonly severity: keyof typeof severities;
     readonly service: string;
     readonly startedAt: string;
@@ -49,6 +57,11 @@ function alert(value: unknown): value is Alert {
   return (
     isUuid(source.alertId) &&
     isUuid(source.ruleVersionId) &&
+    typeof source.environment === "string" &&
+    /^[a-z][a-z0-9_-]{0,39}$/.test(source.environment) &&
+    (source.operationId === undefined ||
+      source.operationId === null ||
+      isUuid(source.operationId)) &&
     typeof source.severity === "string" &&
     Object.hasOwn(severities, source.severity) &&
     typeof source.service === "string" &&
@@ -57,7 +70,7 @@ function alert(value: unknown): value is Alert {
     (source.resolvedAt === null || isTimestamp(source.resolvedAt)) &&
     typeof value.state === "string" &&
     Object.hasOwn(states, value.state) &&
-    typeof value.revision === "number" &&
+    isPositiveInteger(value.revision) &&
     (value.ownerId === null || isUuid(value.ownerId)) &&
     (value.acknowledgedAt === null || isTimestamp(value.acknowledgedAt))
   );
@@ -65,6 +78,16 @@ function alert(value: unknown): value is Alert {
 
 function page(context: Context): void {
   const write = writer(context);
+  const now = Date.parse(context.identity.meta.serverTime);
+  const canReadReleases = context.identity.data.memberships.some(
+    (member) =>
+      member.status === "active" &&
+      Date.parse(member.expiresAt) > now &&
+      sameId(member.orgId, context.orgId) &&
+      ["algorithm", "reviewer", "release_executor"].includes(member.role) &&
+      member.actions.includes("ops.releases.read") &&
+      member.resources.some((resource) => sameId(resource, context.orgId)),
+  );
   const filter = card("服务与识别指标");
   const time = monitoringWindow(context.signal, () => void load(false));
   const service = servicePicker();
@@ -89,9 +112,10 @@ function page(context: Context): void {
   const alertRows = element("div", "", "ops-stack");
   const actions = row(
     labelled("告警状态", filterState),
-    link("受控发布与回滚", pathFor("releases", context.orgId)),
+    ...(canReadReleases ? [link("受控发布与回滚", pathFor("releases", context.orgId))] : []),
   );
   let activeEnvironment: string | null = null;
+  let environmentGeneration = 0;
   let cursor: string | null = null;
   let selected = 0;
   let alertRequest = 0;
@@ -131,6 +155,7 @@ function page(context: Context): void {
       figures.replaceChildren();
       queryScope.textContent = `查询范围 ${selection}`;
       const reloadAlerts = refreshAlerts || activeEnvironment !== range.environment;
+      if (activeEnvironment !== range.environment) environmentGeneration += 1;
       activeEnvironment = range.environment;
       status.textContent = "正在读取该范围的监控指标…";
       if (reloadAlerts) void loadAlerts();
@@ -167,6 +192,16 @@ function page(context: Context): void {
       ),
       element("p", `规则版本 ${source.ruleVersionId}`, "ops-note"),
     );
+    if (source.operationId) {
+      item.append(element("p", `发布操作 ${source.operationId}`, "ops-note"));
+      if (canReadReleases) {
+        const query = new URLSearchParams({
+          operationId: source.operationId,
+          environment: source.environment,
+        });
+        item.append(link("查看发布操作回执", pathFor("releases", context.orgId, query)));
+      }
+    }
     if (value.ownerId) item.append(element("p", `负责人 ${value.ownerId}`, "ops-note"));
     if (value.acknowledgedAt)
       item.append(element("p", `接单时间 ${date(value.acknowledgedAt)}`, "ops-note"));
@@ -177,10 +212,12 @@ function page(context: Context): void {
       (value.state === "firing" || value.state === "acknowledged")
     ) {
       const claim = value.state === "firing";
+      const generation = environmentGeneration;
+      const current = () => !context.signal.aborted && generation === environmentGeneration;
       const owner = element("input");
       owner.placeholder = "同机构运营账号标识";
       const run = async () => {
-        if (busy || environment !== activeEnvironment) return;
+        if (busy || !current()) return;
         const ownerId = claim ? context.identity.data.userId : owner.value.trim();
         if (!isUuid(ownerId)) {
           alertNotice.textContent = "请输入有效的负责人账号标识。";
@@ -188,7 +225,7 @@ function page(context: Context): void {
         }
         busy = true;
         try {
-          await write(
+          const receipt = await write(
             `/ops/alerts?${new URLSearchParams({ environment })}`,
             {
               alertId: source.alertId,
@@ -198,12 +235,23 @@ function page(context: Context): void {
             },
             "PATCH",
           );
+          if (!current()) return;
+          if (
+            !alert(receipt) ||
+            receipt.observation.environment !== environment ||
+            !sameId(receipt.observation.alertId, source.alertId) ||
+            receipt.ownerId === null ||
+            !sameId(receipt.ownerId, ownerId) ||
+            receipt.revision <= value.revision
+          )
+            throw new OpsError("告警处理回执与原范围不符。");
           await loadAlerts();
-          alertNotice.textContent = claim
-            ? "接单已登记，恢复时间由持续监控确认。"
-            : "已登记负责人变更。";
+          if (current())
+            alertNotice.textContent = claim
+              ? "接单已登记，恢复时间由持续监控确认。"
+              : "已登记负责人变更。";
         } catch (error) {
-          if (!context.recover(error)) alertNotice.textContent = message(error);
+          if (current() && !context.recover(error)) alertNotice.textContent = message(error);
         } finally {
           busy = false;
         }
@@ -223,6 +271,7 @@ function page(context: Context): void {
     if (filterState.value) query.set("status", filterState.value);
     if (append && cursor) query.set("cursor", cursor);
     if (!append) {
+      cursor = null;
       alertRows.replaceChildren();
       more.hidden = true;
     }
@@ -232,7 +281,12 @@ function page(context: Context): void {
       const result = await request(context, `/ops/alerts?${query}`);
       const data = result.data;
       if (serial !== alertRequest || context.signal.aborted) return;
-      if (!isObject(data) || !Array.isArray(data.alerts) || !data.alerts.every(alert))
+      if (
+        !isObject(data) ||
+        !Array.isArray(data.alerts) ||
+        !data.alerts.every(alert) ||
+        data.alerts.some((value) => value.observation.environment !== environment)
+      )
         throw new OpsError("告警资料无法核对。");
       alertRows.append(...data.alerts.map((value) => renderAlert(value, environment)));
       cursor = result.cursor;
