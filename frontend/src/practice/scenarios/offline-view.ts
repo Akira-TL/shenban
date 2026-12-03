@@ -111,7 +111,12 @@ export function showCachedScenarios(
     ui.next.disabled = index + 1 === content.items.length;
     editor.show(question);
     editor.update(!!drafts);
-    if (focus) ui.target.focus();
+    if (focus) {
+      const url = new URL(location.href);
+      url.searchParams.set("itemId", question.itemId);
+      history.replaceState(history.state, "", url);
+      ui.target.focus();
+    }
   };
   ui.previous.addEventListener("click", () => show(index - 1, true), { signal });
   ui.next.addEventListener("click", () => show(index + 1, true), { signal });
