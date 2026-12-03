@@ -1,5 +1,6 @@
 import { isPositiveInteger, isUuid } from "../grants/api/primitives.ts";
 import { reportVersionPath } from "../parent-reports/navigation.ts";
+import { workspacePath } from "../plans/navigation.ts";
 import type { Notification } from "../training-delivery/contracts.ts";
 
 export function notificationTarget(
@@ -17,10 +18,18 @@ export function notificationTarget(
   }
   if (eventType === "plan.published") {
     return {
-      href: `/parent/training?${new URLSearchParams({ childId, planVersionId: resourceId })}`,
+      href: workspacePath("/parent/training", childId, null, resourceId),
       title: "新的训练计划",
       label: "查看计划",
       icon: "calendar-check",
+    } as const;
+  }
+  if (eventType === "plan.withdrawn") {
+    return {
+      href: workspacePath("/parent/training", childId, null, resourceId),
+      title: "训练计划已撤回",
+      label: "查看历史版本",
+      icon: "calendar-x",
     } as const;
   }
   return null;
