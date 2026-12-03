@@ -36,6 +36,10 @@ def content_hash(view: ReportVersion) -> str:
     return secret_digest(view.model_dump_json(by_alias=True, include=set(ReportContent.model_fields)))
 
 
+def seal_hash(view: ReportVersion) -> str:
+    return secret_digest(view.model_dump_json(by_alias=True, exclude={"actions"}))
+
+
 def read_row(row: sqlite3.Row) -> VersionRecord:
     view = ReportVersion.model_validate_json(row["snapshot_json"])
     values = (
@@ -71,6 +75,15 @@ def read_row(row: sqlite3.Row) -> VersionRecord:
         view.snapshot_hash != approval.snapshot_hash or content_hash(view) != approval.snapshot_hash
     ):
         raise sqlite3.IntegrityError("报告版本与复核确认内容不一致")
+    if signature is not None and (
+        approval is None
+        or view.revision != approval.approved_revision + 1
+        or view.signed_by is None
+        or view.signed_at is None
+        or view.notification_event_id is None
+        or signature.signed_hash != seal_hash(view)
+    ):
+        raise sqlite3.IntegrityError("报告版本与签发快照不一致")
     return VersionRecord(view, approval, signature)
 
 

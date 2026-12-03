@@ -5,7 +5,14 @@ from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
 from shenban.product.organizations.access import organization_selection
-from shenban.product.reports.models import ReportFilters, ReportVersion, ReviewReport, SaveConclusion, invalid_field
+from shenban.product.reports.models import (
+    ReportFilters,
+    ReportVersion,
+    ReviewReport,
+    SaveConclusion,
+    SignReport,
+    invalid_field,
+)
 from shenban.product.reports.service import Reports
 from shenban.product.responses import ApiReply, response_meta
 
@@ -85,5 +92,21 @@ def mount_reports(router: APIRouter, access: ProductAccess) -> None:
         unique_operation(request)
         meta = response_meta(response, access.clock)
         result = reports.review(session, org(request, org_id), report_id, body, idempotency_key, meta.request_id)
+        meta.operation_id, meta.revision, meta.server_time = str(idempotency_key), result.revision, access.clock()
+        return ApiReply(data=result, meta=meta)
+
+    @router.post("/reports/{report_id}/sign")
+    def sign_report(
+        report_id: UUID,
+        body: SignReport,
+        request: Request,
+        response: Response,
+        idempotency_key: Operation,
+        org_id: Organization = None,
+    ) -> ApiReply[ReportVersion]:
+        session = access.write(request)
+        unique_operation(request)
+        meta = response_meta(response, access.clock)
+        result = reports.sign(session, org(request, org_id), report_id, body, idempotency_key, meta.request_id)
         meta.operation_id, meta.revision, meta.server_time = str(idempotency_key), result.revision, access.clock()
         return ApiReply(data=result, meta=meta)

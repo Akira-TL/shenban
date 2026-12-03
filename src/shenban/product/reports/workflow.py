@@ -56,6 +56,8 @@ class ReportWorkflow:
             and self.authority.available(scope.identity, org_id, "review", scope.now)
         ):
             actions += ("approve", "return")
+        if view.status == "approved" and self.authority.available(scope.identity, org_id, "sign", scope.now):
+            actions += ("sign",)
         return actions
 
     def require_scale(

@@ -125,4 +125,5 @@ class ReportReviewTests(ReportCase):
         payload: dict[str, str | int] = {"action": action, "version": 1, "expectedRevision": revision}
         if reason is not None:
             payload["reason"] = reason
-        return actor.client.post(f"{self.path}/review", json=payload, headers=actor.headers(self.org_id))
+        response: Response = actor.client.post(f"{self.path}/review", json=payload, headers=actor.headers(self.org_id))
+        return response

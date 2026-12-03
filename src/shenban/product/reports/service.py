@@ -10,12 +10,21 @@ from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
+from shenban.product.notifications.report_events import enqueue_report_event, report_event_id
 from shenban.product.recovery.ledger import RecoveryError, attach, binding, require_current
 from shenban.product.reports import repository, source
 from shenban.product.reports.access import ReportAccess, ReportScope
-from shenban.product.reports.models import ReportFilters, ReportVersion, ReviewReport, SaveConclusion, invalid_field
+from shenban.product.reports.models import (
+    ReportFilters,
+    ReportVersion,
+    ReviewReport,
+    SaveConclusion,
+    SignReport,
+    invalid_field,
+)
 from shenban.product.reports.paging import ListedReports, page
 from shenban.product.reports.schema import SCHEMA
+from shenban.product.reports.signing import ReportSigning
 from shenban.product.reports.workflow import ReportWorkflow, state_error
 
 
@@ -59,6 +68,7 @@ class Reports:
         self.access = access
         self.permissions = ReportAccess(access)
         self.workflow = ReportWorkflow(access, self.permissions)
+        self.signing = ReportSigning(self.workflow)
         with connect(access.settings) as conn:
             conn.executescript(SCHEMA)
 
@@ -198,4 +208,49 @@ class Reports:
             changed = self.workflow.review(conn, scope, original, report, body)
             repository.replace(conn, changed, body.expected_revision)
             write_outcome(conn, scope, changed.view, key, digest, body.action, request_id, ("status", "review"))
+            return self.current_view(scope, changed.view)
+
+    def sign(
+        self,
+        session: ActiveSession,
+        org_id: UUID | None,
+        report_id: UUID,
+        body: SignReport,
+        key: UUID,
+        request_id: str,
+    ) -> ReportVersion:
+        digest = secret_digest(f"report.sign:{report_id}:{body.model_dump_json(by_alias=True)}")
+        with self.transaction(write=True) as conn:
+            scope, original = self.writer(conn, session, org_id, report_id)
+            previous = repository.previous(conn, scope, report_id, key, digest)
+            latest = repository.latest(conn, report_id)
+            report = latest.view if latest is not None else original.initial_version()
+            if previous is not None:
+                return self.current_view(scope, previous) if previous == report else previous
+            check_revision(report, body.expected_revision)
+            if latest is None or body.version != report.version:
+                raise state_error(report, "须选择当前已批准的报告版本")
+            event_id = report_event_id(report.report_version_id)
+            changed = self.signing.sign(conn, scope, original, latest, body, event_id)
+            repository.replace(conn, changed, body.expected_revision)
+            recorded = enqueue_report_event(
+                conn,
+                child_id=report.child_id,
+                report_version_id=report.report_version_id,
+                version=report.version,
+                request_id=request_id,
+                now=scope.now,
+            )
+            if recorded != changed.view.notification_event_id:
+                raise sqlite3.IntegrityError("签发快照和报告通知回执不一致")
+            write_outcome(
+                conn,
+                scope,
+                changed.view,
+                key,
+                digest,
+                "signed",
+                request_id,
+                ("status", "signedBy", "signedAt", "snapshotHash", "notificationEventId"),
+            )
             return self.current_view(scope, changed.view)
