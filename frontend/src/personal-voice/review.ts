@@ -34,6 +34,31 @@ const sampleLabel: Record<Sample["status"], string> = {
   rejected: "录音需要重新采集",
 };
 
+function restoreRemoval(before: HTMLElement, after: HTMLElement, active: Element | null): boolean {
+  const removal = after.querySelector("details");
+  const previous = before.querySelector("input");
+  const reason = removal?.querySelector("input");
+  if (!removal || !previous || !reason) return false;
+  removal.open = true;
+  reason.value = previous.value;
+  if (!before.contains(active)) return true;
+  if (active === previous) {
+    reason.focus({ preventScroll: true });
+    if (previous.selectionStart !== null)
+      reason.setSelectionRange(
+        previous.selectionStart,
+        previous.selectionEnd ?? previous.selectionStart,
+        previous.selectionDirection ?? undefined,
+      );
+  } else {
+    const control = removal.querySelector<HTMLElement>(
+      active instanceof HTMLButtonElement ? "button" : "summary",
+    );
+    control?.focus({ preventScroll: true });
+  }
+  return true;
+}
+
 export async function renderReview(page: Page): Promise<void> {
   const { workspace, signal } = page;
   const directory = await readDirectory(workspace, signal);
@@ -83,6 +108,7 @@ export async function renderReview(page: Page): Promise<void> {
 
   function inspect(sample: Sample, capture: Capture, replacesReuse: boolean | null): HTMLElement {
     const section = node("article", undefined, "voice-sample");
+    section.dataset.removalKey = `sample-${sample.sampleId}`;
     const word = capture.plan.items.find((item) => item.itemId === sample.itemId);
     const label = word?.text ?? "采集录音";
     section.append(
@@ -171,6 +197,7 @@ export async function renderReview(page: Page): Promise<void> {
 
   function inspectReuse(sample: ReusedSample, capture: Capture): HTMLElement {
     const section = node("article", undefined, "voice-sample");
+    section.dataset.removalKey = `reuse-${sample.reuseId}`;
     const item = capture.plan.items.find((entry) => entry.itemId === sample.itemId);
     const quality = sample.quality.metrics;
     section.append(
@@ -230,15 +257,29 @@ export async function renderReview(page: Page): Promise<void> {
       reused.map((entry) => entry.reuseId),
       reuseWarning,
     ]);
-    const focused = Array.from(records.querySelectorAll("details")).find((details) =>
-      details.contains(document.activeElement),
-    );
-    if (sampleMarker !== recordsState && !focused?.open) {
+    if (sampleMarker !== recordsState) {
       recordsState = sampleMarker;
+      const active = document.activeElement;
+      const previous = Array.from(records.querySelectorAll<HTMLElement>("[data-removal-key]"));
+      const openRemovals = previous.filter((row) => row.querySelector("details[open]"));
       const reuseItems = new Set(reused.map((entry) => entry.itemId));
       const confirmed = new Set([...capture.collection.confirmedItemIds, ...reuseItems]).size;
+      const samples = [...capture.samples].sort(
+        (first, second) =>
+          Number(second.sampleId === page.sampleId) - Number(first.sampleId === page.sampleId),
+      );
+      const rows = [
+        ...samples.map((sample) =>
+          inspect(sample, capture, reuseWarning === null ? reuseItems.has(sample.itemId) : null),
+        ),
+        ...reused.map((sample) => inspectReuse(sample, capture)),
+      ];
+      const visible = new Set(rows.map((row) => row.dataset.removalKey));
+      if (previous.some((row) => !visible.has(row.dataset.removalKey))) page.audio.stop();
+      const heading = node("h2", "录音与质量");
+      heading.tabIndex = -1;
       records.replaceChildren(
-        node("h2", "录音与质量"),
+        heading,
         node("p", `${reuseWarning === null ? "已确认" : "已确认新录音"} ${confirmed} 条。`),
       );
       if (reuseWarning !== null)
@@ -246,17 +287,15 @@ export async function renderReview(page: Page): Promise<void> {
           node("p", `复用记录暂无法核对。${reuseWarning}`),
           action("重新核对复用记录", () => refreshInBackground()),
         );
-      const samples = [...capture.samples].sort(
-        (first, second) =>
-          Number(second.sampleId === page.sampleId) - Number(first.sampleId === page.sampleId),
-      );
-      if (!samples.length && !reused.length && reuseWarning === null)
-        records.append(node("p", "当前尚无已提交录音。"));
-      for (const sample of samples)
-        records.append(
-          inspect(sample, capture, reuseWarning === null ? reuseItems.has(sample.itemId) : null),
+      if (!rows.length && reuseWarning === null) records.append(node("p", "当前尚无已提交录音。"));
+      records.append(...rows);
+      for (const before of openRemovals) {
+        const replacement = rows.find(
+          (row) => row.dataset.removalKey === before.dataset.removalKey,
         );
-      for (const sample of reused) records.append(inspectReuse(sample, capture));
+        const restored = replacement && restoreRemoval(before, replacement, active);
+        if (!restored && before.contains(active)) heading.focus({ preventScroll: true });
+      }
     }
     const summaryMarker = JSON.stringify([summary, warning]);
     if (summaryMarker === generationState) return;
