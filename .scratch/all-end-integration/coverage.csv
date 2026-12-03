@@ -154,8 +154,8 @@
 接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,实际批次历史及逐人回执已接入。按当前权限、原操作和既有发布版本核对失败事件与撤回回执。此次语法检查，跨机构和运行联动待验。,docs/product/collaboration.md
 接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,失败项重试与确切版本撤回共用持久待办，授权续跑继续实际未处理对象。此次语法检查，部分失败、重启和实际调度待验。,docs/product/collaboration.md
 接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,总览、单儿童进度和机构趋势共用实际授权、排程及统计口径；完整联测待验,docs/product/collaboration.md
-接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,已接入实际事项查询创建及可分配核验并产生收件事件；真实角色及联测待验,docs/product/collaboration.md
-接口,API-70,,"PATCH /collaborations/{collaborationId}；ownerId?,deadline?,status?,result?,changeReason?,expectedRevision；Collaboration+history；关闭结果必填，重开原因必填，审计追加；K05",50,分派、关闭、重开及追加修订已接入；失权、冲突和独立历史待验,docs/product/collaboration.md
+接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,实际查询创建及可分配核验已接入。新增表单保留字段错误后的输入和结果待核对时的原操作键。仅做语法检查，真实机构联动待验。,docs/product/collaboration.md
+接口,API-70,,"PATCH /collaborations/{collaborationId}；ownerId?,deadline?,status?,result?,changeReason?,expectedRevision；Collaboration+history；关闭结果必填，重开原因必填，审计追加；K05",50,分派、关闭、重开及追加修订已接入。表单在冲突或负责人失权后保留输入并重查事项、历史和可分配人员。仅做语法检查，真实联动待验。,docs/product/collaboration.md
 接口,API-71,,"GET/PATCH /notifications；GET cursor?,unreadOnly?；PATCH ids或allBefore,read=true；Notification[]或updatedCount；仅当前收件人；全已读限定查询快照时刻；HMSG T01",40,家长和机构收件使用同一查询与已读入口。专业派生绑定原收件人和机构，单条打开核对确切计划版本。本次语法检查，实际送达、撤权和断流待联测。,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md；docs/product/notification-recovery.md；docs/product/therapist-workspace.md
 接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 已验证当前儿童所有类别和同键重试。H06、T07 已按获准测试配置申请确切签发版本的 JSON 和 PDF，核对申请用途、留存条件和跨类型编号冲突。K04、M07 与真实审批待验。K04汇总导出已接入并待接口、页面及留存验收,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
 接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 已验证实际下载和撤权拒绝。报告的 JSON 和 PDF 已实际下载，撤回和到期拒绝并清空附件，整档及旧备份重放已验证。K04、M07 与正式环境待验。K04汇总导出已接入并待接口、页面及留存验收,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
@@ -216,7 +216,7 @@
 跨端验收,AT-19,,P0；T07 H06；未复核签发；签发后编辑；家长修改专业结论；未复核拒绝；编辑新版本；家长仅增家庭观察,77,接口和浏览器已验证未复核拒签、独立复核和签发、更正生成新版本、家长仅单独记录观察。正式量表与签发资格待真实验收,docs/product/family-observations.md；docs/product/assessment-reports.md
 跨端验收,AT-20,,P1；H01 H04 K01 K04；分母0、样本不足、基期0、两个时区跨日；分别暂无安排/不足以评估/不算增长率；窗口边界不重计,77,H01零分母和缺测、H04基期为零及等长比较已有实证；双时区跨端和K01、K04仍待验,docs/product/parent-trends-analysis.md
 跨端验收,AT-21,,P0；HMSG；插入新计划通知置顶再点击；撤权后打开历史通知；按类型和资源ID正确定位版本；失权不展示内容,77,计划消息置顶和旧版本仍可打开。签发报告也从原消息打开确切版本，已读及失权隐藏经工程接口实测,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md
-跨端验收,AT-22,,P1；K05；给无权限成员派单；关闭无结果；重开无原因；均阻止；合法转派保存前后值与操作者，儿童关联明确可见,77,未实现或未验收,
+跨端验收,AT-22,,P1；K05；给无权限成员派单；关闭无结果；重开无原因；均阻止；合法转派保存前后值与操作者，儿童关联明确可见,77,未实现或未验收,docs/product/collaboration.md（拒绝后保留表单输入及原提交；仅语法检查；实际分派、关闭、重开和历史核对待验）
 跨端验收,AT-23,,P0；M03 M04；选validation/test训练；冻结后改split；跨说话人泄漏；均拒绝；修改新版本重新审；freeze需要自动隔离检测证据,77,未实现或未验收,
 跨端验收,AT-24,,P0；M03；任务运行中取消；撤销用途后重试；取消先cancel_requested，回执后cancelled；重试被授权门禁阻断,77,未实现或未验收,
 跨端验收,AT-25,,P0；M06；提交人自审；首次100%；无观察证据放量；全部拒绝；每次操作服务端校验，隐藏按钮不可绕过,77,未实现或未验收,
@@ -653,7 +653,7 @@
 页面,REQ-K05,K05,团队协同,50,事项、分派、关闭重开和审计已接入；正式成员动作及收件联动待验,docs/product/collaboration.md
 模块,CO-K05-01,K05,搜索与筛选；事项标题或负责人；全部、待处理、处理中、已关闭；输入即过滤，搜索与状态组合生效；无结果展示空态。搜索词不会自动保存到本机业务数据。,50,未实现或未验收,
 模块,CO-K05-02,K05,新增协同事项；新增弹窗；标题、负责人、截止日期必填；说明可选；以当前儿童姓名关联，新建为待处理。,50,从授权儿童进入普通新增或康复师转交表单。转交锁定儿童并要求非空原因，保存调用真实新增接口。成员权限和实际写入联动待验。,frontend/src/collaboration/tasks/editor.ts、docs/product/collaboration.md
-模块,CO-K05-03,K05,处理事项；负责人、日期、状态、处理结果；可在三个状态之间选择；选择已关闭时处理结果 trim 后非空才能保存，错误保留输入。,50,未实现或未验收,
+模块,CO-K05-03,K05,处理事项；负责人、日期、状态、处理结果；可在三个状态之间选择；选择已关闭时处理结果 trim 后非空才能保存，错误保留输入。,50,字段错误、负责人失权和版本冲突保留填写内容。结果未知时可重试同一原操作。新增逻辑仅语法检查，真实接口联动待验。,docs/product/collaboration.md；frontend/src/collaboration/tasks/editor.ts
 模块,CO-K05-04,K05,变更记录；保存前记录旧值；每次更新将原负责人、截止日期、状态和时间写入 history；当前事项列表没有独立 history 查看器，完整记录可在本机导出数据中查看。,50,未实现或未验收,
 页面,REQ-M01,M01,模型总览,53,实际研究模型和监控概览已接入；生产来源和运行联测待验,docs/product/model-operations.md
 模块,OP-M01-01,M01,侧栏与标题；模型总览；使用清晰原生文字“模型总览”，替换原图错字；侧栏选中态随路由变化。,53,未实现或未验收,

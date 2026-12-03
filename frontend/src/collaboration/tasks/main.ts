@@ -7,11 +7,11 @@ import { AccountError, restoreSession } from "../../account/api.ts";
 import type { IdentityResponse, Membership } from "../../account/contracts.ts";
 import { isUuid, sameId } from "../../grants/api/primitives.ts";
 import { PlanError } from "../../plans/api.ts";
-import { control, statusText } from "../../plans/navigation.ts";
+import { control, sameSession, statusText } from "../../plans/navigation.ts";
 import { childrenPath, overviewPath } from "../children/routes.ts";
 import { isStatus, readContext, readTasks, statusLabels } from "./api.ts";
 import type { Collaboration, Context, Scope, Status } from "./api.ts";
-import { closeEditor, openEditor } from "./editor.ts";
+import { closeEditor, openEditor, updateEditorContext } from "./editor.ts";
 import {
   readTaskEntry,
   tasksPath,
@@ -340,15 +340,13 @@ window.addEventListener("focus", () => {
   if (!binding || !signal || signal.aborted) return;
   void restoreSession(signal)
     .then(async (session) => {
-      if (session.meta.sessionId !== binding.account.meta.sessionId)
+      if (!sameSession(session, binding.account))
         throw new PlanError("会话已变化，请重新核对当前机构。", 401);
       const context = await readContext(binding.scope, signal);
       if (active !== binding || signal.aborted) return;
-      if (context.canWrite !== binding.context.canWrite) {
-        closeEditor();
-        active = { ...binding, context };
-        ui.create.hidden = !context.canWrite;
-      }
+      active = { ...binding, context };
+      updateEditorContext(binding.scope, context);
+      ui.create.hidden = !context.canWrite;
       await loadRows(false);
     })
     .catch((error: unknown) => {

@@ -1,5 +1,5 @@
 import { roleNames } from "../../account/contracts.ts";
-import { isUuid } from "../../grants/api/primitives.ts";
+import { isUuid, sameId } from "../../grants/api/primitives.ts";
 import { PlanError } from "../../plans/api.ts";
 import { isDay } from "../../plans/contracts.ts";
 import { control, statusText } from "../../plans/navigation.ts";
@@ -8,6 +8,7 @@ import {
   isStatus,
   readAssignees,
   readChildren,
+  readContext,
   readHistory,
   readTask,
   statusLabels,
@@ -64,6 +65,24 @@ const transitions: Record<Status, readonly Status[]> = {
   closed: ["closed", "open"],
 };
 
+interface UpdateDraft {
+  readonly deadline?: string;
+  readonly status?: Status;
+  readonly result?: string;
+  readonly reason: string;
+}
+
+type PendingWrite = {
+  readonly childId: string;
+  readonly key: string;
+} & ({ readonly id: null; readonly body: Create } | { readonly id: string; readonly body: Update });
+
+let editor: {
+  readonly scope: Scope;
+  readonly close: () => void;
+  readonly updateContext: (context: Context) => void;
+} | null = null;
+
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
@@ -113,19 +132,24 @@ function historyItem(change: Change, timezone: string): HTMLLIElement {
 }
 
 export function closeEditor(): void {
-  if (ui.dialog.open) ui.dialog.close();
+  editor?.close();
+}
+
+export function updateEditorContext(scope: Scope, context: Context): void {
+  if (editor?.scope === scope) editor.updateContext(context);
 }
 
 export function openEditor(
   scope: Scope,
-  context: Context,
+  initialContext: Context,
   id: string | null,
   saved: (task: Collaboration) => void,
   lost: (error: unknown) => void,
   intent: TaskIntent | null = null,
 ): void {
+  let context = initialContext;
   const transfer = intent === "transfer";
-  if (ui.dialog.open || (transfer && (id !== null || !context.canWrite || !context.child))) return;
+  if (editor || (transfer && (id !== null || !context.canWrite || !context.child))) return;
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const opener = document.activeElement;
@@ -135,8 +159,12 @@ export function openEditor(
   let ownerCursor: string | null = null;
   let historyCursor: string | null = null;
   let ownersRequest: AbortController | null = null;
-  let pending: { payload: string; key: string } | null = null;
-  let conflict = false;
+  let historyRequest: AbortController | null = null;
+  let loadingChildren = false;
+  let pending: PendingWrite | null = null;
+  let needsReview = false;
+  let ownerChoice: string | undefined;
+  let rejectedOwner = "";
   let dirty = false;
   const newTask = id === null;
   ui.form.reset();
@@ -167,42 +195,97 @@ export function openEditor(
   ui.deadline.min = newTask ? context.today : "";
   ui.moreChildren.hidden = true;
   ui.moreOwners.hidden = true;
+  editor = { scope, close, updateContext };
   ui.dialog.addEventListener(
     "close",
     () => {
-      lifetime.abort();
-      ownersRequest?.abort();
-      ui.form.reset();
-      ui.detail.replaceChildren();
-      ui.history.replaceChildren();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      if (!ui.dialog.open) close();
     },
-    { once: true },
+    { signal },
   );
   ui.dialog.addEventListener(
     "cancel",
     (event) => {
-      if (busy) event.preventDefault();
+      event.preventDefault();
+      requestClose();
     },
     { signal },
   );
   window.addEventListener(
     "beforeunload",
     (event) => {
-      if (ui.dialog.open && dirty && !busy) event.preventDefault();
+      if (ui.dialog.open && (dirty || pending) && !busy) event.preventDefault();
     },
     { signal },
   );
-  ui.close.addEventListener("click", closeEditor, { signal });
+  ui.close.addEventListener("click", requestClose, { signal });
   ui.dialog.showModal();
   ui.heading.focus();
 
-  function failure(error: unknown): void {
+  function close(): void {
     if (signal.aborted) return;
-    ui.notice.textContent = statusText(error);
+    editor = null;
+    lifetime.abort();
+    pending = current = null;
+    if (ui.dialog.open) ui.dialog.close();
+    ui.form.reset();
+    ui.form.hidden = true;
+    for (const select of [ui.child, ui.owner, ui.status]) select.replaceChildren();
+    ui.detail.replaceChildren();
+    ui.history.replaceChildren();
+    for (const text of [ui.heading, ui.context, ui.notice, ui.ownerNotice, ui.historyNotice])
+      text.textContent = "";
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+  }
+
+  function requestClose(): void {
+    if (busy) return;
+    if (pending && !window.confirm("事项保存结果待核对。仍要关闭并放弃在此重试吗？")) return;
+    close();
+  }
+
+  function updateContext(next: Context): void {
+    const changed = context.canWrite !== next.canWrite;
+    context = next;
+    ui.deadline.min = newTask ? context.today : "";
+    if (changed) {
+      needsReview = true;
+      if (context.canWrite && (newTask || current)) ui.form.hidden = false;
+      ui.notice.textContent = !context.canWrite
+        ? "当前只能读取事项，已保留本次填写的内容。"
+        : pending
+          ? "写入权限已恢复，可以继续核对原提交。"
+          : "写入权限已恢复，请重新核对后再提交。";
+    }
+    saveState();
+  }
+
+  function readFailure(error: unknown, notice = ui.notice): void {
+    if (signal.aborted) return;
+    notice.textContent = statusText(error);
     if (error instanceof PlanError && [401, 403, 404].includes(error.status)) {
-      closeEditor();
+      close();
       lost(error);
+    }
+  }
+
+  async function checkReadAccess(
+    error: PlanError,
+    childId: string,
+    requestSignal: AbortSignal,
+  ): Promise<void> {
+    if (error.status === 401) {
+      readFailure(error);
+    } else if ([403, 404].includes(error.status)) {
+      try {
+        const subject = { ...scope, childId };
+        const access = await readContext(subject, requestSignal);
+        if (id) await readTask(subject, id, requestSignal);
+        requestSignal.throwIfAborted();
+        updateContext({ ...context, canWrite: access.canWrite, today: access.today });
+      } catch (failure) {
+        if (!requestSignal.aborted) readFailure(failure);
+      }
     }
   }
 
@@ -214,18 +297,33 @@ export function openEditor(
   }
 
   function saveState() {
+    if (signal.aborted) return;
+    const locked = !context.canWrite || busy || pending !== null;
     const requiresReopen = current?.status === "closed" && ui.status.value !== "open";
+    const invalidStatus = current && ui.status.selectedOptions[0]?.disabled !== false;
+    for (const field of [ui.title, ui.deadline, ui.note, ui.result, ui.reason])
+      field.readOnly = locked;
+    ui.child.disabled = locked || !newTask || Boolean(context.child);
+    ui.status.disabled = locked;
+    ui.owner.disabled = locked || ownersRequest !== null || ui.owner.options.length < 2;
+    ui.moreOwners.disabled = locked || ownersRequest !== null;
+    ui.moreChildren.disabled = locked || loadingChildren;
+    ui.moreHistory.disabled = busy || historyRequest !== null;
     ui.save.disabled =
-      !context.canWrite || busy || conflict || !selectedOwner() || Boolean(requiresReopen);
+      locked || needsReview || !selectedOwner() || Boolean(requiresReopen || invalidStatus);
+    ui.sync.hidden = !needsReview && pending === null;
+    ui.sync.disabled = busy || !context.canWrite;
+    ui.sync.textContent = pending ? "重试原提交" : newTask ? "重新核对可分配成员" : "核对最新版本";
     ui.close.disabled = busy;
     ui.resultField.hidden = current?.status === "closed";
   }
 
   async function loadChildren(append: boolean): Promise<void> {
-    const boundary = append ? childCursor : null;
-    ui.moreChildren.disabled = true;
+    if (signal.aborted || loadingChildren || (append && !childCursor)) return;
+    loadingChildren = true;
+    saveState();
     try {
-      const page = await readChildren(scope, "", boundary, signal);
+      const page = await readChildren(scope, "", append ? childCursor : null, signal);
       signal.throwIfAborted();
       if (!append) ui.child.replaceChildren(new Option("请选择关联儿童", ""));
       for (const item of page.data) {
@@ -235,37 +333,42 @@ export function openEditor(
       childCursor = page.cursor;
       ui.moreChildren.hidden = childCursor === null;
       if (!append && !page.data.length) ui.notice.textContent = "当前机构范围内没有可选儿童。";
+    } catch (error) {
+      readFailure(error);
     } finally {
-      ui.moreChildren.disabled = false;
+      loadingChildren = false;
+      saveState();
     }
   }
 
-  async function loadOwners(append: boolean, preferred?: string): Promise<void> {
-    const child = current?.childId ?? context.child?.childId ?? ui.child.value;
-    const retained = preferred ?? (append ? ui.owner.value : "");
+  async function loadOwners(append: boolean, task = current): Promise<boolean> {
+    if (signal.aborted || (append && (!ownerCursor || ownersRequest))) return false;
+    const child = task?.childId ?? context.child?.childId ?? ui.child.value;
+    const retained = ownerChoice ?? task?.ownerId ?? "";
     ownersRequest?.abort();
-    const request = new AbortController();
-    ownersRequest = request;
-    const requestSignal = AbortSignal.any([signal, request.signal]);
-    ui.owner.disabled = true;
-    ui.moreOwners.disabled = true;
     if (!append) {
       ui.owner.replaceChildren(new Option("请选择负责人", ""));
       ui.moreOwners.hidden = true;
       ownerCursor = null;
     }
     if (!isUuid(child)) {
+      ownersRequest = null;
       ui.ownerNotice.textContent = "请先选择关联儿童。";
       saveState();
-      return;
+      return false;
     }
+    const request = new AbortController();
+    ownersRequest = request;
+    const requestSignal = AbortSignal.any([signal, request.signal]);
     ui.ownerNotice.textContent = "正在核对可分配成员…";
     saveState();
     try {
       const page = await readAssignees(scope, child, append ? ownerCursor : null, requestSignal);
       requestSignal.throwIfAborted();
+      const hasOwner = (value: string) =>
+        Array.from(ui.owner.options).some((option) => sameId(option.value, value));
       for (const person of page.data) {
-        if (![...ui.owner.options].some((option) => option.value === person.userId)) {
+        if (!hasOwner(person.userId)) {
           ui.owner.add(
             new Option(`${person.displayName} · ${roleNames[person.role]}`, person.userId),
           );
@@ -273,32 +376,45 @@ export function openEditor(
       }
       if (
         !append &&
-        current?.ownerStatus === "eligible" &&
-        ![...ui.owner.options].some((option) => option.value === current?.ownerId)
+        task?.ownerStatus === "eligible" &&
+        !sameId(task.ownerId, rejectedOwner) &&
+        !hasOwner(task.ownerId)
       )
-        ui.owner.add(new Option(current.ownerName, current.ownerId));
-      if ([...ui.owner.options].some((option) => option.value === retained))
-        ui.owner.value = retained;
+        ui.owner.add(new Option(task.ownerName, task.ownerId));
+      const selection = Array.from(ui.owner.options).find((option) =>
+        sameId(option.value, retained),
+      );
+      ui.owner.value = selection?.value ?? "";
       ownerCursor = page.cursor;
       ui.moreOwners.hidden = ownerCursor === null;
-      ui.ownerNotice.textContent =
-        ui.owner.options.length < 2
-          ? "当前没有可分配且有这名儿童访问权的成员。"
-          : current?.ownerStatus === "unavailable"
-            ? "原负责人已失权，请重新分配。"
+      if (ownerChoice && !selection)
+        ui.ownerNotice.textContent = ownerCursor
+          ? "上次选择尚未核实，可加载更多成员或重新选择。"
+          : "上次选择已不在可分配清单，请重新选择。";
+      else if (task?.ownerStatus === "unavailable")
+        ui.ownerNotice.textContent = "原负责人已失权，请重新分配。";
+      else
+        ui.ownerNotice.textContent =
+          ui.owner.options.length < 2 && !ownerCursor
+            ? "当前没有可分配且有这名儿童访问权的成员。"
             : "";
+      return true;
     } catch (error) {
-      if (!requestSignal.aborted) failure(error);
+      if (!requestSignal.aborted) {
+        ui.ownerNotice.textContent = statusText(error);
+        if (!append) needsReview = true;
+        if (error instanceof PlanError) await checkReadAccess(error, child, requestSignal);
+      }
+      return false;
     } finally {
       if (!requestSignal.aborted) {
-        ui.owner.disabled = ui.owner.options.length < 2;
-        ui.moreOwners.disabled = false;
+        ownersRequest = null;
         saveState();
       }
     }
   }
 
-  function display(task: Collaboration): void {
+  function display(task: Collaboration, draft?: UpdateDraft): void {
     ui.heading.textContent = task.title;
     ui.context.textContent = `${context.name} · ${task.childName}`;
     ui.detail.hidden = false;
@@ -318,25 +434,36 @@ export function openEditor(
           task.ownerStatus === "unknown" ? "负责人权限暂无法核实。" : "原负责人已失权。",
         ),
       );
-    if (!context.canWrite) return;
-    ui.form.hidden = false;
-    ui.deadline.value = task.deadline;
+    if (context.canWrite) ui.form.hidden = false;
+    ui.deadline.value = draft?.deadline ?? task.deadline;
     ui.status.replaceChildren(
       ...transitions[task.status].map((status) => new Option(statusLabels[status], status)),
     );
-    ui.status.value = task.status;
-    ui.result.value = task.status === "closed" ? "" : (task.result ?? "");
-    ui.reason.value = "";
+    if (draft?.status && !transitions[task.status].includes(draft.status)) {
+      const previous = new Option(`${statusLabels[draft.status]}（当前不可选择）`, draft.status);
+      previous.disabled = true;
+      ui.status.add(previous);
+    }
+    ui.status.value = draft?.status ?? task.status;
+    ui.result.value = draft?.result ?? (task.status === "closed" ? "" : (task.result ?? ""));
+    ui.reason.value = draft?.reason ?? "";
     saveState();
   }
 
-  async function loadHistory(append: boolean): Promise<void> {
-    if (!id) return;
-    ui.moreHistory.disabled = true;
+  async function loadHistory(append: boolean, revision?: number): Promise<boolean> {
+    if (!id) return true;
+    if (signal.aborted || (append && (!historyCursor || historyRequest))) return false;
+    historyRequest?.abort();
+    const request = new AbortController();
+    historyRequest = request;
+    const requestSignal = AbortSignal.any([signal, request.signal]);
+    saveState();
     ui.historyNotice.textContent = "正在读取变更历史…";
     try {
-      const page = await readHistory(scope, id, append ? historyCursor : null, signal);
-      signal.throwIfAborted();
+      const page = await readHistory(scope, id, append ? historyCursor : null, requestSignal);
+      requestSignal.throwIfAborted();
+      if (revision !== undefined && page.data[0] && page.data[0].revision !== revision)
+        throw new PlanError("核对期间事项已更新，请重新读取版本和历史。", 409);
       if (!append) ui.history.replaceChildren();
       for (const entry of page.data) ui.history.append(historyItem(entry, context.timezone));
       historyCursor = page.cursor;
@@ -344,13 +471,15 @@ export function openEditor(
       ui.historyNotice.textContent = ui.history.childElementCount
         ? ""
         : "当前没有可查看的变更记录。";
+      return true;
     } catch (error) {
-      if (!signal.aborted) {
-        ui.historyNotice.textContent = statusText(error);
-        if (error instanceof PlanError && [401, 403, 404].includes(error.status)) failure(error);
-      }
+      if (!requestSignal.aborted) readFailure(error, ui.historyNotice);
+      return false;
     } finally {
-      ui.moreHistory.disabled = false;
+      if (!requestSignal.aborted) {
+        historyRequest = null;
+        saveState();
+      }
     }
   }
 
@@ -376,8 +505,10 @@ export function openEditor(
       };
     }
     const status = ui.status.value;
-    if (!isStatus(status)) throw new PlanError("请选择事项状态。", 422);
-    const result = clean(ui.result.value, 2_000, "处理结果") || null;
+    if (!isStatus(status) || ui.status.selectedOptions[0]?.disabled)
+      throw new PlanError("请选择当前可用的事项状态。", 422);
+    const result =
+      current.status === "closed" ? null : clean(ui.result.value, 2_000, "处理结果") || null;
     const changeReason = clean(ui.reason.value, 2_000, "变更原因");
     if (status === "closed" && !result) throw new PlanError("关闭前请填写处理结果。", 422);
     if (
@@ -388,7 +519,7 @@ export function openEditor(
       throw new PlanError("请填写变更原因。", 422);
     const patch: Update = {
       expectedRevision: current.revision,
-      ...(ownerId !== current.ownerId ? { ownerId } : {}),
+      ...(!sameId(ownerId, current.ownerId) ? { ownerId } : {}),
       ...(deadline !== current.deadline ? { deadline } : {}),
       ...(status !== current.status ? { status } : {}),
       ...(current.status !== "closed" && (status === "closed" || result !== current.result)
@@ -401,49 +532,81 @@ export function openEditor(
     return patch;
   }
 
+  async function save(retry: boolean): Promise<void> {
+    const operation = pending;
+    if (signal.aborted || !operation || busy || !context.canWrite) return;
+    const { body, key, childId } = operation;
+    busy = true;
+    ui.notice.textContent = retry ? "正在核对原提交…" : "正在保存…";
+    saveState();
+    let ownerMessage: string | undefined;
+    try {
+      const task =
+        operation.id === null
+          ? await createTask(scope, operation.body, key, signal)
+          : await updateTask({ ...scope, childId }, operation.id, operation.body, key, signal);
+      if (signal.aborted) return;
+      close();
+      saved(task);
+    } catch (error) {
+      if (signal.aborted) return;
+      ui.notice.textContent = statusText(error);
+      if (error instanceof PlanError) {
+        if (error.code === "COLLABORATION_OWNER_UNAVAILABLE") {
+          pending = null;
+          needsReview = true;
+          rejectedOwner = body.ownerId ?? current?.ownerId ?? "";
+          const choice = ownerChoice ?? current?.ownerId ?? "";
+          if (sameId(choice, rejectedOwner)) ownerChoice = "";
+          for (const option of Array.from(ui.owner.options)) {
+            if (option.value && sameId(option.value, rejectedOwner)) option.remove();
+          }
+          ui.owner.value = ownerChoice ?? "";
+          ownerMessage = error.message;
+        } else if (
+          error.status === 409 &&
+          id &&
+          error.code &&
+          error.code !== "IDEMPOTENCY_MISMATCH"
+        ) {
+          pending = null;
+          needsReview = true;
+          ui.notice.textContent += " 已保留填写内容，请先核对最新版本。";
+        } else if (error.code && [400, 422].includes(error.status)) {
+          pending = null;
+        } else if ([401, 403, 404].includes(error.status)) {
+          if (!retry && error.code) pending = null;
+          await checkReadAccess(error, childId, signal);
+        }
+      }
+      if (pending && !signal.aborted) {
+        ui.notice.textContent +=
+          error instanceof PlanError && error.status === 429
+            ? " 已保留原提交，请稍后重试。"
+            : " 保存结果待核对，可重试原提交。";
+      }
+    } finally {
+      busy = false;
+      saveState();
+    }
+    if (ownerMessage) await review(ownerMessage);
+  }
+
   ui.form.addEventListener(
     "submit",
     (event) => {
       event.preventDefault();
-      if (busy || conflict || !context.canWrite) return;
-      void (async () => {
-        try {
-          const body = content();
-          const payload = JSON.stringify(body);
-          if (pending && payload !== pending.payload)
-            throw new PlanError("请先用原内容重试并核对上次提交。", 0);
-          pending ??= { payload, key: crypto.randomUUID() };
-          busy = true;
-          saveState();
-          ui.notice.textContent = "正在保存…";
-          let task: Collaboration;
-          if ("childId" in body) {
-            task = await createTask(scope, body, pending.key, signal);
-          } else {
-            if (!current) throw new PlanError("请重新打开要修改的事项。");
-            task = await updateTask(scope, current.collaborationId, body, pending.key, signal);
-          }
-          signal.throwIfAborted();
-          dirty = false;
-          closeEditor();
-          saved(task);
-        } catch (error) {
-          if (signal.aborted) return;
-          if (error instanceof PlanError && error.status >= 400 && error.status < 500)
-            pending = null;
-          if (error instanceof PlanError && error.code === "REVISION_CONFLICT") {
-            conflict = true;
-            ui.sync.hidden = false;
-          }
-          if (error instanceof PlanError && error.code === "COLLABORATION_OWNER_UNAVAILABLE")
-            void loadOwners(false);
-          failure(error);
-          if (pending) ui.notice.textContent += " 请保留原内容重试，以核对这次提交。";
-        } finally {
-          busy = false;
-          saveState();
-        }
-      })();
+      if (signal.aborted || ui.form.hidden || ui.save.disabled) return;
+      try {
+        const body = content();
+        const key = crypto.randomUUID();
+        if ("childId" in body) pending = { id: null, childId: body.childId, key, body };
+        else if (current)
+          pending = { id: current.collaborationId, childId: current.childId, key, body };
+        void save(false);
+      } catch (error) {
+        ui.notice.textContent = statusText(error);
+      }
     },
     { signal },
   );
@@ -462,54 +625,72 @@ export function openEditor(
     { signal },
   );
 
+  async function review(ownerMessage?: string): Promise<void> {
+    if (signal.aborted || busy || pending || !needsReview || !context.canWrite) return;
+    const old = current;
+    const status = ui.status.value;
+    const draft: UpdateDraft | undefined = old
+      ? {
+          ...(ui.deadline.value !== old.deadline ? { deadline: ui.deadline.value } : {}),
+          ...(isStatus(status) && status !== old.status ? { status } : {}),
+          ...(ui.result.value !== (old.status === "closed" ? "" : (old.result ?? ""))
+            ? { result: ui.result.value }
+            : {}),
+          reason: ui.reason.value,
+        }
+      : undefined;
+    busy = true;
+    ui.notice.textContent = ownerMessage ?? "正在核对最新版本、历史和可分配成员…";
+    saveState();
+    try {
+      const task = id ? await readTask(scope, id, signal) : null;
+      signal.throwIfAborted();
+      if (old && task && !sameId(task.childId, old.childId))
+        throw new PlanError("事项关联已变化，请重新打开。", 404);
+      const [owners, history] = await Promise.all([
+        loadOwners(false, task),
+        loadHistory(false, task?.revision),
+      ]);
+      if (signal.aborted || !context.canWrite) return;
+      if (!owners || !history) {
+        ui.notice.textContent = "核对尚未完成，本次填写的内容已保留。";
+        return;
+      }
+      needsReview = false;
+      current = task;
+      if (task) display(task, draft);
+      ui.notice.textContent = ownerMessage ?? "已核对最新资料，请检查保留的修改后再保存。";
+    } catch (error) {
+      readFailure(error);
+    } finally {
+      busy = false;
+      saveState();
+    }
+  }
+
   ui.sync.addEventListener(
     "click",
     () => {
-      const old = current;
-      if (!old || busy) return;
-      const draft = {
-        owner: ui.owner.value !== old.ownerId ? ui.owner.value : undefined,
-        deadline: ui.deadline.value !== old.deadline ? ui.deadline.value : undefined,
-        status: ui.status.value !== old.status ? ui.status.value : undefined,
-        result:
-          ui.result.value !== (old.status === "closed" ? "" : (old.result ?? ""))
-            ? ui.result.value
-            : undefined,
-        reason: ui.reason.value,
-      };
-      ui.sync.disabled = true;
-      void readTask(scope, old.collaborationId, signal)
-        .then(async (task) => {
-          signal.throwIfAborted();
-          current = task;
-          display(task);
-          if (draft.deadline) ui.deadline.value = draft.deadline;
-          if (
-            draft.status &&
-            [...ui.status.options].some((option) => option.value === draft.status)
-          )
-            ui.status.value = draft.status;
-          if (draft.result !== undefined) ui.result.value = draft.result;
-          ui.reason.value = draft.reason;
-          await Promise.all([loadOwners(false, draft.owner ?? task.ownerId), loadHistory(false)]);
-          if (signal.aborted) return;
-          conflict = false;
-          ui.sync.hidden = true;
-          ui.notice.textContent = "已读取最新版本，请核对保留的修改后再保存。";
-          saveState();
-        })
-        .catch(failure)
-        .finally(() => {
-          ui.sync.disabled = false;
-        });
+      if (pending) void save(true);
+      else void review();
     },
     { signal },
   );
-  for (const element of [ui.status, ui.owner])
-    element.addEventListener("change", saveState, { signal });
+  ui.status.addEventListener("change", saveState, { signal });
+  ui.owner.addEventListener(
+    "change",
+    () => {
+      ownerChoice = ui.owner.value;
+      saveState();
+    },
+    { signal },
+  );
   ui.child.addEventListener(
     "change",
     () => {
+      ownerChoice = undefined;
+      rejectedOwner = "";
+      needsReview = false;
       void loadOwners(false);
     },
     { signal },
@@ -524,7 +705,7 @@ export function openEditor(
   ui.moreChildren.addEventListener(
     "click",
     () => {
-      void loadChildren(true).catch(failure);
+      void loadChildren(true);
     },
     { signal },
   );
@@ -544,7 +725,7 @@ export function openEditor(
       void loadOwners(false);
     } else {
       ui.child.replaceChildren(new Option("请选择关联儿童", ""));
-      void loadChildren(false).catch(failure);
+      void loadChildren(false);
     }
     saveState();
   } else if (id) {
@@ -554,9 +735,9 @@ export function openEditor(
         current = task;
         ui.notice.textContent = "";
         display(task);
-        if (context.canWrite) void loadOwners(false, task.ownerId);
+        if (context.canWrite) void loadOwners(false);
         void loadHistory(false);
       })
-      .catch(failure);
+      .catch(readFailure);
   }
 }
