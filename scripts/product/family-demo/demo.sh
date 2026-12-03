@@ -12,4 +12,10 @@ mkdir -p -- "$scratch"
 export TMPDIR="$scratch"
 export PYTHONDONTWRITEBYTECODE=1
 unset SSLKEYLOGFILE
+case "${1:-}" in
+    prepare-access|access-credential|purpose-evidence|start-access)
+        exec env -i PATH="$PATH" PYTHONPATH="$root" TMPDIR="$scratch" PYTHONDONTWRITEBYTECODE=1 \
+            uv run --no-cache --offline --frozen --no-sync scripts/product/family-demo/access.py "$@"
+        ;;
+esac
 exec uv run --no-cache --offline --frozen --no-sync -m tests.product.family_demo.cli "$@"
