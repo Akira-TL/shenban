@@ -3,8 +3,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+from pydantic import ValidationError
+
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.errors import ProductError
+from shenban.product.outbox_schema import OUTBOX_SCHEMA
 from shenban.product.personal_voice.models import (
     JobInput,
     JobSummary,
@@ -12,9 +15,12 @@ from shenban.product.personal_voice.models import (
     SafetyReceipt,
     VoiceJob,
     VoiceReadyEvent,
+    VoiceReadyReceipt,
 )
 
-SCHEMA = """
+SCHEMA = (
+    OUTBOX_SCHEMA
+    + """
 CREATE TABLE IF NOT EXISTS product_voice_jobs (
     job_id TEXT PRIMARY KEY,
     child_id TEXT NOT NULL,
@@ -84,6 +90,7 @@ CREATE TABLE IF NOT EXISTS product_voice_guardian_proofs (
     expires_at REAL NOT NULL
 );
 """
+)
 
 
 def missing() -> ProductError:
@@ -133,6 +140,35 @@ def view(row: sqlite3.Row, inputs: JobInput | None = None) -> VoiceJob:
         updated_at=datetime.fromtimestamp(row["updated_at"], UTC),
         created_by=row["actor_id"],
     )
+
+
+def with_ready_event(connection: sqlite3.Connection, job: VoiceJob) -> VoiceJob:
+    if job.status != "succeeded" or job.result_ref is None:
+        return job
+    row = connection.execute(
+        "SELECT e.event_id,e.payload_json,p.version_id,p.version FROM product_voice_profiles p "
+        "JOIN product_outbox e ON e.event_type='voice.ready' AND e.resource_id=p.voice_id "
+        "AND e.child_id=p.child_id AND e.resource_version=p.version AND e.occurred_at=p.created_at "
+        "WHERE p.voice_id=? AND p.job_id=? AND p.child_id=? AND p.consent_id=? "
+        "AND p.revocation_state='active' AND p.created_at=?",
+        (
+            str(job.result_ref),
+            str(job.job_id),
+            str(job.child_id),
+            str(job.consent_id),
+            job.updated_at.timestamp(),
+        ),
+    ).fetchone()
+    if row is None:
+        return job
+    try:
+        event = VoiceReadyEvent.model_validate_json(row[1])
+        receipt = VoiceReadyReceipt(event_id=row[0], voice_id=job.result_ref, version_id=row[2], version=row[3])
+    except ValidationError:
+        return job
+    if (event.job_id, event.voice_id, event.version_id) != (job.job_id, receipt.voice_id, receipt.version_id):
+        return job
+    return job.model_copy(update={"ready_event": receipt})
 
 
 @dataclass(frozen=True)

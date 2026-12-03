@@ -76,6 +76,13 @@ class JobSummary(FrozenModel):
     sample_count: Counter
 
 
+class VoiceReadyReceipt(FrozenModel):
+    event_id: UUID
+    voice_id: UUID
+    version_id: UUID
+    version: Revision
+
+
 class VoiceJob(FrozenModel):
     kind: Literal["voice_build"] = "voice_build"
     job_id: UUID
@@ -88,6 +95,7 @@ class VoiceJob(FrozenModel):
     revision: Revision
     parent_job_id: UUID | None = None
     result_ref: UUID | None = None
+    ready_event: VoiceReadyReceipt | None = Field(default=None, exclude_if=lambda value: value is None)
     error_code: str | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime

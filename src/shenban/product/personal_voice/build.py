@@ -194,13 +194,40 @@ class VoiceBuilds:
             and sum(item.duration_ms for item in inputs.samples) >= inputs.approval.minimum_duration_ms
         )
 
+    def job_view(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        row: sqlite3.Row,
+        batch: CollectionView,
+    ) -> VoiceJob:
+        if (row["collection_id"], row["child_id"], row["consent_id"]) != (
+            str(batch.collection_id),
+            str(batch.child_id),
+            str(batch.consent_id),
+        ):
+            raise store.missing()
+        inputs = JobInput.model_validate_json(row["input_json"])
+        job = store.view(row, inputs)
+        if job.status != "succeeded" or job.consent_id != inputs.consent_id:
+            return job
+        try:
+            current = request_binding(connection, self.access, session, str(job.child_id), "voice_synthesis")
+        except ProductError as error:
+            if error.status not in (403, 404, 409, 410, 503):
+                raise
+            return job
+        if not binding_matches(inputs.authority, current):
+            return job
+        return store.with_ready_event(connection, job)
+
     def preview(self, session: ActiveSession, identifier: UUID) -> BuildPreview:
         with transaction(self.access.settings) as connection:
             now = self.access.clock()
             scope, batch = authorized_collection(connection, self.access, session, identifier, now)
             source_scope(connection, scope, batch, now)
             latest = store.latest(connection, identifier)
-            job = store.view(latest) if latest is not None else None
+            job = self.job_view(connection, session, latest, batch) if latest is not None else None
             values = BuildPreview(
                 collection_id=identifier,
                 child_id=batch.child_id,
@@ -319,9 +346,7 @@ class VoiceBuilds:
             raise store.missing()
         scope, batch = authorized_collection(connection, self.access, session, UUID(row["collection_id"]), now)
         source_scope(connection, scope, batch, now)
-        if row["consent_id"] != str(batch.consent_id) or row["child_id"] != str(batch.child_id):
-            raise store.missing()
-        return store.view(row), scope, batch
+        return self.job_view(connection, session, row, batch), scope, batch
 
     def read(self, session: ActiveSession, identifier: UUID) -> VoiceJob:
         with transaction(self.access.settings) as connection:
