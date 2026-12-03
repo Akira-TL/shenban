@@ -1,7 +1,7 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, ConfigDict, Field, StrictBool, StrictInt, field_validator
+from pydantic import AwareDatetime, ConfigDict, Field, StrictBool, StrictInt, field_validator, model_validator
 
 from shenban.product.errors import ApiModel
 from shenban.product.grants.models import GrantScope
@@ -11,6 +11,9 @@ from shenban.product.organizations.members.models import MemberRole
 
 DataAction = GrantScope
 ReadAction = Literal["report.read", "plan.read", "progress.read"]
+OPS_DEMO_ORGANIZATION = "声伴合成运营演示机构"
+OPS_DEMO_ACTIONS = ("ops.models.read", "ops.monitoring.read")
+OPS_DEMO_MEMBERSHIP_SECONDS = 172_800
 
 
 class SyntheticMemberPolicyRequest(ApiModel):
@@ -24,6 +27,7 @@ class SyntheticMemberPolicyRequest(ApiModel):
     therapist_actions: tuple[DataAction, ...] = ()
     teacher_actions: tuple[ReadAction, ...] = ()
     collaborator_actions: tuple[ReadAction, ...] = ()
+    readonly_operations: StrictBool = Field(default=False, exclude_if=lambda enabled: not enabled)
 
     @field_validator("enabled")
     @classmethod
@@ -41,6 +45,12 @@ class SyntheticMemberPolicyRequest(ApiModel):
     @classmethod
     def normalize_readers(cls, value: tuple[ReadAction, ...]) -> tuple[ReadAction, ...]:
         return tuple(sorted(set(value)))
+
+    @model_validator(mode="after")
+    def operations_only(self) -> Self:
+        if self.readonly_operations and (self.therapist_actions or self.teacher_actions or self.collaborator_actions):
+            raise ValueError("合成运营演示政策只允许配置运营只读动作")
+        return self
 
 
 class SyntheticPolicyInstallation(ApiModel):
@@ -68,7 +78,7 @@ def fixture_policy(request: SyntheticMemberPolicyRequest) -> MemberPolicy:
         ("collaborator", request.collaborator_actions),
         ("algorithm", ()),
         ("annotator", ()),
-        ("support", ()),
+        ("support", OPS_DEMO_ACTIONS if request.readonly_operations else ()),
         ("reviewer", ()),
         ("release_executor", ()),
     )
@@ -80,6 +90,13 @@ def fixture_policy(request: SyntheticMemberPolicyRequest) -> MemberPolicy:
         provisional=True,
         invitation_lifetime_seconds=1800,
         rules=tuple(
-            AssignmentRule(role=role, actions=actions, maximum_duration_seconds=None) for role, actions in definitions
+            AssignmentRule(
+                role=role,
+                actions=actions,
+                maximum_duration_seconds=OPS_DEMO_MEMBERSHIP_SECONDS
+                if role == "support" and request.readonly_operations
+                else None,
+            )
+            for role, actions in definitions
         ),
     )

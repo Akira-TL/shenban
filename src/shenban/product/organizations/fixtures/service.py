@@ -8,6 +8,7 @@ from shenban.product.errors import ProductError
 from shenban.product.identity.models import Role
 from shenban.product.identity.store import IdentityStore, secret_digest
 from shenban.product.organizations.fixtures.models import (
+    OPS_DEMO_ORGANIZATION,
     SyntheticMemberPolicyRequest,
     SyntheticPolicyInstallation,
     SyntheticPolicySnapshot,
@@ -62,6 +63,15 @@ def install_synthetic_member_policy(
             connection.execute("BEGIN IMMEDIATE")
             now = clock()
             require_installer(connection, identities, request.actor_id, request.org_id, now)
+            if (
+                request.readonly_operations
+                and connection.execute(
+                    "SELECT 1 FROM product_organizations WHERE org_id=? AND name=? AND data_origin='synthetic'",
+                    (str(request.org_id), OPS_DEMO_ORGANIZATION),
+                ).fetchone()
+                is None
+            ):
+                raise ProductError(403, "GRANT_DENIED", "运营只读演示政策只允许装入专用的合成运营演示机构")
             cached = operation_snapshot(connection, str(request.operation_id))
             if cached is not None:
                 if cached.request != request:
