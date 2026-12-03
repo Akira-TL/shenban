@@ -590,7 +590,7 @@
 模块,TH-T01-01,T01,T01-F01 任务概览；授权儿童→T02；评估任务→T03；训练完成率→T07；待复核标注→T06。儿童数和评估数读取本机数据，完成率86%为展示样例。；已实现本机导航,41,授权儿童及T02、评估列表T03已实测，已接通当前儿童的报告入口。正式趋势与T06待对应验收,docs/product/assessment-tasks.md；docs/product/assessment-reports.md
 模块,TH-T01-02,T01,T01-F02 能力趋势；三条曲线展示发音清晰度、词语表达、句子表达；点位可点击并打开分值、周次和样本数弹层。曲线与样本数为示例。；已实现示例交互,41,未实现或未验收,
 模块,TH-T01-03,T01,T01-F03 待办入口；创建或继续评估→T03；标注审核→T06；训练计划→T08；家长事项→K05。K05为跨端协同依赖。；已实现,41,评估进入同机构儿童T03；训练计划和复核进入对应业务页；有事项权限时进入同一机构K05。协同与复核端间联动待验,docs/product/assessment-tasks.md、docs/product/therapist-workspace.md
-模块,TH-T01-04,T01,T01-F04 当前儿童与通知；顶部孩子按钮切换本机上下文；通知打开本机工作台提示和变更记录，不是在线推送。；已实现本机状态,41,具备协同收件权限时打开当前机构真实分派消息。服务端再次核对收件人及活动权限。儿童切换和实际分派消息待后续联动,docs/product/therapist-workspace.md、frontend/src/collaboration/notifications/main.ts
+模块,TH-T01-04,T01,T01-F04 当前儿童与通知；顶部孩子按钮切换本机上下文；通知打开本机工作台提示和变更记录，不是在线推送。；已实现本机状态,41,工作台按当前机构授权切换儿童，重新核对会话和可见档案。具备协同收件权限时打开当前机构真实分派消息。跨机构和实际分派待联测,docs/product/therapist-workspace.md、frontend/src/plans/therapist.ts、frontend/src/collaboration/notifications/main.ts
 页面,REQ-T02,T02,儿童档案管理,41,机构儿童搜索、空态和概览已验；有明确评估权限的档案可进入T03并返回；能力、流水和协同待验,docs/product/assessment-tasks.md
 模块,TH-T02-01,T02,T02-F01 儿童检索与选择；按姓名和编号做本机包含匹配；点击儿童更新当前 child。搜索无匹配时列表为空，右侧仍保留当前档案。；已实现本机筛选,41,实际搜索姓名和编号、按许可筛选、无匹配清旧详情；浏览器与接口实测,docs/product/therapist-workspace.md
 模块,TH-T02-02,T02,T02-F02 概览和能力画像；显示姓名、年龄、编号、示例趋势、训练完成率。最近训练文案改为清晰原生文字。概览与能力画像目前共用同一布局。；已实现展示,41,姓名、年龄和编号来自实时授权投影；能力画像和完成情况待验,docs/product/therapist-workspace.md

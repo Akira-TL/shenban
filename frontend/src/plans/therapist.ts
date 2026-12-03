@@ -33,6 +33,8 @@ const message = control("therapist-detail-message", HTMLElement);
 const browser = control("therapist-browser", HTMLElement);
 const listPanel = control("therapist-list-panel", HTMLElement);
 const overview = control("therapist-overview", HTMLElement);
+const overviewChildField = control("therapist-workspace-child-field", HTMLLabelElement);
+const overviewChild = control("therapist-workspace-child", HTMLSelectElement);
 const more = control("therapist-more", HTMLButtonElement);
 const assessments = control("therapist-assessments", HTMLAnchorElement);
 const overviewAssessment = control("therapist-overview-assessment", HTMLAnchorElement);
@@ -155,6 +157,8 @@ function clear(): void {
   cursor = null;
   clearDetails();
   org.replaceChildren();
+  overviewChild.replaceChildren();
+  overviewChildField.hidden = true;
   control("therapist-name", HTMLElement).textContent = "";
   control("therapist-count", HTMLElement).textContent = "";
   scope.hidden = browser.hidden = overview.hidden = true;
@@ -344,6 +348,12 @@ async function load(): Promise<void> {
       children = allowed;
       const selectedChild = allowed.find((child) => child.childId === wanted);
       links(selectedChild?.childId ?? null, active.orgId, selectedChild?.scopes);
+      overviewChild.replaceChildren(
+        new Option("全部授权儿童", ""),
+        ...allowed.map((child) => new Option(child.nickname, child.childId)),
+      );
+      overviewChild.value = selectedChild?.childId ?? "";
+      overviewChildField.hidden = allowed.length === 0;
       control("therapist-count", HTMLElement).textContent = allowed.length
         ? `${allowed.length} 名`
         : "暂无授权儿童";
@@ -371,6 +381,12 @@ async function load(): Promise<void> {
 org.addEventListener("change", () => {
   search.value = "";
   links(null, org.value);
+  void load();
+});
+overviewChild.addEventListener("change", () => {
+  if (!root || root.signal.aborted || !org.value || directory) return;
+  const child = children.find((entry) => entry.childId === overviewChild.value);
+  history.replaceState(history.state, "", workspacePath(path, child?.childId ?? null, org.value));
   void load();
 });
 search.addEventListener("input", () => {
