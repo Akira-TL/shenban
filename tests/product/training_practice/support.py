@@ -1,5 +1,6 @@
 import os
 from datetime import timedelta
+from typing import Literal
 from unittest.mock import patch
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -20,7 +21,13 @@ class PracticeCase(PlanCase):
         super().setUp()
         self.day = self.now.astimezone(ZoneInfo("Asia/Shanghai")).date()
 
-    def course(self, number: int = 51) -> tuple[ContentPackage, tuple[PracticeItem, PracticeItem]]:
+    def course(
+        self,
+        number: int = 51,
+        *,
+        evidence: Literal["processed_recording", "validated_attempt"] | None = None,
+        optional_second: bool = False,
+    ) -> tuple[ContentPackage, tuple[PracticeItem, PracticeItem]]:
         package = self.material("phoneme", number=number, category="initials")
         image = self.media(number + 1, "image")
         audio = self.media(number + 1, "audio")
@@ -51,9 +58,10 @@ class PracticeCase(PlanCase):
                 "files": (*package.files, image, audio, second_audio),
                 "completion_policy": CompletionPolicy(
                     completion_policy_id=uuid4(),
-                    required_item_ids=(first.item_id, second.item_id),
-                    skippable_item_ids=(),
+                    required_item_ids=(first.item_id,) if optional_second else (first.item_id, second.item_id),
+                    skippable_item_ids=(second.item_id,) if optional_second else (),
                     condition="每题提交有效练习",
+                    evidence=evidence,
                 ),
             }
         )

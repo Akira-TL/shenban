@@ -15,7 +15,7 @@ from tests.product.support import ChildFixture
 from tests.product.training_practice.support import SESSIONS, PracticeCase
 
 
-class PracticeRecordingTests(PracticeCase):
+class RecordedPracticeCase(PracticeCase):
     def setUp(self) -> None:
         super().setUp()
         self.enterContext(
@@ -72,6 +72,8 @@ class PracticeRecordingTests(PracticeCase):
             sleep(0.08)
         self.fail("真实上传处理任务未返回终态")
 
+
+class PracticeRecordingTests(RecordedPracticeCase):
     def test_recording_result_and_processing_failure_bind_exactly_to_attempt(self) -> None:
         course, (first, second) = self.course()
         child = self.child_actor(self.owner)
