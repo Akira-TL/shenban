@@ -1,6 +1,6 @@
 import sqlite3
 
-from shenban.product.deletion_requests import family_observations
+from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS
 from shenban.product.deletion_requests.models import ImpactEntry, ImpactSummary, PendingReview, PreviewRequest
 
 TARGETS = """
@@ -149,8 +149,10 @@ def impact_summary(connection: sqlite3.Connection, request: PreviewRequest) -> I
         if count or whole_child or resource in expected_zero
     )
     if whole_child:
-        observation_count = family_observations.count(connection, child_id)
-        inventory += (ImpactEntry(resource="family_observations", count=observation_count),)
+        inventory += (
+            ImpactEntry(resource="family_observations", count=FAMILY_OBSERVATIONS.count(connection, child_id)),
+            ImpactEntry(resource="assessment_tasks", count=ASSESSMENTS.count(connection, child_id)),
+        )
     plans = plan_versions(connection, child_id) if whole_child else ()
     if plans:
         inventory += (ImpactEntry(resource="training_plan_versions", count=len(plans)),)
