@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#edf4ff" />
+    <title>成长报告 · 声伴</title>
+  </head>
+  <body>
+    <main class="reports-page" aria-labelledby="reports-title">
+      <header class="reports-header">
+        <a id="reports-back" class="reports-icon" href="/" aria-label="返回首页">
+          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+        </a>
+        <h1 id="reports-title" tabindex="-1">成长报告</h1>
+        <button id="reports-refresh" class="reports-icon" type="button" aria-label="刷新成长报告">
+          <i class="ph-bold ph-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <label id="reports-directory" class="reports-directory" hidden>
+        当前孩子
+        <select id="reports-child"></select>
+      </label>
+
+      <div id="reports-weeks" class="reports-weeks" role="group" aria-label="报告周期" hidden>
+        <button type="button" data-week="current" aria-pressed="true">本周</button>
+        <button type="button" data-week="previous" aria-pressed="false">上周</button>
+      </div>
+
+      <div id="reports-feedback" class="reports-feedback">
+        <p id="reports-status" role="status">正在核对账号和孩子资料…</p>
+        <a id="reports-account" class="reports-action" href="/account" hidden>核对账号</a>
+        <button id="reports-retry" class="reports-action" type="button" hidden>重新读取</button>
+      </div>
+
+      <div id="reports-results" class="reports-results" hidden>
+        <p id="reports-period" class="reports-period"></p>
+
+        <section class="reports-card reports-summary" aria-labelledby="reports-formal-title">
+          <div>
+            <h2 id="reports-formal-title">正式成长报告</h2>
+            <p>该周期的正式报告暂不可读取。</p>
+          </div>
+          <i class="ph-duotone ph-chart-bar" aria-hidden="true"></i>
+        </section>
+
+        <section
+          id="reports-observations"
+          class="reports-card"
+          aria-labelledby="reports-family-title"
+        >
+          <div class="reports-section-header">
+            <h2 id="reports-family-title" tabindex="-1">家庭观察</h2>
+            <button
+              id="reports-add"
+              class="reports-action reports-primary"
+              type="button"
+              aria-haspopup="dialog"
+            >
+              <i class="ph-bold ph-plus" aria-hidden="true"></i>
+              新增观察
+            </button>
+          </div>
+          <p id="reports-empty" class="reports-empty" hidden></p>
+          <ul id="reports-list" class="reports-list" aria-labelledby="reports-family-title"></ul>
+          <p id="reports-more-status" class="reports-muted" role="status"></p>
+          <button id="reports-more" class="reports-action reports-more" type="button" hidden>
+            加载更多
+          </button>
+        </section>
+      </div>
+    </main>
+
+    <nav id="reports-nav" class="reports-nav" aria-label="家长端导航" hidden>
+      <a data-reports-route="/parent" href="/parent">
+        <i class="ph-duotone ph-house" aria-hidden="true"></i><span>首页</span>
+      </a>
+      <a data-reports-route="/parent/training" href="/parent/training">
+        <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i><span>训练</span>
+      </a>
+      <span aria-current="page">
+        <i class="ph-duotone ph-chart-bar" aria-hidden="true"></i><span>报告</span>
+      </span>
+      <a data-reports-route="/parent/messages" href="/parent/messages">
+        <i class="ph-duotone ph-chat-text" aria-hidden="true"></i><span>消息</span>
+      </a>
+      <a data-reports-route="/parent/me" href="/parent/me">
+        <i class="ph-duotone ph-user" aria-hidden="true"></i><span>我的</span>
+      </a>
+    </nav>
+
+    <dialog
+      id="reports-dialog"
+      class="reports-dialog"
+      aria-labelledby="reports-dialog-title"
+      aria-describedby="reports-editor-child"
+    >
+      <form id="reports-form" class="reports-form" autocomplete="off" novalidate>
+        <header class="reports-dialog-header">
+          <h2 id="reports-dialog-title" tabindex="-1">新增家庭观察</h2>
+          <p id="reports-editor-child" class="reports-muted"></p>
+        </header>
+
+        <div class="reports-field">
+          <label for="reports-date">记录日期</label>
+          <input
+            id="reports-date"
+            name="date"
+            type="date"
+            required
+            aria-describedby="reports-date-help reports-date-error"
+          />
+          <p id="reports-date-help" class="reports-muted"></p>
+          <p id="reports-date-error" class="reports-error" role="alert"></p>
+        </div>
+
+        <div class="reports-field">
+          <label for="reports-text">观察内容</label>
+          <textarea
+            id="reports-text"
+            name="text"
+            rows="5"
+            required
+            spellcheck="false"
+            aria-describedby="reports-count reports-text-error"
+          ></textarea>
+          <p id="reports-count" class="reports-muted"></p>
+          <p id="reports-text-error" class="reports-error" role="alert"></p>
+        </div>
+
+        <section
+          id="reports-conflict"
+          class="reports-conflict"
+          aria-labelledby="reports-conflict-title"
+          hidden
+        >
+          <h3 id="reports-conflict-title" tabindex="-1">核对服务端版本</h3>
+          <p id="reports-conflict-note"></p>
+          <div id="reports-current" class="reports-current" hidden>
+            <p id="reports-current-revision"></p>
+            <time id="reports-current-date"></time>
+            <p id="reports-current-text" class="reports-observation-text"></p>
+          </div>
+          <button id="reports-read-revision" class="reports-action" type="button" hidden>
+            重新读取当前版本
+          </button>
+          <button id="reports-confirm-revision" class="reports-action" type="button" hidden>
+            使用此版本继续修订
+          </button>
+        </section>
+
+        <p id="reports-form-status" class="reports-form-status" role="status"></p>
+        <div class="reports-form-actions">
+          <button
+            id="reports-refresh-draft"
+            class="reports-action reports-refresh-draft"
+            type="button"
+          >
+            刷新列表
+          </button>
+          <button id="reports-cancel" class="reports-action" type="button">取消</button>
+          <button id="reports-save" class="reports-action reports-primary" type="submit">
+            保存
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/parent-reports/main.ts"></script>
+  </body>
+</html>

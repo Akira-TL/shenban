@@ -55,6 +55,7 @@ export class AnalysisView {
     { element: control("back", HTMLAnchorElement), path: "/parent" },
     { element: control("home", HTMLAnchorElement), path: "/parent" },
     { element: control("training", HTMLAnchorElement), path: "/parent/training" },
+    { element: control("reports", HTMLAnchorElement), path: "/parent/reports" },
     { element: control("messages", HTMLAnchorElement), path: "/parent/messages" },
     { element: control("me", HTMLAnchorElement), path: "/parent/me" },
   ];

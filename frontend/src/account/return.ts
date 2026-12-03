@@ -43,6 +43,24 @@ function guardianHomeReturn(value: string): string | null {
   return value;
 }
 
+function reportsReturn(value: string): string | null {
+  const origin = "https://return.invalid";
+  const url = new URL(value, origin);
+  if (
+    url.origin !== origin ||
+    url.pathname !== "/parent/reports" ||
+    value !== url.pathname + url.search
+  )
+    return null;
+  const keys = [...url.searchParams.keys()];
+  if (new Set(keys).size !== keys.length || keys.some((key) => !["childId", "week"].includes(key)))
+    return null;
+  const child = url.searchParams.get("childId");
+  const week = url.searchParams.get("week");
+  if (child !== null && !isUuid(child)) return null;
+  return week === null || week === "current" || week === "previous" ? value : null;
+}
+
 function familyReturn(value: string): string | null {
   const origin = "https://return.invalid";
   const url = new URL(value, origin);
@@ -120,6 +138,8 @@ export function onboardingReturnPath(search: string): string | null {
     return parameters.size === 1 ? parentPeriodReturn(destination, "/parent/trends") : null;
   if (destination?.startsWith("/parent/analysis"))
     return parameters.size === 1 ? parentPeriodReturn(destination, "/parent/analysis") : null;
+  if (destination?.startsWith("/parent/reports"))
+    return parameters.size === 1 ? reportsReturn(destination) : null;
   if (destination?.startsWith("/family"))
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
   if (destination?.startsWith("/parent/training") || destination?.startsWith("/therapist"))

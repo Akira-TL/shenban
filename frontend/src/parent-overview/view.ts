@@ -62,6 +62,8 @@ export class OverviewView {
   private readonly services = control("services", HTMLDivElement);
   private readonly manage = control("manage", HTMLAnchorElement);
   private readonly records = control("records", HTMLAnchorElement);
+  private readonly report = control("report", HTMLAnchorElement);
+  private readonly reports = control("reports", HTMLAnchorElement);
   private readonly trends = control("trends", HTMLAnchorElement);
   private readonly expressionTrends = control("expression-trends", HTMLAnchorElement);
   private readonly analysis = control("analysis", HTMLAnchorElement);
@@ -122,6 +124,7 @@ export class OverviewView {
     this.home.href = childPath("/parent", childId);
     const training = childPath("/parent/training", childId);
     this.training.href = training;
+    this.report.href = this.reports.href = childPath("/parent/reports", childId);
     this.messages.href = childPath("/parent/messages", childId);
     this.me.href = guardianHomePath(childId);
     this.manage.href = childPath("/children", childId);

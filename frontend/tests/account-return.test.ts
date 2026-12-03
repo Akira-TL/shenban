@@ -25,6 +25,23 @@ test("成长趋势和音节分析返回保留合法儿童和日期并拒绝歧�
   }
 });
 
+test("成长报告返回只保留儿童和明确的家庭周", () => {
+  const child = "019b24cc-47da-722e-8fb9-a064ad68e629";
+  const page = "/parent/reports";
+  const target = `${page}?childId=${child}&week=previous`;
+  const back = (path: string) => onboardingReturnPath(`?next=${encodeURIComponent(path)}`);
+  assert.equal(back(target), target);
+  assert.equal(back(page), page);
+  for (const path of [
+    `${target}&week=current`,
+    `${page}?childId=invalid`,
+    `${page}?week=all`,
+    `${target}&source=H01`,
+    `//example.invalid${page}`,
+  ])
+    assert.equal(back(path), null, path);
+});
+
 test("只传回引导中已经选定的角色", () => {
   assert.equal(onboardingReturnPath("?next=/onboarding&role=child"), "/onboarding?role=child");
   assert.equal(

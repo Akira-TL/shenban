@@ -15,6 +15,7 @@ export default defineConfig({
         parentAnalysis: fileURLToPath(
           new URL("./pages/parent-analysis/index.html", import.meta.url),
         ),
+        parentReports: fileURLToPath(new URL("./pages/parent-reports/index.html", import.meta.url)),
         planEditor: fileURLToPath(new URL("./pages/plans/index.html", import.meta.url)),
         trainingCenter: fileURLToPath(
           new URL("./pages/training-center/index.html", import.meta.url),
