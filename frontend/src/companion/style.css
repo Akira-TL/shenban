@@ -1,0 +1,128 @@
+.companion-page {
+  padding-block-end: max(2rem, env(safe-area-inset-bottom));
+}
+
+.companion-profiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.5rem, 2.6vw, 0.85rem);
+  margin-block-end: 0.9rem;
+}
+
+.companion-entry {
+  display: grid;
+  min-height: 78px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(0.3rem, 1.75vw, 0.65rem);
+  padding: clamp(0.45rem, 2.25vw, 0.9rem);
+  border: 1px solid #fff;
+  border-radius: 1.15rem;
+  background: linear-gradient(137deg, #e7f7ff, #f6f5ff);
+  color: var(--delivery-ink);
+  font-weight: 760;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.companion-entry + .companion-entry {
+  background: linear-gradient(137deg, #eee8ff, #f6f5ff);
+}
+
+.companion-entry[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.companion-entry > .ph-caret-right {
+  color: var(--delivery-accent);
+  font-size: 0.7rem;
+}
+
+.companion-entry-icon {
+  display: grid;
+  width: clamp(1.55rem, 7vw, 2.45rem);
+  height: clamp(1.85rem, 7vw, 2.45rem);
+  place-items: center;
+  border-radius: 0.65rem;
+  background: #3169ad;
+  color: #fff;
+  font-size: 1.1rem;
+}
+
+.companion-entry + .companion-entry .companion-entry-icon {
+  background: #634bb5;
+}
+
+.companion-hero {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+
+.companion-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0.7rem 0 0;
+}
+
+.companion-stats dt {
+  color: #edf0ff;
+  font-size: 0.83rem;
+}
+
+.companion-stats dd {
+  margin: 0.1rem 0 0;
+  font-size: 1.13rem;
+  font-weight: 760;
+}
+
+.companion-section {
+  margin-block-start: 1.1rem;
+}
+
+.companion-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.55rem;
+}
+
+.companion-section h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.companion-section > h2 {
+  margin-block-end: 0.55rem;
+}
+
+.companion-section time {
+  color: var(--delivery-muted);
+  font-size: 0.84rem;
+}
+
+.companion-state {
+  margin: 0;
+  color: var(--delivery-muted);
+}
+
+.companion-completion .delivery-button {
+  font-size: 0.86rem;
+}
+
+@media (max-width: 22rem) {
+  .companion-entry > .ph-caret-right {
+    display: none;
+  }
+
+  .companion-entry,
+  .companion-completion {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .companion-completion .delivery-button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

@@ -1,3 +1,4 @@
+import { companionPath } from "../../companion/routes.ts";
 import { control } from "../../training-delivery/page.ts";
 import { ui } from "../view.ts";
 import type { CompletionReceipt } from "./api.ts";
@@ -45,6 +46,7 @@ export class CompletionView {
   private readonly practicedRow = control("completion-practiced-row", HTMLElement);
   private readonly reviewRow = control("completion-review-row", HTMLElement);
   private readonly resume = control("completion-resume", HTMLAnchorElement);
+  private readonly companion = control("completion-companion", HTMLAnchorElement);
   private readonly home = control("completion-home", HTMLAnchorElement);
 
   reset(): void {
@@ -62,6 +64,8 @@ export class CompletionView {
     ])
       entry.textContent = "";
     this.date.removeAttribute("datetime");
+    this.companion.hidden = true;
+    this.companion.href = "/companion";
     this.setResume(null);
     this.showRecap("", [], []);
   }
@@ -73,6 +77,7 @@ export class CompletionView {
     this.check.hidden = !actions.check;
     if (actions.check) this.check.textContent = actions.check;
     this.setResume(actions.resume ?? null);
+    this.companion.hidden = true;
     this.home.classList.toggle("practice-primary", !actions.confirm && !actions.check);
     ui.status.hidden = true;
     this.panel.hidden = false;
@@ -95,6 +100,8 @@ export class CompletionView {
     this.required.textContent = `${summary.requiredItemCount} 题`;
     this.skipped.textContent = `${summary.skippedItemCount} 题`;
     this.reward.textContent = "暂未开放";
+    this.companion.href = companionPath(receipt.childId);
+    this.companion.hidden = false;
     if (celebrate) this.hero.dataset.celebrate = "true";
     this.hero.hidden = this.summary.hidden = false;
   }

@@ -3,6 +3,7 @@ import "@phosphor-icons/web/duotone/style.css";
 import "./styles.css";
 import heroUrl from "../../../docs/design/child-collection/b01-hero.png?url";
 import { parseChildSelection, selectionPath } from "../child-context/selection.ts";
+import { fromCompanion, returnToCompanion } from "../companion/routes.ts";
 import { sameId } from "../grants/api/primitives.ts";
 import { isUuid } from "../member-invitations/primitives.ts";
 import { recognitionProfilePath } from "../recognition-profile/routes.ts";
@@ -395,9 +396,11 @@ class CollectionPage {
 
   private leave(): void {
     if (this.leaving) return;
+    const childId = collectionChild(location.search);
     this.leaving = true;
     this.suspend();
-    returnToCollectionSource(collectionChild(location.search), this.plan);
+    if (childId && fromCompanion(location.search)) returnToCompanion(childId);
+    else returnToCollectionSource(childId, this.plan);
   }
 
   private requestDiscard(draft: CollectionView): void {
