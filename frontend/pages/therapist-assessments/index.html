@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef2ff" />
+    <title>评估任务列表 · 声伴</title>
+  </head>
+  <body data-mode="therapist">
+    <a class="plan-skip" href="#assessment-main">跳到主要内容</a>
+    <div class="plan-shell">
+      <aside class="plan-sidebar" aria-label="康复师导航">
+        <a id="assessment-brand" class="plan-brand" href="/therapist">
+          <i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴
+        </a>
+        <nav>
+          <a id="assessment-home" href="/therapist">
+            <i class="ph-duotone ph-squares-four" aria-hidden="true"></i>工作台
+          </a>
+          <a id="assessment-directory" href="/therapist/children">
+            <i class="ph-duotone ph-users" aria-hidden="true"></i>儿童档案
+          </a>
+          <a id="assessment-list-link" href="/therapist/assessments" aria-current="page">
+            <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>评估任务列表
+          </a>
+        </nav>
+      </aside>
+      <main id="assessment-main" class="plan-main" tabindex="-1" aria-labelledby="assessment-title">
+        <header class="assessment-header">
+          <div class="assessment-heading">
+            <a id="assessment-back" class="plan-icon-link" href="/therapist" aria-label="返回">
+              <i class="ph-bold ph-arrow-left" aria-hidden="true"></i>
+            </a>
+            <div>
+              <h1 id="assessment-title">评估任务列表</h1>
+              <p id="assessment-current"></p>
+            </div>
+          </div>
+          <div id="assessment-scope" class="plan-selectors assessment-selectors" hidden>
+            <label
+              >当前机构
+              <select id="assessment-org"></select
+            ></label>
+            <label
+              >当前儿童
+              <select id="assessment-child" disabled></select
+            ></label>
+          </div>
+        </header>
+        <p id="assessment-notice" class="plan-notice" role="status">正在核对机构和儿童授权…</p>
+        <button id="assessment-scope-retry" class="plan-button" type="button" hidden>
+          重新核对
+        </button>
+
+        <section id="assessment-list" hidden>
+          <div class="assessment-tabs" role="group" aria-label="评估任务视图">
+            <button type="button" data-assessment-view="tasks" aria-pressed="true">评估任务</button>
+            <button type="button" data-assessment-view="scales" aria-pressed="false">
+              评估方案
+            </button>
+            <button type="button" data-assessment-view="records" aria-pressed="false">
+              评估记录
+            </button>
+          </div>
+          <div class="assessment-toolbar">
+            <h2 id="assessment-view-title">能力评估</h2>
+            <label id="assessment-status-filter">
+              任务状态
+              <select id="assessment-filter">
+                <option value="">全部任务</option>
+                <option value="pending">待开始</option>
+                <option value="in_progress">进行中</option>
+                <option value="paused">已暂停</option>
+                <option value="cancelled">已取消</option>
+              </select>
+            </label>
+            <button type="button" id="assessment-create" class="plan-button plan-primary">
+              <i class="ph-bold ph-plus" aria-hidden="true"></i> 新建评估
+            </button>
+          </div>
+          <p id="assessment-list-feedback" class="plan-notice" role="status"></p>
+          <p id="assessment-list-status" class="plan-notice" role="status"></p>
+          <div id="assessment-table-panel" class="plan-card assessment-panel" hidden>
+            <div class="assessment-table-scroll">
+              <table aria-labelledby="assessment-view-title">
+                <thead>
+                  <tr>
+                    <th scope="col">儿童</th>
+                    <th scope="col">评估类型与量表</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">创建时间</th>
+                    <th scope="col">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="assessment-rows"></tbody>
+              </table>
+            </div>
+          </div>
+          <p id="assessment-empty" class="plan-card assessment-empty" hidden></p>
+          <div id="assessment-scale-plans" class="assessment-plans" hidden></div>
+          <div id="assessment-list-actions" class="assessment-controls">
+            <button id="assessment-list-retry" class="plan-button" type="button" hidden>
+              重新读取
+            </button>
+            <button id="assessment-more" class="plan-button" type="button" hidden>加载更多</button>
+          </div>
+        </section>
+      </main>
+    </div>
+    <dialog
+      id="assessment-create-dialog"
+      class="plan-dialog"
+      aria-labelledby="assessment-create-title"
+    >
+      <form id="assessment-create-form" class="plan-dialog-form" novalidate>
+        <h2 id="assessment-create-title">新建评估</h2>
+        <p id="assessment-create-child" class="assessment-subject"></p>
+        <fieldset class="assessment-form-fields" id="assessment-create-fields">
+          <label
+            >评估类型
+            <select id="assessment-type" required autofocus></select
+          ></label>
+          <label>
+            量表版本
+            <select
+              id="assessment-scale"
+              aria-describedby="assessment-scale-note"
+              required
+            ></select>
+          </label>
+          <p id="assessment-scale-note" class="plan-caption" role="status"></p>
+          <label>
+            评估原因
+            <textarea id="assessment-reason" rows="3" required></textarea>
+          </label>
+        </fieldset>
+        <p id="assessment-create-message" class="plan-error" role="status"></p>
+        <div class="plan-dialog-actions">
+          <button type="button" id="assessment-create-close" class="plan-button">返回</button>
+          <button type="submit" id="assessment-create-submit" class="plan-button plan-primary">
+            创建评估
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/therapist-assessments/list/main.ts"></script>
+  </body>
+</html>

@@ -29,6 +29,9 @@ const message = control("therapist-detail-message", HTMLElement);
 const browser = control("therapist-browser", HTMLElement);
 const overview = control("therapist-overview", HTMLElement);
 const more = control("therapist-more", HTMLButtonElement);
+const assessments = control("therapist-assessments", HTMLAnchorElement);
+const overviewAssessment = control("therapist-overview-assessment", HTMLAnchorElement);
+const childAssessment = control("therapist-child-assessment", HTMLAnchorElement);
 
 let root: AbortController | null = null;
 let reading: AbortController | null = null;
@@ -42,7 +45,11 @@ let expiry: ReturnType<typeof setTimeout> | undefined;
 control("therapist-title", HTMLElement).textContent = title;
 document.title = `${title} · 声伴`;
 
-function links(childId: string | null, organizationId: string | null, canPlan = false): void {
+function links(
+  childId: string | null,
+  organizationId: string | null,
+  scopes: readonly string[] = [],
+): void {
   const url = workspacePath(path, childId, organizationId);
   if (url !== `${location.pathname}${location.search}`) history.replaceState(null, "", url);
   const home = control("therapist-home", HTMLAnchorElement);
@@ -55,11 +62,23 @@ function links(childId: string | null, organizationId: string | null, canPlan = 
   back.href = directory ? home.href : "/account";
   back.setAttribute("aria-label", directory ? "返回工作台" : "返回账号");
   (directory ? archive : home).setAttribute("aria-current", "page");
+  const canPlan = scopes.includes("plan.read") || scopes.includes("plan.write");
   plans.href = workspacePath("/therapist/plans", childId, organizationId);
   plans.hidden = !canPlan;
   const detailPlan = control("therapist-child-plan", HTMLAnchorElement);
   detailPlan.href = plans.href;
   detailPlan.hidden = !canPlan;
+  const canAssessChild = scopes.includes("assessment.write");
+  const hasAssessmentChild =
+    canAssessChild || children.some((child) => child.scopes?.includes("assessment.write"));
+  const assessmentPath = workspacePath(
+    "/therapist/assessments",
+    canAssessChild ? childId : null,
+    organizationId,
+  );
+  assessments.href = overviewAssessment.href = childAssessment.href = assessmentPath;
+  assessments.hidden = overviewAssessment.hidden = !hasAssessmentChild;
+  childAssessment.hidden = !canAssessChild;
   control("therapist-account", HTMLAnchorElement).href =
     `/account?${new URLSearchParams({ next: url })}`;
 }
@@ -90,6 +109,10 @@ function clear(): void {
   control("therapist-name", HTMLElement).textContent = "";
   control("therapist-count", HTMLElement).textContent = "";
   scope.hidden = browser.hidden = overview.hidden = true;
+  for (const link of [assessments, overviewAssessment, childAssessment]) {
+    link.href = "/therapist/assessments";
+    link.hidden = true;
+  }
 }
 
 function renderChildren(): void {
@@ -132,11 +155,7 @@ async function select(childId: string): Promise<void> {
     control("therapist-child-id", HTMLElement).textContent = child.childId;
     control("therapist-age", HTMLElement).textContent =
       child.ageYears === null ? "未登记" : `${child.ageYears} 岁`;
-    links(
-      childId,
-      org.value,
-      child.scopes?.some((action) => action === "plan.read" || action === "plan.write") ?? false,
-    );
+    links(childId, org.value, child.scopes);
     message.hidden = true;
     details.hidden = false;
   } catch (error) {
@@ -177,6 +196,7 @@ async function loadChildren(append = false, wanted: string | null = null): Promi
     children = Array.from(included.values());
     cursor = result.nextCursor;
     renderChildren();
+    if (selected === null) links(null, org.value);
     if (!append) {
       message.textContent = children.length
         ? "选择一名有权查看的儿童。"
@@ -198,6 +218,7 @@ async function loadChildren(append = false, wanted: string | null = null): Promi
     children = [];
     cursor = null;
     clearDetails(statusText(error));
+    links(null, org.value);
     retry.hidden = false;
   } finally {
     if (request === reading) more.disabled = false;
@@ -239,6 +260,9 @@ async function load(): Promise<void> {
     } else {
       const allowed = await listChildren(active.orgId, request.signal);
       if (root !== request) return;
+      children = allowed;
+      const selectedChild = allowed.find((child) => child.childId === wanted);
+      links(selectedChild?.childId ?? null, active.orgId, selectedChild?.scopes);
       control("therapist-count", HTMLElement).textContent = allowed.length
         ? `${allowed.length} 名`
         : "暂无授权儿童";

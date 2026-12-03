@@ -12,7 +12,12 @@ export function parameter(
 
 export function workspacePath(
   path:
-    "/parent/training" | "/therapist/plans" | "/therapist" | "/therapist/children" | "/parent/me",
+    | "/parent/training"
+    | "/therapist/plans"
+    | "/therapist"
+    | "/therapist/children"
+    | "/therapist/assessments"
+    | "/parent/me",
   childId: string | null = null,
   organizationId: string | null = null,
   versionId: string | null = null,

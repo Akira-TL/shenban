@@ -101,13 +101,17 @@ function trainingReturn(value: string): string | null {
   const origin = "https://return.invalid";
   const url = new URL(value, origin);
   const guardian = url.pathname === "/parent/training";
-  const therapist = ["/therapist", "/therapist/children", "/therapist/plans"].includes(
-    url.pathname,
-  );
+  const assessment = url.pathname === "/therapist/assessments/task";
+  const therapist =
+    assessment ||
+    ["/therapist", "/therapist/children", "/therapist/plans", "/therapist/assessments"].includes(
+      url.pathname,
+    );
   if (url.origin !== origin || value !== url.pathname + url.search || (!guardian && !therapist))
     return null;
   const allowed = guardian ? ["childId", "planVersionId"] : ["childId", "orgId"];
   if (url.pathname === "/therapist/plans") allowed.push("planVersionId");
+  if (assessment) allowed.push("assessmentId");
   const keys = [...url.searchParams.keys()];
   if (
     new Set(keys).size !== keys.length ||
@@ -116,6 +120,7 @@ function trainingReturn(value: string): string | null {
     return null;
   }
   if (url.searchParams.has("planVersionId") && !url.searchParams.has("childId")) return null;
+  if (assessment && keys.length !== allowed.length) return null;
   return value;
 }
 

@@ -116,6 +116,20 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             raise HTTPException(status_code=503, detail="康复师工作区尚未构建，请先运行前端构建")
         return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
 
+    @app.get("/therapist/assessments", response_class=HTMLResponse, include_in_schema=False)
+    def therapist_assessments() -> Response:
+        document = directory / "pages" / "therapist-assessments" / "index.html"
+        if not document.is_file():
+            raise HTTPException(status_code=503, detail="评估任务页面尚未构建，请先运行前端构建")
+        return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+    @app.get("/therapist/assessments/task", response_class=HTMLResponse, include_in_schema=False)
+    def therapist_assessment_task() -> Response:
+        document = directory / "pages" / "therapist-assessment-task" / "index.html"
+        if not document.is_file():
+            raise HTTPException(status_code=503, detail="单项评估页面尚未构建，请先运行前端构建")
+        return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
+
     @app.get("/invitations/accept", response_class=HTMLResponse, include_in_schema=False)
     def invitation_acceptance() -> Response:
         document = directory / "invitation-acceptance.html"

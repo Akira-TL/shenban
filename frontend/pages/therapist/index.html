@@ -20,6 +20,9 @@
           <a id="therapist-directory" href="/therapist/children"
             ><i class="ph-duotone ph-users" aria-hidden="true"></i>儿童档案</a
           >
+          <a id="therapist-assessments" href="/therapist/assessments" hidden
+            ><i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>评估任务</a
+          >
           <a id="therapist-plans" href="/therapist/plans" hidden
             ><i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>训练计划</a
           >
@@ -72,9 +75,18 @@
             <h2 id="therapist-count-title">授权儿童</h2>
             <p id="therapist-count"></p>
           </div>
-          <a id="therapist-browse" class="plan-button plan-primary" href="/therapist/children"
-            >查看儿童档案</a
-          >
+          <div class="therapist-overview-actions">
+            <a id="therapist-browse" class="plan-button plan-primary" href="/therapist/children"
+              >查看儿童档案</a
+            >
+            <a
+              id="therapist-overview-assessment"
+              class="plan-button"
+              href="/therapist/assessments"
+              hidden
+              >查看评估任务</a
+            >
+          </div>
         </section>
 
         <div id="therapist-browser" class="plan-columns therapist-browser" hidden>
@@ -100,13 +112,22 @@
                 <dt>年龄</dt>
                 <dd id="therapist-age"></dd>
               </dl>
-              <a
-                id="therapist-child-plan"
-                class="plan-button plan-primary"
-                href="/therapist/plans"
-                hidden
-                >进入训练计划</a
-              >
+              <div class="therapist-detail-actions">
+                <a
+                  id="therapist-child-plan"
+                  class="plan-button plan-primary"
+                  href="/therapist/plans"
+                  hidden
+                  >进入训练计划</a
+                >
+                <a
+                  id="therapist-child-assessment"
+                  class="plan-button"
+                  href="/therapist/assessments"
+                  hidden
+                  >查看儿童评估</a
+                >
+              </div>
             </div>
           </section>
         </div>

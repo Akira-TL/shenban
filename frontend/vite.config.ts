@@ -26,6 +26,12 @@ export default defineConfig({
           new URL("./pages/parent-messages/index.html", import.meta.url),
         ),
         therapist: fileURLToPath(new URL("./pages/therapist/index.html", import.meta.url)),
+        therapistAssessments: fileURLToPath(
+          new URL("./pages/therapist-assessments/index.html", import.meta.url),
+        ),
+        therapistAssessmentTask: fileURLToPath(
+          new URL("./pages/therapist-assessment-task/index.html", import.meta.url),
+        ),
         onboarding: fileURLToPath(new URL("./onboarding.html", import.meta.url)),
         children: fileURLToPath(new URL("./children.html", import.meta.url)),
         records: fileURLToPath(new URL("./expression-records.html", import.meta.url)),

@@ -221,3 +221,18 @@ test("计划工作区返回只接收明确的本站页面及儿童和机构标�
   ])
     assert.equal(onboardingReturnPath(search(target)), null);
 });
+
+test("评估任务回跳只能携带完整且唯一的机构、儿童和任务标识", () => {
+  const childId = "b22c1a20-869c-4b7e-8d73-50c4fe28499e";
+  const orgId = "bf24fba7-3cd8-4653-af9b-28b8372b08a7";
+  const assessmentId = "8eea1793-e487-445d-b486-8e2d9d8bed44";
+  const list = `/therapist/assessments?${new URLSearchParams({ childId, orgId })}`;
+  const task = `/therapist/assessments/task?${new URLSearchParams({ childId, orgId, assessmentId })}`;
+  const back = (path: string) => onboardingReturnPath("?" + new URLSearchParams({ next: path }));
+  assert.equal(back(list), list);
+  assert.equal(back(task), task);
+  assert.equal(back(`${list}&assessmentId=${assessmentId}`), null);
+  assert.equal(back(task.replace(`&orgId=${orgId}`, "")), null);
+  assert.equal(back(`${task}&childId=${childId}`), null);
+  assert.equal(back(`${task}#details`), null);
+});

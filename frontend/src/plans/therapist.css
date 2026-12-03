@@ -18,7 +18,13 @@
   font-size: 1.6rem;
   font-weight: 780;
 }
-.therapist-overview a {
+.therapist-overview-actions,
+.therapist-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.therapist-overview-actions {
   margin-inline-start: auto;
 }
 .therapist-browser > section {
