@@ -14,6 +14,23 @@ bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase
 
 演示服务接入本机缓存的真实识别后端。识别任务仍须有当前儿童上下文和主动提交的录音。正式端的个人资料、模型发布和真实身份授权继续沿用生产门禁。
 
+### 录音联测接入
+
+录音使用 `dec04-showcase` 的现有隔离库 `outputs/family-demo/dec04-showcase/product.sqlite3`。用实际 ClamAV 守护进程提供的 Unix 套接字绝对路径启动。基础表达和训练录音可签发 `service` 用途许可。
+
+```sh
+bash scripts/product/family-demo/demo.sh approve-capture --run dec04-showcase \
+  --synthetic-only --purpose service
+bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase \
+  --scanner-socket /absolute/path/to/clamd.sock
+```
+
+签发命令复核此实例的主监护关系和所选用途的当前同意。儿童受限主体沿用产品的儿童模式身份，签发时只准备主体和许可，联测仍由监护人进入同一儿童的受限会话。有效期与保留期默认同为 24 小时，遇到同意较早到期时相应缩短。用 `--hours` 可选 1 至 24 小时。
+
+识别适配与个人声线默认关闭。需要联测时先分别取得 `recognition_adaptation` 或 `voice_synthesis` 的有效同意，再显式选择该用途签发。基础服务录音许可只用于 `service`。
+
+`start-access` 在启动前静态核对套接字的类型、归属及权限，将合格路径交给录音服务。安全扫描在处理主动提交的录音时执行，回执来自 ClamAV。缺少扫描路径或有效许可时，录音保持不可用。台架同时使用外设时，可在同一启动命令中提供下述 `--device-config`。 [录音服务契约](recording-uploads.md)
+
 ### 外设台架接入
 
 外设方提供测试地址、令牌和回执密钥后，把它们写入当前用户独占的私有 JSON，文件权限为 `0600`，并引用正式获准的设备策略文件。字段为 `adapterUrl`、`adapterToken`、`receiptKeyHex`、`policyFile` 和带时区的 `validUntil`。策略文件同样须为私有文件，由型号、协议和固件的获准数据填写。演示进程核对并接入这些配置。

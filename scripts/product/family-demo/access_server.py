@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request, Response
 from pydantic import AwareDatetime, SecretStr
 from starlette.middleware.base import RequestResponseEndpoint
 
+from capture import SCANNER_VARIABLE, checked_scanner_socket
 from shenban.api.audio import MAX_UPLOAD_BYTES
 from shenban.api.service import SpeechService
 from shenban.product.app import mount_product
@@ -107,7 +108,9 @@ def device_environment(path: Path | None) -> dict[str, str]:
     return dict(zip(DEVICE_VARIABLES, (config.adapter_url, token, key.hex(), str(policy_path), "1"), strict=True))
 
 
-def app_for(instance: Instance, frontend: Path, device_config: Path | None) -> FastAPI:
+def app_for(
+    instance: Instance, frontend: Path, device_config: Path | None, scanner_socket: Path | None = None
+) -> FastAPI:
     from shenban.api.backend import WhisperRecognizer
 
     temp = instance.directory / "speech-tmp"
@@ -120,10 +123,18 @@ def app_for(instance: Instance, frontend: Path, device_config: Path | None) -> F
         max_body_size=MAX_UPLOAD_BYTES,
         form_limits={"max_files": 1, "max_fields": 2, "max_part_size": 1024},
     )
-    for name in (REWARD_APPROVALS, REWARD_ASSETS, *DEVICE_VARIABLES):
+    for name in (
+        REWARD_APPROVALS,
+        REWARD_ASSETS,
+        *DEVICE_VARIABLES,
+        SCANNER_VARIABLE,
+        "SHENBAN_RECORDING_TEST_RETENTION_SECONDS",
+    ):
         os.environ.pop(name, None)
     os.environ.update(reward_environment(instance.directory))
     os.environ.update(device_environment(device_config))
+    if scanner_socket is not None:
+        os.environ[SCANNER_VARIABLE] = str(scanner_socket)
     mount_product(
         app,
         settings,
@@ -147,9 +158,11 @@ def app_for(instance: Instance, frontend: Path, device_config: Path | None) -> F
     return app
 
 
-async def serve(instance: Instance, frontend: Path, device_config: Path | None) -> None:
+async def serve(
+    instance: Instance, frontend: Path, device_config: Path | None, scanner_socket: Path | None = None
+) -> None:
     port = instance.manifest.http_port
-    product = server(app_for(instance, frontend, device_config), port)
+    product = server(app_for(instance, frontend, device_config, scanner_socket), port)
     endpoint = instance.directory / "control.sock"
     if endpoint.is_socket():
         endpoint.unlink()
@@ -183,7 +196,13 @@ async def serve(instance: Instance, frontend: Path, device_config: Path | None) 
             endpoint.unlink(missing_ok=True)
 
 
-def start_access(instance: Instance, device_config: Path | None = None) -> None:
+def start_access(
+    instance: Instance,
+    device_config: Path | None = None,
+    *,
+    scanner_socket: Path | None = None,
+) -> None:
+    scanner_socket = checked_scanner_socket(scanner_socket)
     lock_path = instance.directory / "run.lock"
     endpoint = instance.directory / "control.sock"
     if lock_path.is_symlink() or endpoint.is_symlink() or (endpoint.exists() and not endpoint.is_socket()):
@@ -214,4 +233,4 @@ def start_access(instance: Instance, device_config: Path | None = None) -> None:
                 env={"PATH": os.environ["PATH"], "TMPDIR": str(instance.directory)},
                 check=True,
             )
-            asyncio.run(serve(instance, Path(temp), device_config))
+            asyncio.run(serve(instance, Path(temp), device_config, scanner_socket))

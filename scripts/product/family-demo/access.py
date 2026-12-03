@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime
 
+from capture import CAPTURE_PURPOSES, MAX_HOURS, issue_capture_approval
 from shenban.product.access import ProductAccess
 from shenban.product.consents.issuance.cli import main as issue_consent_evidence
 from shenban.product.database import connect, utc_now
@@ -307,9 +308,15 @@ def main() -> int:
     evidence.add_argument("--run", required=True)
     evidence.add_argument("purpose", choices=OPTIONAL_PURPOSES)
     evidence.add_argument("--include-speaker-consent", action="store_true")
+    capture = commands.add_parser("approve-capture")
+    capture.add_argument("--run", required=True)
+    capture.add_argument("--synthetic-only", action="store_true", required=True)
+    capture.add_argument("--purpose", choices=CAPTURE_PURPOSES, required=True)
+    capture.add_argument("--hours", type=int, choices=range(1, MAX_HOURS + 1), default=MAX_HOURS)
     start = commands.add_parser("start-access")
     start.add_argument("--run", required=True)
     start.add_argument("--device-config", type=Path)
+    start.add_argument("--scanner-socket", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "prepare-access":
@@ -320,10 +327,15 @@ def main() -> int:
         if args.command == "access-credential":
             path = issue_access_credential(instance, manifest, args.role)
             print(f"一次性凭证私有文件 {path}")
+        elif args.command == "approve-capture":
+            permit_id, until = issue_capture_approval(
+                instance.settings, manifest.guardian_id, manifest.child_id, args.purpose, args.hours
+            )
+            print(f"合成录音许可 {permit_id}，用途 {args.purpose}，有效和保留截止 {until.isoformat()}。")
         elif args.command == "start-access":
             from access_server import start_access
 
-            start_access(instance, args.device_config)
+            start_access(instance, args.device_config, scanner_socket=args.scanner_socket)
         else:
             if args.include_speaker_consent and args.purpose != "voice_synthesis":
                 raise ValueError("本人同意选项仅适用于个人声线演示用途")
@@ -347,7 +359,7 @@ def main() -> int:
         print(f"演示操作未完成，错误代码 {error.code}。")
         return 1
     except (ValueError, OSError, RuntimeError, sqlite3.Error, subprocess.SubprocessError):
-        print("演示操作未完成，请核对实例名、私有文件权限、有效期及本机端口。")
+        print("演示操作未完成，请核对实例、有效期、私有文件权限、本机端口或扫描套接字。")
         return 1
 
 
