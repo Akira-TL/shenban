@@ -1,7 +1,7 @@
 import { isObject, isUuid, sameId } from "../grants/api/primitives.ts";
 import { boundChild } from "../practice/api/transport.ts";
 import { claim, RewardError, type RewardScope } from "./api.ts";
-import type { Badge } from "./models.ts";
+import type { Badge, Level } from "./models.ts";
 
 interface PendingCelebration {
   readonly celebrationId: string;
@@ -104,13 +104,28 @@ export function claimUnavailable(error: unknown): error is RewardError {
 
 export async function claimBadgeCelebration(scope: RewardScope, badge: Badge): Promise<boolean> {
   if (!badge.unlockedAt || badge.retired) return false;
+  return claimOnce(scope, badge.celebrationId, [badge.badgeId, badge.ruleVersionId]);
+}
+
+export function claimLevelCelebration(
+  scope: RewardScope,
+  level: Level,
+  ruleVersionId: string,
+): Promise<boolean> {
+  return claimOnce(scope, level.celebrationId, ["level", level.level, ruleVersionId]);
+}
+
+async function claimOnce(
+  scope: RewardScope,
+  identifier: string | null,
+  resource: readonly (string | number)[],
+): Promise<boolean> {
   const { signal } = scope;
   signal.throwIfAborted();
   const binding = JSON.stringify([
     scope.sessionId.toLowerCase(),
     scope.childId.toLowerCase(),
-    badge.badgeId,
-    badge.ruleVersionId,
+    ...resource,
   ]);
   let database: IDBDatabase;
   let key: string;
@@ -121,10 +136,9 @@ export async function claimBadgeCelebration(scope: RewardScope, badge: Badge): P
     database = await openClaims();
   } catch {
     signal.throwIfAborted();
-    return badge.celebrationId ? claim(scope, badge.celebrationId) : false;
+    return identifier ? claim(scope, identifier) : false;
   }
   try {
-    const identifier = badge.celebrationId;
     if (
       !identifier &&
       !(await updatePending(database, key, signal, (_, existing) => existing, "readonly"))

@@ -65,6 +65,7 @@ export interface Level {
   readonly minimumGrowth: number;
   readonly nextGrowth: number | null;
   readonly celebrationId: string | null;
+  readonly unlockedItemIds?: readonly string[];
 }
 
 export interface Condition {
@@ -208,7 +209,8 @@ function isLevel(value: unknown): value is Level {
     quantity(value.growth) &&
     quantity(value.minimumGrowth) &&
     nullable(value.nextGrowth, quantity) &&
-    nullable(value.celebrationId, isUuid)
+    nullable(value.celebrationId, isUuid) &&
+    (value.unlockedItemIds === undefined || arrayOf(value.unlockedItemIds, code))
   );
 }
 

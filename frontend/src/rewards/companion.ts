@@ -1,5 +1,6 @@
 import { boundChild } from "../practice/api/transport.ts";
-import { claim, errorMessage, isForbidden, snapshot } from "./api.ts";
+import { errorMessage, isForbidden, snapshot } from "./api.ts";
+import { claimLevelCelebration } from "./badge-celebration.ts";
 import { type RewardSnapshot, startRewardPage } from "./context.ts";
 import { describe, button, element, formatDay, link, progress, stage } from "./view.ts";
 import "./style.css";
@@ -43,10 +44,8 @@ function mount(
       const { data } = result;
       const navigation = element("nav", undefined, "rewards-actions");
       navigation.setAttribute("aria-label", "伙伴与成长");
-      navigation.append(
-        link("伙伴装扮", "outfit", scope, undefined, "rewards-primary"),
-        link("勋章墙", "badges", scope),
-      );
+      const outfit = link("伙伴装扮", "outfit", scope, undefined, "rewards-primary");
+      navigation.append(outfit, link("勋章墙", "badges", scope));
       const title = element("h2", "成长记录");
       const greeting = data.trainingCompletedToday
         ? "今天的练习已经记下来了。你可以看看训练足迹。"
@@ -62,7 +61,7 @@ function mount(
       } else if (data.level) {
         const level = element("section", undefined, "rewards-panel");
         level.append(element("h3", `${data.level.name} · ${data.level.level} 级`));
-        const { nextGrowth, growth, minimumGrowth, celebrationId } = data.level;
+        const { nextGrowth, growth, minimumGrowth, unlockedItemIds, celebrationId } = data.level;
         level.append(
           element(
             "p",
@@ -73,18 +72,41 @@ function mount(
           level.append(
             progress("本级成长进度", growth - minimumGrowth, nextGrowth - minimumGrowth),
           );
+        const status = element("p", "", "rewards-celebration");
+        status.setAttribute("role", "status");
+        level.append(status);
         rewards.append(level);
-        if (celebrationId) {
-          void claim(scope, celebrationId)
+        if (data.policyVersion) {
+          void claimLevelCelebration(scope, data.level, data.policyVersion)
             .then((show) => {
-              if (!show || scope.signal.aborted) return;
-              const message = element("p", "伙伴升到新等级了！", "rewards-celebration");
-              message.setAttribute("role", "status");
+              if (!show || scope.signal.aborted || document.hidden || !level.isConnected) return;
+              const unlocked = new Set(unlockedItemIds);
+              const names = data.items
+                .filter((item) => unlocked.has(item.itemId))
+                .map((item) => item.name);
+              status.textContent = names.length
+                ? `伙伴升到新等级了！新装扮：${names.join("、")}。`
+                : "伙伴升到新等级了！";
               level.classList.add("rewards-celebrate");
-              level.append(message);
+              if (!names.length) return;
+              const actions = element("div", undefined, "rewards-actions");
+              actions.append(
+                link("去装扮伙伴", "outfit", scope, undefined, "rewards-primary"),
+                button("稍后", () => {
+                  actions.remove();
+                  status.textContent = "";
+                  level.classList.remove("rewards-celebrate");
+                  outfit.focus();
+                }),
+              );
+              level.append(actions);
             })
             .catch((error: unknown) => {
-              if (!scope.signal.aborted && isForbidden(error)) failed(error);
+              if (scope.signal.aborted || !level.isConnected) return;
+              if (isForbidden(error)) failed(error);
+              else if (celebrationId || unlockedItemIds?.length) {
+                status.textContent = "升级庆祝的回执暂未核对，可重新读取伙伴页。";
+              }
             });
         }
       } else {
