@@ -79,10 +79,21 @@ def shelf(
                     raise
                 value.reason = error.message
             entries.append(value)
-        next_token = None
-        if len(rows) > limit:
-            last = entries[-1]
-            next_token = ShelfCursor(
-                child=child, actor=actor, time=last.updated_at, version=last.book_version_id
-            ).encode()
-        return tuple(entries), next_token
+    with store.transaction() as conn:
+        if store.activity(conn, session, child) != scope:
+            raise ProductError(403, "GRANT_DENIED", "儿童书架范围已变化，请重新读取")
+        for value in entries:
+            if value.status != "available":
+                continue
+            try:
+                store.catalog.published(conn, session, value.book_version_id, with_content=False)
+            except ProductError as error:
+                if error.status not in (404, 410):
+                    raise
+                value.status = "unavailable"
+                value.title, value.cover_asset_id, value.reason = None, None, error.message
+    next_token = None
+    if len(rows) > limit:
+        last = entries[-1]
+        next_token = ShelfCursor(child=child, actor=actor, time=last.updated_at, version=last.book_version_id).encode()
+    return tuple(entries), next_token

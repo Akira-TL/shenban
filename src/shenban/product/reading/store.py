@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
 from shenban.product.audit_schema import AuditDiff
-from shenban.product.child_workspace.access import ChildActivity, require_activity_authority, require_child_activity
+from shenban.product.child_workspace.access import ActivityAuthority, ChildActivity, require_activity_authority
 from shenban.product.contents.catalog import CatalogEntry, ContentCatalog
 from shenban.product.contents.package import Snapshot
 from shenban.product.database import connect
@@ -36,10 +36,13 @@ class ReadingStore:
                 503, "SERVICE_UNAVAILABLE", "阅读资料暂时无法核对，请稍后重新读取", retryable=True
             ) from None
 
-    def activity(self, conn: sqlite3.Connection, session: ActiveSession, child: UUID) -> ChildActivity:
-        return require_child_activity(
+    def authority(self, conn: sqlite3.Connection, session: ActiveSession, child: UUID) -> ActivityAuthority:
+        return require_activity_authority(
             conn, self.access.settings, self.access.identities, session, str(child), self.access.clock()
         )
+
+    def activity(self, conn: sqlite3.Connection, session: ActiveSession, child: UUID) -> ChildActivity:
+        return self.authority(conn, session, child).activity
 
     def book(self, conn: sqlite3.Connection, session: ActiveSession, version: UUID, origin: str) -> Snapshot:
         row = self.catalog.published(conn, session, version)
@@ -52,12 +55,18 @@ class ReadingStore:
 
     def read(self, session: ActiveSession, child: UUID, version: UUID) -> tuple[ReadingProgress, datetime]:
         with self.transaction() as conn:
-            authority = require_activity_authority(
-                conn, self.access.settings, self.access.identities, session, str(child), self.access.clock()
-            )
-            book = self.book(conn, session, version, authority.activity.data_origin)
-            result = progress(conn, child, UUID(authority.activity.actor_id), version, len(book.pages))
-            return result, min(session.expires_at, authority.expires_at or session.expires_at)
+            activity = self.activity(conn, session, child)
+            book = self.book(conn, session, version, activity.data_origin)
+            result = progress(conn, child, UUID(activity.actor_id), version, len(book.pages))
+        with self.transaction() as conn:
+            authority = self.authority(conn, session, child)
+            if authority.activity != activity:
+                raise ProductError(403, "GRANT_DENIED", "儿童阅读范围已变化，请重新进入书页")
+            publication = self.catalog.published(conn, session, version, with_content=False)
+            cache_until = min(session.expires_at, authority.expires_at or session.expires_at)
+            if publication["expires_at"] is not None:
+                cache_until = min(cache_until, datetime.fromtimestamp(publication["expires_at"], UTC))
+        return result, cache_until
 
     def save(
         self, session: ActiveSession, child: UUID, version: UUID, body: ProgressWrite, key: UUID | None, request_id: str
@@ -72,6 +81,8 @@ class ReadingStore:
             actor = UUID(activity.actor_id)
             current = progress(conn, child, actor, version, len(book.pages))
             digest = hashlib.sha256(body.model_dump_json(by_alias=True).encode()).hexdigest()
+            self.activity(conn, session, child)
+            self.catalog.published(conn, session, version, with_content=False)
             if key is not None:
                 prev = conn.execute(
                     "SELECT child_id,book_version_id,body_digest,revision FROM book_reading_saves "
