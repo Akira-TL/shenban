@@ -278,6 +278,36 @@
   margin: 0;
 }
 
+.delivery-practice {
+  margin-block-start: 1.2rem;
+}
+
+.delivery-practice h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.12rem;
+}
+
+.delivery-practice-link {
+  min-height: 4.9rem;
+  color: var(--delivery-ink);
+  font-weight: 760;
+  text-decoration: none;
+}
+
+.delivery-task-practice {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem 0.65rem;
+}
+
+.delivery-task-practice p {
+  flex: 1 1 9rem;
+  margin: 0;
+}
+
 @media (max-width: 22rem) {
   .delivery-notice {
     grid-template-columns: auto minmax(0, 1fr);

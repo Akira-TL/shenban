@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f0f6ff" />
+    <title>训练练习 · 声伴</title>
+  </head>
+  <body class="delivery-body delivery-child">
+    <main id="practice-root" class="delivery-page practice-page" aria-labelledby="practice-title">
+      <header class="delivery-header">
+        <a
+          id="practice-back"
+          class="delivery-icon-button"
+          href="/training"
+          aria-label="返回训练中心"
+        >
+          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+        </a>
+        <h1 id="practice-title">训练练习</h1>
+        <button
+          id="practice-rest"
+          class="delivery-icon-button"
+          type="button"
+          aria-label="休息一下"
+          hidden
+        >
+          <i class="ph-bold ph-pause" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <section id="practice-status" class="delivery-status">
+        <p id="practice-message" role="status">正在核对儿童模式…</p>
+        <button id="practice-reload" class="delivery-button" type="button" hidden>重试</button>
+        <a id="practice-activate" class="delivery-button" href="/children" hidden>打开孩子管理</a>
+      </section>
+
+      <section
+        id="practice-catalog"
+        class="practice-catalog"
+        aria-labelledby="practice-catalog-title"
+        hidden
+      >
+        <h2 id="practice-catalog-title">选择自由练习课程</h2>
+        <nav id="practice-modes" class="practice-modes" aria-label="发音练习类别" hidden>
+          <a class="delivery-button" href="/training/initials">声母</a>
+          <a class="delivery-button" href="/training/finals">韵母</a>
+          <a class="delivery-button" href="/training/syllables">音节</a>
+        </nav>
+        <ul id="practice-versions" class="delivery-list practice-versions"></ul>
+        <p id="practice-catalog-message" role="status"></p>
+        <button id="practice-more" class="delivery-button" type="button" hidden>
+          加载更多课程
+        </button>
+      </section>
+
+      <section id="practice-exercise" class="practice-exercise" hidden>
+        <div class="practice-position">
+          <div>
+            <span id="practice-course"></span>
+            <span id="practice-position"></span>
+          </div>
+          <progress id="practice-progress" aria-label="当前是第几题"></progress>
+        </div>
+
+        <section class="practice-card practice-question" aria-labelledby="practice-target">
+          <div id="practice-word-image" class="practice-word-image" hidden></div>
+          <h2 id="practice-target" tabindex="-1"></h2>
+          <p id="practice-pinyin" class="practice-pinyin" lang="zh-Latn" hidden></p>
+          <div class="practice-demo">
+            <button id="practice-demo" class="delivery-button practice-listen" type="button">
+              <i class="ph-bold ph-speaker-high" aria-hidden="true"></i>
+              <span id="practice-demo-label">听标准发音</span>
+            </button>
+            <button id="practice-slow" class="delivery-button" type="button" hidden>
+              慢速试听
+            </button>
+          </div>
+        </section>
+
+        <div
+          id="practice-choices"
+          class="practice-choices"
+          role="group"
+          aria-label="切换音节"
+          hidden
+        ></div>
+
+        <section class="practice-card practice-hint" aria-labelledby="practice-hint-title">
+          <div id="practice-illustration" class="practice-illustration" hidden></div>
+          <div id="practice-mouth" class="practice-mouth" hidden></div>
+          <h3 id="practice-hint-title">口型提示</h3>
+          <p id="practice-hint"></p>
+        </section>
+
+        <div class="practice-recording">
+          <button
+            id="practice-mic"
+            class="practice-mic"
+            type="button"
+            aria-labelledby="practice-mic-label"
+          >
+            <i id="practice-mic-icon" class="ph-bold ph-microphone" aria-hidden="true"></i>
+          </button>
+          <span id="practice-mic-label">开始跟读</span>
+          <span id="practice-duration" class="practice-duration" aria-hidden="true" hidden></span>
+          <p id="practice-media-status" class="practice-message" role="status"></p>
+          <div class="practice-actions">
+            <button
+              id="practice-submit"
+              class="delivery-button practice-primary"
+              type="button"
+              hidden
+            >
+              提交这段录音
+            </button>
+            <button id="practice-empty" class="delivery-button" type="button" hidden>
+              提交无录音记录
+            </button>
+            <button id="practice-cancel" class="delivery-button" type="button" hidden>
+              取消本次录音
+            </button>
+            <button id="practice-retry" class="delivery-button" type="button" hidden>
+              重试提交
+            </button>
+          </div>
+        </div>
+
+        <p id="practice-attempt-status" class="practice-message" role="status"></p>
+        <a id="practice-receipt" class="delivery-button" href="/training/feedback" hidden
+          >查看练习回执</a
+        >
+
+        <nav class="practice-nav" aria-label="题目导航">
+          <div class="practice-actions">
+            <button id="practice-previous" class="delivery-button" type="button">上一题</button>
+            <button id="practice-next" class="delivery-button" type="button">下一题</button>
+          </div>
+          <button id="practice-skip" class="delivery-button practice-quiet" type="button">
+            跳过本题
+          </button>
+        </nav>
+      </section>
+
+      <section
+        id="practice-paused"
+        class="practice-card practice-paused"
+        aria-labelledby="practice-paused-title"
+        hidden
+      >
+        <i class="ph-duotone ph-coffee" aria-hidden="true"></i>
+        <h2 id="practice-paused-title">先休息一下</h2>
+        <button id="practice-resume" class="delivery-button practice-primary" type="button">
+          继续本题
+        </button>
+        <a class="delivery-button" href="/training">回训练中心</a>
+      </section>
+
+      <section
+        id="practice-feedback"
+        class="practice-card practice-feedback"
+        aria-labelledby="practice-feedback-status"
+        hidden
+      >
+        <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>
+        <h2 id="practice-feedback-status"></h2>
+        <p id="practice-feedback-item"></p>
+        <ul id="practice-feedback-reasons" hidden></ul>
+        <div class="practice-actions">
+          <a id="practice-feedback-again" class="delivery-button" href="/training" hidden
+            >再练本题</a
+          >
+          <a
+            id="practice-feedback-next"
+            class="delivery-button practice-primary"
+            href="/training"
+            hidden
+          >
+            练下一题
+          </a>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/practice/main.ts"></script>
+  </body>
+</html>

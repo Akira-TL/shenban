@@ -1,5 +1,8 @@
 import { readChildMode } from "../child-workspace/session.ts";
 import { sameId } from "../grants/api/primitives.ts";
+import { readContentVersion } from "../practice/api/catalog.ts";
+import { PracticeError } from "../practice/api/transport.ts";
+import { practiceHref, practiceKind, practiceKinds, practicePath } from "../practice/routes.ts";
 import { acknowledgeDelivery, DeliveryError, readTasks } from "./api.ts";
 import { taskStatusLabels } from "./contracts.ts";
 import type { TaskInstance } from "./contracts.ts";
@@ -22,6 +25,8 @@ const message = control("training-message", HTMLParagraphElement);
 const activate = control("training-activate", HTMLAnchorElement);
 const tasks = control("training-tasks", HTMLUListElement);
 const receipt = control("training-receipt", HTMLParagraphElement);
+const practice = control("training-practice", HTMLElement);
+const practiceLinks = control("training-practice-links", HTMLDivElement);
 
 function localDate(serverTime: string, timeZone: string): string {
   const local = new Intl.DateTimeFormat("en-CA", {
@@ -39,11 +44,29 @@ function localDate(serverTime: string, timeZone: string): string {
 
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "full", timeZone: "UTC" });
 
+const trainingEntries = [
+  { kind: "initials", label: "发音练习" },
+  { kind: "words", label: practiceKinds.words.label },
+] as const;
+
+for (const { kind, label } of trainingEntries) {
+  const link = document.createElement("a");
+  link.className = "delivery-card delivery-task delivery-practice-link";
+  link.href = practicePath(kind);
+  const symbol = icon(practiceKinds[kind].icon);
+  symbol.classList.add("delivery-symbol");
+  const name = document.createElement("span");
+  name.textContent = label;
+  link.append(symbol, name, icon("caret-right"));
+  practiceLinks.append(link);
+}
+
 function taskCard(task: TaskInstance): HTMLLIElement {
   const item = document.createElement("li");
   item.className = "delivery-card delivery-task";
   item.dataset.taskInstanceId = task.taskInstanceId;
   item.dataset.planVersionId = task.planVersionId;
+  item.dataset.contentVersionId = task.contentVersionId;
 
   const symbol = icon(task.status === "completed" ? "check-circle" : "list-checks");
   symbol.classList.add("delivery-symbol");
@@ -62,12 +85,51 @@ function taskCard(task: TaskInstance): HTMLLIElement {
   return item;
 }
 
+async function connectPractice(
+  task: TaskInstance,
+  card: HTMLLIElement,
+  version: ReturnType<typeof readContentVersion>,
+  acknowledged: Promise<void>,
+  signal: AbortSignal,
+): Promise<void> {
+  const actions = document.createElement("div");
+  actions.className = "delivery-task-practice";
+  const caption = document.createElement("p");
+  caption.textContent = "正在核对课程…";
+  actions.append(caption);
+  card.append(actions);
+  try {
+    const [content] = await Promise.all([version, acknowledged]);
+    if (signal.aborted || !card.isConnected) return;
+    const kind = practiceKind(content.type, content.category);
+    if (!kind || !content.available || !content.itemCount) {
+      caption.textContent = kind ? "课程题目或媒体暂不可用。" : "此类练习暂未开放。";
+      return;
+    }
+    caption.textContent = `${content.title} · 第 ${content.version} 版`;
+    const open = document.createElement("a");
+    open.className = "delivery-button";
+    open.textContent = task.status === "in_progress" ? "继续练习" : "开始练习";
+    open.setAttribute("aria-label", `${task.name} · ${open.textContent}`);
+    open.href = practiceHref(kind, {
+      contentVersionId: content.versionId,
+      taskInstanceId: task.taskInstanceId,
+    });
+    actions.append(open);
+  } catch (error: unknown) {
+    if (!signal.aborted)
+      caption.textContent =
+        error instanceof PracticeError ? error.message : "课程暂不可用，请刷新重试。";
+  }
+}
+
 function clear(): void {
   calendar.hidden = true;
   childName.textContent = "";
   dateLabel.textContent = dateLabel.dateTime = "";
   tasks.hidden = true;
   tasks.replaceChildren();
+  practice.hidden = true;
   receipt.textContent = "";
   status.hidden = false;
   message.textContent = "正在核对儿童模式…";
@@ -83,15 +145,32 @@ function showUnavailable(accessDenied: boolean): void {
   activate.hidden = !accessDenied;
 }
 
-function showTasks(name: string, date: string, rows: readonly TaskInstance[]): void {
+function showTasks(name: string, date: string, rows: readonly TaskInstance[]) {
+  const entries = rows.map((task) => ({ task, card: taskCard(task) }));
   childName.textContent = name;
   dateLabel.dateTime = date;
   dateLabel.textContent = dateFormat.format(new Date(`${date}T00:00:00Z`));
   calendar.hidden = false;
-  tasks.replaceChildren(...rows.map(taskCard));
+  tasks.replaceChildren(...entries.map(({ card }) => card));
   tasks.hidden = rows.length === 0;
   status.hidden = rows.length > 0;
   message.textContent = rows.length === 0 ? "今天还没有安排训练任务。" : "";
+  return entries;
+}
+
+function connectTasks(
+  entries: ReturnType<typeof showTasks>,
+  acknowledged: Promise<void>,
+  signal: AbortSignal,
+): void {
+  const versions = new Map<string, ReturnType<typeof readContentVersion>>();
+  for (const { task, card } of entries) {
+    if (task.status !== "scheduled" && task.status !== "in_progress") continue;
+    const key = task.contentVersionId.toLowerCase();
+    const version = versions.get(key) ?? readContentVersion(task.contentVersionId, signal);
+    versions.set(key, version);
+    void connectPractice(task, card, version, acknowledged, signal);
+  }
 }
 
 async function afterPaint(): Promise<void> {
@@ -140,6 +219,8 @@ async function acknowledgeShownTasks(
 
 async function load(pageSignal: AbortSignal): Promise<void> {
   refresh.disabled = true;
+  let signal = pageSignal;
+  let verified = false;
   try {
     const mode = await readChildMode(AbortSignal.any([pageSignal, AbortSignal.timeout(15000)]));
     if (pageSignal.aborted) return;
@@ -149,13 +230,21 @@ async function load(pageSignal: AbortSignal): Promise<void> {
     }
     const child = mode.data;
     const date = localDate(mode.meta.serverTime, child.timezone);
-    const signal = sessionLifetime(mode.meta, pageSignal, () => showUnavailable(true));
+    signal = sessionLifetime(mode.meta, pageSignal, () => showUnavailable(true));
+    verified = true;
+    practice.hidden = false;
     const rows = await readTasks(child.childId, date, signal);
     if (signal.aborted) return;
-    showTasks(child.nickname, date, rows);
-    await acknowledgeShownTasks(rows, child.childId, mode.meta.sessionId, signal);
+    const entries = showTasks(child.nickname, date, rows);
+    const acknowledged = acknowledgeShownTasks(rows, child.childId, mode.meta.sessionId, signal);
+    connectTasks(entries, acknowledged, signal);
+    await acknowledged;
   } catch (error: unknown) {
-    if (!pageSignal.aborted) showUnavailable(isAccessError(error));
+    if (!signal.aborted) {
+      const denied = isAccessError(error);
+      showUnavailable(denied);
+      if (verified && !denied) practice.hidden = false;
+    }
   } finally {
     if (!pageSignal.aborted) refresh.disabled = false;
   }

@@ -12,6 +12,7 @@ export default defineConfig({
         trainingCenter: fileURLToPath(
           new URL("./pages/training-center/index.html", import.meta.url),
         ),
+        trainingPractice: fileURLToPath(new URL("./pages/practice/index.html", import.meta.url)),
         parentMessages: fileURLToPath(
           new URL("./pages/parent-messages/index.html", import.meta.url),
         ),

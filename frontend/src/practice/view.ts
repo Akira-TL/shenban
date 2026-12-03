@@ -1,0 +1,168 @@
+import { sameId } from "../grants/api/primitives.ts";
+import { control, icon } from "../training-delivery/page.ts";
+import type { ContentVersion, PracticeContent, PracticeItem } from "./api/catalog.ts";
+import { attemptLabels } from "./api/sessions.ts";
+import type { TrainingAttempt } from "./api/sessions.ts";
+import { feedbackHref, practiceHref } from "./routes.ts";
+import type { PracticeKind } from "./routes.ts";
+
+export const ui = {
+  root: control("practice-root", HTMLElement),
+  back: control("practice-back", HTMLAnchorElement),
+  title: control("practice-title", HTMLHeadingElement),
+  status: control("practice-status", HTMLElement),
+  message: control("practice-message", HTMLParagraphElement),
+  reload: control("practice-reload", HTMLButtonElement),
+  activate: control("practice-activate", HTMLAnchorElement),
+  catalog: control("practice-catalog", HTMLElement),
+  modes: control("practice-modes", HTMLElement),
+  versions: control("practice-versions", HTMLUListElement),
+  catalogMessage: control("practice-catalog-message", HTMLParagraphElement),
+  more: control("practice-more", HTMLButtonElement),
+  exercise: control("practice-exercise", HTMLElement),
+  course: control("practice-course", HTMLSpanElement),
+  position: control("practice-position", HTMLSpanElement),
+  progress: control("practice-progress", HTMLProgressElement),
+  target: control("practice-target", HTMLHeadingElement),
+  pinyin: control("practice-pinyin", HTMLParagraphElement),
+  wordImage: control("practice-word-image", HTMLDivElement),
+  illustration: control("practice-illustration", HTMLDivElement),
+  mouth: control("practice-mouth", HTMLDivElement),
+  hint: control("practice-hint", HTMLParagraphElement),
+  choices: control("practice-choices", HTMLDivElement),
+  demo: control("practice-demo", HTMLButtonElement),
+  demoLabel: control("practice-demo-label", HTMLSpanElement),
+  slow: control("practice-slow", HTMLButtonElement),
+  mic: control("practice-mic", HTMLButtonElement),
+  micIcon: control("practice-mic-icon", HTMLElement),
+  micLabel: control("practice-mic-label", HTMLSpanElement),
+  duration: control("practice-duration", HTMLSpanElement),
+  mediaStatus: control("practice-media-status", HTMLParagraphElement),
+  submit: control("practice-submit", HTMLButtonElement),
+  empty: control("practice-empty", HTMLButtonElement),
+  cancel: control("practice-cancel", HTMLButtonElement),
+  retry: control("practice-retry", HTMLButtonElement),
+  receipt: control("practice-receipt", HTMLAnchorElement),
+  attemptStatus: control("practice-attempt-status", HTMLParagraphElement),
+  previous: control("practice-previous", HTMLButtonElement),
+  next: control("practice-next", HTMLButtonElement),
+  skip: control("practice-skip", HTMLButtonElement),
+  rest: control("practice-rest", HTMLButtonElement),
+  paused: control("practice-paused", HTMLElement),
+  resume: control("practice-resume", HTMLButtonElement),
+  feedback: control("practice-feedback", HTMLElement),
+  feedbackStatus: control("practice-feedback-status", HTMLHeadingElement),
+  feedbackItem: control("practice-feedback-item", HTMLParagraphElement),
+  reasons: control("practice-feedback-reasons", HTMLUListElement),
+  again: control("practice-feedback-again", HTMLAnchorElement),
+  feedbackNext: control("practice-feedback-next", HTMLAnchorElement),
+};
+
+export function versionCard(kind: PracticeKind, version: ContentVersion): HTMLLIElement {
+  const card = document.createElement("li");
+  card.className = "delivery-card";
+  const caption = document.createElement("div");
+  const name = document.createElement("h3");
+  const details = document.createElement("p");
+  name.textContent = version.title;
+  details.textContent = `第 ${version.version} 版 · ${version.itemCount} 题`;
+  caption.append(name, details);
+  if (!version.available || !version.itemCount) {
+    const unavailable = document.createElement("span");
+    unavailable.className = "delivery-tag";
+    unavailable.textContent = version.available ? "暂无题目" : "媒体暂不可用";
+    card.append(caption, unavailable);
+  } else {
+    const open = document.createElement("a");
+    open.href = practiceHref(kind, { contentVersionId: version.versionId });
+    open.append(caption, icon("caret-right"));
+    card.append(open);
+  }
+  return card;
+}
+
+function showImage(container: HTMLDivElement, url: string | null, label: string): void {
+  const unavailable = document.createElement("p");
+  unavailable.className = "practice-message";
+  unavailable.textContent = `${label}暂不可用。`;
+  if (!url) {
+    container.replaceChildren(unavailable);
+    return;
+  }
+  const image = document.createElement("img");
+  image.alt = label;
+  image.decoding = "async";
+  image.addEventListener(
+    "error",
+    () => {
+      if (image.parentNode === container) container.replaceChildren(unavailable);
+    },
+    { once: true },
+  );
+  container.replaceChildren(image);
+  image.src = url;
+}
+
+export function showQuestion(
+  content: PracticeContent,
+  item: PracticeItem,
+  index: number,
+  hasTask: boolean,
+  choose: (item: PracticeItem) => void,
+): void {
+  ui.course.textContent = `${hasTask ? "计划任务" : "自由练习"} · ${content.title}`;
+  ui.position.textContent = `第 ${index + 1} / ${content.items.length} 题`;
+  ui.progress.max = content.items.length;
+  ui.progress.value = index + 1;
+  ui.target.textContent = item.text;
+  ui.pinyin.textContent = item.pinyin;
+  ui.pinyin.hidden = content.kind !== "words" && item.pinyin === item.text;
+  ui.hint.textContent = item.mouthHint;
+
+  const words = content.kind === "words";
+  const picture = words ? ui.wordImage : ui.illustration;
+  ui.wordImage.hidden = !words;
+  ui.illustration.hidden = words;
+  showImage(picture, item.imageUrl, "本题图片");
+  ui.mouth.hidden = item.mouthImageAssetId === null;
+  if (ui.mouth.hidden) ui.mouth.replaceChildren();
+  else showImage(ui.mouth, item.mouthImageUrl, "本题口型图");
+
+  ui.choices.hidden = content.kind !== "syllables" || content.items.length < 2;
+  ui.choices.replaceChildren(
+    ...(ui.choices.hidden
+      ? []
+      : content.items.map((option) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "delivery-button";
+          button.textContent = option.text;
+          button.setAttribute("aria-pressed", String(sameId(option.itemId, item.itemId)));
+          button.addEventListener("click", () => choose(option));
+          return button;
+        })),
+  );
+}
+
+export function showAttempt(attempt: TrainingAttempt | undefined): void {
+  ui.receipt.hidden = !attempt;
+  ui.attemptStatus.textContent = attempt ? attemptLabel(attempt) : "";
+  if (attempt) ui.receipt.href = feedbackHref(attempt.trainingSessionId, attempt.attemptId);
+}
+
+export function attemptLabel(attempt: TrainingAttempt): string {
+  return attempt.status === "invalid" && attempt.reasons.includes("RECORDING_PROCESSING_FAILED")
+    ? "录音处理失败"
+    : attemptLabels[attempt.status];
+}
+
+export function clearQuestion(): void {
+  for (const picture of [ui.wordImage, ui.illustration, ui.mouth]) {
+    picture.querySelector("img")?.removeAttribute("src");
+    picture.replaceChildren();
+  }
+  ui.target.textContent = ui.pinyin.textContent = ui.hint.textContent = "";
+  ui.course.textContent = ui.position.textContent = "";
+  ui.choices.replaceChildren();
+  showAttempt(undefined);
+}
