@@ -13,6 +13,7 @@ from shenban.product.expression_records.repository import effective
 from shenban.product.expression_records.service import ExpressionRecords
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.identity.models import ActiveSession
+from shenban.product.report_exports.keys import reject_other_export_key
 
 
 class ExpressionExports:
@@ -26,6 +27,7 @@ class ExpressionExports:
         digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
         with transaction(self.access.settings, write=True) as connection:
             scope = self.records.scope(connection, session, str(body.child_id))
+            reject_other_export_key(connection, "product_report_exports", scope.activity.actor_id, key)
             now = self.access.clock()
             expires_at = retention_deadline(scope.activity.data_origin, now, scope.expires_at)
             if expires_at <= now:

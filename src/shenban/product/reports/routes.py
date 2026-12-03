@@ -30,7 +30,7 @@ def unique_operation(request: Request) -> None:
         raise invalid_field("Idempotency-Key", "请提供唯一的报告操作编号")
 
 
-def mount_reports(router: APIRouter, access: ProductAccess) -> None:
+def mount_reports(router: APIRouter, access: ProductAccess) -> Reports:
     reports = Reports(access)
 
     @router.get("/children/{child_id}/reports")
@@ -110,3 +110,5 @@ def mount_reports(router: APIRouter, access: ProductAccess) -> None:
         result = reports.sign(session, org(request, org_id), report_id, body, idempotency_key, meta.request_id)
         meta.operation_id, meta.revision, meta.server_time = str(idempotency_key), result.revision, access.clock()
         return ApiReply(data=result, meta=meta)
+
+    return reports

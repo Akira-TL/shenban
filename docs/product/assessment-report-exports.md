@@ -7,3 +7,11 @@
 使用 `uv run python -m shenban.product.report_exports.policy schema` 查看字段。使用 `uv run python -m shenban.product.report_exports.policy validate` 检查部署配置的结构和文件权限。该检查核对配置本身，正式批准材料与版式仍按第 76 号议题验收。
 
 应用支持 `rehabilitation-support-v1` 的分页版式。部署启用既有 `reporting` 可选依赖，并在批准材料中填写该版式批准引用和可嵌入的中文 TrueType 字体路径。版式从签发快照读取评估范围、量表和计算来源、结论、复核与签发记录。字体缺少报告所需字形时报告生成失败，应用按实际状态显示。已有本机测试核对四页中文文本、页序及字体子集嵌入。
+
+## 申请、生成与下载
+
+`GET /api/v1/report-versions/{reportVersionId}/export-options` 返回当前已签发版本的可用格式。`POST /api/v1/exports` 提交 `resourceType=report_versions`、儿童标识、`filters.reportVersionId`、格式及用途。申请由当前监护人或该机构内有报告读取权限的康复师发起。康复师请求携带当前 `X-Organization-ID`。同一操作者用相同幂等键重试同一请求时返回该任务，使用同一键提交不同内容或资源类型时拒绝。
+
+任务绑定儿童、不可变版本、原授权、审批及失效时刻。工作进程在生成前和保存附件前重新核验。`GET /api/v1/exports/{exportId}` 和下载接口再次核验当前请求者、原授权及批准范围。下载附件使用禁止缓存标头和下载审计。结构化文件只含选中的签发快照字段及生成时间。到期后清理服务器附件。
+
+隔离接口测试实测了缺审批时拒绝、相同申请重试、跨类型操作编号冲突、只导出原签发版、到期后拒绝以及实际 JSON 和 PDF 下载。隔离 PDF 文件由 `pdftotext` 提取原结论和版本标识。证据见 `logs/report-export-retention-green-dec03.log`、`logs/report-export-lifecycle-dec03.log` 和 `logs/report-export-pdf-render-dec03.log`。
