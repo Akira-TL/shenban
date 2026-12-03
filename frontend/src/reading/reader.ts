@@ -71,11 +71,12 @@ export class BookReader {
     const image = this.book?.assetRefs.find((asset) => asset.assetId === imageId);
     if (image) void this.h.offline?.image(this.scope, value, image, this.h.signal);
   }
-  private settle(pending: Pending): void {
+  private settle(pending: Pending, current: Progress): void {
     const edit = pending.body.toolDraft;
     if (edit) {
       const key = this.h.buffer.key(this.h.version, edit.pageId, edit.tool);
-      if (this.h.buffer.get(key, edit.text).trim().normalize("NFC") === edit.text)
+      const saved = savedText(current, edit.pageId, edit.tool);
+      if (this.h.buffer.get(key, saved).trim().normalize("NFC") === saved)
         this.h.buffer.forget(key);
     }
     this.h.pending.delete(this.key);
@@ -84,11 +85,10 @@ export class BookReader {
   private inspect(pending: Pending, current: Progress): void {
     const result = reconcile(pending, current);
     if (result === "observed") {
-      this.settle(pending);
+      this.settle(pending, current);
       this.notice = "已重新核对当前保存的进度和草稿。";
     } else if (result === "conflict") {
-      this.h.pending.delete(this.key);
-      this.retryReady = false;
+      this.settle(pending, current);
       this.notice = "阅读记录已有其他修改。已载入最新进度，未提交的文字仍可核对。";
     } else {
       this.retryReady = true;
@@ -156,8 +156,12 @@ export class BookReader {
       });
       if (!this.live()) return;
       this.setProgress(current);
-      this.settle(p);
-      this.notice = body.toolDraft ? "本页草稿已保存。" : "阅读进度已保存。";
+      this.settle(p, current);
+      this.notice = body.toolDraft
+        ? prior
+          ? "原草稿提交已确认。"
+          : "本页草稿已保存。"
+        : "阅读进度已保存。";
     } catch (error) {
       if (!this.live()) return;
       if (error instanceof ReadingError && (error.status === 409 || error.uncertain)) {
@@ -297,7 +301,13 @@ export class BookReader {
         });
       },
       speak: () => void this.speak(page),
-      input: (value) => this.h.buffer.set(key, value, saved),
+      input: (value) => {
+        if (!selected || !this.live() || this.progress !== p || this.selected !== selected) return;
+        const draft = this.h.pending.get(this.key)?.body.toolDraft;
+        const submitted =
+          draft?.pageId === page.pageId && draft.tool === selected ? draft.text : saved;
+        this.h.buffer.set(key, value, saved, submitted);
+      },
       retry: () => void this.recover(),
       save: () => {
         if (!selected) return;

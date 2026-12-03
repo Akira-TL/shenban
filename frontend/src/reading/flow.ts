@@ -97,8 +97,9 @@ export class DraftBuffer {
   get(key: string, saved: string): string {
     return this.values.get(key) ?? saved;
   }
-  set(key: string, value: string, saved: string): void {
-    if (value.normalize("NFC").trim() === saved) this.values.delete(key);
+  set(key: string, value: string, saved: string, submitted = saved): void {
+    const text = value.normalize("NFC").trim();
+    if (text === saved && text === submitted) this.values.delete(key);
     else this.values.set(key, value);
   }
   forget(key: string): void {
