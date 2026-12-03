@@ -102,7 +102,7 @@ export class Exercise {
           () => this.render(),
         )
       : null;
-    if (this.dialog && context.pending && sameId(context.pending.input.itemId, item.itemId)) {
+    if (context.pending && sameId(context.pending.input.itemId, item.itemId)) {
       this.pending = context.pending.input;
       this.nextAfterFeedback = context.pending.nextItemId;
       this.message = "这次练习的保存结果还待确认，可以查询并重试。";
@@ -169,7 +169,7 @@ export class Exercise {
   }
 
   get pendingAttempt(): PendingAttempt | null {
-    return this.dialog && this.pending
+    return this.pending
       ? {
           sessionId: this.context.child.sessionId,
           trainingSessionId: this.context.session.trainingSessionId,
@@ -250,8 +250,9 @@ export class Exercise {
       this.context.loadIllustration,
     );
     this.sentence.show(this.item);
-    this.scenario.show(this.item);
-    showAttempt(this.receipts.get(this.item.itemId.toLowerCase()));
+    const attempt = this.receipts.get(this.item.itemId.toLowerCase());
+    this.scenario.show(this.item, attempt?.answer);
+    showAttempt(attempt);
     this.render();
   }
 
@@ -587,7 +588,7 @@ export class Exercise {
     this.saving = true;
     this.message = "";
     this.render();
-    const { child, session, signal, recoverScenario, scenarioDrafts } = this.context;
+    const { child, session, signal, recoverScenario } = this.context;
     try {
       const existing = recover
         ? (await readAttempts(session, signal)).find((entry) =>
@@ -598,13 +599,12 @@ export class Exercise {
       if (!navigator.onLine && recoverScenario?.()) return;
       if (existing && !matchesAttempt(existing, input))
         throw new PracticeError("本次提交与已有练习记录不一致。", 409);
-      if (!existing && input.answer !== undefined) scenarioDrafts?.write(input.itemId, "");
       const receipt =
         existing ?? (await writeAttempt(session, input, scoped.meta.csrfToken, signal));
       signal.throwIfAborted();
       if (this.disposed) return;
       this.pending = null;
-      this.scenario.saved(receipt.attemptId);
+      this.scenario.saved(receipt.attemptId, receipt.itemId, receipt.answer);
       this.receipts.set(receipt.itemId.toLowerCase(), receipt);
       showAttempt(receipt);
       const wantsFeedback = this.dialog !== null || this.context.content.kind === "sentences";

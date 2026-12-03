@@ -8,7 +8,13 @@ import { isUuid, sameId } from "../grants/api/primitives.ts";
 import { reloadablePage, sessionLifetime } from "../training-delivery/page.ts";
 import { catalogPage, readPracticeContent, readPracticeContentReply } from "./api/catalog.ts";
 import type { ContentVersion } from "./api/catalog.ts";
-import { matchesSession, readAttempts, readSession, startSession } from "./api/sessions.ts";
+import {
+  matchesAttempt,
+  matchesSession,
+  readAttempts,
+  readSession,
+  startSession,
+} from "./api/sessions.ts";
 import type { SessionInput } from "./api/sessions.ts";
 import {
   accessDenied,
@@ -391,14 +397,17 @@ async function showExercise(
     : undefined;
 
   const attempts = await readAttempts(session, signal);
-  const pending =
+  const outstanding =
     pendingAttempt &&
     sameId(pendingAttempt.sessionId, child.sessionId) &&
-    sameId(pendingAttempt.trainingSessionId, session.trainingSessionId) &&
-    !attempts.some((entry) => sameId(entry.attemptId, pendingAttempt?.input.attemptId ?? ""))
+    sameId(pendingAttempt.trainingSessionId, session.trainingSessionId)
       ? pendingAttempt
       : undefined;
-  pendingAttempt = undefined;
+  const accepted =
+    outstanding && attempts.find((entry) => sameId(entry.attemptId, outstanding.input.attemptId));
+  if (outstanding && accepted && !matchesAttempt(accepted, outstanding.input))
+    throw new PracticeError("本次提交与已有练习记录不一致。", 409);
+  const pending = accepted ? undefined : outstanding;
   const items = new Set(content.items.map((item) => item.itemId.toLowerCase()));
   if (attempts.some((attempt) => !items.has(attempt.itemId.toLowerCase())))
     throw new PracticeError("服务器返回了不属于本课程的练习记录。");
@@ -419,6 +428,13 @@ async function showExercise(
   if (current.dataOrigin !== content.dataOrigin)
     throw new PracticeError("课程已不适用于当前儿童模式。", 403);
 
+  const scenarioDrafts = offlineScenarios?.drafts(current, session, true);
+  if (
+    accepted?.answer &&
+    scenarioDrafts &&
+    scenarioDrafts.read(accepted.itemId)?.trim().normalize("NFC") === accepted.answer
+  )
+    scenarioDrafts.write(accepted.itemId, "");
   exercise = new Exercise(
     {
       child,
@@ -431,13 +447,14 @@ async function showExercise(
       paused: restingSessionId !== null && sameId(restingSessionId, session.trainingSessionId),
       failAccess: showFailure,
       pending,
-      scenarioDrafts: offlineScenarios?.drafts(current, session, true),
+      scenarioDrafts,
       recoverScenario: offlineScenarios ? recoverScenario : undefined,
       loadIllustration:
         offlineScenarios && illustrationLoader(offlineScenarios, current, contentVersionId, signal),
     },
     item,
   );
+  pendingAttempt = undefined;
   ui.status.hidden = true;
 }
 

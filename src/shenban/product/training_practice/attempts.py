@@ -33,9 +33,10 @@ ATTEMPTS = (
 )
 
 
-def attempt_view(row: sqlite3.Row) -> TrainingAttempt:
+def attempt_view(row: sqlite3.Row, *, include_answer: bool = False) -> TrainingAttempt:
     reasons = REASONS.validate_json(row["reasons"])
-    if row["recording_id"] is not None and row["accessible_recording_id"] is None:
+    missing_audio = row["recording_id"] is not None and row["accessible_recording_id"] is None
+    if missing_audio:
         reasons = (*reasons, "RECORDING_UNAVAILABLE")
     return TrainingAttempt(
         attempt_id=row["attempt_id"],
@@ -46,6 +47,7 @@ def attempt_view(row: sqlite3.Row) -> TrainingAttempt:
         item_id=row["item_id"],
         recording_id=row["accessible_recording_id"],
         failed_recording_job_id=row["failed_recording_job_id"],
+        answer=row["answer"] if include_answer and not missing_audio and row["status"] == "unscored" else None,
         status=row["status"],
         reasons=reasons,
         active_intervals=INTERVALS.validate_json(row["active_intervals"]),
@@ -149,7 +151,7 @@ class TrainingAttempts:
             if existing is not None:
                 if (existing["training_session_id"], existing["request_digest"]) != (str(training_id), digest):
                     raise ProductError(409, "IDEMPOTENCY_MISMATCH", "原尝试标识已用于其他内容或输入")
-                return attempt_view(existing)
+                return attempt_view(existing, include_answer=True)
             target = exercise_target(conn, self.access, self.catalog, session, training_id, body.item_id, now)
             validate_intervals(body.active_intervals, training["started_at"], now)
             deadline = deadline_for(conn, training["child_id"], training["started_at"])
@@ -161,7 +163,7 @@ class TrainingAttempts:
                 conn, session, training_id, target, body, now, reserved_before=reserved_before
             )
             keep_attempt(conn, training, body, status, reasons, digest, now)
-            return attempt_view(conn.execute(query, (now.timestamp(), attempt_id)).fetchone())
+            return attempt_view(conn.execute(query, (now.timestamp(), attempt_id)).fetchone(), include_answer=True)
 
     def read(self, session: ActiveSession, training_id: UUID) -> tuple[TrainingAttempt, ...]:
         with transaction(self.access.settings) as conn:
@@ -172,4 +174,4 @@ class TrainingAttempts:
                 ATTEMPTS + " WHERE a.training_session_id=? ORDER BY a.created_at,a.rowid",
                 (now.timestamp(), str(training_id)),
             )
-            return tuple(attempt_view(entry) for entry in rows)
+            return tuple(attempt_view(entry, include_answer=True) for entry in rows)

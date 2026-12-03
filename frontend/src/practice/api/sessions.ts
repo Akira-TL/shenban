@@ -61,6 +61,7 @@ export const attemptLabels = {
 export interface TrainingAttempt extends AttemptBinding, SessionInput {
   readonly recordingId: string | null;
   readonly failedRecordingJobId?: string | null;
+  readonly answer?: string;
   readonly score: null;
   readonly scoreVersion: null;
   readonly status: keyof typeof attemptLabels;
@@ -143,6 +144,11 @@ function attempt(value: unknown): value is TrainingAttempt {
     isUuid(value.itemId) &&
     nullable(value.recordingId, isUuid) &&
     (value.failedRecordingJobId === undefined || nullable(value.failedRecordingJobId, isUuid)) &&
+    (value.answer === undefined ||
+      (typeof value.answer === "string" &&
+        value.answer.trim().length > 0 &&
+        [...value.answer].length <= 2000 &&
+        value.status === "unscored")) &&
     value.score === null &&
     value.scoreVersion === null &&
     value.scoringJobId === null &&
@@ -182,7 +188,9 @@ export function matchesAttempt(value: TrainingAttempt, input: AttemptInput): boo
     return false;
   if (input.failedRecordingJobId && !value.reasons.includes("RECORDING_PROCESSING_FAILED"))
     return false;
-  if (input.answer !== undefined && value.status !== "unscored") return false;
+  if (input.answer !== undefined)
+    return value.status === "unscored" && value.answer === input.answer.trim().normalize("NFC");
+  if (value.answer !== undefined) return false;
   if (input.action === "skip") return value.status === "skipped";
   return input.recordingId === null ? value.status === "invalid" : value.status !== "skipped";
 }

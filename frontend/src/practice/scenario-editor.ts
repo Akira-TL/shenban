@@ -1,3 +1,4 @@
+import { sameId } from "../grants/api/primitives.ts";
 import { control } from "../training-delivery/page.ts";
 import type { PracticeItem } from "./api/catalog.ts";
 import type { ActiveInterval } from "./api/sessions.ts";
@@ -12,6 +13,23 @@ export interface ScenarioRecording {
 }
 
 type ScenarioStep = Extract<PracticeItem, { readonly kind: "scenario" }>;
+
+interface AnswerDraft {
+  readonly text: string;
+  readonly cacheable: boolean;
+}
+
+interface SubmittedAnswer {
+  readonly itemId: string;
+  readonly attemptId: string | undefined;
+  readonly answer: string;
+  readonly draft: AnswerDraft | undefined;
+  readonly cached: string | undefined;
+}
+
+function normalizeAnswer(answer: string): string {
+  return answer.trim().normalize("NFC");
+}
 
 interface EditorOptions {
   readonly drafts?: ScenarioDrafts;
@@ -32,8 +50,9 @@ export class ScenarioEditor {
   private readonly confirm = control("practice-scenario-confirm", HTMLButtonElement);
   private readonly listen = control("practice-scenario-listen", HTMLButtonElement);
   private readonly info = control("practice-scenario-message", HTMLParagraphElement);
-  private readonly drafts = new Map<string, string>();
-  private readonly voiceDrafts = new Set<string>();
+  private readonly drafts = new Map<string, AnswerDraft>();
+  private submission: SubmittedAnswer | null = null;
+  private cacheable = true;
   private current: ScenarioStep | null = null;
   private capture: ScenarioRecording | null = null;
   private transcription: AbortController | null = null;
@@ -53,7 +72,7 @@ export class ScenarioEditor {
       "click",
       () => {
         const { online } = this.options;
-        const answer = this.answer.value.trim().normalize("NFC");
+        const answer = normalizeAnswer(this.answer.value);
         if (
           !online ||
           !navigator.onLine ||
@@ -65,6 +84,14 @@ export class ScenarioEditor {
           return;
         this.stop();
         this.info.textContent = "";
+        const itemId = this.current.itemId.toLowerCase();
+        this.submission = {
+          itemId,
+          attemptId: this.capture?.attemptId,
+          answer,
+          draft: this.drafts.get(itemId),
+          cached: this.options.drafts?.read(this.current.itemId),
+        };
         online.submit(answer, this.capture);
       },
       { signal },
@@ -75,14 +102,12 @@ export class ScenarioEditor {
     return this.preview !== null;
   }
 
-  show(item: PracticeItem): void {
+  show(item: PracticeItem, savedAnswer?: string): void {
     this.stop();
     this.capture = null;
     this.current = item.kind === "scenario" ? item : null;
     this.region.hidden = this.current === null;
-    this.answer.value =
-      this.drafts.get(item.itemId) ?? this.options.drafts?.read(item.itemId) ?? "";
-    this.inputRevision += 1;
+    this.restoreAnswer(item.itemId, this.current ? savedAnswer : undefined);
     this.info.textContent = "";
     const references = this.current?.referenceExpressions ?? [];
     this.phrases.replaceChildren(
@@ -105,6 +130,14 @@ export class ScenarioEditor {
         return button;
       }),
     );
+  }
+
+  private restoreAnswer(itemId: string, savedAnswer?: string): void {
+    const draft = this.drafts.get(itemId.toLowerCase());
+    const cached = this.options.drafts?.read(itemId);
+    this.answer.value = draft?.text ?? cached ?? savedAnswer ?? "";
+    this.cacheable = draft?.cacheable ?? (cached !== undefined || !savedAnswer);
+    this.inputRevision += 1;
   }
 
   update(enabled: boolean): void {
@@ -138,7 +171,7 @@ export class ScenarioEditor {
     this.stop();
     this.current = this.capture = null;
     this.drafts.clear();
-    this.voiceDrafts.clear();
+    this.submission = null;
     this.region.hidden = true;
     this.answer.value = this.info.textContent = "";
     this.phrases.replaceChildren();
@@ -150,8 +183,35 @@ export class ScenarioEditor {
     this.info.textContent = "";
   }
 
-  saved(attemptId: string): void {
-    if (this.capture?.attemptId === attemptId) this.capture = null;
+  saved(attemptId: string, itemId: string, answer?: string): void {
+    if (this.capture && sameId(this.capture.attemptId, attemptId)) this.capture = null;
+    if (answer === undefined || this.signal.aborted) return;
+    const key = itemId.toLowerCase();
+    const confirmed = normalizeAnswer(answer);
+    const submitted = this.submission?.itemId === key ? this.submission : null;
+    if (submitted) {
+      if (
+        submitted.answer !== confirmed ||
+        (submitted.attemptId !== undefined && !sameId(submitted.attemptId, attemptId))
+      )
+        return;
+      this.submission = null;
+    }
+    const draft = this.drafts.get(key);
+    if (draft !== submitted?.draft || (draft && normalizeAnswer(draft.text) !== confirmed)) return;
+    this.drafts.delete(key);
+    const cache = this.options.drafts;
+    const cached = cache?.read(itemId);
+    if (
+      cached !== undefined &&
+      normalizeAnswer(cached) === confirmed &&
+      (!submitted || cached === submitted.cached)
+    )
+      cache?.write(itemId, "");
+    if (!this.capture && this.current && sameId(this.current.itemId, itemId)) {
+      this.restoreAnswer(itemId, answer);
+      this.update(this.enabled);
+    }
   }
 
   async received(capture: ScenarioRecording): Promise<void> {
@@ -175,9 +235,9 @@ export class ScenarioEditor {
       if (this.transcription !== request || signal.aborted) return;
       if (this.inputRevision === before) {
         this.answer.value = result;
+        this.cacheable = false;
         if (this.current) {
-          this.drafts.set(this.current.itemId, result);
-          this.voiceDrafts.add(this.current.itemId);
+          this.drafts.set(this.current.itemId.toLowerCase(), { text: result, cacheable: false });
           drafts?.write(this.current.itemId, "");
         }
         this.update(this.enabled);
@@ -200,9 +260,9 @@ export class ScenarioEditor {
     this.answer.value = text;
     this.inputRevision += 1;
     const { itemId } = this.current;
-    this.drafts.set(itemId, text);
-    if (reference || !text) this.voiceDrafts.delete(itemId);
-    if (!this.voiceDrafts.has(itemId)) this.options.drafts?.write(itemId, text);
+    if (reference || !text) this.cacheable = true;
+    this.drafts.set(itemId.toLowerCase(), { text, cacheable: this.cacheable });
+    if (this.cacheable) this.options.drafts?.write(itemId, text);
     this.options.redraw();
   }
 

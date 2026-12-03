@@ -74,6 +74,7 @@ class TrainingAttempt(ApiModel):
     item_id: UUID
     recording_id: UUID | None
     failed_recording_job_id: UUID | None
+    answer: str | None = Field(default=None, exclude_if=lambda value: value is None, repr=False)
     score: float | None = None
     score_version: UUID | None = None
     status: AttemptStatus
