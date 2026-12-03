@@ -121,6 +121,19 @@ function showIdentity(session: IdentityResponse, enabled: boolean): void {
     identity.status === "active" &&
     currentOrganizations(session).length > 0
   );
+  const collaboration = required("account-collaboration-home", HTMLAnchorElement);
+  const now = Date.parse(session.meta.serverTime);
+  collaboration.hidden = !(
+    enabled &&
+    identity.status === "active" &&
+    !identity.roles.includes("child") &&
+    identity.memberships.some(
+      (member) =>
+        (member.role === "collaborator" || member.role === "teacher") &&
+        member.status === "active" &&
+        Date.parse(member.expiresAt) > now,
+    )
+  );
 
   const roles = required("identity-roles", HTMLUListElement);
   roles.replaceChildren(...identity.roles.map((role) => listItem(roleNames[role])));
@@ -204,6 +217,8 @@ function showReturn(state: AccountState): void {
     "/therapist": "返回康复师工作台",
     "/therapist/children": "返回儿童档案",
     "/therapist/plans": "返回康复训练计划",
+    "/collaboration": "返回协同总览",
+    "/collaboration/children": "返回协同儿童详情",
     "/onboarding": "返回引导",
     "/": "返回表达",
   };

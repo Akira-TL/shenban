@@ -35,6 +35,12 @@ export default defineConfig({
         therapistReport: fileURLToPath(
           new URL("./pages/therapist-report/index.html", import.meta.url),
         ),
+        collaborationOverview: fileURLToPath(
+          new URL("./pages/collaboration-overview/index.html", import.meta.url),
+        ),
+        collaborationChildren: fileURLToPath(
+          new URL("./pages/collaboration-children/index.html", import.meta.url),
+        ),
         onboarding: fileURLToPath(new URL("./onboarding.html", import.meta.url)),
         children: fileURLToPath(new URL("./children.html", import.meta.url)),
         records: fileURLToPath(new URL("./expression-records.html", import.meta.url)),

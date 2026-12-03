@@ -81,3 +81,17 @@
   align-items: center;
   text-decoration: none;
 }
+
+@media (min-width: 56rem) {
+  body[data-mode="therapist"] .therapist-browser-linked {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body[data-mode="therapist"] [data-archive-only] .plan-top {
+    grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+  }
+
+  body[data-mode="therapist"] [data-archive-only] #plan-back {
+    display: grid;
+  }
+}

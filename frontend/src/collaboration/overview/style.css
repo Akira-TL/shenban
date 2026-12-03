@@ -1,0 +1,334 @@
+.collaboration-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.85rem 1.4rem;
+  margin-block-start: 1.25rem;
+}
+
+.collaboration-scope {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.8rem 1.2rem;
+  min-width: 0;
+}
+
+.collaboration-org {
+  display: grid;
+  flex: 0 1 16rem;
+  gap: 0.32rem;
+  min-width: 0;
+  color: var(--plan-muted);
+  font-size: 0.84rem;
+  font-weight: 680;
+}
+
+.collaboration-org select {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--plan-line);
+  border-radius: 0.7rem;
+  background: #fff;
+  color: var(--plan-ink);
+  text-overflow: ellipsis;
+}
+
+.collaboration-scope fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.collaboration-scope legend {
+  padding: 0 0 0.32rem;
+  color: var(--plan-muted);
+  font-size: 0.84rem;
+  font-weight: 680;
+}
+
+.collaboration-groups,
+.collaboration-date,
+.collaboration-feedback,
+.collaboration-chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.collaboration-group {
+  position: relative;
+  max-width: 100%;
+}
+
+.collaboration-group input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+}
+
+.collaboration-group span {
+  display: grid;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--plan-line);
+  border-radius: 0.72rem;
+  background: #edf2ff;
+  color: #32457e;
+  font-size: 0.88rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.collaboration-group input:checked + span {
+  border-color: transparent;
+  background: linear-gradient(115deg, #2765af, #5941a8);
+  color: #fff;
+}
+
+.collaboration-group input:focus-visible + span {
+  outline: 3px solid #5268bf;
+  outline-offset: 3px;
+}
+
+.collaboration-date {
+  gap: 0.5rem 0.75rem;
+}
+
+.collaboration-date .plan-caption,
+.collaboration-feedback .plan-notice {
+  margin: 0;
+}
+
+.collaboration-feedback:not(:has(.plan-notice:empty)) {
+  margin-block-start: 0.9rem;
+}
+
+.collaboration-metrics,
+.collaboration-panels {
+  display: grid;
+  gap: 1rem;
+  margin-block-start: 1rem;
+}
+
+.collaboration-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.collaboration-metric {
+  display: grid;
+  align-content: start;
+  gap: 0.32rem;
+  min-height: 8.8rem;
+  text-align: center;
+}
+
+.collaboration-metric h2,
+.collaboration-metric p {
+  margin: 0;
+}
+
+.collaboration-metric h2 {
+  color: var(--plan-muted);
+  font-size: 0.88rem;
+  font-weight: 680;
+}
+
+.collaboration-value {
+  color: var(--plan-ink);
+  font-size: clamp(1.24rem, 2.72vw, 2rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 780;
+  overflow-wrap: anywhere;
+}
+
+.collaboration-metric a[href] {
+  justify-self: center;
+  min-height: 1.65rem;
+  padding: 0.12rem 0.2rem;
+  border-radius: 0.3rem;
+  color: #226551;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-underline-offset: 0.22em;
+}
+
+.collaboration-unavailable,
+.collaboration-action-list li span:last-child {
+  color: var(--plan-muted);
+  font-size: 0.82rem;
+}
+
+.collaboration-action-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collaboration-action-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding-block: 0.85rem;
+  border-block-start: 1px solid var(--plan-line);
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.collaboration-action-list li:first-child {
+  border-block-start: 0;
+  padding-block-start: 0;
+}
+
+.collaboration-chart-controls {
+  margin-block-end: 0.65rem;
+}
+
+.collaboration-chart-controls .plan-button {
+  min-height: 2.35rem;
+}
+
+.collaboration-chart-controls .plan-button[aria-pressed="true"] {
+  border-color: #a9b8e5;
+  background: #e9efff;
+  color: #263e88;
+}
+
+.collaboration-chart-scroll {
+  overflow-x: auto;
+}
+
+.collaboration-chart-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.45rem;
+}
+
+.collaboration-scale,
+.collaboration-plot {
+  position: relative;
+  min-height: 10rem;
+}
+
+.collaboration-scale {
+  min-width: 2rem;
+  color: var(--plan-muted);
+  font-size: 0.72rem;
+}
+
+.collaboration-scale span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+.collaboration-plot {
+  --collaboration-chart-color: #4d5aaa;
+}
+
+.collaboration-plot[data-metric="trainingDuration"] {
+  --collaboration-chart-color: #127480;
+}
+
+.collaboration-plot[data-metric="pronunciationClarity"] {
+  --collaboration-chart-color: #714ca5;
+}
+
+.collaboration-plot[data-metric="expressionAbility"] {
+  --collaboration-chart-color: #2d7660;
+}
+
+.collaboration-gridline,
+.collaboration-lines {
+  position: absolute;
+  inset-inline: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.collaboration-gridline {
+  border-top: 1px solid var(--plan-line);
+}
+
+.collaboration-lines {
+  height: 100%;
+}
+
+.collaboration-point {
+  position: absolute;
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.collaboration-point::before {
+  width: 0.63rem;
+  height: 0.63rem;
+  border: 2px solid var(--collaboration-chart-color);
+  border-radius: 50%;
+  background: white;
+  content: "";
+}
+
+.collaboration-point:hover::before,
+.collaboration-point[aria-pressed="true"]::before {
+  background: var(--collaboration-chart-color);
+}
+
+.collaboration-chart-dates {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  padding-inline: 6%;
+  color: var(--plan-muted);
+  font-size: 0.72rem;
+}
+
+.collaboration-chart-dates span:only-child {
+  margin-inline: auto;
+}
+
+.collaboration-point-detail {
+  margin-block-start: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #e1e9fa;
+  border-radius: 0.7rem;
+  background: #f4f7ff;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.collaboration-point-detail .plan-caption {
+  margin-block-start: 0.2rem;
+}
+
+@media (min-width: 64rem) {
+  .collaboration-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .collaboration-panels {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 27rem) {
+  #overview-date-form .plan-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

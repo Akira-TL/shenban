@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3f5fd" />
+    <title>数据总览 · 声伴</title>
+  </head>
+  <body data-mode="collaboration">
+    <a class="plan-skip" href="#collaboration-main">跳到主要内容</a>
+    <div class="plan-shell collaboration-shell">
+      <aside class="plan-sidebar collaboration-sidebar">
+        <a class="plan-brand" href="/collaboration">
+          <i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴
+        </a>
+        <nav aria-label="协同管理">
+          <a href="/collaboration" aria-current="page" data-overview-link>
+            <i class="ph-duotone ph-squares-four" aria-hidden="true"></i><span>数据总览</span>
+          </a>
+          <a role="link" aria-disabled="true" data-children-link>
+            <i class="ph-duotone ph-users" aria-hidden="true"></i><span>班组儿童</span>
+          </a>
+          <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
+            <i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>
+            <span>训练计划管理 <small>暂不可用</small></span>
+          </span>
+          <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
+            <i class="ph-duotone ph-chart-line-up" aria-hidden="true"></i>
+            <span>趋势分析 <small>暂不可用</small></span>
+          </span>
+          <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
+            <i class="ph-duotone ph-handshake" aria-hidden="true"></i>
+            <span>团队协同 <small>暂不可用</small></span>
+          </span>
+        </nav>
+      </aside>
+
+      <main id="collaboration-main" class="plan-main collaboration-main" tabindex="-1">
+        <header class="collaboration-header">
+          <div>
+            <h1>数据总览</h1>
+            <p id="overview-context" class="plan-caption" hidden></p>
+          </div>
+          <a class="plan-button collaboration-account" href="/account">
+            <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+            <span id="overview-account">账号</span>
+          </a>
+        </header>
+
+        <div class="collaboration-filters" id="overview-filters" hidden>
+          <div class="collaboration-scope">
+            <label class="collaboration-org" id="overview-org-field" hidden>
+              当前机构
+              <select id="overview-org"></select>
+            </label>
+            <fieldset id="overview-group-field" hidden>
+              <legend>班组</legend>
+              <div id="overview-groups" class="collaboration-groups"></div>
+              <p id="overview-no-groups" class="plan-caption" hidden>暂无可查看的班组。</p>
+            </fieldset>
+          </div>
+          <div id="overview-date-field" class="collaboration-date" hidden>
+            <p id="overview-period" class="plan-caption"></p>
+            <button
+              class="plan-button"
+              id="overview-date-open"
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="overview-date-dialog"
+              aria-describedby="overview-period"
+            >
+              <i class="ph-duotone ph-calendar-blank" aria-hidden="true"></i> 筛选日期
+            </button>
+          </div>
+        </div>
+
+        <div class="collaboration-feedback">
+          <p id="overview-status" class="plan-notice" role="status">正在核对账号和机构…</p>
+          <button class="plan-button" id="overview-retry" type="button" hidden>重新读取</button>
+        </div>
+
+        <div id="overview-results" hidden>
+          <section class="collaboration-metrics" aria-label="汇总指标">
+            <article class="plan-card collaboration-metric">
+              <h2>在训儿童</h2>
+              <p id="overview-trainees" class="collaboration-value"></p>
+              <p id="overview-authorized" class="plan-caption"></p>
+              <a role="link" aria-disabled="true" data-children-link>
+                查看班组儿童 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+              </a>
+            </article>
+            <article class="plan-card collaboration-metric">
+              <h2>训练完成率</h2>
+              <p id="overview-completion" class="collaboration-value"></p>
+              <p id="overview-stat-count" class="plan-caption"></p>
+              <p class="collaboration-unavailable">趋势分析暂不可用</p>
+            </article>
+            <article class="plan-card collaboration-metric">
+              <h2>待处理事项</h2>
+              <p id="overview-open-items" class="collaboration-value"></p>
+              <p class="collaboration-unavailable">团队协同暂不可用</p>
+            </article>
+            <article class="plan-card collaboration-metric">
+              <h2>有效训练计划</h2>
+              <p id="overview-active-plans" class="collaboration-value"></p>
+              <p class="collaboration-unavailable">训练计划管理暂不可用</p>
+            </article>
+          </section>
+
+          <div class="collaboration-panels">
+            <section class="plan-card" aria-labelledby="overview-chart-heading">
+              <header class="plan-card-heading">
+                <h2 id="overview-chart-heading">训练与评估趋势</h2>
+              </header>
+              <div id="overview-chart"></div>
+            </section>
+            <section class="plan-card" aria-labelledby="overview-actions-heading">
+              <header class="plan-card-heading">
+                <h2 id="overview-actions-heading">待办与预警</h2>
+              </header>
+              <ul class="collaboration-action-list">
+                <li><span>处理团队协同事项</span><span>暂不可用</span></li>
+                <li><span>计划确认</span><span>暂不可用</span></li>
+                <li><span>阶段趋势</span><span>暂不可用</span></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="overview-date-dialog" class="plan-dialog" aria-labelledby="overview-date-title">
+      <form id="overview-date-form" class="plan-dialog-form" novalidate>
+        <h2 id="overview-date-title">筛选日期</h2>
+        <p id="overview-date-zone" class="plan-caption"></p>
+        <div class="plan-dates">
+          <label>开始日期 <input id="overview-start" type="date" required autofocus /></label>
+          <label>结束日期 <input id="overview-end" type="date" required /></label>
+        </div>
+        <p id="overview-date-error" class="plan-error" role="alert"></p>
+        <div class="plan-dialog-actions">
+          <button type="button" class="plan-button" id="overview-date-cancel">取消</button>
+          <button type="submit" class="plan-button plan-primary">应用日期</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/collaboration/overview/main.ts"></script>
+  </body>
+</html>

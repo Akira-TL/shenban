@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f5fc" />
+    <title>用户详情与个体模型 · 声伴</title>
+  </head>
+  <body>
+    <a class="plan-skip" href="#collaboration-main">跳到主要内容</a>
+    <div class="collab-children-shell">
+      <aside class="collab-children-sidebar">
+        <a id="collaboration-brand" href="/collaboration" class="plan-brand">
+          <i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴
+        </a>
+        <nav aria-label="协同工作区">
+          <a id="collaboration-overview" href="/collaboration">
+            <i class="ph-duotone ph-house" aria-hidden="true"></i>数据总览
+          </a>
+          <a id="collaboration-current" href="/collaboration/children" aria-current="page">
+            <i class="ph-duotone ph-user" aria-hidden="true"></i>用户详情与个体模型
+          </a>
+          <span aria-disabled="true">
+            <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>训练计划管理
+          </span>
+          <span aria-disabled="true">
+            <i class="ph-duotone ph-chart-bar" aria-hidden="true"></i>趋势分析
+          </span>
+          <span aria-disabled="true">
+            <i class="ph-duotone ph-users-three" aria-hidden="true"></i>团队协同
+          </span>
+        </nav>
+      </aside>
+
+      <main
+        id="collaboration-main"
+        class="collab-children-main"
+        aria-labelledby="collaboration-title"
+        tabindex="-1"
+      >
+        <header class="collab-children-header">
+          <div>
+            <a id="collaboration-back" class="collab-children-back" href="/collaboration">
+              <i class="ph-bold ph-arrow-left" aria-hidden="true"></i>返回数据总览
+            </a>
+            <h1 id="collaboration-title">用户详情与个体模型</h1>
+            <p id="collaboration-context" class="plan-caption" hidden></p>
+          </div>
+          <div class="collab-children-header-actions">
+            <label id="collaboration-picker" class="collab-children-field" hidden>
+              切换儿童
+              <select id="collaboration-child" disabled></select>
+            </label>
+            <a id="collaboration-account" class="plan-button" href="/account">
+              <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>账号
+            </a>
+          </div>
+        </header>
+
+        <section
+          id="collaboration-filters"
+          class="plan-card collab-children-filters"
+          aria-label="查看范围"
+          hidden
+        >
+          <label class="collab-children-field">
+            当前机构
+            <select id="collaboration-org"></select>
+          </label>
+          <label class="collab-children-field" id="collaboration-group-field" hidden>
+            班组
+            <select id="collaboration-group"></select>
+          </label>
+        </section>
+        <p id="collaboration-notice" class="plan-notice" role="status">正在核对机构权限…</p>
+        <button id="collaboration-retry" class="plan-button" type="button" hidden>重新核对</button>
+
+        <section
+          id="collaboration-directory"
+          class="plan-card"
+          aria-labelledby="collaboration-list-title"
+          hidden
+        >
+          <header class="collab-children-list-header">
+            <h2 id="collaboration-list-title">授权儿童</h2>
+            <label class="collab-children-field">
+              搜索授权儿童
+              <input
+                id="collaboration-search"
+                type="search"
+                maxlength="100"
+                placeholder="姓名或编号"
+              />
+            </label>
+          </header>
+          <div
+            id="collaboration-list"
+            class="collab-children-table"
+            role="table"
+            aria-labelledby="collaboration-list-title"
+          >
+            <div class="collab-children-row collab-children-table-head" role="row">
+              <span role="columnheader">姓名</span>
+              <span role="columnheader">儿童编号</span>
+              <span role="columnheader">当前计划</span>
+              <span role="columnheader">模型状态</span>
+              <span role="columnheader">操作</span>
+            </div>
+            <div id="collaboration-rows" role="rowgroup"></div>
+          </div>
+          <p id="collaboration-list-status" class="plan-notice" role="status"></p>
+          <button id="collaboration-more" class="plan-button" type="button" hidden>
+            加载更多儿童
+          </button>
+        </section>
+
+        <div id="collaboration-details" class="collab-children-details" hidden>
+          <section
+            class="plan-card"
+            aria-labelledby="collaboration-summary-title"
+            id="collaboration-summary"
+          >
+            <h2 id="collaboration-summary-title" tabindex="-1">当前儿童摘要</h2>
+            <p id="collaboration-selection-status" class="plan-notice" role="status"></p>
+            <div id="collaboration-profile" hidden></div>
+            <div id="collaboration-progress" class="collab-children-progress" hidden></div>
+            <button id="collaboration-detail-retry" class="plan-button" type="button" hidden>
+              重新读取儿童详情
+            </button>
+          </section>
+          <section class="plan-card" aria-labelledby="collaboration-related-title">
+            <h2 id="collaboration-related-title">报告与计划关联</h2>
+            <div id="collaboration-related" hidden>
+              <h3>已签发评估报告</h3>
+              <div id="collaboration-reports" role="status"></div>
+              <h3>当前训练计划</h3>
+              <div id="collaboration-plan" role="status"></div>
+              <div class="collab-children-followup">
+                <button
+                  class="plan-button"
+                  type="button"
+                  disabled
+                  aria-describedby="collaboration-followup-note"
+                >
+                  新建跟进事项
+                </button>
+                <p id="collaboration-followup-note" class="plan-caption">
+                  团队协同开放后可为这名儿童创建跟进事项。
+                </p>
+              </div>
+            </div>
+            <p id="collaboration-related-empty" class="plan-notice">选择儿童后查看关联资料。</p>
+          </section>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/src/collaboration/children/main.ts"></script>
+  </body>
+</html>

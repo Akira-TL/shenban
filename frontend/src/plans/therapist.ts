@@ -4,6 +4,8 @@ import "@phosphor-icons/web/bold/style.css";
 import "./style.css";
 import "./therapist.css";
 import { restoreSession } from "../account/api.ts";
+import { readArchive, staffOrganizations } from "../collaboration/children/api.ts";
+import { archiveSource, childrenPath } from "../collaboration/children/routes.ts";
 import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
 import { PlanError, childDetail, childPage, listChildren } from "./api.ts";
 import type { ChildSummary } from "./contracts.ts";
@@ -16,6 +18,7 @@ import {
 } from "./navigation.ts";
 
 const directory = location.pathname === "/therapist/children";
+const source = directory ? archiveSource() : null;
 const path = directory ? "/therapist/children" : "/therapist";
 const title = directory ? "儿童档案管理" : "康复师工作台";
 const page = control("therapist-main", HTMLElement);
@@ -28,6 +31,7 @@ const retry = control("therapist-retry", HTMLButtonElement);
 const details = control("therapist-detail", HTMLElement);
 const message = control("therapist-detail-message", HTMLElement);
 const browser = control("therapist-browser", HTMLElement);
+const listPanel = control("therapist-list-panel", HTMLElement);
 const overview = control("therapist-overview", HTMLElement);
 const more = control("therapist-more", HTMLButtonElement);
 const assessments = control("therapist-assessments", HTMLAnchorElement);
@@ -44,9 +48,14 @@ let cursor: string | null = null;
 let selected: string | null = null;
 let writeTimer: ReturnType<typeof setTimeout> | undefined;
 let expiry: ReturnType<typeof setTimeout> | undefined;
+let archiveOnly = source !== null;
 
 control("therapist-title", HTMLElement).textContent = title;
 document.title = `${title} · 声伴`;
+if (source) {
+  page.dataset.archiveOnly = "";
+  links(source.childId ?? null, source.orgId);
+}
 
 function links(
   childId: string | null,
@@ -62,18 +71,28 @@ function links(
   archive.href = workspacePath("/therapist/children", childId, organizationId);
   control("therapist-browse", HTMLAnchorElement).href = archive.href;
   const back = control("plan-back", HTMLAnchorElement);
-  back.href = directory ? home.href : "/account";
-  back.setAttribute("aria-label", directory ? "返回工作台" : "返回账号");
+  back.href = archiveOnly
+    ? childrenPath(source ?? { orgId: organizationId, childId })
+    : directory
+      ? home.href
+      : "/account";
+  back.setAttribute(
+    "aria-label",
+    archiveOnly ? "返回协同儿童详情" : directory ? "返回工作台" : "返回账号",
+  );
+  control("therapist-brand", HTMLAnchorElement).href = archiveOnly ? back.href : home.href;
+  home.hidden = archiveOnly;
   (directory ? archive : home).setAttribute("aria-current", "page");
-  const canPlan = scopes.includes("plan.read") || scopes.includes("plan.write");
+  const canPlan = !archiveOnly && (scopes.includes("plan.read") || scopes.includes("plan.write"));
   plans.href = workspacePath("/therapist/plans", childId, organizationId);
   plans.hidden = !canPlan;
   const detailPlan = control("therapist-child-plan", HTMLAnchorElement);
   detailPlan.href = plans.href;
   detailPlan.hidden = !canPlan;
-  const canAssessChild = scopes.includes("assessment.write");
+  const canAssessChild = !archiveOnly && scopes.includes("assessment.write");
   const hasAssessmentChild =
-    canAssessChild || children.some((child) => child.scopes?.includes("assessment.write"));
+    !archiveOnly &&
+    (canAssessChild || children.some((child) => child.scopes?.includes("assessment.write")));
   const assessmentPath = workspacePath(
     "/therapist/assessments",
     canAssessChild ? childId : null,
@@ -82,9 +101,10 @@ function links(
   assessments.href = overviewAssessment.href = childAssessment.href = assessmentPath;
   assessments.hidden = overviewAssessment.hidden = !hasAssessmentChild;
   childAssessment.hidden = !canAssessChild;
-  const canReadChildReports = scopes.includes("report.read");
+  const canReadChildReports = !archiveOnly && scopes.includes("report.read");
   const hasReportChild =
-    canReadChildReports || children.some((child) => child.scopes?.includes("report.read"));
+    !archiveOnly &&
+    (canReadChildReports || children.some((child) => child.scopes?.includes("report.read")));
   reports.href = overviewReports.href = therapistReportsPath(
     organizationId,
     canReadChildReports ? childId : null,
@@ -126,6 +146,8 @@ function clear(): void {
   }
   reports.href = overviewReports.href = "/therapist/reports";
   reports.hidden = overviewReports.hidden = true;
+  control("therapist-plans", HTMLAnchorElement).hidden = true;
+  control("therapist-child-plan", HTMLAnchorElement).hidden = true;
 }
 
 function renderChildren(): void {
@@ -149,9 +171,9 @@ function renderChildren(): void {
   more.hidden = cursor === null;
 }
 
-async function select(childId: string): Promise<void> {
+async function select(childId: string, linked = false): Promise<void> {
   const current = root;
-  if (!current || !children.some((child) => child.childId === childId)) return;
+  if (!current || (!linked && !children.some((child) => child.childId === childId))) return;
   clearDetails("正在核对儿童档案…");
   selected = childId;
   renderChildren();
@@ -159,10 +181,10 @@ async function select(childId: string): Promise<void> {
   const request = new AbortController();
   childRead = request;
   try {
-    const child = await childDetail(
-      { childId, organizationId: org.value },
-      AbortSignal.any([current.signal, request.signal]),
-    );
+    const signal = AbortSignal.any([current.signal, request.signal]);
+    const child = linked
+      ? await readArchive({ childId, orgId: org.value, groupId: source?.groupId }, signal)
+      : await childDetail({ childId, organizationId: org.value }, signal);
     if (childRead !== request || current !== root) return;
     control("therapist-child-name", HTMLElement).textContent = child.nickname;
     control("therapist-child-id", HTMLElement).textContent = child.childId;
@@ -174,7 +196,7 @@ async function select(childId: string): Promise<void> {
   } catch (error) {
     if (childRead === request) {
       clearDetails(statusText(error));
-      links(null, org.value);
+      links(linked ? childId : null, org.value);
     }
   }
 }
@@ -248,28 +270,48 @@ async function load(): Promise<void> {
   page.setAttribute("aria-busy", "true");
   notice.textContent = "正在核对机构和儿童授权…";
   try {
+    const query = new URLSearchParams(location.search);
+    if (directory && ((query.has("orgId") && !organization) || (query.has("childId") && !wanted))) {
+      throw new PlanError("链接中的机构或儿童编号无效。", 422);
+    }
     const session = await restoreSession(request.signal);
     if (root !== request) return;
-    const memberships = currentOrganizations(session);
+    const memberships = directory ? staffOrganizations(session) : currentOrganizations(session);
     const active =
       memberships.find((member) => member.orgId === organization) ??
       (organization === null ? memberships[0] : undefined);
-    if (!active) throw new PlanError("当前账号在指定机构没有有效康复师资格。", 403);
+    if (!active) {
+      throw new PlanError(
+        directory
+          ? "当前账号无法读取指定机构的儿童档案。"
+          : "当前账号在指定机构没有有效康复师资格。",
+        403,
+      );
+    }
+    archiveOnly = directory && (source !== null || active.role !== "therapist");
+    page.toggleAttribute("data-archive-only", archiveOnly);
     const remaining =
       Math.min(Date.parse(active.expiresAt), Date.parse(session.meta.sessionExpiresAt)) -
       Date.parse(session.meta.serverTime);
-    expiry = setTimeout(() => void load(), Math.max(0, remaining));
+    expiry = setTimeout(() => void load(), Math.min(Math.max(0, remaining), 2_147_483_647));
     org.replaceChildren(
       ...memberships.map((member) => new Option(`机构 · ${member.orgId.slice(-8)}`, member.orgId)),
     );
     org.value = active.orgId;
+    org.disabled = source !== null;
     control("therapist-name", HTMLElement).textContent = session.data.displayName;
+    control("therapist-workspace-label", HTMLElement).textContent = archiveOnly
+      ? "儿童档案 · 只读"
+      : "康复师工作区";
     links(wanted, active.orgId);
     notice.textContent = "";
     scope.hidden = false;
     if (directory) {
       browser.hidden = false;
-      await loadChildren(false, wanted);
+      listPanel.hidden = source !== null;
+      browser.classList.toggle("therapist-browser-linked", source !== null);
+      if (source && wanted) await select(wanted, true);
+      else await loadChildren(false, wanted);
     } else {
       const allowed = await listChildren(active.orgId, request.signal);
       if (root !== request) return;

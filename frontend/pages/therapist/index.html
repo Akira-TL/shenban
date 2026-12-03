@@ -10,7 +10,7 @@
     <a class="plan-skip" href="#therapist-main">跳到主要内容</a>
     <div class="plan-shell">
       <aside class="plan-sidebar" aria-label="康复师导航">
-        <a class="plan-brand" href="/therapist"
+        <a id="therapist-brand" class="plan-brand" href="/therapist"
           ><i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴</a
         >
         <nav>
@@ -54,7 +54,7 @@
             ></span>
             <div>
               <h2 id="therapist-name"></h2>
-              <p>康复师工作区</p>
+              <p id="therapist-workspace-label">康复师工作区</p>
             </div>
           </div>
           <div class="plan-selectors">
@@ -96,7 +96,11 @@
         </section>
 
         <div id="therapist-browser" class="plan-columns therapist-browser" hidden>
-          <section class="plan-card" aria-labelledby="therapist-list-title">
+          <section
+            id="therapist-list-panel"
+            class="plan-card"
+            aria-labelledby="therapist-list-title"
+          >
             <header class="plan-card-heading"><h2 id="therapist-list-title">授权儿童</h2></header>
             <label for="therapist-search">按姓名或儿童编号搜索</label>
             <input id="therapist-search" type="search" maxlength="100" autocomplete="off" />

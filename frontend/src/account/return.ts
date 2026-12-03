@@ -141,6 +141,34 @@ function trainingReturn(value: string): string | null {
   return value;
 }
 
+function collaborationReturn(value: string): string | null {
+  const origin = "https://return.invalid";
+  const url = new URL(value, origin);
+  const children = url.pathname === "/collaboration/children";
+  if (
+    url.origin !== origin ||
+    value !== url.pathname + url.search ||
+    (!children && url.pathname !== "/collaboration")
+  )
+    return null;
+  const keys = [...url.searchParams.keys()];
+  const identifiers = children ? ["orgId", "groupId", "childId"] : ["orgId", "groupId"];
+  if (
+    new Set(keys).size !== keys.length ||
+    keys.some((key) => ![...identifiers, "start", "end"].includes(key))
+  )
+    return null;
+  for (const key of identifiers) {
+    if (url.searchParams.has(key) && !isUuid(url.searchParams.get(key))) return null;
+  }
+  if ((keys.includes("groupId") || keys.includes("childId")) && !keys.includes("orgId"))
+    return null;
+  const start = url.searchParams.get("start");
+  const end = url.searchParams.get("end");
+  if (start === null && end === null) return value;
+  return isCalendarDate(start) && isCalendarDate(end) && start <= end ? value : null;
+}
+
 export function onboardingReturnPath(search: string): string | null {
   const parameters = new URLSearchParams(search);
   if (parameters.getAll("next").length !== 1) {
@@ -164,6 +192,8 @@ export function onboardingReturnPath(search: string): string | null {
     return parameters.size === 1 ? reportsReturn(destination) : null;
   if (destination?.startsWith("/family"))
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
+  if (destination?.startsWith("/collaboration"))
+    return parameters.size === 1 ? collaborationReturn(destination) : null;
   if (destination?.startsWith("/parent/training") || destination?.startsWith("/therapist"))
     return [...parameters.keys()].length === 1 ? trainingReturn(destination) : null;
   if (
