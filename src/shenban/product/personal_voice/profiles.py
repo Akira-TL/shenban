@@ -8,7 +8,12 @@ from shenban.product.collections.authority import CollectionScope, scope_for
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.playback.models import PresetVoice
-from shenban.product.expression_sessions.playback.render import PresetRenderer, RenderedAudio, find_preset
+from shenban.product.expression_sessions.playback.render import (
+    MandarinPreset,
+    PresetRenderer,
+    RenderedAudio,
+    find_preset,
+)
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.grants.ownership import GrantOwner, require_owner
 from shenban.product.identity.models import ActiveSession, Role
@@ -39,12 +44,18 @@ class VoiceProfiles:
     def __init__(self, builds: VoiceBuilds) -> None:
         self.builds = builds
         self.access = builds.access
-        self.renderer = PresetRenderer(self.access.settings.database_path.parent)
+        self.renderer = PresetRenderer(
+            self.access.settings.database_path.parent, formal_executable=self.access.settings.formal_preset_espeak_ng
+        )
         with connect(self.access.settings) as connection:
             connection.executescript(store.SCHEMA)
 
     def presets_available(self, scope: CollectionScope) -> bool:
         return self.renderer.available(self.access.settings.allow_synthetic_data, scope.workspace.activity.data_origin)
+
+    def _require_preset(self, scope: CollectionScope, preset: MandarinPreset, version: UUID) -> None:
+        if preset.version_id != version or not self.presets_available(scope):
+            raise not_ready("普通话预设的这个版本当前不可用。")
 
     def status(
         self,
@@ -220,9 +231,8 @@ class VoiceProfiles:
         scope = scope_for(connection, self.access, session, child, now)
         preset = find_preset(reference.voice_id)
         if preset is not None:
-            if preset.version_id == reference.voice_version and self.presets_available(scope):
-                return None
-            raise not_ready("普通话预设的这个版本当前不可用。")
+            self._require_preset(scope, preset, reference.voice_version)
+            return None
         found = store.profile(connection, reference.voice_id)
         if found is None or found.voice.child_id != child:
             raise store.missing()
@@ -232,7 +242,7 @@ class VoiceProfiles:
         return found
 
     def select(self, session: ActiveSession, child: UUID, body: SelectVoice, request_id: str) -> VoiceSelection:
-        gateway = VoiceGateway.configured()
+        gateway = None if find_preset(body.voice_id) is not None else VoiceGateway.configured()
         with transaction(self.access.settings, write=True) as connection:
             self.require_voice(connection, session, child, body, gateway)
             previous, version, revision = self.selection(connection, child)
@@ -405,6 +415,21 @@ class VoiceProfiles:
             return self.status(connection, scope, changed, gateway, now)
 
     def preview(self, session: ActiveSession, child: UUID, reference: VoiceReference) -> RenderedAudio:
+        preset = find_preset(reference.voice_id)
+        if preset is not None:
+
+            def authorize_preset(selected: MandarinPreset) -> str:
+                with transaction(self.access.settings) as connection:
+                    scope = scope_for(connection, self.access, session, child, self.access.clock())
+                    self._require_preset(scope, selected, reference.voice_version)
+                    return scope.workspace.activity.data_origin
+
+            origin = authorize_preset(preset)
+            result = self.renderer.render(PREVIEW_TEXT, preset, origin=origin)
+            if authorize_preset(preset) != origin:
+                raise not_ready("普通话预设的当前资料来源已变化，请重新试听。")
+            return result
+
         gateway = VoiceGateway.configured()
 
         def authorize() -> store.Profile | None:
@@ -413,14 +438,7 @@ class VoiceProfiles:
                 return self.require_voice(connection, session, child, reference, current_gateway)
 
         found = authorize()
-        if found is None:
-            preset = find_preset(reference.voice_id)
-            if preset is None or preset.version_id != reference.voice_version:
-                raise not_ready("普通话预设的这个版本当前不可用。")
-            result = self.renderer.render(PREVIEW_TEXT, preset)
-            authorize()
-            return result
-        if gateway is None or gateway.approval != found.inputs.approval:
+        if found is None or gateway is None or gateway.approval != found.inputs.approval:
             raise unavailable()
         return self.render_personal(gateway, found, reference, uuid4(), PREVIEW_TEXT, authorize)
 

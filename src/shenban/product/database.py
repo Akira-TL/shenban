@@ -30,12 +30,14 @@ class ProductSettings:
     erasure_ledger_path: Path | None = None
     report_approvals_path: Path | None = None
     report_export_policies_path: Path | None = None
+    formal_preset_espeak_ng: Path | None = None
 
     @classmethod
     def from_environment(cls) -> Self:
         erasure_ledger = os.environ.get("SHENBAN_ERASURE_LEDGER")
         report_approvals = os.environ.get("SHENBAN_REPORT_APPROVALS_PATH")
         report_export_policies = os.environ.get("SHENBAN_REPORT_EXPORT_POLICIES_PATH")
+        formal_preset_espeak_ng = os.environ.get("SHENBAN_FORMAL_PRESET_ESPEAK_NG")
         return cls(
             database_path=Path(os.environ.get("SHENBAN_PRODUCT_DATABASE", "outputs/product/state.sqlite3")),
             secure_cookie=os.environ.get("SHENBAN_INSECURE_LOCAL_COOKIE") != "1",
@@ -48,6 +50,7 @@ class ProductSettings:
             erasure_ledger_path=Path(erasure_ledger) if erasure_ledger else None,
             report_approvals_path=Path(report_approvals) if report_approvals else None,
             report_export_policies_path=Path(report_export_policies) if report_export_policies else None,
+            formal_preset_espeak_ng=Path(formal_preset_espeak_ng) if formal_preset_espeak_ng else None,
         )
 
     @property

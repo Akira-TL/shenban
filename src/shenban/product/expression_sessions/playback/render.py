@@ -1,4 +1,5 @@
 import io
+import os
 import shutil
 import subprocess
 import wave
@@ -55,12 +56,27 @@ def unavailable() -> ProductError:
 
 
 class PresetRenderer:
-    def __init__(self, temporary_root: Path) -> None:
+    def __init__(self, temporary_root: Path, *, formal_executable: Path | None = None) -> None:
         self.temporary_root = temporary_root
         self.executable = shutil.which("espeak-ng")
+        self.formal_executable = formal_executable
+
+    def _executable_for(self, origin: str) -> str | None:
+        if origin == "synthetic":
+            return self.executable
+        path = self.formal_executable
+        if origin != "real" or path is None or not path.is_absolute():
+            return None
+        try:
+            resolved = path.resolve(strict=True)
+            return str(resolved) if resolved.is_file() and os.access(resolved, os.X_OK) else None
+        except (OSError, RuntimeError, ValueError):
+            return None
 
     def available(self, allow_synthetic: bool, origin: str) -> bool:
-        return bool(self.executable and allow_synthetic and origin == "synthetic")
+        if origin == "synthetic" and not allow_synthetic:
+            return False
+        return bool(self._executable_for(origin))
 
     def catalog(self, ready: bool) -> tuple[PresetVoice, ...]:
         return tuple(
@@ -76,8 +92,8 @@ class PresetRenderer:
             for preset in PRESETS
         )
 
-    def render(self, text: str, preset: MandarinPreset = STANDARD) -> RenderedAudio:
-        binary = self.executable
+    def render(self, text: str, preset: MandarinPreset = STANDARD, *, origin: str = "synthetic") -> RenderedAudio:
+        binary = self._executable_for(origin)
         if not binary:
             raise unavailable()
         try:
@@ -101,6 +117,8 @@ class PresetRenderer:
             with wave.open(io.BytesIO(payload), "rb") as audio:
                 frames, rate = audio.getnframes(), audio.getframerate()
                 if frames <= 0 or rate <= 0 or audio.getnchannels() != 1 or audio.getsampwidth() != 2:
+                    raise unavailable()
+                if len(audio.readframes(frames)) != frames * 2:
                     raise unavailable()
                 duration_ms = (frames * 1000 + rate - 1) // rate
             return RenderedAudio(payload, duration_ms)

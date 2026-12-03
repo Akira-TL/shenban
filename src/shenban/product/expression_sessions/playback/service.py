@@ -105,7 +105,9 @@ class PlaybackService:
         self.expressions = expressions
         self.access = expressions.access
         self.settings = self.access.settings
-        self.renderer = PresetRenderer(self.settings.database_path.parent)
+        self.renderer = PresetRenderer(
+            self.settings.database_path.parent, formal_executable=self.settings.formal_preset_espeak_ng
+        )
         with connect(self.settings) as connection:
             connection.executescript(SCHEMA)
 
@@ -242,13 +244,15 @@ class PlaybackService:
             preset = find_preset(value.voice_id)
             if preset is None or preset.version_id != value.voice_version_id:
                 raise unavailable()
-        rendered = self.renderer.render(text, preset)
+            origin = current.data_origin
+        rendered = self.renderer.render(text, preset, origin=origin)
         with transaction(self.settings, write=True) as connection:
             value, current, current_text = self.owned(connection, session, identifier)
             self.require_target(value, target)
             self.streamable(value)
             if (
                 current_text != text
+                or current.data_origin != origin
                 or (value.voice_id, value.voice_version_id) != (preset.voice_id, preset.version_id)
                 or not self.allowed(current.data_origin)
             ):
