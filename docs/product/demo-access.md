@@ -4,7 +4,9 @@
 
 ## 本次已准备的演示
 
-`dec04-showcase` 已写入三个演示账号、虚构儿童与机构授权，实际发布 13 个内容版本，合计 64 段普通话配音，成长规则和六张装扮及勋章素材已装入同一实例。服务由联测操作者启动。需要重演准备过程时，选择新的实例名。
+`dec04-showcase` 已登记「合成小星」和「合成小禾」两个虚构儿童。同一主监护人可切换两个档案，康复师和机构协同人员的班组范围是小星。另有独立的运营只读查看员。[儿童切换](demo-second-child.md) · [运营查看](demo-ops.md)
+
+演示库已发布 13 个内容版本和 64 段普通话配音，并装入两套独立采集计划、成长规则及六张装扮和勋章素材。康复师可使用三套原创文字观察题，记录留在合成档案，评分留空。12 月 4 日，「合成小星」的家庭计划包含一项预计 5 分钟的日常词语跟读。参与者完成练习后产生本次结果。[内容](demo-content.md) · [观察题](demo-assessments.md) · [训练排程](demo-plan.md)
 
 ```sh
 bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase
@@ -46,7 +48,7 @@ bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase \
   --scanner-socket /absolute/path/to/clamd.sock
 ```
 
-签发命令复核此实例的主监护关系和所选用途的当前同意。儿童受限主体沿用产品的儿童模式身份，签发时只准备主体和许可，联测仍由监护人进入同一儿童的受限会话。有效期与保留期默认同为 24 小时，遇到同意较早到期时相应缩短。用 `--hours` 可选 1 至 24 小时。
+签发命令复核此实例的主监护关系和所选用途的当前同意。儿童受限主体沿用产品的儿童模式身份，签发时只准备主体和许可，联测仍由监护人进入同一儿童的受限会话。小星本次基础录音许可已签至北京时间 12 月 4 日 20:18。有效期与保留期默认同为 24 小时，遇到同意较早到期时相应缩短。用 `--hours` 可选 1 至 24 小时。
 
 识别适配与个人声线默认关闭。需要联测时先分别取得 `recognition_adaptation` 或 `voice_synthesis` 的有效同意，再显式选择该用途签发。基础服务录音许可只用于 `service`。
 
@@ -58,6 +60,15 @@ bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase \
 
 ```sh
 bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase --device-config /absolute/private/device-access.json
+```
+
+手机、真实录音和外设同时联测时，用下列命令启动一次。把三个示例值换成联测地址、实际扫描套接字和私有设备接入文件。
+
+```sh
+bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase \
+  --https-origin https://demo.example.net \
+  --scanner-socket /absolute/path/to/clamd.sock \
+  --device-config /absolute/private/device-access.json
 ```
 
 ## 准备与启动
