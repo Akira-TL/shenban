@@ -12,7 +12,10 @@ from stat import S_ISDIR, S_ISREG
 from fastapi import FastAPI, Request, Response
 from starlette.middleware.base import RequestResponseEndpoint
 
+from shenban.api.audio import MAX_UPLOAD_BYTES
+from shenban.api.service import SpeechService
 from shenban.product.app import mount_product
+from shenban.web.application import ShenbanFastAPI
 from shenban.web.routes import mount_web
 from tests.product.family_demo.apps import local
 from tests.product.family_demo.server import server
@@ -54,12 +57,27 @@ def unavailable_audio() -> bytes:
 
 
 def app_for(instance: Instance, frontend: Path) -> FastAPI:
+    from shenban.api.backend import WhisperRecognizer
+
+    temp = instance.directory / "speech-tmp"
+    temp.mkdir(mode=0o700, exist_ok=True)
+    require_private_path(temp, temp.lstat(), directory=True)
+    speech = SpeechService(WhisperRecognizer(), temp)
     settings = replace(instance.settings, guardian_gateway_url=None, guardian_gateway_token=None)
-    app = FastAPI(openapi_url=None)
+    app = ShenbanFastAPI(
+        openapi_url=None,
+        max_body_size=MAX_UPLOAD_BYTES,
+        form_limits={"max_files": 1, "max_fields": 2, "max_part_size": 1024},
+    )
     for name in (REWARD_APPROVALS, REWARD_ASSETS):
         os.environ.pop(name, None)
     os.environ.update(reward_environment(instance.directory))
-    mount_product(app, settings)
+    mount_product(
+        app,
+        settings,
+        engine=speech.transcribe,
+        personal_engine=speech.transcribe_personal if speech.supports_personal else None,
+    )
     mount_web(app, unavailable_audio, frontend_dist=frontend)
 
     @app.middleware("http")
@@ -120,6 +138,13 @@ def start_access(instance: Instance) -> None:
         raise ValueError("实例锁和启停套接字须使用本实例路径")
     with lock_path.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.environ.update(
+            {
+                "HF_HOME": str(ROOT / "models/hf-cache"),
+                "HF_HUB_OFFLINE": "1",
+                "TRANSFORMERS_OFFLINE": "1",
+            }
+        )
         with tempfile.TemporaryDirectory(prefix="access-web-", dir=instance.directory) as temp:
             frontend = ROOT / "frontend"
             subprocess.run(
