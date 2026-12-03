@@ -75,6 +75,24 @@
 .therapist-detail dt {
   color: var(--plan-muted);
 }
+.therapist-training-history {
+  margin-block-start: 1.2rem;
+  padding-block-start: 0.8rem;
+  border-block-start: 1px solid var(--plan-line);
+}
+.therapist-training-history summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.therapist-training-history li {
+  display: grid;
+  gap: 0.2rem;
+  padding-block: 0.45rem;
+  overflow-wrap: anywhere;
+}
+.therapist-training-history time {
+  color: var(--plan-muted);
+}
 .therapist-overview a,
 .therapist-detail a {
   display: inline-flex;

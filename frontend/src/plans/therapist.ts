@@ -9,6 +9,7 @@ import { archiveSource, childrenPath } from "../collaboration/children/routes.ts
 import { readContext as readCollaborationContext } from "../collaboration/tasks/api.ts";
 import { tasksPath } from "../collaboration/tasks/routes.ts";
 import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
+import { clearTrainingHistory, showTrainingHistory } from "./therapist/training-history.ts";
 import { PlanError, childDetail, childPage, listChildren } from "./api.ts";
 import type { ChildSummary } from "./contracts.ts";
 import {
@@ -142,6 +143,7 @@ function clearDetails(text = "选择一名有权查看的儿童。", keepSelecti
   childRead?.abort();
   childRead = null;
   if (!keepSelection) selected = null;
+  clearTrainingHistory();
   details.hidden = true;
   message.hidden = false;
   message.textContent = text;
@@ -247,7 +249,11 @@ async function select(childId: string, linked = false): Promise<void> {
     links(childId, org.value, child.scopes);
     message.hidden = true;
     details.hidden = false;
-    if (!archiveOnly) void linkChildCollaboration(org.value, child.childId, signal);
+    if (!archiveOnly) {
+      void linkChildCollaboration(org.value, child.childId, signal);
+      if (child.scopes?.includes("progress.read"))
+        showTrainingHistory(org.value, child.childId, signal);
+    }
   } catch (error) {
     if (childRead === request) {
       clearDetails(statusText(error));
