@@ -45,6 +45,7 @@ export interface AttemptBinding {
 export interface AttemptInput extends Omit<AttemptBinding, "trainingSessionId"> {
   readonly recordingId: string | null;
   readonly failedRecordingJobId?: string;
+  readonly answer?: string;
   readonly action: "record" | "skip";
   readonly activeIntervals: readonly ActiveInterval[];
 }
@@ -139,6 +140,7 @@ export function matchesAttempt(value: TrainingAttempt, input: AttemptInput): boo
     return false;
   if (input.failedRecordingJobId && !value.reasons.includes("RECORDING_PROCESSING_FAILED"))
     return false;
+  if (input.answer !== undefined && value.status !== "unscored") return false;
   if (input.action === "skip") return value.status === "skipped";
   return input.recordingId === null ? value.status === "invalid" : value.status !== "skipped";
 }

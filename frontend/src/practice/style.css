@@ -306,3 +306,26 @@
   padding-inline-start: 1.3rem;
   text-align: start;
 }
+.practice-sentence-order,
+.practice-sentence-pool {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-sentence-order > li {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border-radius: 0.8rem;
+  background: #eef0fd;
+}
+
+.practice-sentence-text {
+  min-block-size: 2em;
+  font-size: 1.25rem;
+}

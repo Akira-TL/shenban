@@ -25,8 +25,13 @@ export interface ContentVersion {
   readonly available: boolean;
 }
 
+export interface WordBlock {
+  readonly blockId: string;
+  readonly text: string;
+}
+
 interface Item {
-  readonly kind: "phoneme" | "word";
+  readonly kind: "phoneme" | "word" | "sentence";
   readonly itemId: string;
   readonly text: string;
   readonly pinyin: string;
@@ -34,6 +39,7 @@ interface Item {
   readonly audioAssetId: string;
   readonly imageAssetId: string;
   readonly mouthImageAssetId: string | null;
+  readonly wordBlocks?: readonly WordBlock[];
 }
 
 interface Asset {
@@ -81,15 +87,23 @@ function version(value: unknown): value is ContentVersion {
 function item(value: unknown): value is Item {
   return (
     object(value) &&
-    (value.kind === "phoneme" || value.kind === "word") &&
+    (value.kind === "phoneme" || value.kind === "word" || value.kind === "sentence") &&
     isUuid(value.itemId) &&
     text(value.text) &&
     text(value.pinyin) &&
     text(value.mouthHint) &&
     isUuid(value.audioAssetId) &&
     isUuid(value.imageAssetId) &&
-    nullable(value.mouthImageAssetId, isUuid)
+    nullable(value.mouthImageAssetId, isUuid) &&
+    (value.kind !== "sentence" ||
+      (isList(value.wordBlocks, block) &&
+        value.wordBlocks.length > 0 &&
+        uniqueIds(value.wordBlocks.map((entry) => entry.blockId))))
   );
+}
+
+function block(value: unknown): value is WordBlock {
+  return object(value) && isUuid(value.blockId) && text(value.text);
 }
 
 function asset(value: unknown): value is Asset {
@@ -120,7 +134,7 @@ function detail(value: unknown): value is ContentDetail {
 }
 
 export async function catalogPage(kind: PracticeKind, cursor: string | null, signal: AbortSignal) {
-  const type = kind === "words" ? "word" : "phoneme";
+  const type = kind === "words" ? "word" : kind === "sentences" ? "sentence" : "phoneme";
   const query = new URLSearchParams({ type, locale: "zh-CN" });
   if (cursor) query.set("cursor", cursor);
   const reply = await request(`/contents?${query}`, 200, (value) => isList(value, version), signal);

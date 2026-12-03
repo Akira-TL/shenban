@@ -13,6 +13,7 @@ import { accessDenied, boundChild, PracticeError, practiceError } from "./api/tr
 import type { ChildBinding } from "./api/transport.ts";
 import type { PracticeClock } from "./clock.ts";
 import { completionHref, practiceHref } from "./routes.ts";
+import { SentenceEditor } from "./sentence-editor.ts";
 import { showAttempt, showQuestion, ui } from "./view.ts";
 
 interface ExerciseContext {
@@ -41,6 +42,7 @@ interface Demonstration {
 
 export class Exercise {
   private readonly receipts: Map<string, TrainingAttempt>;
+  private readonly sentence: SentenceEditor;
   private item: PracticeItem;
   private clip: CaptureAttempt | null = null;
   private demo: Demonstration | null = null;
@@ -58,6 +60,12 @@ export class Exercise {
     this.item = item;
     this.paused = context.paused;
     this.receipts = new Map(context.attempts.map((entry) => [entry.itemId.toLowerCase(), entry]));
+    this.sentence = new SentenceEditor(
+      context.signal,
+      () => this.stopDemo(),
+      () => this.render(),
+      (answer) => this.submitAnswer(answer),
+    );
     const events = { signal: context.signal };
     const listen = (button: HTMLButtonElement, action: () => void) => {
       button.addEventListener("click", action, events);
@@ -92,7 +100,7 @@ export class Exercise {
   }
 
   private get canChangeItem(): boolean {
-    return this.usable && !this.clipBusy && !this.pending;
+    return this.usable && this.clip?.flow.phase !== "recording" && !this.clipBusy && !this.pending;
   }
 
   private get canRecord(): boolean {
@@ -100,6 +108,7 @@ export class Exercise {
       this.usable &&
       !this.pending &&
       !this.demo &&
+      !this.sentence.playing &&
       (!this.clipBusy || this.clip?.flow.phase === "review") &&
       !!navigator.mediaDevices?.getUserMedia &&
       typeof AudioContext !== "undefined" &&
@@ -123,6 +132,7 @@ export class Exercise {
     showQuestion(content, this.item, index, session.taskInstanceId !== null, (item) =>
       this.select(item),
     );
+    this.sentence.show(this.item);
     showAttempt(this.receipts.get(this.item.itemId.toLowerCase()));
     this.render();
   }
@@ -180,6 +190,7 @@ export class Exercise {
     ui.next.disabled = !canNavigate || position + 1 >= this.context.content.items.length;
     ui.skip.disabled = !canNavigate || typeof crypto.randomUUID !== "function";
     ui.finish.disabled = !canNavigate;
+    this.sentence.update(canNavigate && !recording);
     for (const button of ui.choices.querySelectorAll("button")) button.disabled = !canNavigate;
   }
 
@@ -197,6 +208,7 @@ export class Exercise {
   }
 
   private stopDemo(): void {
+    this.sentence.stop();
     const audio = this.demo?.audio;
     this.demo = null;
     if (audio) {
@@ -364,6 +376,19 @@ export class Exercise {
       itemId: this.item.itemId,
       recordingId: null,
       action: "skip",
+      activeIntervals: this.context.clock.take(),
+    });
+  }
+
+  private submitAnswer(answer: string): void {
+    if (!this.canChangeItem || typeof crypto.randomUUID !== "function") return;
+    this.stopDemo();
+    this.queueAttempt({
+      attemptId: crypto.randomUUID(),
+      itemId: this.item.itemId,
+      recordingId: null,
+      answer,
+      action: "record",
       activeIntervals: this.context.clock.take(),
     });
   }

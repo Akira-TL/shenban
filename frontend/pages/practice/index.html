@@ -86,6 +86,42 @@
           hidden
         ></div>
 
+        <section
+          id="practice-sentence"
+          class="practice-card practice-sentence"
+          aria-labelledby="practice-sentence-title"
+          hidden
+        >
+          <h3 id="practice-sentence-title">拼成你的句子</h3>
+          <p id="practice-sentence-text" class="practice-sentence-text" aria-live="polite"></p>
+          <ol
+            id="practice-sentence-order"
+            class="practice-sentence-order"
+            aria-label="当前词块顺序"
+          ></ol>
+          <div
+            id="practice-sentence-pool"
+            class="practice-sentence-pool"
+            role="group"
+            aria-label="可选词块"
+          ></div>
+          <div class="practice-actions">
+            <button id="practice-sentence-undo" type="button" class="delivery-button">撤销</button>
+            <button id="practice-sentence-clear" type="button" class="delivery-button">清空</button>
+            <button id="practice-sentence-listen" type="button" class="delivery-button">
+              试听拼好的句子
+            </button>
+            <button
+              id="practice-sentence-confirm"
+              type="button"
+              class="delivery-button practice-primary"
+            >
+              确认这句话
+            </button>
+          </div>
+          <p id="practice-sentence-message" class="practice-message" role="status"></p>
+        </section>
+
         <section class="practice-card practice-hint" aria-labelledby="practice-hint-title">
           <div id="practice-illustration" class="practice-illustration" hidden></div>
           <div id="practice-mouth" class="practice-mouth" hidden></div>

@@ -131,7 +131,7 @@ async function showCatalog(
   }
 
   ui.more.addEventListener("click", () => void append(), { signal });
-  ui.modes.hidden = kind === "words";
+  ui.modes.hidden = kind === "words" || kind === "sentences";
   for (const link of ui.modes.querySelectorAll("a")) {
     if (link.pathname === practicePath(kind)) link.setAttribute("aria-current", "page");
   }
