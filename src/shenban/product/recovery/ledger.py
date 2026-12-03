@@ -106,11 +106,17 @@ def require_synthetic_store(connection: sqlite3.Connection) -> None:
         table = name.replace('"', '""')
         if connection.execute(f'SELECT 1 FROM main."{table}" WHERE data_origin=? LIMIT 1', ("real",)).fetchone():
             raise RecoveryError("本机工具只处理合成资料")
-    other = connection.execute(
-        "SELECT 1 FROM main.content_versions WHERE origin='real' UNION ALL "
+    real_identity = connection.execute(
         "SELECT 1 FROM main.identity_users WHERE identity_provider<>'local_research' LIMIT 1"
     ).fetchone()
-    if other is not None:
+    content = connection.execute("SELECT type FROM main.sqlite_master WHERE name='content_versions'").fetchone()
+    if real_identity is not None or (
+        content is not None
+        and (
+            content[0] != "table"
+            or connection.execute("SELECT 1 FROM main.content_versions WHERE origin='real' LIMIT 1").fetchone()
+        )
+    ):
         raise RecoveryError("本机工具只处理合成资料")
 
 
