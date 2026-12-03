@@ -2,6 +2,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { onboardingReturnPath } from "../src/account/return.ts";
 
+test("报告登录返回校验儿童与精确版本，拒绝重复或混用的报告标识", () => {
+  const childId = "019b24cc-47da-722e-8fb9-a064ad68e629";
+  const orgId = "bf24fba7-3cd8-4653-af9b-28b8372b08a7";
+  const reportVersionId = "8eea1793-e487-445d-b486-8e2d9d8bed44";
+  const parent = `/parent/reports?${new URLSearchParams({ childId, reportVersionId })}`;
+  const staff = `/therapist/reports?${new URLSearchParams({ orgId, childId, reportVersionId })}`;
+  const back = (target: string) =>
+    onboardingReturnPath("?" + new URLSearchParams({ next: target }));
+  assert.equal(back(parent), parent);
+  assert.equal(back(staff), staff);
+  assert.equal(back(`${parent}&reportVersionId=${reportVersionId}`), null);
+  assert.equal(back(`/parent/reports?reportVersionId=${reportVersionId}`), null);
+  assert.equal(back(`${staff}&reportId=${reportVersionId}`), null);
+  assert.equal(
+    back(`/therapist/reports?childId=${childId}&reportVersionId=${reportVersionId}`),
+    null,
+  );
+});
+
 test("账号登录后可返回本站引导", () => {
   assert.equal(onboardingReturnPath("?next=/onboarding"), "/onboarding");
 });

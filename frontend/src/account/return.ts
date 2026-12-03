@@ -53,11 +53,16 @@ function reportsReturn(value: string): string | null {
   )
     return null;
   const keys = [...url.searchParams.keys()];
-  if (new Set(keys).size !== keys.length || keys.some((key) => !["childId", "week"].includes(key)))
+  if (
+    new Set(keys).size !== keys.length ||
+    keys.some((key) => !["childId", "week", "reportVersionId"].includes(key))
+  )
     return null;
   const child = url.searchParams.get("childId");
   const week = url.searchParams.get("week");
+  const version = url.searchParams.get("reportVersionId");
   if (child !== null && !isUuid(child)) return null;
+  if (version !== null && (!child || !isUuid(version))) return null;
   return week === null || week === "current" || week === "previous" ? value : null;
 }
 
@@ -102,8 +107,10 @@ function trainingReturn(value: string): string | null {
   const url = new URL(value, origin);
   const guardian = url.pathname === "/parent/training";
   const assessment = url.pathname === "/therapist/assessments/task";
+  const report = url.pathname === "/therapist/reports";
   const therapist =
     assessment ||
+    report ||
     ["/therapist", "/therapist/children", "/therapist/plans", "/therapist/assessments"].includes(
       url.pathname,
     );
@@ -112,6 +119,7 @@ function trainingReturn(value: string): string | null {
   const allowed = guardian ? ["childId", "planVersionId"] : ["childId", "orgId"];
   if (url.pathname === "/therapist/plans") allowed.push("planVersionId");
   if (assessment) allowed.push("assessmentId");
+  if (report) allowed.push("reportId", "reportVersionId");
   const keys = [...url.searchParams.keys()];
   if (
     new Set(keys).size !== keys.length ||
@@ -121,6 +129,15 @@ function trainingReturn(value: string): string | null {
   }
   if (url.searchParams.has("planVersionId") && !url.searchParams.has("childId")) return null;
   if (assessment && keys.length !== allowed.length) return null;
+  if (report) {
+    const draft = url.searchParams.has("reportId");
+    const version = url.searchParams.has("reportVersionId");
+    if (
+      (draft && version) ||
+      ((draft || version) && (!keys.includes("childId") || !keys.includes("orgId")))
+    )
+      return null;
+  }
   return value;
 }
 

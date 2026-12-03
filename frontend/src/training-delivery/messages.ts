@@ -1,6 +1,7 @@
 import { restoreSession } from "../account/api.ts";
 import type { IdentityResponse } from "../account/contracts.ts";
 import { isUuid, noLaterThan, sameId, sameSet } from "../grants/api/primitives.ts";
+import { notificationTarget } from "../parent-messages/notification-target.ts";
 import { sameSession } from "../plans/navigation.ts";
 import { DeliveryError, markNotificationsRead, readNotifications } from "./api.ts";
 import type { MarkReadSelection, Notification } from "./contracts.ts";
@@ -69,42 +70,34 @@ async function confirmGuardian(state: Inbox): Promise<IdentityResponse> {
   return current;
 }
 
-function planPath(notice: Notification): string | null {
-  if (notice.eventType !== "plan.published" || notice.childId === null || !notice.resourceVersion) {
-    return null;
-  }
-  const query = new URLSearchParams({ childId: notice.childId, planVersionId: notice.resourceId });
-  return `/parent/training?${query}`;
-}
-
 function renderNotice(state: Inbox, notice: Notification): HTMLLIElement {
   const item = document.createElement("li");
   item.className = "delivery-card delivery-notice";
   item.dataset.notificationId = notice.notificationId;
   item.dataset.unread = String(notice.readAt === null);
-  const href = planPath(notice);
-  const symbol = icon(href ? "calendar-check" : "chats-circle");
+  const target = notificationTarget(notice);
+  const symbol = icon(target?.icon ?? "chats-circle");
   symbol.classList.add("delivery-symbol");
 
   const details = document.createElement("div");
   const title = document.createElement("h2");
-  title.textContent = href ? "新的训练计划" : "站内消息";
+  title.textContent = target?.title ?? "站内消息";
   const metadata = document.createElement("p");
   const time = document.createElement("time");
   time.dateTime = notice.createdAt;
   time.textContent = dateFormat.format(new Date(notice.createdAt));
   metadata.append(notice.readAt === null ? "未读" : "已读", " · ", time);
-  if (href) metadata.append(` · 第 ${notice.resourceVersion} 版`);
+  if (target) metadata.append(` · 第 ${notice.resourceVersion} 版`);
   details.append(title, metadata);
   item.append(symbol, details);
 
   const controls = document.createElement("div");
   controls.className = "delivery-notice-actions";
-  if (href) {
+  if (target) {
     const link = document.createElement("a");
     link.className = "delivery-button delivery-view";
-    link.href = href;
-    link.textContent = "查看计划";
+    link.href = target.href;
+    link.textContent = target.label;
     link.addEventListener("click", (event) => {
       if (
         event.defaultPrevented ||
@@ -118,7 +111,7 @@ function renderNotice(state: Inbox, notice: Notification): HTMLLIElement {
       )
         return;
       event.preventDefault();
-      void markRead(state, { ids: [notice.notificationId] }, href);
+      void markRead(state, { ids: [notice.notificationId] }, target.href);
     });
     controls.append(link);
   }
