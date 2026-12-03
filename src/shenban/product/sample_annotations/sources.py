@@ -1,6 +1,7 @@
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import TypedDict
 from uuid import UUID
 
 from pydantic import TypeAdapter
@@ -136,14 +137,15 @@ def sample_record(conn: sqlite3.Connection, sample_id: UUID) -> SampleRecord | N
     )
 
 
-CATALOG = (
-    """
+CATALOG_SELECTION = """
 SELECT s.*,r.data_origin,
        CASE WHEN r.retention_until<=:now OR (rev.status='draft' AND rev.author_id<>:actor) THEN NULL
             WHEN review.decision='approve' THEN 'approved' WHEN review.decision='return' THEN 'returned'
             ELSE rev.status END AS annotation_status
 """
-    + RECORD_SOURCE
+
+CATALOG_SCOPE = (
+    RECORD_SOURCE
     + """
 LEFT JOIN product_sample_annotations a ON a.sample_id=s.sample_id AND a.recording_id=s.recording_id
     AND a.child_id=s.child_id AND a.org_id=:org
@@ -154,9 +156,6 @@ LEFT JOIN product_sample_annotation_revisions rev ON rev.annotation_id=a.annotat
 LEFT JOIN product_sample_annotation_reviews review
     ON review.annotation_id=rev.annotation_id AND review.revision=rev.revision
 WHERE s.child_id=:child AND r.data_origin=:origin AND (s.source_org IS NULL OR s.source_org=:org)
-AND (:assessment IS NULL OR s.assessment_id=:assessment)
-AND (:submitted=0 OR (r.retention_until>:now AND rev.status='submitted' AND review.decision IS NULL))
-AND (:before IS NULL OR (s.created_at,s.sample_id)<(:before,:last))
 AND EXISTS (SELECT 1 FROM json_each(r.consent_ids_json) WHERE value=:service)
 AND (
     (s.source<>'collection' AND json_array_length(r.consent_ids_json)=1)
@@ -165,7 +164,20 @@ AND (
 )
 AND """
     + LIVE_RECORD
+)
+
+PENDING_REVIEW = "r.retention_until>:now AND rev.status='submitted' AND review.decision IS NULL"
+
+CATALOG = (
+    SOURCES
+    + CATALOG_SELECTION
+    + CATALOG_SCOPE
     + """
+AND (:assessment IS NULL OR s.assessment_id=:assessment)
+AND (:submitted=0 OR ("""
+    + PENDING_REVIEW
+    + """))
+AND (:before IS NULL OR (s.created_at,s.sample_id)<(:before,:last))
 ORDER BY s.created_at DESC,s.sample_id DESC LIMIT :limit
 """
 )
@@ -181,6 +193,35 @@ class CatalogScope:
     adaptation_consent: str | None
 
 
+class CatalogBindings(TypedDict):
+    now: float
+    actor: str
+    child: str
+    org: str
+    origin: DataOrigin
+    service: str
+    adaptation: str | None
+
+
+def catalog_bindings(scope: CatalogScope, now: datetime) -> CatalogBindings:
+    return {
+        "now": now.timestamp(),
+        "actor": scope.actor_id,
+        "child": str(scope.child_id),
+        "org": str(scope.org_id),
+        "origin": scope.data_origin,
+        "service": scope.service_consent,
+        "adaptation": scope.adaptation_consent,
+    }
+
+
+def count_pending_reviews(conn: sqlite3.Connection, scope: CatalogScope, now: datetime) -> int:
+    return conn.execute(
+        SOURCES + "SELECT COUNT(DISTINCT s.sample_id) " + CATALOG_SCOPE + " AND " + PENDING_REVIEW,
+        catalog_bindings(scope, now),
+    ).fetchone()[0]
+
+
 def catalog(
     conn: sqlite3.Connection,
     scope: CatalogScope,
@@ -194,17 +235,11 @@ def catalog(
     rows = conn.execute(
         CATALOG,
         {
-            "now": now.timestamp(),
-            "actor": scope.actor_id,
-            "child": str(scope.child_id),
-            "org": str(scope.org_id),
-            "origin": scope.data_origin,
+            **catalog_bindings(scope, now),
             "assessment": str(assessment_id) if assessment_id else None,
             "submitted": int(submitted),
             "before": before[0] if before else None,
             "last": str(before[1]) if before else None,
-            "service": scope.service_consent,
-            "adaptation": scope.adaptation_consent,
             "limit": limit,
         },
     )

@@ -100,6 +100,14 @@ def page(conn: sqlite3.Connection, scope: ListScope, limit: int, cursor: str | N
     return AssessmentPage(records, following)
 
 
+def count_pending(conn: sqlite3.Connection, org_id: UUID, child_id: UUID) -> int:
+    return conn.execute(
+        "SELECT COUNT(*) FROM product_assessments "
+        "WHERE org_id=? AND child_id=? AND status IN ('pending','in_progress','paused')",
+        (str(org_id), str(child_id)),
+    ).fetchone()[0]
+
+
 def find(conn: sqlite3.Connection, org_id: UUID, assessment_id: UUID) -> sqlite3.Row:
     row: sqlite3.Row | None = conn.execute(
         "SELECT * FROM product_assessments WHERE org_id=? AND assessment_id=?",

@@ -34,16 +34,25 @@ def read_training_facts(
 
     first = datetime.combine(start, time.min, reporting)
     following = datetime.combine(last_day + timedelta(days=1), time.min, reporting)
+    completed, scheduled = scheduled_in_window(conn, child_id, first, following, timezone, now)
+    duration_ms, samples = _training_duration(conn, child_id, first.timestamp(), min(following, now).timestamp())
+    return TrainingFacts(completed, scheduled, duration_ms, samples)
+
+
+def scheduled_in_window(
+    conn: sqlite3.Connection,
+    child_id: str,
+    first: datetime,
+    following: datetime,
+    timezone: ZoneInfo,
+    now: datetime,
+) -> tuple[int, int]:
     family_today = now.astimezone(timezone).date()
     family_first = first.astimezone(timezone)
     family_following = following.astimezone(timezone)
     first_task_day = family_first.date() + timedelta(days=int(family_first.time() != time.min))
     last_task_day = family_following.date() - timedelta(days=int(family_following.time() == time.min))
-    completed, scheduled = _scheduled_counts(
-        conn, child_id, first_task_day, min(last_task_day, family_today), family_today
-    )
-    duration_ms, samples = _training_duration(conn, child_id, first.timestamp(), min(following, now).timestamp())
-    return TrainingFacts(completed, scheduled, duration_ms, samples)
+    return _scheduled_counts(conn, child_id, first_task_day, min(last_task_day, family_today), family_today)
 
 
 def _scheduled_counts(

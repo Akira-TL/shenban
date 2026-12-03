@@ -236,27 +236,39 @@ class StaffChildDirectory:
     def training_children(
         self, connection: sqlite3.Connection, session: ActiveSession, org_id: str, group_id: UUID | None
     ) -> tuple[MembershipView, tuple[AuthorizedTrainingChild, ...]]:
+        return self.authorized_children(
+            connection, session, org_id, group_id=group_id, requested=("progress.read", "plan.read", "plan.write")
+        )
+
+    def authorized_children(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        org_id: str,
+        *,
+        group_id: UUID | None = None,
+        child_id: UUID | None = None,
+        requested: tuple[GrantScope, ...] = (),
+    ) -> tuple[MembershipView, tuple[AuthorizedTrainingChild, ...]]:
         identity, member = self._member(connection, session, org_id)
         if group_id is not None:
             require_group(connection, member.view, group_id)
         candidates = connection.cursor()
         candidates.row_factory = sqlite3.Row
-        rows = candidates.execute(CHILD_ROWS, (member.data_origin, org_id, identity.user_id))
+        selected = str(child_id) if child_id is not None else None
+        rows = candidates.execute(
+            CHILD_ROWS + " AND (? IS NULL OR c.child_id=?)",
+            (member.data_origin, org_id, identity.user_id, selected, selected),
+        )
         children: list[AuthorizedTrainingChild] = []
         for row in rows:
-            child_id = row["child_id"]
-            if group_id is not None and not group_has_child(connection, org_id, group_id, child_id):
+            key = row["child_id"]
+            if group_id is not None and not group_has_child(connection, org_id, group_id, key):
                 continue
-            resource = ChildResource(child_id, child_id, member.data_origin, True)
-            scopes = self._scopes(
-                connection,
-                identity,
-                member.view,
-                resource,
-                requested=("progress.read", "plan.read", "plan.write"),
-            )
+            resource = ChildResource(key, key, member.data_origin, True)
+            scopes = self._scopes(connection, identity, member.view, resource, requested=requested)
             if scopes:
-                children.append(AuthorizedTrainingChild(UUID(child_id), row["timezone"], scopes))
+                children.append(AuthorizedTrainingChild(UUID(key), row["timezone"], scopes))
         self.identities.current_identity(connection, session, self.clock())
         return member.view, tuple(children)
 

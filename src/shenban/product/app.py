@@ -45,7 +45,7 @@ from shenban.product.ops_monitoring.routes import mount_ops_monitoring
 from shenban.product.ops_releases.routes import mount_ops_releases
 from shenban.product.ops_training.routes import mount_ops_training
 from shenban.product.organization_groups.routes import mount_organization_groups
-from shenban.product.organization_metrics.routes import mount_organization_metrics
+from shenban.product.organization_metrics.routes import mount_organization_metrics, mount_therapist_workspace
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
@@ -196,6 +196,7 @@ def mount_product(
     device_bindings = mount_devices(router, access)
     mount_device_recordings(router, device_bindings, uploads)
     mount_sample_annotations(router, access, expressions.media)
+    mount_therapist_workspace(router, access, expressions.media)
     datasets = mount_ops_datasets(router, access)
     mount_ops_training(router, access, datasets)
     mount_ops_models(router, access)
