@@ -32,7 +32,8 @@ def mount_reading(router: APIRouter, access: ProductAccess) -> None:
 
     @router.get("/children/{child_id}/reading-progress/{book_version_id}")
     def read(child_id: UUID, book_version_id: UUID, request: Request, response: Response) -> ApiReply[ReadingProgress]:
-        result = store.read(access.session(request), child_id, book_version_id)
+        result, expires_at = store.read(access.session(request), child_id, book_version_id)
+        response.headers["X-Reading-Cache-Until"] = expires_at.isoformat()
         return ApiReply(data=result, meta=response_meta(response, access.clock, revision=result.revision))
 
     @router.put("/children/{child_id}/reading-progress/{book_version_id}")

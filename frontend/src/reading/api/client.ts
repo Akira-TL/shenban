@@ -1,5 +1,5 @@
 import { isErrorResponse } from "../../account/contracts.ts";
-import { isList, isUuid, noLaterThan } from "../../member-invitations/primitives.ts";
+import { isList, isTimestamp, isUuid, noLaterThan } from "../../member-invitations/primitives.ts";
 import { book, detail, meta, object, progress, shelfBook } from "./guards.ts";
 import type { Book, BookDetail, Progress, Reply, Save, ShelfBook, Subject } from "./types.ts";
 
@@ -51,7 +51,8 @@ async function request<T>(
       !guard(raw.data)
     )
       invalid(write);
-    return { data: raw.data, meta: raw.meta };
+    const cacheUntil = res.headers.get("X-Reading-Cache-Until");
+    return { data: raw.data, meta: raw.meta, ...(isTimestamp(cacheUntil) ? { cacheUntil } : {}) };
   } catch (error) {
     if (error instanceof ReadingError) throw error;
     throw new ReadingError(
@@ -152,12 +153,12 @@ export interface Commit {
   key: string;
   csrf: string;
 }
-export async function position(
+async function positionReply(
   s: Subject,
   book: BookDetail,
   signal: AbortSignal,
   commit?: Commit,
-): Promise<Progress> {
+): Promise<Reply<Progress>> {
   const path = `/children/${s.childId}/reading-progress/${book.versionId}`;
   const init = commit
     ? {
@@ -200,5 +201,22 @@ export async function position(
     )
       invalid(true);
   }
-  return p;
+  return r;
+}
+
+export function readPosition(
+  s: Subject,
+  book: BookDetail,
+  signal: AbortSignal,
+): Promise<Reply<Progress>> {
+  return positionReply(s, book, signal);
+}
+
+export async function position(
+  s: Subject,
+  book: BookDetail,
+  signal: AbortSignal,
+  commit?: Commit,
+): Promise<Progress> {
+  return (await positionReply(s, book, signal, commit)).data;
 }

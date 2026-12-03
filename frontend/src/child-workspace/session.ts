@@ -1,4 +1,5 @@
 import type { SessionMetadata } from "../account/contracts.ts";
+import { publishOfflineInvalidation } from "../child-context/offline-access.ts";
 import { isTimestamp, isUuid, noLaterThan, onlyKeys, sameId } from "../grants/api/primitives.ts";
 
 export interface ChildMode {
@@ -120,10 +121,12 @@ export function readChildMode(signal: AbortSignal): Promise<ChildModeReply> {
   return request(signal);
 }
 
-export function activateChildMode(
+export async function activateChildMode(
   childId: string,
   csrf: string,
   signal: AbortSignal,
 ): Promise<ChildModeReply> {
-  return request(signal, childId, csrf);
+  const mode = await request(signal, childId, csrf);
+  publishOfflineInvalidation();
+  return mode;
 }

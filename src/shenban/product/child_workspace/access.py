@@ -160,13 +160,24 @@ def require_child_activity(
     child_id: str,
     now: datetime,
 ) -> ChildActivity:
+    return require_activity_authority(connection, settings, identities, session, child_id, now).activity
+
+
+def require_activity_authority(
+    connection: sqlite3.Connection,
+    settings: ProductSettings,
+    identities: IdentityStore,
+    session: ActiveSession,
+    child_id: str,
+    now: datetime,
+) -> ActivityAuthority:
     identity = identities.current_identity(connection, session, now)
     bound = principal_child(connection, identity.user_id)
     if bound is not None:
         if bound != child_id:
             raise denied()
-        return bound_authority(connection, settings, identities, session, identity, child_id, now).activity
-    return guardian_authority(connection, settings, identity, child_id, identity.user_id, now).activity
+        return bound_authority(connection, settings, identities, session, identity, child_id, now)
+    return guardian_authority(connection, settings, identity, child_id, identity.user_id, now)
 
 
 def restricted_session(

@@ -1,3 +1,4 @@
+import { publishOfflineInvalidation } from "../child-context/offline-access.ts";
 import { isErrorResponse, isIdentityResponse } from "./contracts.ts";
 import type { IdentityResponse, SessionMetadata } from "./contracts.ts";
 
@@ -108,13 +109,15 @@ export async function restoreSession(signal: AbortSignal): Promise<IdentityRespo
 }
 
 export async function login(credential: string, signal: AbortSignal): Promise<IdentityResponse> {
-  return readIdentity(
+  const identity = await readIdentity(
     await request("/session/login", "login", signal, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ credential }),
     }),
   );
+  publishOfflineInvalidation();
+  return identity;
 }
 
 export async function logout(meta: SessionMetadata, signal: AbortSignal): Promise<void> {
@@ -126,4 +129,5 @@ export async function logout(meta: SessionMetadata, signal: AbortSignal): Promis
   if (response.status !== 204) {
     throw new AccountError("尚未收到明确的退出结果，请重新读取账号确认会话状态。", 0);
   }
+  publishOfflineInvalidation();
 }

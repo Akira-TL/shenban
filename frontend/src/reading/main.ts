@@ -4,6 +4,7 @@ import "./styles.css";
 import { AccountError } from "../account/api.ts";
 import type { IdentityResponse } from "../account/contracts.ts";
 import { listChildren } from "../children/api.ts";
+import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { isUuid } from "../member-invitations/primitives.ts";
 import { ReadingError, shelf } from "./api/client.ts";
@@ -11,6 +12,7 @@ import { activeChild, session } from "./api/session.ts";
 import { DraftBuffer, locationRoute, path } from "./flow.ts";
 import type { Pending, Route } from "./flow.ts";
 import { LibraryList } from "./list.ts";
+import { OfflineReading } from "./offline.ts";
 import { BookReader } from "./reader.ts";
 import { action, confirmAction, el, link, notice } from "./ui/dom.ts";
 import { library } from "./ui/library.ts";
@@ -23,6 +25,12 @@ class ReadingApp {
   private request = new AbortController();
   private buffer = new DraftBuffer();
   private pending = new Map<string, Pending>();
+  private readonly offline = new OfflineReading(() => {
+    if (!navigator.onLine) {
+      this.clearPrivate();
+      if (!document.hidden) void this.load();
+    }
+  });
   private scope = "";
   private route: Route | null = null;
   private book: BookReader | null = null;
@@ -63,7 +71,7 @@ class ReadingApp {
       void this.load();
     });
     window.addEventListener("beforeunload", (e) => {
-      if (this.buffer.dirty || this.pending.size) {
+      if (this.buffer.dirty || this.pending.size || this.offline.unsynced) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -75,6 +83,13 @@ class ReadingApp {
     window.addEventListener("focus", () => {
       if (this.settled && !document.hidden && !document.querySelector("dialog[open]"))
         void this.load();
+    });
+    window.addEventListener("offline", () => void this.load());
+    window.addEventListener("online", () => void this.load());
+    watchOfflineInvalidation(() => {
+      this.suspend();
+      this.clearPrivate();
+      if (!document.hidden) void this.load();
     });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.suspend();
@@ -161,6 +176,7 @@ class ReadingApp {
   private clearPrivate(): void {
     this.buffer.clear();
     this.pending.clear();
+    this.offline.clear();
     this.scope = "";
   }
   private suspend(): void {
@@ -186,6 +202,7 @@ class ReadingApp {
       this.buffer.dropBook(this.route.version);
       for (const [key, value] of this.pending)
         if (value.version === this.route.version) this.pending.delete(key);
+      this.offline.clear();
     }
     this.suspend();
     this.settled = true;
@@ -235,6 +252,12 @@ class ReadingApp {
       return;
     }
     if (document.hidden) return;
+    if (!navigator.onLine) {
+      this.settled = true;
+      this.message = "没有本次已载入且仍有阅读许可的绘本，请联网重试。";
+      this.draw();
+      return;
+    }
     try {
       const s = await session(signal);
       if (signal.aborted) return;
@@ -289,6 +312,7 @@ class ReadingApp {
           back: path(r.fromMine ? "mine" : "catalog", child, null, r.category),
           buffer: this.buffer,
           pending: this.pending,
+          offline: this.offline,
           draw: () => this.draw(),
           denied: (e) => this.fail(e),
           verify,
@@ -324,7 +348,10 @@ class ReadingApp {
     const r = this.route,
       active = document.activeElement;
     const focus = active instanceof HTMLElement ? active.dataset.focus : undefined;
-    const content = this.book?.render();
+    const content =
+      !navigator.onLine && r
+        ? this.offline.render(this.scope, r, () => this.draw())
+        : this.book?.render();
     if (content) this.root.replaceChildren(content);
     else if (this.list && r?.child) {
       const l = this.list;

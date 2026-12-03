@@ -94,6 +94,7 @@ export interface Meta {
 export interface Reply<T> {
   data: T;
   meta: Meta;
+  cacheUntil?: string;
 }
 export interface Subject {
   childId: string;

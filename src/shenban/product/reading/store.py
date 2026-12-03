@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
 from shenban.product.audit_schema import AuditDiff
-from shenban.product.child_workspace.access import ChildActivity, require_child_activity
+from shenban.product.child_workspace.access import ChildActivity, require_activity_authority, require_child_activity
 from shenban.product.contents.catalog import CatalogEntry, ContentCatalog
 from shenban.product.contents.package import Snapshot
 from shenban.product.database import connect
@@ -50,11 +50,14 @@ class ReadingStore:
             raise ProductError(503, "SERVICE_UNAVAILABLE", "本书版本的插画或配音暂不可用，请稍后重试", retryable=True)
         return Snapshot.model_validate_json(row["snapshot"])
 
-    def read(self, session: ActiveSession, child: UUID, version: UUID) -> ReadingProgress:
+    def read(self, session: ActiveSession, child: UUID, version: UUID) -> tuple[ReadingProgress, datetime]:
         with self.transaction() as conn:
-            activity = self.activity(conn, session, child)
-            book = self.book(conn, session, version, activity.data_origin)
-            return progress(conn, child, UUID(activity.actor_id), version, len(book.pages))
+            authority = require_activity_authority(
+                conn, self.access.settings, self.access.identities, session, str(child), self.access.clock()
+            )
+            book = self.book(conn, session, version, authority.activity.data_origin)
+            result = progress(conn, child, UUID(authority.activity.actor_id), version, len(book.pages))
+            return result, min(session.expires_at, authority.expires_at or session.expires_at)
 
     def save(
         self, session: ActiveSession, child: UUID, version: UUID, body: ProgressWrite, key: UUID | None, request_id: str

@@ -1,8 +1,10 @@
 import type { IdentityResponse } from "../account/contracts.ts";
-import { position, readBook, ReadingError } from "./api/client.ts";
+import { accessClock, offlineDeadline } from "../child-context/offline-access.ts";
+import { position, readBook, ReadingError, readPosition } from "./api/client.ts";
 import type { BookDetail, Page, Progress, Save, Subject, Tool } from "./api/types.ts";
 import { DraftBuffer, PageAudio, reconcile, savedText } from "./flow.ts";
 import type { Pending } from "./flow.ts";
+import type { OfflineReading } from "./offline.ts";
 import { confirmAction } from "./ui/dom.ts";
 import { reader } from "./ui/reader.ts";
 
@@ -14,6 +16,7 @@ export interface ReaderHost {
   back: string;
   buffer: DraftBuffer;
   pending: Map<string, Pending>;
+  offline?: OfflineReading;
   draw: () => void;
   denied: (error: unknown) => void;
   verify: () => Promise<void>;
@@ -29,15 +32,14 @@ export class BookReader {
   private retryReady = false;
   private readonly h: ReaderHost;
   private readonly audio: PageAudio;
+  private readonly scope: string;
   private readonly key: string;
   constructor(host: ReaderHost) {
     this.h = host;
-    this.key = [
-      host.session.meta.sessionId,
-      host.subject.actorId,
-      host.subject.childId,
-      host.version,
-    ].join("/");
+    this.scope = [host.session.meta.sessionId, host.subject.actorId, host.subject.childId].join(
+      "/",
+    );
+    this.key = `${this.scope}/${host.version}`;
     this.audio = new PageAudio((message) => {
       if (this.live()) {
         this.notice = message;
@@ -55,6 +57,9 @@ export class BookReader {
   }
   private setProgress(value: Progress): void {
     this.progress = value;
+    const imageId = this.book?.pages[value.pageIndex]?.imageAssetId;
+    const image = this.book?.assetRefs.find((asset) => asset.assetId === imageId);
+    if (image) void this.h.offline?.image(this.scope, value, image, this.h.signal);
   }
   private settle(pending: Pending): void {
     const edit = pending.body.toolDraft;
@@ -84,14 +89,29 @@ export class BookReader {
     const { subject, signal, version } = this.h;
     const book = await readBook(version, signal);
     if (!this.live()) return;
-    const current = await position(subject, book, signal);
+    const started = accessClock();
+    const received = await readPosition(subject, book, signal);
     if (!this.live()) return;
+    const current = received.data;
+    const deadline = received.cacheUntil
+      ? offlineDeadline(started, received.meta.serverTime, [received.cacheUntil, book.expiresAt])
+      : null;
+    const offline = deadline ? this.h.offline?.take(this.scope, version) : null;
+    if (deadline) this.h.offline?.remember(this.scope, book, current, deadline);
+    else this.h.offline?.clear();
     this.book = book;
     this.setProgress(current);
     if (book.expiresAt) this.h.expires(book.expiresAt);
     const pending = this.h.pending.get(this.key);
     if (pending) this.inspect(pending, current);
-    else if (current.revision === 0) await this.save({ pageIndex: 0, expectedRevision: 0 });
+    else if (offline) {
+      if (reconcile(offline, current) === "retry") {
+        this.h.pending.set(this.key, offline);
+        await this.save(offline.body, offline);
+      } else {
+        this.notice = "阅读记录已有更新，已载入服务端的当前进度。";
+      }
+    } else if (current.revision === 0) await this.save({ pageIndex: 0, expectedRevision: 0 });
   }
   private async save(body: Save, prior?: Pending): Promise<void> {
     const doc = this.book;
