@@ -64,7 +64,7 @@ export interface ScaleOption extends ScaleVersion {
   readonly questionCount: number;
 }
 
-interface Question {
+export interface Question {
   readonly questionId: string;
   readonly prompt: string;
   readonly target: string | null;
@@ -75,11 +75,50 @@ interface ScaleSnapshot extends ScaleVersion {
   readonly questions: readonly Question[];
 }
 
+export interface AssessmentAnswer {
+  readonly assessmentId: string;
+  readonly questionId: string;
+  readonly score: number | null;
+  readonly observation: string;
+  readonly recordingId: string | null;
+  readonly revision: number;
+}
+
+export interface AssessmentScoring {
+  readonly minScore: number;
+  readonly maxScore: number;
+  readonly instructions: string;
+}
+
 export interface AssessmentDetail {
   readonly assessment: Assessment;
-  readonly answers: readonly unknown[];
+  readonly answers: readonly AssessmentAnswer[];
   readonly scaleSnapshot: ScaleSnapshot | null;
   readonly scaleAvailable: boolean;
+  readonly scoring: AssessmentScoring | null;
+}
+
+export interface AnswerFields {
+  readonly observation?: string;
+  readonly score?: number | null;
+  readonly recordingId?: string | null;
+}
+
+export interface AnswerInput extends AnswerFields {
+  readonly expectedRevision: number;
+  readonly advance?: boolean;
+}
+
+export interface AnswerSaved {
+  readonly answer: AssessmentAnswer | null;
+  readonly cursor: string | null;
+  readonly assessmentRevision: number;
+}
+
+export interface AssessmentCompleted {
+  readonly assessmentStatus: "completed";
+  readonly reportDraftId: string | null;
+  readonly assessmentRevision: number;
 }
 
 export interface CreateAssessment {
@@ -182,14 +221,83 @@ function isListOfQuestions(value: unknown): value is readonly Question[] {
   );
 }
 
-export function isAssessmentDetail(value: unknown): value is AssessmentDetail {
+function isInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value);
+}
+
+export function sameNullableId(left: string | null, right: string | null): boolean {
+  return left === null || right === null ? left === right : sameId(left, right);
+}
+
+export function isAssessmentAnswer(value: unknown): value is AssessmentAnswer {
   return (
     object(value) &&
-    isAssessment(value.assessment) &&
-    Array.isArray(value.answers) &&
-    typeof value.scaleAvailable === "boolean" &&
-    (value.scaleSnapshot === null
-      ? !value.scaleAvailable
-      : isMatchingSnapshot(value.scaleSnapshot, value.assessment))
+    isUuid(value.assessmentId) &&
+    isUuid(value.questionId) &&
+    nullable(value.score, isInteger) &&
+    typeof value.observation === "string" &&
+    nullable(value.recordingId, isUuid) &&
+    isPositiveInteger(value.revision)
+  );
+}
+
+function isScoring(value: unknown): value is AssessmentScoring {
+  return (
+    object(value) &&
+    isInteger(value.minScore) &&
+    isInteger(value.maxScore) &&
+    value.minScore <= value.maxScore &&
+    isText(value.instructions)
+  );
+}
+
+type DetailPayload = Omit<AssessmentDetail, "scoring"> & Partial<Pick<AssessmentDetail, "scoring">>;
+
+export function isAssessmentDetail(value: unknown): value is DetailPayload {
+  if (
+    !object(value) ||
+    !isAssessment(value.assessment) ||
+    typeof value.scaleAvailable !== "boolean"
+  )
+    return false;
+  const { assessment, answers, scaleSnapshot, scaleAvailable, scoring } = value;
+  if (
+    scoring != null &&
+    (!scaleAvailable || assessment.scaleKind !== "professional" || !isScoring(scoring))
+  )
+    return false;
+  if (
+    !Array.isArray(answers) ||
+    !answers.every(isAssessmentAnswer) ||
+    !uniqueIds(answers.map((answer) => answer.questionId)) ||
+    !answers.every((answer) => sameId(answer.assessmentId, assessment.assessmentId))
+  )
+    return false;
+  if (scaleSnapshot === null) return !scaleAvailable;
+  if (!isMatchingSnapshot(scaleSnapshot, assessment)) return false;
+  const questions = new Set(
+    scaleSnapshot.questions.map((question) => question.questionId.toLowerCase()),
+  );
+  return (
+    (assessment.cursor === null || questions.has(assessment.cursor.toLowerCase())) &&
+    answers.every((answer) => questions.has(answer.questionId.toLowerCase()))
+  );
+}
+
+export function isAnswerSaved(value: unknown): value is AnswerSaved {
+  return (
+    object(value) &&
+    nullable(value.answer, isAssessmentAnswer) &&
+    nullable(value.cursor, isUuid) &&
+    isPositiveInteger(value.assessmentRevision)
+  );
+}
+
+export function isAssessmentCompleted(value: unknown): value is AssessmentCompleted {
+  return (
+    object(value) &&
+    value.assessmentStatus === "completed" &&
+    nullable(value.reportDraftId, isUuid) &&
+    isPositiveInteger(value.assessmentRevision)
   );
 }

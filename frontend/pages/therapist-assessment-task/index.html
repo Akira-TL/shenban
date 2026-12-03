@@ -73,17 +73,72 @@
             </div>
             <p id="assessment-position"></p>
           </header>
-          <progress id="assessment-progress" aria-label="当前题目位置" hidden></progress>
+          <progress id="assessment-progress" aria-label="评估题目进度" hidden></progress>
           <div class="plan-columns assessment-detail-columns">
             <section
               class="plan-card assessment-question"
               aria-labelledby="assessment-question-title"
             >
               <h3 id="assessment-question-title">当前题目</h3>
-              <p id="assessment-question-prompt"></p>
+              <p id="assessment-question-prompt" tabindex="-1"></p>
               <p id="assessment-question-target" class="plan-caption"></p>
               <p id="assessment-question-required" class="plan-caption"></p>
-              <p id="assessment-question-message" class="plan-empty" hidden></p>
+              <p id="assessment-question-message" class="plan-empty" tabindex="-1" hidden></p>
+              <p id="assessment-scoring-status" class="plan-caption" hidden></p>
+              <label id="assessment-review" hidden>
+                <span id="assessment-review-label">复核或补录题目</span>
+                <select id="assessment-review-question"></select>
+              </label>
+              <form id="assessment-answer-form" novalidate hidden>
+                <div id="assessment-audio"></div>
+                <fieldset id="assessment-scoring" hidden>
+                  <legend>人工评分</legend>
+                  <p id="assessment-scoring-instructions" class="plan-caption"></p>
+                  <div class="assessment-score-controls">
+                    <label for="assessment-score">分值</label>
+                    <input
+                      id="assessment-score"
+                      type="text"
+                      inputmode="numeric"
+                      autocomplete="off"
+                      placeholder="未评分"
+                      aria-describedby="assessment-scoring-instructions"
+                    />
+                    <button id="assessment-clear-score" type="button" class="plan-button">
+                      清除评分
+                    </button>
+                  </div>
+                </fieldset>
+                <label for="assessment-observation">观察记录</label>
+                <textarea
+                  id="assessment-observation"
+                  rows="4"
+                  autocomplete="off"
+                  aria-describedby="assessment-observation-hint"
+                ></textarea>
+                <p id="assessment-observation-hint" class="plan-caption">
+                  观察记录会自动保存，也可手动保存作答。
+                </p>
+                <div id="assessment-answer-controls" class="assessment-controls" hidden>
+                  <button id="assessment-save-answer" type="submit" class="plan-button">
+                    保存作答
+                  </button>
+                  <button id="assessment-discard-draft" type="button" class="plan-button">
+                    撤销未保存修改
+                  </button>
+                  <button id="assessment-next" type="button" class="plan-button plan-primary">
+                    下一题
+                  </button>
+                </div>
+              </form>
+              <button
+                id="assessment-complete"
+                type="button"
+                class="plan-button plan-primary"
+                hidden
+              >
+                检查并完成评估
+              </button>
             </section>
             <section class="plan-card" aria-labelledby="assessment-summary-title">
               <header class="plan-card-heading">
@@ -128,6 +183,28 @@
         </section>
       </main>
     </div>
+    <dialog
+      id="assessment-leave-dialog"
+      class="plan-dialog"
+      aria-labelledby="assessment-leave-title"
+      aria-describedby="assessment-leave-description"
+    >
+      <div class="plan-dialog-form">
+        <h2 id="assessment-leave-title">离开当前题目</h2>
+        <p id="assessment-leave-description" class="plan-caption">本题还有未保存的修改。</p>
+        <div class="plan-dialog-actions">
+          <button id="assessment-leave-stay" type="button" class="plan-button" autofocus>
+            留下
+          </button>
+          <button id="assessment-leave-discard" type="button" class="plan-button">
+            放弃未保存修改
+          </button>
+          <button id="assessment-leave-save" type="button" class="plan-button plan-primary">
+            保存并离开
+          </button>
+        </div>
+      </div>
+    </dialog>
     <script type="module" src="/src/therapist-assessments/task.ts"></script>
   </body>
 </html>

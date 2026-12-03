@@ -1,13 +1,19 @@
 import { sameId } from "../grants/api/primitives.ts";
 import { PlanError, request } from "../plans/api.ts";
 import {
+  isAnswerSaved,
   isAssessment,
+  isAssessmentCompleted,
   isAssessmentDetail,
   isScaleOption,
+  sameNullableId,
   transitionStatuses,
 } from "./contracts.ts";
 import type {
+  AnswerInput,
+  AnswerSaved,
   Assessment,
+  AssessmentCompleted,
   AssessmentDetail,
   AssessmentStatus,
   CreateAssessment,
@@ -94,24 +100,27 @@ export async function readAssessment(
     (reply.meta.revision != null && reply.meta.revision !== reply.data.assessment.revision)
   )
     throw invalidResponse();
-  return reply.data;
+  return { ...reply.data, scoring: reply.data.scoring ?? null };
 }
 
-async function write(
+type WritePayload = (CreateAssessment & Pick<Scope, "childId">) | Transition | AnswerInput;
+
+async function submitWrite(
   scope: Scope,
   path: string,
-  payload: (CreateAssessment & Pick<Scope, "childId">) | Transition,
+  method: "POST" | "PUT",
+  payload: WritePayload,
   receipt: AssessmentWrite,
-  status: number,
   signal: AbortSignal,
-): Promise<Assessment> {
+  status = 200,
+) {
   signal.throwIfAborted();
   const reply = await request(
     path,
     scope.orgId,
     signal,
     {
-      method: "POST",
+      method,
       headers: {
         "Content-Type": "application/json",
         "X-CSRF-Token": receipt.csrfToken,
@@ -122,12 +131,25 @@ async function write(
     status,
   );
   signal.throwIfAborted();
+  if (reply.meta.operationId !== receipt.operationId || reply.meta.hasMore) {
+    throw invalidResponse();
+  }
+  return reply;
+}
+
+async function write(
+  scope: Scope,
+  path: string,
+  payload: (CreateAssessment & Pick<Scope, "childId">) | Transition,
+  receipt: AssessmentWrite,
+  status: number,
+  signal: AbortSignal,
+): Promise<Assessment> {
+  const reply = await submitWrite(scope, path, "POST", payload, receipt, signal, status);
   if (
     !isAssessment(reply.data) ||
     !matchesScope(reply.data, scope) ||
-    reply.meta.revision !== reply.data.revision ||
-    reply.meta.operationId !== receipt.operationId ||
-    reply.meta.hasMore
+    reply.meta.revision !== reply.data.revision
   )
     throw invalidResponse();
   return reply.data;
@@ -173,4 +195,70 @@ export async function transitionAssessment(
   )
     throw invalidResponse();
   return task;
+}
+
+function matchesAnswer(
+  { answer }: AnswerSaved,
+  detail: AssessmentDetail,
+  questionId: string,
+  input: AnswerInput,
+): boolean {
+  const previous = detail.answers.find((entry) => sameId(entry.questionId, questionId));
+  const observation = input.observation?.trim().normalize("NFC") ?? previous?.observation ?? "";
+  const score = input.score === undefined ? (previous?.score ?? null) : input.score;
+  const recordingId =
+    input.recordingId === undefined ? (previous?.recordingId ?? null) : input.recordingId;
+  if (answer === null) return !observation && score === null && recordingId === null;
+  return (
+    sameId(answer.assessmentId, detail.assessment.assessmentId) &&
+    sameId(answer.questionId, questionId) &&
+    answer.observation === observation &&
+    answer.score === score &&
+    sameNullableId(answer.recordingId, recordingId)
+  );
+}
+
+export async function writeAssessmentAnswer(
+  detail: AssessmentDetail,
+  questionId: string,
+  input: AnswerInput,
+  receipt: AssessmentWrite,
+  signal: AbortSignal,
+): Promise<AnswerSaved> {
+  const { assessment: task, scaleSnapshot } = detail;
+  const questions = scaleSnapshot?.questions ?? [];
+  const questionIndex = questions.findIndex((question) => sameId(question.questionId, questionId));
+  if (questionIndex < 0 || (input.advance && !sameNullableId(task.cursor, questionId))) {
+    throw new PlanError("请先核对当前评估题目。", 409, "STATE_TRANSITION_INVALID");
+  }
+  const cursor = input.advance ? (questions[questionIndex + 1]?.questionId ?? null) : task.cursor;
+  const path = `${taskPath(task.assessmentId)}/answers/${encodeURIComponent(questionId)}`;
+  const { data, meta } = await submitWrite(task, path, "PUT", input, receipt, signal);
+  if (
+    !isAnswerSaved(data) ||
+    data.assessmentRevision <= input.expectedRevision ||
+    meta.revision !== data.assessmentRevision ||
+    !sameNullableId(data.cursor, cursor) ||
+    !matchesAnswer(data, detail, questionId, input)
+  )
+    throw invalidResponse();
+  return data;
+}
+
+export async function completeAssessment(
+  task: Assessment,
+  receipt: AssessmentWrite,
+  signal: AbortSignal,
+): Promise<AssessmentCompleted> {
+  const path = `${taskPath(task.assessmentId)}/complete`;
+  const input = { expectedRevision: task.revision };
+  const { data, meta } = await submitWrite(task, path, "POST", input, receipt, signal);
+  if (
+    !isAssessmentCompleted(data) ||
+    data.assessmentRevision <= input.expectedRevision ||
+    meta.revision !== data.assessmentRevision ||
+    (task.scaleKind === "demonstration" && data.reportDraftId !== null)
+  )
+    throw invalidResponse();
+  return data;
 }

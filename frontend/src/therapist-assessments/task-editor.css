@@ -1,0 +1,61 @@
+#assessment-answer-form {
+  display: grid;
+  gap: 0.8rem;
+  width: 100%;
+  max-width: 35rem;
+  margin-block-start: 1.15rem;
+  text-align: start;
+}
+
+#assessment-answer-form[hidden],
+#assessment-answer-controls[hidden],
+#assessment-progress[hidden],
+#assessment-review[hidden] {
+  display: none;
+}
+
+#assessment-scoring {
+  min-width: 0;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px solid #c2d0e8;
+  border-radius: 0.85rem;
+}
+
+#assessment-scoring legend {
+  padding-inline: 0.25rem;
+  font-weight: 650;
+}
+
+#assessment-scoring-instructions {
+  margin-block: 0 0.65rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.assessment-score-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#assessment-score {
+  width: min(100%, 9rem);
+}
+
+#assessment-observation,
+#assessment-observation-hint {
+  margin: 0;
+}
+
+#assessment-complete {
+  margin-block-start: 0.9rem;
+}
+
+#assessment-review {
+  width: 100%;
+  max-width: 35rem;
+  margin-block-start: 0.9rem;
+  text-align: start;
+}

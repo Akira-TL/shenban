@@ -1,0 +1,32 @@
+[data-assessment-audio="panel"]:not([hidden]) {
+  display: grid;
+  gap: 0.55rem;
+  width: 100%;
+  margin-top: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.assessment-audio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+[data-assessment-audio="panel"] p {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+[data-assessment-audio="panel"] p:empty {
+  display: none;
+}
+
+[data-assessment-audio="timer"] {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-assessment-audio="attachment"] {
+  font-weight: 700;
+}
