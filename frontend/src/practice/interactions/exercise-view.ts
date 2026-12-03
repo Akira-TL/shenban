@@ -145,7 +145,14 @@ export function renderExercise(state: ExerciseView): void {
       : "重试上传";
 
   const mediaMessage = statusMessage(state, microphone);
-  if (ui.mediaStatus.textContent !== mediaMessage) ui.mediaStatus.textContent = mediaMessage;
+  const syllableDemo = state.content.kind === "syllables" ? state.demo : null;
+  ui.demoCompanion.toggleAttribute("data-playing", syllableDemo?.playing === true);
+  const companionMessage = syllableDemo ? mediaMessage : "";
+  if (ui.demoCompanionStatus.textContent !== companionMessage)
+    ui.demoCompanionStatus.textContent = companionMessage;
+  const recordingMessage = syllableDemo ? "" : mediaMessage;
+  if (ui.mediaStatus.textContent !== recordingMessage)
+    ui.mediaStatus.textContent = recordingMessage;
   ui.reminder.hidden = !state.reminder;
   if (ui.reminder.textContent !== state.reminder) ui.reminder.textContent = state.reminder;
   ui.attemptStatus.hidden = !canNavigate && !state.deadlineReached;

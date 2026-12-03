@@ -245,6 +245,43 @@
   outline-offset: 1px;
 }
 
+.practice-demo-companion {
+  display: grid;
+  justify-items: center;
+  gap: 0.12rem;
+  text-align: center;
+}
+
+.practice-demo-companion img {
+  display: block;
+  inline-size: clamp(4.2rem, 19vw, 5.3rem);
+  block-size: auto;
+}
+
+.practice-demo-companion p {
+  min-block-size: 1.45em;
+  margin: 0;
+  color: var(--delivery-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.practice-demo-companion[data-playing] p {
+  color: var(--practice-accent);
+  font-weight: 700;
+}
+
+.practice-demo-companion[data-playing] img {
+  animation: practice-demo-nod 300ms ease-in-out;
+}
+
+@keyframes practice-demo-nod {
+  50% {
+    transform: translateY(-0.16rem) rotate(-3deg);
+  }
+}
+
 .practice-hint {
   display: grid;
   gap: 0.55rem;
@@ -492,6 +529,7 @@
     transition: none;
   }
 
+  .practice-demo-companion[data-playing] img,
   .practice-score-ring {
     animation: none;
   }

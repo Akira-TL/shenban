@@ -36,6 +36,8 @@ export const ui = {
   choices: control("practice-choices", HTMLDivElement),
   demo: control("practice-demo", HTMLButtonElement),
   demoLabel: control("practice-demo-label", HTMLSpanElement),
+  demoCompanion: control("practice-demo-companion", HTMLDivElement),
+  demoCompanionStatus: control("practice-demo-companion-status", HTMLParagraphElement),
   slow: control("practice-slow", HTMLButtonElement),
   mic: control("practice-mic", HTMLButtonElement),
   hold: control("practice-scenario-hold", HTMLButtonElement),
@@ -203,6 +205,7 @@ export function showQuestion(
   const syllables = content.kind === "syllables";
   const showSyllables = syllables && content.items.length > 1;
   const wordsMenu = words && chooseWords && content.items.length > 0;
+  ui.demoCompanion.hidden = !syllables;
   ui.choices.hidden = !showSyllables && !wordsMenu;
   ui.choices.setAttribute("aria-label", words ? "词语选择" : "切换音节");
   if (showSyllables) {
@@ -247,5 +250,8 @@ export function clearQuestion(): void {
   ui.target.textContent = ui.pinyin.textContent = ui.hint.textContent = "";
   ui.course.textContent = ui.position.textContent = "";
   syllableChoices.clear();
+  ui.demoCompanion.hidden = true;
+  ui.demoCompanion.removeAttribute("data-playing");
+  ui.demoCompanionStatus.textContent = "";
   showAttempt(undefined);
 }
