@@ -13424,6 +13424,307 @@
           }
         }
       }
+    },
+    "/api/v1/children/{child_id}/trends": {
+      "get": {
+        "summary": "Trends",
+        "operationId": "trends_api_v1_children__child_id__trends_get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "type": "string",
+              "default": "day",
+              "title": "Granularity"
+            }
+          },
+          {
+            "name": "metricKeys",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "trainingCompletionRate",
+                      "trainingDuration",
+                      "pronunciationClarity",
+                      "expressionAbility"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metrickeys"
+            }
+          },
+          {
+            "name": "x-organization-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_ChildTrends_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/children/{child_id}/analysis": {
+      "get": {
+        "summary": "Analysis",
+        "operationId": "analysis_api_v1_children__child_id__analysis_get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "name": "analysisVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Analysisversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_ChildAnalysis_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -13775,6 +14076,66 @@
         ],
         "title": "AgeRange"
       },
+      "AnalysisExample": {
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Attemptid"
+          },
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Itemid"
+          },
+          "contentVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Contentversionid"
+          },
+          "itemLabel": {
+            "type": "string",
+            "title": "Itemlabel"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submittedat"
+          },
+          "status": {
+            "type": "string",
+            "const": "unscored",
+            "title": "Status",
+            "default": "unscored"
+          },
+          "originalAudioUrl": {
+            "type": "string",
+            "title": "Originalaudiourl"
+          },
+          "referenceAudioUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referenceaudiourl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "attemptId",
+          "itemId",
+          "contentVersionId",
+          "itemLabel",
+          "submittedAt",
+          "originalAudioUrl"
+        ],
+        "title": "AnalysisExample"
+      },
       "ApiMeta": {
         "properties": {
           "requestId": {
@@ -13934,6 +14295,23 @@
           "meta"
         ],
         "title": "ApiReply[CaptureContext]"
+      },
+      "ApiReply_ChildAnalysis_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ChildAnalysis"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[ChildAnalysis]"
       },
       "ApiReply_ChildOperation_": {
         "properties": {
@@ -15868,6 +16246,83 @@
         ],
         "title": "CaptureContext"
       },
+      "ChildAnalysis": {
+        "properties": {
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "period": {
+            "$ref": "#/components/schemas/MetricPeriod"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          },
+          "phonemes": {
+            "type": "array",
+            "maxItems": 0,
+            "minItems": 0,
+            "title": "Phonemes",
+            "default": []
+          },
+          "errors": {
+            "type": "array",
+            "maxItems": 0,
+            "minItems": 0,
+            "title": "Errors",
+            "default": []
+          },
+          "sampleCount": {
+            "type": "integer",
+            "const": 0,
+            "title": "Samplecount",
+            "default": 0
+          },
+          "confidence": {
+            "type": "null",
+            "title": "Confidence"
+          },
+          "algorithmVersion": {
+            "type": "null",
+            "title": "Algorithmversion"
+          },
+          "analysisVersion": {
+            "type": "null",
+            "title": "Analysisversion"
+          },
+          "reason": {
+            "type": "string",
+            "const": "ASSESSMENT_UNAVAILABLE",
+            "title": "Reason",
+            "default": "ASSESSMENT_UNAVAILABLE"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisExample"
+            },
+            "type": "array",
+            "title": "Examples"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childId",
+          "today",
+          "period",
+          "updatedAt",
+          "examples"
+        ],
+        "title": "ChildAnalysis"
+      },
       "ChildOperation": {
         "properties": {
           "operationId": {
@@ -15957,6 +16412,63 @@
           "nickname"
         ],
         "title": "ChildProfile"
+      },
+      "ChildTrends": {
+        "properties": {
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "period": {
+            "$ref": "#/components/schemas/MetricPeriod"
+          },
+          "granularity": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Granularity"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/Metric"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "comparison": {
+            "items": {
+              "$ref": "#/components/schemas/MetricComparison"
+            },
+            "type": "array",
+            "title": "Comparison"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updatedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childId",
+          "today",
+          "period",
+          "granularity",
+          "series",
+          "comparison",
+          "updatedAt"
+        ],
+        "title": "ChildTrends"
       },
       "ChildView": {
         "properties": {
@@ -27870,6 +28382,23 @@
         ],
         "title": "ApiReply[ChildOverview]"
       },
+      "ApiReply_ChildTrends_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ChildTrends"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[ChildTrends]"
+      },
       "ChildOverview": {
         "properties": {
           "childId": {
@@ -28061,6 +28590,99 @@
           "updatedAt"
         ],
         "title": "Metric"
+      },
+      "MetricComparison": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "trainingCompletionRate",
+              "trainingDuration",
+              "pronunciationClarity",
+              "expressionAbility"
+            ],
+            "title": "Key"
+          },
+          "current": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Metric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "deltaUnit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "percentage_points",
+                  "ms",
+                  "score"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deltaunit"
+          },
+          "growthPercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Growthpercent"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "CURRENT_UNAVAILABLE",
+                  "BASELINE_UNAVAILABLE",
+                  "BASELINE_ZERO",
+                  "FUTURE_WINDOW"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "current",
+          "baseline"
+        ],
+        "title": "MetricComparison"
       },
       "MetricPeriod": {
         "properties": {
