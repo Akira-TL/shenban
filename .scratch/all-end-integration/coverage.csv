@@ -142,9 +142,9 @@
 接口,API-54,,"POST /assessments/{assessmentId}/transition；action=start\|pause\|resume\|cancel,reason?,expectedRevision；Assessment；cancel原因必填；终态不允许resume；T03 T04",42,真实开始、暂停、续评、取消和修订冲突已实测，取消后拒绝复开；实际完成终态待联动,docs/product/assessment-tasks.md
 接口,API-55,,"PUT /assessments/{assessmentId}/answers/{questionId}；score?,observation?,recordingId?,expectedRevision；AssessmentAnswer+cursor；无分也可保存观察；评分合法范围由scale版本决定；T04",43,已验证未评分观察独立保存、作答隔离和跨任务录音拒绝。联测实例已开到首题并签发合成康复师录音许可，实际扫描及正式评分待验,docs/product/assessment-tasks.md、docs/product/demo-assessments.md；提交 175acbd
 接口,API-56,,"POST /assessments/{assessmentId}/complete；expectedRevision；assessmentStatus,reportDraftId；必答完整性校验；汇总规则未批准时拒绝正式报告；T04 T07",43,已验证必答校验、工程任务实际结案、同一操作回执和终态拒绝。合成任务无报告草稿，正式汇总和草稿待真实条件验收,docs/product/assessment-tasks.md
-接口,API-57,,GET /samples/{sampleId}；无；Sample+Inference[]+annotations+mediaAccess；原文只读；片段时间不超音频；T05 T06,44,真实样本详情、识别版本和媒体权限已接入；原音与算法片段联动待验,docs/product/sample-annotations.md
+接口,API-57,,GET /samples/{sampleId}；无；Sample+Inference[]+annotations+mediaAccess；原文只读；片段时间不超音频；T05 T06,44,实际样本详情、识别版本和媒体权限已接入。授权标注历史读取确切批准修订的事件，本次语法检查。原音与算法片段联动待验。,docs/product/sample-annotations.md
 接口,API-58,,"POST /samples/{sampleId}/annotations；confirmedText,types,note?,action=save\|submit,expectedRevision?；201 AnnotationRevision；最多100字；other说明必填；submit生成不可变待复核修订；T06",45,人工修订及提交版本已接入；审核全路径待验,docs/product/sample-annotations.md
-接口,API-59,,"POST /annotations/{annotationId}/review；revision,decision=approve\|return,reason?；AnnotationRevision；reviewerId!=authorId；退回必填；不自动进入训练集；T06 M04",45,真实独立复核绑定确切修订；正式分派、数据用途与全链路待验,docs/product/sample-annotations.md
+接口,API-59,,"POST /annotations/{annotationId}/review；revision,decision=approve\|return,reason?；AnnotationRevision；reviewerId!=authorId；退回必填；不自动进入训练集；T06 M04",45,独立复核绑定确切修订，批准回执及同操作重试返回实际登记的事件标识。本次语法检查，正式分派、数据用途及联动待验。,docs/product/sample-annotations.md
 接口,API-60,,"GET /children/{childId}/reports；query start?,end?,status?,cursor?；ReportVersion[]；家长只见已签发和明确标注的非专业周期摘要；H06 T07 K02",46,已实测指定儿童的专业草稿、监护人签发版本、两周按期查询和空周。真实使用条件待76号,docs/product/assessment-reports.md
 接口,API-61,,"GET/PATCH /reports/{reportId}/draft；PATCH conclusion,scoresRef?,expectedRevision；ReportVersion；签发后修改新建version+1草稿；分数不允许手改伪造来源；T07",46,草稿实际读取完成量表与1.5分工程结果，伪造评分引用被拒。结论按修订保存及同操作复读，编辑已签发报告实际生成第2版新的草稿,docs/product/assessment-reports.md
 接口,API-62,,"POST /reports/{reportId}/review；version,expectedRevision,action=submit\|approve\|return,reason?；ReportVersion；提交与审核权限分离；退回理由必填；T07",46,已实测作者提交、自审拒绝、退回必填原因、独立批准、旧修订冲突和修改后批准失效。正式资格待76号,docs/product/assessment-reports.md
@@ -212,7 +212,7 @@
 跨端验收,AT-15,,P0；D02至D07；无有效音频、评分服务失败、跳题、重复完成提交；不可评分不是0分；跳题不算完成；奖励唯一入账,77,已通过未评分、无录音、处理失败、必练题跳过拒绝及并发重复完成。正式评分与实际奖励唯一入账待验,docs/product/training-practice.md
 跨端验收,AT-16,,P1；D07 F01；离线完成再补传，同一event重复到达；待同步与已到账分开；有效时长不翻倍，连续天数按家庭日期修复,77,真实浏览器断网保存原请求，恢复后只形成一个完成事件且用时不翻倍；跨日补传及实际奖励待验,docs/product/training-practice.md
 跨端验收,AT-17,,P0；T03 T04；取消后继续；同儿童创建两次评估；刷新续评；取消终态拒绝；答案按assessmentId隔离；未评分观察保存并恢复,77,本机接口及浏览器通过。两项同儿童同题评估的作答相互隔离，未评分观察恢复，首题与第二题均可暂停再续评，已取消和已完成任务拒绝继续及迟到写入,docs/product/assessment-tasks.md
-跨端验收,AT-18,,P0；T06；自己审批、其他说明空白、退回理由空白；全部拒绝；修订历史不可覆盖；通过不自动授予训练用途,77,未实现或未验收,
+跨端验收,AT-18,,P0；T06；自己审批、其他说明空白、退回理由空白；全部拒绝；修订历史不可覆盖；通过不自动授予训练用途,77,未实现或未验收,标注审核、训练用途分别校验及实际批准事件已接入。本次只做语法检查。docs/product/sample-annotations.md
 跨端验收,AT-19,,P0；T07 H06；未复核签发；签发后编辑；家长修改专业结论；未复核拒绝；编辑新版本；家长仅增家庭观察,77,接口和浏览器已验证未复核拒签、独立复核和签发、更正生成新版本、家长仅单独记录观察。正式量表与签发资格待真实验收,docs/product/family-observations.md；docs/product/assessment-reports.md
 跨端验收,AT-20,,P1；H01 H04 K01 K04；分母0、样本不足、基期0、两个时区跨日；分别暂无安排/不足以评估/不算增长率；窗口边界不重计,77,H01零分母和缺测、H04基期为零及等长比较已有实证；双时区跨端和K01、K04仍待验,docs/product/parent-trends-analysis.md
 跨端验收,AT-21,,P0；HMSG；插入新计划通知置顶再点击；撤权后打开历史通知；按类型和资源ID正确定位版本；失权不展示内容,77,计划消息置顶和旧版本仍可打开。签发报告也从原消息打开确切版本，已读及失权隐藏经工程接口实测,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md
@@ -613,7 +613,7 @@
 模块,TH-T05-02,T05,T05-F02 试听；明确标注合成音示例试听；没有原始录音时不把合成音当原音。波形为装饰形状，不代表时域信号。；已实现合成音,44,未实现或未验收,
 模块,TH-T05-03,T05,T05-F03 发音片段；/q/需复核、/ch/和/e/良好；打开片段区间说明及进入纠错按钮。区间固定为示例。；已实现弹层,44,未实现或未验收,
 模块,TH-T05-04,T05,T05-F04 转人工标注；点击页面按钮或片段弹层按钮均直接进入T06。；已实现路由,44,未实现或未验收,
-页面,REQ-T06,T06,人工标注与纠错,45,人工修订、提交、独立退回和批准已接入；专职分派及实际复核待联测,docs/product/sample-annotations.md
+页面,REQ-T06,T06,人工标注与纠错,45,人工修订、提交、独立退回和批准已接入。确切批准修订显示实际登记事件，本次只做语法检查。专职分派及实际复核待联测。,docs/product/sample-annotations.md
 模块,TH-T06-01,T06,T06-F01 原始证据；展示只读AI原文及置信度；无源音频时只提供标明性质的合成试听。；已实现示例证据,45,未实现或未验收,
 模块,TH-T06-02,T06,T06-F02 标注编辑；人工正确文本必填；类型替换、遗漏、添加、其他可多选；选择其他必须填写说明。；已实现,45,未实现或未验收,
 模块,TH-T06-03,T06,T06-F03 草稿与提交；保存草稿状态草稿；提交状态待复核；每次保存revision递增；渲染后显示最新稿。；已实现本机数据,45,未实现或未验收,

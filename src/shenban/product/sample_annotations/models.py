@@ -98,6 +98,7 @@ class AnnotationRevision(FrozenModel):
     review_reason: str | None
     created_at: AwareDatetime
     reviewed_at: AwareDatetime | None
+    approval_event_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Segment(FrozenModel):

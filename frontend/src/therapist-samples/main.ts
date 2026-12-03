@@ -316,7 +316,12 @@ async function fetchDetail(
     signal.throwIfAborted();
     if (reading !== read || workspace !== active || route !== selected) return;
     assertMatches(value, active, selected);
-    if (options.automatic && draft && detail?.currentRevision !== value.currentRevision) {
+    if (
+      options.automatic &&
+      draft &&
+      value.mediaAccess.status !== "expired" &&
+      detail?.currentRevision !== value.currentRevision
+    ) {
       conflict = true;
       editor?.setBusy(true);
       detailNotice.textContent = "服务端已有新的修订。读取当前修订可保留现有输入。";

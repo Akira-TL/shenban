@@ -9,9 +9,12 @@ from pydantic import TypeAdapter
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
-from shenban.product.sample_annotations.models import AnnotationRevision, AnnotationType
+from shenban.product.outbox_schema import OUTBOX_SCHEMA
+from shenban.product.sample_annotations.models import AnnotationRevision, AnnotationType, SampleSummary
 
-SCHEMA = """
+SCHEMA = (
+    OUTBOX_SCHEMA
+    + """
 CREATE TABLE IF NOT EXISTS product_sample_annotations (
     annotation_id TEXT PRIMARY KEY,
     sample_id TEXT NOT NULL,
@@ -91,13 +94,19 @@ CREATE TRIGGER IF NOT EXISTS product_annotation_erase_child
     DELETE FROM product_sample_annotations WHERE child_id=NEW.child_id;
 END;
 """
+)
 
 LATEST = """
 SELECT a.*,r.revision,r.author_id,r.inference_id,r.confirmed_text,r.types_json,r.note,r.status,r.created_at,
-       v.reviewer_id,v.decision,v.reason,v.reviewed_at
+       v.reviewer_id,v.decision,v.reason,v.reviewed_at,o.event_id AS approval_event_id
 FROM product_sample_annotations a
 JOIN product_sample_annotation_revisions r USING(annotation_id)
 LEFT JOIN product_sample_annotation_reviews v USING(annotation_id,revision)
+LEFT JOIN product_outbox o ON o.event_type='annotation.approved' AND o.resource_id=a.annotation_id
+    AND o.resource_version=r.revision AND o.child_id=a.child_id AND o.occurred_at=v.reviewed_at
+    AND r.status='submitted' AND v.decision='approve' AND v.reviewer_id<>r.author_id
+    AND json_extract(CASE WHEN json_valid(o.payload_json) THEN o.payload_json END,'$.orgId')=a.org_id
+    AND json_extract(CASE WHEN json_valid(o.payload_json) THEN o.payload_json END,'$.sampleId')=a.sample_id
 """
 
 TYPES = TypeAdapter(tuple[AnnotationType, ...])
@@ -123,11 +132,19 @@ def transaction(settings: ProductSettings, *, write: bool = False) -> Iterator[s
         raise unavailable() from None
 
 
+def approval_event(annotation_id: UUID, revision: int) -> UUID:
+    return uuid5(annotation_id, f"annotation.approved:{revision}")
+
+
 def projection(row: sqlite3.Row, *, with_review: bool = True) -> AnnotationRevision:
     decision = row["decision"] if with_review else None
     status = {"approve": "approved", "return": "returned"}.get(decision, row["status"])
+    annotation = UUID(row["annotation_id"])
+    event = row["approval_event_id"] if decision == "approve" else None
+    if event is not None and event != str(approval_event(annotation, row["revision"])):
+        event = None
     return AnnotationRevision(
-        annotation_id=row["annotation_id"],
+        annotation_id=annotation,
         revision=row["revision"],
         child_id=row["child_id"],
         sample_id=row["sample_id"],
@@ -142,12 +159,16 @@ def projection(row: sqlite3.Row, *, with_review: bool = True) -> AnnotationRevis
         review_reason=row["reason"] if decision else None,
         created_at=datetime.fromtimestamp(row["created_at"], UTC),
         reviewed_at=datetime.fromtimestamp(row["reviewed_at"], UTC) if decision else None,
+        approval_event_id=event,
     )
 
 
-def history(conn: sqlite3.Connection, sample_id: UUID, org_id: UUID) -> tuple[AnnotationRevision, ...]:
+def history(
+    conn: sqlite3.Connection, sample: SampleSummary, org_id: UUID, *, recording_id: UUID
+) -> tuple[AnnotationRevision, ...]:
     rows = conn.execute(
-        LATEST + "WHERE a.sample_id=? AND a.org_id=? ORDER BY r.revision DESC", (str(sample_id), str(org_id))
+        LATEST + "WHERE a.sample_id=? AND a.org_id=? AND a.child_id=? AND a.recording_id=? ORDER BY r.revision DESC",
+        (str(sample.sample_id), str(org_id), str(sample.child_id), str(recording_id)),
     )
     return tuple(projection(row) for row in rows)
 
@@ -181,7 +202,7 @@ def record_action(
     operation: UUID,
     digest: str,
     now: datetime,
-) -> None:
+) -> UUID | None:
     identifier, child, org = str(revision.annotation_id), str(revision.child_id), str(revision.org_id)
     conn.execute(
         "INSERT INTO product_sample_annotation_operations VALUES (?,?,?,?,?)",
@@ -196,10 +217,12 @@ def record_action(
         (str(uuid4()), actor, org, child, identifier, action, diff.model_dump_json(), request_id, now.timestamp()),
     )
     if action == "annotation.approved":
-        event = uuid5(revision.annotation_id, f"{action}:{revision.revision}")
+        event = approval_event(revision.annotation_id, revision.revision)
         conn.execute(
             "INSERT INTO product_outbox "
             "(event_id,event_type,resource_id,child_id,resource_version,occurred_at,payload_json) "
             "VALUES (?,?,?,?,?,?,json_object('orgId',?,'sampleId',?))",
             (str(event), action, identifier, child, revision.revision, now.timestamp(), org, str(revision.sample_id)),
         )
+        return event
+    return None

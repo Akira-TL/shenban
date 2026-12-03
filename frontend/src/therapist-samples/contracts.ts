@@ -84,6 +84,7 @@ export interface Annotation {
   readonly reviewReason: string | null;
   readonly createdAt: string;
   readonly reviewedAt: string | null;
+  readonly approvalEventId?: string | null;
 }
 
 export interface AvailableMedia {
@@ -233,7 +234,14 @@ export function isAnnotation(value: unknown): value is Annotation {
     member(annotationStatuses, value.status) &&
     nullable(value.reviewReason, string) &&
     isTimestamp(value.createdAt) &&
-    nullable(value.reviewedAt, isTimestamp)
+    nullable(value.reviewedAt, isTimestamp) &&
+    (value.approvalEventId === undefined ||
+      value.approvalEventId === null ||
+      (value.status === "approved" &&
+        isUuid(value.approvalEventId) &&
+        isUuid(value.reviewerId) &&
+        !sameId(value.authorId, value.reviewerId) &&
+        isTimestamp(value.reviewedAt)))
   );
 }
 

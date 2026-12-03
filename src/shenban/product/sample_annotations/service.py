@@ -96,7 +96,7 @@ class SampleAnnotations:
             now = self.access.clock()
             live = source.retention_until > now
             evidence = recognition_evidence(conn, source, scope.service_consent) if live else Evidence()
-            revisions = history(conn, sample_id, scope.org_id) if live else ()
+            revisions = history(conn, source.summary, scope.org_id, recording_id=source.recording_id) if live else ()
             latest = revisions[0] if revisions else None
             visible = tuple(item for item in revisions if item.status != "draft" or str(item.author_id) == actor)
             current = latest if latest in visible else None
@@ -160,7 +160,7 @@ class SampleAnnotations:
             if prior is not None:
                 return prior
 
-            records = history(conn, sample_id, scope.org_id)
+            records = history(conn, source.summary, scope.org_id, recording_id=source.recording_id)
             current = records[0] if records else None
             expected = current.revision if current else None
             if body.expected_revision != expected:
@@ -244,23 +244,36 @@ class SampleAnnotations:
     ) -> AnnotationRevision:
         with transaction(self.access.settings, write=True) as conn:
             binding = conn.execute(
-                "SELECT sample_id,org_id FROM product_sample_annotations WHERE annotation_id=?", (str(annotation_id),)
+                "SELECT sample_id,org_id,child_id,recording_id FROM product_sample_annotations WHERE annotation_id=?",
+                (str(annotation_id),),
             ).fetchone()
             if binding is None:
                 raise missing()
             sample_id = UUID(binding["sample_id"])
             source, scope = self.authority.for_record(conn, session, org, sample_id)
-            if str(scope.org_id) != binding["org_id"]:
+            if (
+                str(scope.org_id) != binding["org_id"]
+                or str(source.summary.child_id) != binding["child_id"]
+                or str(source.recording_id) != binding["recording_id"]
+            ):
                 raise missing()
             actor = scope.identity.user_id
             now = self.access.clock()
             self.require_live(source, now)
+            status = "approved" if body.decision == "approve" else "returned"
             digest = secret_digest(f"annotation.review:{scope.org_id}:{annotation_id}:{body.model_dump_json()}")
             prior = previous_operation(conn, actor, operation, digest, review=True)
             if prior is not None:
+                if (prior.annotation_id, prior.revision, prior.status, prior.reviewer_id) != (
+                    annotation_id,
+                    body.revision,
+                    status,
+                    UUID(actor),
+                ):
+                    raise missing()
                 return prior
 
-            records = history(conn, sample_id, scope.org_id)
+            records = history(conn, source.summary, scope.org_id, recording_id=source.recording_id)
             current = records[0] if records else None
             if current is None or current.annotation_id != annotation_id:
                 raise missing()
@@ -276,7 +289,6 @@ class SampleAnnotations:
                 "(annotation_id,revision,reviewer_id,decision,reason,reviewed_at) VALUES (?,?,?,?,?,?)",
                 (str(annotation_id), body.revision, actor, body.decision, body.reason, now.timestamp()),
             )
-            status = "approved" if body.decision == "approve" else "returned"
             result = current.model_copy(
                 update={
                     "status": status,
@@ -286,7 +298,7 @@ class SampleAnnotations:
                 }
             )
             self.access.identities.current_identity(conn, session, self.access.clock())
-            record_action(
+            event_id = record_action(
                 conn,
                 result,
                 actor=actor,
@@ -296,7 +308,7 @@ class SampleAnnotations:
                 digest=digest,
                 now=now,
             )
-            return result
+            return result.model_copy(update={"approval_event_id": event_id})
 
     @staticmethod
     def require_live(source: SampleRecord, now: datetime) -> None:

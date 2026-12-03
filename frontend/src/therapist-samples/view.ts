@@ -153,6 +153,9 @@ export function annotationText(item: Annotation, userId: string): HTMLElement {
       ),
     );
   }
+  if (item.status === "approved" && item.approvalEventId) {
+    section.append(element("p", `批准事件 ${item.approvalEventId}`, "sample-message"));
+  }
   if (item.reviewReason) {
     section.append(
       element("strong", item.status === "returned" ? "退回理由" : "复核说明"),
