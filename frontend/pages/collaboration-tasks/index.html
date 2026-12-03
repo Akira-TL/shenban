@@ -43,6 +43,7 @@
             <p id="tasks-context" class="plan-caption"></p>
           </div>
           <div class="plan-actions">
+            <a id="tasks-return" class="plan-button" href="/collaboration" hidden>返回</a>
             <a id="tasks-notifications" class="plan-button" href="/collaboration/notifications">
               <i class="ph-duotone ph-bell" aria-hidden="true"></i>协同消息
             </a>
@@ -138,8 +139,9 @@
             </div>
             <label>截止日期<input id="tasks-deadline" type="date" required /></label>
           </div>
-          <label id="tasks-note-field"
-            >事项说明<textarea id="tasks-note" rows="3" maxlength="4000"></textarea>
+          <label id="tasks-note-field">
+            <span id="tasks-note-label">事项说明</span>
+            <textarea id="tasks-note" rows="3" maxlength="4000"></textarea>
           </label>
           <div id="tasks-update-fields" hidden>
             <label>处理状态<select id="tasks-status"></select></label>

@@ -3,19 +3,27 @@ import "@phosphor-icons/web/duotone/style.css";
 import "../../plans/style.css";
 import "../shared.css";
 import "./style.css";
-import { restoreSession } from "../../account/api.ts";
+import { AccountError, restoreSession } from "../../account/api.ts";
 import type { IdentityResponse, Membership } from "../../account/contracts.ts";
 import { isUuid, sameId } from "../../grants/api/primitives.ts";
 import { PlanError } from "../../plans/api.ts";
 import { control, statusText } from "../../plans/navigation.ts";
-import { childrenPath, overviewPath, readAddress } from "../children/routes.ts";
-import { isStatus, readContext, readTasks, statusLabels, tasksPath } from "./api.ts";
-import type { Collaboration, Context, Scope, Status, TaskAddress } from "./api.ts";
+import { childrenPath, overviewPath } from "../children/routes.ts";
+import { isStatus, readContext, readTasks, statusLabels } from "./api.ts";
+import type { Collaboration, Context, Scope, Status } from "./api.ts";
 import { closeEditor, openEditor } from "./editor.ts";
+import {
+  readTaskEntry,
+  tasksPath,
+  therapistReturn,
+  type TaskAddress,
+  type TaskIntent,
+} from "./routes.ts";
 
 const ui = {
   context: control("tasks-context", HTMLParagraphElement),
   account: control("tasks-account", HTMLAnchorElement),
+  returnLink: control("tasks-return", HTMLAnchorElement),
   organizationField: control("tasks-organization-field", HTMLDivElement),
   organization: control("tasks-organization", HTMLSelectElement),
   message: control("tasks-message", HTMLParagraphElement),
@@ -44,16 +52,6 @@ let rows = new Map<string, Collaboration>();
 let expiry: ReturnType<typeof setTimeout> | undefined;
 let typing: ReturnType<typeof setTimeout> | undefined;
 
-function readLocation(): TaskAddress {
-  const address = readAddress(location.search);
-  const all = new URLSearchParams(location.search).getAll("collaborationId");
-  const [id] = all;
-  if (all.length && (all.length !== 1 || !isUuid(id)))
-    throw new PlanError("链接中的事项编号无效。", 422);
-  if (id && !address.orgId) throw new PlanError("请指定事项所在机构。", 422);
-  return { ...address, collaborationId: id?.toLowerCase() };
-}
-
 function memberships(account: IdentityResponse): readonly Membership[] {
   const now = Date.parse(account.meta.serverTime);
   if (account.data.roles.includes("child") || Date.parse(account.meta.sessionExpiresAt) <= now)
@@ -69,7 +67,7 @@ function memberships(account: IdentityResponse): readonly Membership[] {
   );
 }
 
-function setLinks(address: TaskAddress): void {
+function setLinks(address: TaskAddress, intent: TaskIntent | null = null): void {
   for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-back-overview]"))
     link.href = overviewPath(address);
   control("task-nav-children", HTMLAnchorElement).href = childrenPath(address);
@@ -85,12 +83,22 @@ function setLinks(address: TaskAddress): void {
   control("task-nav-batches", HTMLAnchorElement).href = `/collaboration/batches?${extras}`;
   extras.delete("childId");
   control("task-nav-trends", HTMLAnchorElement).href = `/collaboration/trends?${extras}`;
-  ui.account.href = `/account?${new URLSearchParams({ next: tasksPath(address) })}`;
+  ui.account.href = `/account?${new URLSearchParams({ next: tasksPath(address, intent) })}`;
+  const returnPath = therapistReturn(address);
+  ui.returnLink.hidden = returnPath === null;
+  ui.returnLink.href = returnPath ?? "/collaboration";
+  ui.returnLink.textContent =
+    address.from === "therapist-children" ? "返回儿童档案" : "返回康复师工作台";
   const inbox = control("tasks-notifications", HTMLAnchorElement);
   inbox.href = address.orgId
     ? `/collaboration/notifications?${new URLSearchParams({ orgId: address.orgId })}`
     : "/collaboration/notifications";
-  ui.clearChild.href = tasksPath({ ...address, childId: null, collaborationId: null });
+  ui.clearChild.href = tasksPath({
+    ...address,
+    childId: null,
+    collaborationId: null,
+    from: address.from === "therapist-children" ? null : (address.from ?? null),
+  });
   ui.clearChild.hidden = !address.childId;
 }
 
@@ -118,7 +126,10 @@ function inaccessible(error: unknown): void {
 }
 
 function outOfScope(error: unknown): boolean {
-  return error instanceof PlanError && [401, 403, 404].includes(error.status);
+  return (
+    (error instanceof PlanError || error instanceof AccountError) &&
+    [401, 403, 404].includes(error.status)
+  );
 }
 
 function saved(task: Collaboration): void {
@@ -212,6 +223,7 @@ async function loadRows(append: boolean): Promise<void> {
 
 async function initialize(): Promise<void> {
   stop();
+  setLinks({ orgId: null });
   ui.organizationField.hidden = true;
   ui.reload.hidden = true;
   ui.create.hidden = true;
@@ -220,13 +232,8 @@ async function initialize(): Promise<void> {
   boot = controller;
   const { signal } = controller;
   try {
-    const address = readLocation();
-    const intents = new URLSearchParams(location.search).getAll("intent");
-    const create =
-      intents.length === 1 && intents[0] === "new" && !!address.childId && !address.collaborationId;
-    setLinks(address);
-    if (create)
-      ui.account.href = `/account?${new URLSearchParams({ next: location.pathname + location.search })}`;
+    const { address, intent } = readTaskEntry(location.search);
+    setLinks(address, intent);
     const account = await restoreSession(signal);
     signal.throwIfAborted();
     const options = memberships(account);
@@ -259,6 +266,7 @@ async function initialize(): Promise<void> {
     const scope: Scope = { ...address, orgId: picked.orgId, csrf: account.meta.csrfToken };
     const context = await readContext(scope, signal);
     signal.throwIfAborted();
+    if (intent) history.replaceState(history.state, "", tasksPath(scope));
     setLinks(scope);
     active = { scope, context, account };
     ui.context.textContent = context.child
@@ -276,10 +284,10 @@ async function initialize(): Promise<void> {
     void loadRows(false);
     if (scope.collaborationId)
       openEditor(scope, context, scope.collaborationId, saved, inaccessible);
-    else if (create && context.canWrite && context.child) {
-      history.replaceState(history.state, "", tasksPath(scope));
-      openEditor(scope, context, null, saved, inaccessible);
-    }
+    else if (intent && context.canWrite && context.child)
+      openEditor(scope, context, null, saved, inaccessible, intent);
+    else if (intent === "transfer")
+      ui.message.textContent = "当前账号可查看这名儿童的事项。转交需要事项写入权限。";
   } catch (error) {
     if (!signal.aborted) inaccessible(error);
   }

@@ -6,6 +6,8 @@ import "./therapist.css";
 import { restoreSession } from "../account/api.ts";
 import { readArchive, staffOrganizations } from "../collaboration/children/api.ts";
 import { archiveSource, childrenPath } from "../collaboration/children/routes.ts";
+import { readContext as readCollaborationContext } from "../collaboration/tasks/api.ts";
+import { tasksPath } from "../collaboration/tasks/routes.ts";
 import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
 import { PlanError, childDetail, childPage, listChildren } from "./api.ts";
 import type { ChildSummary } from "./contracts.ts";
@@ -42,6 +44,8 @@ const childAssessment = control("therapist-child-assessment", HTMLAnchorElement)
 const samples = control("therapist-samples-link", HTMLAnchorElement);
 const annotations = control("therapist-annotations-link", HTMLAnchorElement);
 const childSamples = control("therapist-child-samples", HTMLAnchorElement);
+const childCollaboration = control("therapist-child-collaboration", HTMLAnchorElement);
+const childTransfer = control("therapist-child-transfer", HTMLAnchorElement);
 const reports = control("therapist-reports", HTMLAnchorElement);
 const overviewReports = control("therapist-overview-reports", HTMLAnchorElement);
 const overviewCollaboration = control("therapist-overview-collaboration", HTMLAnchorElement);
@@ -143,6 +147,10 @@ function clearDetails(text = "选择一名有权查看的儿童。", keepSelecti
   message.textContent = text;
   for (const id of ["therapist-child-name", "therapist-child-id", "therapist-age"])
     control(id, HTMLElement).textContent = "";
+  for (const link of [childCollaboration, childTransfer]) {
+    link.hidden = true;
+    link.removeAttribute("href");
+  }
   renderChildren();
 }
 
@@ -201,6 +209,22 @@ function renderChildren(): void {
   more.hidden = cursor === null;
 }
 
+async function linkChildCollaboration(
+  orgId: string,
+  childId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const permitted = await readCollaborationContext({ orgId, childId }, signal).catch(() => null);
+  if (!permitted || signal.aborted) return;
+  const address = { orgId, childId, from: "therapist-children" } as const;
+  childCollaboration.href = tasksPath(address);
+  childCollaboration.hidden = false;
+  if (permitted.canWrite) {
+    childTransfer.href = tasksPath(address, "transfer");
+    childTransfer.hidden = false;
+  }
+}
+
 async function select(childId: string, linked = false): Promise<void> {
   const current = root;
   if (!current || (!linked && !children.some((child) => child.childId === childId))) return;
@@ -223,6 +247,7 @@ async function select(childId: string, linked = false): Promise<void> {
     links(childId, org.value, child.scopes);
     message.hidden = true;
     details.hidden = false;
+    if (!archiveOnly) void linkChildCollaboration(org.value, child.childId, signal);
   } catch (error) {
     if (childRead === request) {
       clearDetails(statusText(error));

@@ -13,6 +13,7 @@ import {
   statusLabels,
   updateTask,
 } from "./api.ts";
+import type { TaskIntent } from "./routes.ts";
 import type {
   Change,
   Collaboration,
@@ -42,6 +43,7 @@ const ui = {
   ownerNotice: control("tasks-owner-status", HTMLParagraphElement),
   deadline: control("tasks-deadline", HTMLInputElement),
   noteField: control("tasks-note-field", HTMLLabelElement),
+  noteLabel: control("tasks-note-label", HTMLSpanElement),
   note: control("tasks-note", HTMLTextAreaElement),
   updateFields: control("tasks-update-fields", HTMLDivElement),
   status: control("tasks-status", HTMLSelectElement),
@@ -120,8 +122,10 @@ export function openEditor(
   id: string | null,
   saved: (task: Collaboration) => void,
   lost: (error: unknown) => void,
+  intent: TaskIntent | null = null,
 ): void {
-  if (ui.dialog.open) return;
+  const transfer = intent === "transfer";
+  if (ui.dialog.open || (transfer && (id !== null || !context.canWrite || !context.child))) return;
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const opener = document.activeElement;
@@ -145,7 +149,7 @@ export function openEditor(
   ui.moreHistory.hidden = true;
   ui.sync.hidden = true;
   ui.close.disabled = false;
-  ui.heading.textContent = newTask ? "新增协同事项" : "事项详情";
+  ui.heading.textContent = transfer ? "转交协同事项" : newTask ? "新增协同事项" : "事项详情";
   ui.context.textContent = context.name;
   ui.notice.textContent = newTask ? "" : "正在读取事项…";
   ui.titleField.hidden = !newTask;
@@ -153,6 +157,9 @@ export function openEditor(
   ui.childField.hidden = !newTask;
   ui.child.disabled = !newTask || Boolean(context.child);
   ui.noteField.hidden = !newTask;
+  ui.noteLabel.textContent = transfer ? "转交原因" : "事项说明";
+  ui.note.required = transfer;
+  ui.save.textContent = transfer ? "保存转交事项" : "保存事项";
   ui.updateFields.hidden = newTask;
   ui.owner.replaceChildren(new Option("请先选择关联儿童", ""));
   ui.ownerNotice.textContent = "";
@@ -199,12 +206,17 @@ export function openEditor(
     }
   }
 
+  function selectedOwner(): string | null {
+    const value = ui.owner.value;
+    return !ui.owner.disabled && ui.owner.selectedOptions[0]?.disabled === false && isUuid(value)
+      ? value
+      : null;
+  }
+
   function saveState() {
-    const ownerAvailable =
-      isUuid(ui.owner.value) && ui.owner.selectedOptions[0]?.disabled === false;
     const requiresReopen = current?.status === "closed" && ui.status.value !== "open";
     ui.save.disabled =
-      !context.canWrite || busy || conflict || !ownerAvailable || Boolean(requiresReopen);
+      !context.canWrite || busy || conflict || !selectedOwner() || Boolean(requiresReopen);
     ui.close.disabled = busy;
     ui.resultField.hidden = current?.status === "closed";
   }
@@ -229,7 +241,7 @@ export function openEditor(
   }
 
   async function loadOwners(append: boolean, preferred?: string): Promise<void> {
-    const child = current?.childId ?? ui.child.value;
+    const child = current?.childId ?? context.child?.childId ?? ui.child.value;
     const retained = preferred ?? (append ? ui.owner.value : "");
     ownersRequest?.abort();
     const request = new AbortController();
@@ -343,22 +355,24 @@ export function openEditor(
   }
 
   function content(): Create | Update {
-    const ownerId = ui.owner.value;
+    const ownerId = selectedOwner();
     const deadline = ui.deadline.value;
-    if (!isUuid(ownerId)) throw new PlanError("请选择现有可分配成员。", 422);
+    if (!ownerId) throw new PlanError("请选择现有可分配成员。", 422);
     if (!isDay(deadline)) throw new PlanError("请填写截止日期。", 422);
     if (current === null) {
       const title = clean(ui.title.value, 80, "事项标题");
-      const childId = ui.child.value;
+      const childId = context.child?.childId ?? ui.child.value;
       if (!title || !isUuid(childId)) throw new PlanError("请填写事项标题并选择关联儿童。", 422);
       if (deadline < context.today) throw new PlanError("截止日期不能早于机构当地今天。", 422);
+      const note = clean(ui.note.value, 2_000, transfer ? "转交原因" : "事项说明");
+      if (transfer && !note) throw new PlanError("请填写转交原因。", 422);
       return {
         orgId: scope.orgId,
         childId,
         title,
         ownerId,
         deadline,
-        note: clean(ui.note.value, 2_000, "事项说明") || null,
+        note: note || null,
       };
     }
     const status = ui.status.value;

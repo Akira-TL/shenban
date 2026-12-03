@@ -8,7 +8,7 @@ import {
 } from "../../grants/api/primitives.ts";
 import { PlanError, request } from "../../plans/api.ts";
 import { isDay, object } from "../../plans/contracts.ts";
-import type { ChildrenAddress } from "../children/routes.ts";
+import type { TaskAddress } from "./routes.ts";
 
 export type Status = "open" | "in_progress" | "closed";
 export const statusLabels: Record<Status, string> = {
@@ -68,10 +68,6 @@ export interface Change {
   readonly before: State | null;
   readonly after: State;
   readonly changeReason: string | null;
-}
-
-export interface TaskAddress extends ChildrenAddress {
-  readonly collaborationId?: string | null;
 }
 
 export interface Scope extends TaskAddress {
@@ -191,17 +187,6 @@ function params(scope: TaskAddress): URLSearchParams {
 }
 
 const base = "/collaborations";
-
-export function tasksPath(scope: TaskAddress): string {
-  const values = params(scope);
-  if (scope.childId) values.set("childId", scope.childId);
-  if (scope.collaborationId) values.set("collaborationId", scope.collaborationId);
-  if (scope.dates) {
-    values.set("start", scope.dates.start);
-    values.set("end", scope.dates.end);
-  }
-  return values.size ? `/collaboration/tasks?${values}` : "/collaboration/tasks";
-}
 
 export async function readContext(scope: TaskAddress, signal: AbortSignal): Promise<Context> {
   const values = params(scope);

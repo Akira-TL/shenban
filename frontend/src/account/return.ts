@@ -1,4 +1,5 @@
 import { isUuid } from "../children/contracts.ts";
+import { readTaskEntry } from "../collaboration/tasks/routes.ts";
 
 function isCalendarDate(value: string | null): value is string {
   if (!value || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -191,16 +192,29 @@ function collaborationReturn(value: string): string | null {
     return null;
   const keys = [...url.searchParams.keys()];
   if (notifications) {
+    const from = url.searchParams.get("from");
     return !keys.length ||
-      (keys.length === 1 && keys[0] === "orgId" && isUuid(url.searchParams.get("orgId")))
+      (isUuid(url.searchParams.get("orgId")) &&
+        ((from === null && keys.length === 1) || (from === "therapist" && keys.length === 2)))
       ? value
       : null;
   }
+  const start = url.searchParams.get("start");
+  const end = url.searchParams.get("end");
+  if (start !== null || end !== null) {
+    if (!isCalendarDate(start) || !isCalendarDate(end) || start > end) return null;
+  }
+  if (tasks) {
+    try {
+      readTaskEntry(url.search);
+      return value;
+    } catch {
+      return null;
+    }
+  }
   const identifiers = children ? ["orgId", "groupId", "childId"] : ["orgId", "groupId"];
   if (batches) identifiers.push("childId", "batchId");
-  if (tasks) identifiers.push("childId", "collaborationId");
   const options = trends ? ["start", "end", "view"] : ["start", "end"];
-  if (tasks) options.push("intent");
   if (
     new Set(keys).size !== keys.length ||
     keys.some((key) => ![...identifiers, ...options].includes(key))
@@ -211,21 +225,12 @@ function collaborationReturn(value: string): string | null {
   }
   const view = url.searchParams.get("view");
   if (view !== null && !["4w", "3m", "compare"].includes(view)) return null;
-  const intent = url.searchParams.get("intent");
   if (
-    intent !== null &&
-    (intent !== "new" || !keys.includes("childId") || keys.includes("collaborationId"))
-  )
-    return null;
-  if (
-    ["groupId", "childId", "batchId", "collaborationId"].some((key) => keys.includes(key)) &&
+    ["groupId", "childId", "batchId"].some((key) => keys.includes(key)) &&
     !keys.includes("orgId")
   )
     return null;
-  const start = url.searchParams.get("start");
-  const end = url.searchParams.get("end");
-  if (start === null && end === null) return value;
-  return isCalendarDate(start) && isCalendarDate(end) && start <= end ? value : null;
+  return value;
 }
 
 function operationsReturn(value: string): string | null {
