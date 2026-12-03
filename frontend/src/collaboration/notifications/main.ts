@@ -95,11 +95,12 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
   root.classList.add("staff-notices");
   const heading = node("header");
   const back = link("团队协同", "/collaboration/tasks");
+  const account = link("账号", "/account");
   const options = node("select");
   const organization = node("label", "机构");
   organization.append(options);
   const refresh = button("刷新消息", () => reload());
-  heading.append(node("h1", "协同消息"), back, organization, refresh, link("账号", "/account"));
+  heading.append(node("h1", "协同消息"), back, organization, refresh, account);
   const status = node("p");
   status.setAttribute("role", "status");
   const controls = node("div");
@@ -122,13 +123,30 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
   root.replaceChildren(heading, status, controls, list, more, operations);
   let active: ViewState | null = null;
 
+  function workspaceSource(): boolean {
+    const source = new URLSearchParams(location.search).getAll("from");
+    return source.length === 1 && source[0] === "therapist";
+  }
+
+  function backTo(organization?: string): void {
+    const workspace = workspaceSource();
+    back.textContent = workspace ? "返回康复师工作台" : "团队协同";
+    if (workspace) {
+      const query = organization ? `?${new URLSearchParams({ orgId: organization })}` : "";
+      back.href = `/therapist${query}`;
+    } else {
+      back.href = organization ? tasksHref(organization) : "/collaboration/tasks";
+    }
+    account.href = `/account?${new URLSearchParams({ next: location.pathname + location.search })}`;
+  }
+
   function clearContent(): void {
     active = null;
     list.replaceChildren();
     operations.replaceChildren();
     controls.hidden = more.hidden = true;
     options.disabled = true;
-    back.href = "/collaboration/tasks";
+    backTo();
   }
 
   function reset(): void {
@@ -341,7 +359,7 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
         return;
       }
       options.value = member.orgId;
-      back.href = tasksHref(member.orgId);
+      backTo(member.orgId);
       signal = sessionLifetime(session.meta, pageSignal, () => {
         clearContent();
         status.textContent = "当前登录已过期，请重新验证。";
@@ -377,11 +395,9 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
   });
   options.addEventListener("change", () => {
     if (!isUuid(options.value)) return;
-    history.replaceState(
-      history.state,
-      "",
-      location.pathname + "?" + new URLSearchParams({ orgId: options.value }),
-    );
+    const query = new URLSearchParams({ orgId: options.value });
+    if (workspaceSource()) query.set("from", "therapist");
+    history.replaceState(history.state, "", `${location.pathname}?${query}`);
     reload();
   });
   unreadOnly.addEventListener("change", reload);

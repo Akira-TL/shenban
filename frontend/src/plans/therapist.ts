@@ -42,6 +42,8 @@ const annotations = control("therapist-annotations-link", HTMLAnchorElement);
 const childSamples = control("therapist-child-samples", HTMLAnchorElement);
 const reports = control("therapist-reports", HTMLAnchorElement);
 const overviewReports = control("therapist-overview-reports", HTMLAnchorElement);
+const overviewCollaboration = control("therapist-overview-collaboration", HTMLAnchorElement);
+const overviewNotifications = control("therapist-overview-notifications", HTMLAnchorElement);
 
 let root: AbortController | null = null;
 let reading: AbortController | null = null;
@@ -162,6 +164,10 @@ function clear(): void {
   }
   reports.href = overviewReports.href = "/therapist/reports";
   reports.hidden = overviewReports.hidden = true;
+  for (const link of [overviewCollaboration, overviewNotifications]) {
+    link.hidden = true;
+    link.removeAttribute("href");
+  }
   for (const link of [samples, annotations, childSamples]) {
     link.hidden = true;
     link.removeAttribute("href");
@@ -341,6 +347,15 @@ async function load(): Promise<void> {
       control("therapist-count", HTMLElement).textContent = allowed.length
         ? `${allowed.length} 名`
         : "暂无授权儿童";
+      if (active.actions.includes("collaboration.read")) {
+        const query = new URLSearchParams({ orgId: active.orgId, from: "therapist" });
+        overviewCollaboration.href = `/collaboration/tasks?${query}`;
+        overviewCollaboration.hidden = false;
+        if (active.actions.includes("collaboration.write")) {
+          overviewNotifications.href = `/collaboration/notifications?${query}`;
+          overviewNotifications.hidden = false;
+        }
+      }
       overview.hidden = false;
     }
   } catch (error) {
