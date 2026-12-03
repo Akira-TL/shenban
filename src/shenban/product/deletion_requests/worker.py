@@ -6,19 +6,20 @@ from uuid import uuid4
 
 from shenban.product.access import ProductAccess
 from shenban.product.database import connect
-from shenban.product.deletion_requests import adaptations, repository, whole_child
+from shenban.product.deletion_requests import adaptations, repository, voice, whole_child
 from shenban.product.deletion_requests.disposal import erase_expressions
 from shenban.product.deletion_requests.media import dispose_next, disposition, erase_samples
 from shenban.product.deletion_requests.models import DeletionResult, PreviewRequest
-from shenban.product.deletion_requests.proofs import local_disposal
 from shenban.product.errors import ProductError
-from shenban.product.grants.ownership import owner_scope
+from shenban.product.personal_voice import deletion as voice_erasure
 
 
 def process(access: ProductAccess, identifier: str) -> None:
     try:
-        while advance(access, identifier):
-            pass
+        while True:
+            voice.gateway_step(access, identifier)
+            if not advance(access, identifier):
+                break
     except ProductError as error:
         failed(access, identifier, error.code)
     except sqlite3.IntegrityError:
@@ -35,11 +36,7 @@ def advance(access: ProductAccess, identifier: str) -> bool:
         if row is None or row["status"] != "queued":
             return False
         now = access.clock()
-        identity = access.identities.identity(connection, row["actor_id"], now=now)
-        owner = owner_scope(connection, access.settings, identity, row["child_id"], now, include_archived=True)
-        repository.require_request_owner(row, owner)
-        if not local_disposal(access, owner):
-            raise ProductError(503, "SERVICE_UNAVAILABLE", "当前处置环境已变化")
+        voice.require_owner(access, connection, row, now)
         return erase_step(connection, access, row, now)
 
 
@@ -54,6 +51,7 @@ def erase_step(
     identifier = str(row["job_id"])
     scope = PreviewRequest.model_validate_json(row["scope_json"])
     child_id = str(scope.child_id)
+    voice.prepare(connection, access.settings, row, scope, now, restoring=restoring)
     step = (
         adaptations.dispose_next(connection, access.settings, identifier, child_id, now, restoring=restoring)
         if scope.includes_models
@@ -72,13 +70,20 @@ def erase_step(
         )
         return True
 
+    voice_status = voice_erasure.disposition(connection, identifier) if scope.includes_voices else None
+    if voice_status is not None and voice_status.pending_gateway:
+        return False
     connection.execute("UPDATE product_data_deletion_jobs SET status='running' WHERE job_id=?", (identifier,))
     expressions = erase_expressions(connection, identifier, row["invalidated_exports"])
     result = expressions
+    if scope.includes_voice_samples and not scope.includes_models:
+        result = result.model_copy(update={"collection_samples": erase_samples(connection, identifier, child_id, now)})
     if scope.includes_models:
         files = disposition(connection, identifier)
         adapted, versions = adaptations.erase_rows(connection, identifier, child_id)
         samples = erase_samples(connection, identifier, child_id, now)
+        if scope.whole_child:
+            voice_erasure.whole_child_cleanup(connection, child_id)
         erased = whole_child.erase(connection, child_id, identifier, now) if scope.whole_child else 0
         result = DeletionResult(
             expression_records=expressions.expression_records,
@@ -91,6 +96,13 @@ def erase_step(
             profile_versions=versions,
             child_profiles=erased,
         )
+    if voice_status is not None:
+        count = connection.execute(
+            "SELECT count(*) FROM product_data_deletion_voices WHERE job_id=? "
+            "AND json_extract(target_json,'$.voice_version_id') IS NOT NULL",
+            (identifier,),
+        ).fetchone()[0]
+        result = result.model_copy(update={"voice_jobs": voice_status.jobs, "voice_profile_versions": count})
     connection.execute(
         "UPDATE product_data_deletion_jobs SET status='succeeded',revision=revision+1,"
         "result_json=?,updated_at=? WHERE job_id=?",

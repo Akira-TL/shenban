@@ -3,8 +3,8 @@ import sqlite3
 from datetime import datetime
 
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, REPORT_EXPORTS, REPORTS
-from shenban.product.deletion_requests.inventory import TARGETS, plan_versions, target_parameters
-from shenban.product.deletion_requests.models import PreviewRequest
+from shenban.product.deletion_requests.inventory import TARGETS, plan_versions, target_parameters, voice_plan
+from shenban.product.deletion_requests.models import PreviewRequest, VoiceErasurePlan
 from shenban.product.identity.store import secret_digest
 
 FROZEN_TARGETS = """
@@ -36,7 +36,7 @@ ORDER BY 1,2
 """
 
 
-def fingerprint(connection: sqlite3.Connection, scope: PreviewRequest) -> str:
+def fingerprint(connection: sqlite3.Connection, scope: PreviewRequest, voices: VoiceErasurePlan | None = None) -> str:
     cursor = connection.cursor()
     cursor.row_factory = None
     rows = cursor.execute(TARGETS + FROZEN_TARGETS, target_parameters(scope)).fetchall()
@@ -62,6 +62,9 @@ def fingerprint(connection: sqlite3.Connection, scope: PreviewRequest) -> str:
             ("report_export", export_id, revision, None)
             for export_id, revision in REPORT_EXPORTS.versions(connection, child_id)
         )
+    frozen = voices if voices is not None else voice_plan(connection, scope)
+    if frozen.targets or frozen.sample_ids:
+        rows.append(("voice_disposition", frozen.model_dump_json(), None, None))
     return secret_digest(json.dumps(rows))
 
 

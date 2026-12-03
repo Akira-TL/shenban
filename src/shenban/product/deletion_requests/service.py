@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.access import ProductAccess
 from shenban.product.deletion_requests import adaptations, repository, targets, whole_child
-from shenban.product.deletion_requests.inventory import impact_summary
+from shenban.product.deletion_requests.inventory import impact_summary, voice_plan
 from shenban.product.deletion_requests.models import DeletionReceipt, DeletionSubject, SubmitDeletion
 from shenban.product.deletion_requests.proofs import binding, consume, scope_for, verify_scope
 from shenban.product.errors import ProductError
@@ -12,6 +12,7 @@ from shenban.product.expression_sessions.repository import transaction
 from shenban.product.grants.ownership import PRIMARY_CHILDREN, primary_parameters, require_owner
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
+from shenban.product.personal_voice import deletion as voice_erasure
 from shenban.product.recovery.ledger import deletion_transaction, remember
 
 
@@ -63,14 +64,16 @@ def submit(
             return repository.receipt(connection, earlier)
         whole_child.require_open(connection, child_id)
         verify_scope(access, owner, scope)
-        consume(connection, body.guardian_proof_ref, binding(connection, owner, session, scope), now)
+        voices = voice_plan(connection, scope)
+        consume(connection, body.guardian_proof_ref, binding(connection, owner, session, scope, voices), now)
         pending = connection.execute(
             "SELECT 1 FROM product_data_deletion_jobs WHERE child_id=? AND status IN ('queued','running','failed')",
             (child_id,),
         ).fetchone()
         if pending is not None:
             raise ProductError(409, "DELETION_REQUEST_PENDING", "这位儿童已有待处置的删除申请")
-        summary = impact_summary(connection, scope)
+        summary = impact_summary(connection, scope, voices=voices)
+        stored_scope = scope.model_copy(update={"voice_plan": voices}) if scope.includes_voices else scope
         connection.execute(
             "INSERT INTO product_data_deletion_jobs (job_id,child_id,actor_id,identity_provider,identity_subject,"
             "relationship_id,relationship_revision,operation_id,request_digest,scope_json,impact_json,status,revision,"
@@ -85,7 +88,7 @@ def submit(
                 owner.relationship_revision,
                 str(key),
                 fingerprint,
-                scope.model_dump_json(),
+                stored_scope.model_dump_json(),
                 summary.model_dump_json(),
                 now.timestamp(),
                 now.timestamp(),
@@ -93,12 +96,13 @@ def submit(
         )
         models = adaptations.register(connection, scope, job_id) if scope.includes_models else 0
         registered = targets.register(connection, scope, job_id)
+        voice_erasure.register(connection, job_id, scope.child_id, voices.targets, now)
         if scope.whole_child:
             whole_child.register(connection, scope, job_id, now)
-        elif not (registered + models):
+        elif not (registered or models or voices.targets):
             raise ProductError(409, "DELETION_SCOPE_EMPTY", "当前范围内已没有可处置的资料")
         connection.execute("PRAGMA secure_delete=ON")
-        if scope.includes_models:
+        if scope.includes_models or scope.includes_voice_samples:
             targets.restrict_media(connection, job_id, child_id, now)
         if models:
             adaptations.restrict(connection, job_id, child_id, now)

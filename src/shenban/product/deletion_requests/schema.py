@@ -1,6 +1,18 @@
 import sqlite3
 
-SCHEMA = """
+VOICE_DISPOSITIONS = """
+CREATE TABLE IF NOT EXISTS product_data_deletion_voices (
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    voice_job_id TEXT NOT NULL,
+    target_json TEXT NOT NULL,
+    available_at REAL NOT NULL,
+    receipt_json TEXT,
+    PRIMARY KEY(job_id,voice_job_id)
+);
+"""
+
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS product_data_deletion_proofs (
     digest TEXT PRIMARY KEY,
     binding_digest TEXT NOT NULL,
@@ -88,6 +100,8 @@ CREATE TABLE IF NOT EXISTS product_data_deletion_avatars (
 );
 CREATE INDEX IF NOT EXISTS product_data_deletion_avatars_job ON product_data_deletion_avatars(job_id,disposed_at);
 """
+    + VOICE_DISPOSITIONS
+)
 
 ERASURE_GUARD = """
 CREATE TRIGGER product_expression_session_version_no_delete

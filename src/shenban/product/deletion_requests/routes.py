@@ -20,7 +20,7 @@ from shenban.product.deletion_requests.models import (
     VerifiedDeletion,
     VerifyDeletion,
 )
-from shenban.product.deletion_requests.proofs import available_types, verify
+from shenban.product.deletion_requests.proofs import available_types, scope_for, verify
 from shenban.product.deletion_requests.whole_child import is_closed, require_open
 from shenban.product.deletion_requests.worker import maintain
 from shenban.product.errors import ProductError
@@ -79,6 +79,7 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
     @deletion.post("/preview")
     def preview(body: PreviewRequest, request: Request, response: Response) -> ApiReply[DeletionPreview]:
         session = access.write(request)
+        scope = scope_for(body)
         with transaction(access.settings) as connection:
             require_owner(
                 connection,
@@ -90,9 +91,14 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
                 include_archived=True,
             )
             require_open(connection, str(body.child_id))
-            summary = impact_summary(connection, body)
+            summary = impact_summary(connection, scope)
         return ApiReply(
-            data=DeletionPreview(child_id=body.child_id, resource_types=body.resource_types, impact_summary=summary),
+            data=DeletionPreview(
+                child_id=scope.child_id,
+                resource_types=scope.resource_types,
+                impact_summary=summary,
+                voice_version_id=scope.voice_version_id,
+            ),
             meta=response_meta(response, access.clock),
         )
 

@@ -14,6 +14,7 @@ from shenban.product.deletion_requests.models import (
 )
 from shenban.product.errors import ProductError
 from shenban.product.grants.ownership import GrantOwner
+from shenban.product.personal_voice import deletion as voice_erasure
 
 
 def missing() -> ProductError:
@@ -80,6 +81,8 @@ def receipt(connection: sqlite3.Connection, row: sqlite3.Row) -> DeletionReceipt
         media_disposition=disposition(connection, row["job_id"]) if scope.includes_recordings else None,
         model_disposition=adaptations.disposition(connection, row["job_id"]) if scope.includes_models else None,
         child_disposition=whole_child.disposition(connection, row["job_id"]) if scope.whole_child else None,
+        voice_disposition=voice_erasure.disposition(connection, row["job_id"]) if scope.includes_voices else None,
+        voice_version_id=scope.voice_version_id,
         error_code=row["error_code"],
         created_at=datetime.fromtimestamp(row["created_at"], UTC),
         updated_at=datetime.fromtimestamp(row["updated_at"], UTC),
@@ -88,7 +91,10 @@ def receipt(connection: sqlite3.Connection, row: sqlite3.Row) -> DeletionReceipt
 
 
 def audit(connection: sqlite3.Connection, job: DeletionJob, actor_id: str, request_id: str, action: str) -> None:
-    diff = AuditDiff(fields=("resourceTypes", "status", "result"), revision=job.revision).model_dump_json(by_alias=True)
+    fields = ("resourceTypes", "status", "result")
+    if job.voice_disposition is not None:
+        fields += ("voiceDisposition",)
+    diff = AuditDiff(fields=fields, revision=job.revision).model_dump_json(by_alias=True)
     connection.execute(
         "INSERT INTO product_audit_events "
         "(audit_id,actor_id,child_id,resource_type,resource_id,action,diff,purpose,request_id,server_time,result) "

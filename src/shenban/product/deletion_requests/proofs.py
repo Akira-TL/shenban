@@ -3,7 +3,13 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from shenban.product.access import ProductAccess
-from shenban.product.deletion_requests.models import PreviewRequest, ResourceType, VerifiedDeletion, VerifyDeletion
+from shenban.product.deletion_requests.models import (
+    PreviewRequest,
+    ResourceType,
+    VerifiedDeletion,
+    VerifyDeletion,
+    VoiceErasurePlan,
+)
 from shenban.product.deletion_requests.targets import fingerprint
 from shenban.product.deletion_requests.whole_child import require_open
 from shenban.product.errors import ProductError
@@ -26,7 +32,13 @@ class ProofBinding(FrozenModel):
     targets_digest: str
 
 
-def binding(connection: sqlite3.Connection, owner: GrantOwner, session: ActiveSession, scope: PreviewRequest) -> str:
+def binding(
+    connection: sqlite3.Connection,
+    owner: GrantOwner,
+    session: ActiveSession,
+    scope: PreviewRequest,
+    voices: VoiceErasurePlan | None = None,
+) -> str:
     value = ProofBinding(
         provider=owner.identity.identity_provider,
         subject=owner.identity.identity_subject,
@@ -36,14 +48,14 @@ def binding(connection: sqlite3.Connection, owner: GrantOwner, session: ActiveSe
         relationship_revision=owner.relationship_revision,
         data_origin=owner.data_origin,
         scope=scope,
-        targets_digest=fingerprint(connection, scope),
+        targets_digest=fingerprint(connection, scope, voices),
     )
     return secret_digest(value.model_dump_json())
 
 
 def available_types(access: ProductAccess, owner: GrantOwner) -> tuple[ResourceType, ...]:
     return (
-        ("expression_records", "recordings", "recognition_profiles", "child_profile")
+        ("expression_records", "recordings", "recognition_profiles", "voice_profiles", "child_profile")
         if local_disposal(access, owner)
         else ()
     )
@@ -66,7 +78,13 @@ def verify_scope(access: ProductAccess, owner: GrantOwner, scope: PreviewRequest
 
 
 def scope_for(request: PreviewRequest) -> PreviewRequest:
-    return PreviewRequest(child_id=request.child_id, resource_types=tuple(sorted(request.resource_types)))
+    if request.voice_plan is not None:
+        raise ProductError(422, "VALIDATION_FAILED", "声线处置清单由服务端核对并保存")
+    return PreviewRequest(
+        child_id=request.child_id,
+        resource_types=tuple(sorted(request.resource_types)),
+        voice_version_id=request.voice_version_id,
+    )
 
 
 def verify(access: ProductAccess, session: ActiveSession, request: VerifyDeletion) -> VerifiedDeletion:

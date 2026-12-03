@@ -1,7 +1,15 @@
 import sqlite3
+from uuid import UUID
 
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, REPORT_EXPORTS, REPORTS
-from shenban.product.deletion_requests.models import ImpactEntry, ImpactSummary, PendingReview, PreviewRequest
+from shenban.product.deletion_requests.models import (
+    ImpactEntry,
+    ImpactSummary,
+    PendingReview,
+    PreviewRequest,
+    VoiceErasurePlan,
+)
+from shenban.product.personal_voice.deletion import find_targets
 
 TARGETS = """
 WITH requested(child_id, whole_child, raw_audio, expressions, recognition, voice) AS (VALUES(?,?,?,?,?,?)),
@@ -111,8 +119,43 @@ def target_parameters(request: PreviewRequest) -> tuple[str, bool, bool, bool, b
         "recordings" in selected,
         "expression_records" in selected,
         "recognition_profiles" in selected,
-        "voice_profiles" in selected,
+        request.includes_voice_samples,
     )
+
+
+def voice_plan(
+    connection: sqlite3.Connection, request: PreviewRequest, *, job_id: str | None = None
+) -> VoiceErasurePlan:
+    if not request.includes_voices:
+        return VoiceErasurePlan()
+    parameters = target_parameters(request)
+    recordings: frozenset[str] = frozenset()
+    if request.includes_recordings and not request.whole_child:
+        rows = (
+            connection.execute(TARGETS + "SELECT recording_id FROM recordings", parameters)
+            if job_id is None
+            else (
+                connection.execute(
+                    "SELECT recording_id FROM product_data_deletion_recordings WHERE job_id=?", (job_id,)
+                )
+            )
+        )
+        recordings = frozenset(str(row[0]) for row in rows)
+    targets = find_targets(
+        connection,
+        request.child_id,
+        all_voices=request.whole_child or request.includes_voice_samples,
+        version=request.voice_version_id,
+        recordings=recordings,
+    )
+    samples: tuple[UUID, ...] = ()
+    if request.includes_voice_samples and not request.whole_child:
+        rows = connection.execute(
+            TARGETS + "SELECT sample_id FROM samples WHERE purpose='voice_synthesis' ORDER BY sample_id",
+            parameters,
+        )
+        samples = tuple(UUID(row[0]) for row in rows)
+    return VoiceErasurePlan(targets=targets, sample_ids=samples)
 
 
 def plan_versions(connection: sqlite3.Connection, child_id: str) -> tuple[tuple[str, int], ...]:
@@ -130,7 +173,9 @@ def plan_versions(connection: sqlite3.Connection, child_id: str) -> tuple[tuple[
     )
 
 
-def impact_summary(connection: sqlite3.Connection, request: PreviewRequest) -> ImpactSummary:
+def impact_summary(
+    connection: sqlite3.Connection, request: PreviewRequest, *, voices: VoiceErasurePlan | None = None
+) -> ImpactSummary:
     parameters = target_parameters(request)
     child_id, whole_child, raw_audio, expressions, recognition, voice = parameters
     rows = connection.execute(TARGETS + COUNTS, parameters).fetchall()
@@ -158,9 +203,17 @@ def impact_summary(connection: sqlite3.Connection, request: PreviewRequest) -> I
     plans = plan_versions(connection, child_id) if whole_child else ()
     if plans:
         inventory += (ImpactEntry(resource="training_plan_versions", count=len(plans)),)
+    voice_scope = voices if voices is not None else voice_plan(connection, request)
+    if "voice_profiles" in request.resource_types or voice_scope.targets:
+        inventory += (
+            ImpactEntry(resource="voice_model_jobs", count=len(voice_scope.targets)),
+            ImpactEntry(
+                resource="voice_profile_versions", count=sum(item.voice_id is not None for item in voice_scope.targets)
+            ),
+        )
     review: list[PendingReview] = ["retention_policy", "backup_recovery"]
     if any(item.resource in ("recognition_model_references", "adaptation_jobs") and item.count for item in inventory):
         review.append("recognition_model_disposition")
-    if whole_child or voice or any(item.resource == "voice_samples" and item.count for item in inventory):
+    if whole_child or "voice_profiles" in request.resource_types or any(item.contacted for item in voice_scope.targets):
         review.append("voice_model_disposition")
     return ImpactSummary(inventory=inventory, pending_review=tuple(review))

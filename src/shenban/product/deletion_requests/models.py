@@ -1,7 +1,7 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BeforeValidator, Field, StrictInt, field_validator
+from pydantic import AwareDatetime, BeforeValidator, Field, StrictInt, field_validator, model_validator
 
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.identity.models import Credential
@@ -33,6 +33,8 @@ InventoryResource = Literal[
     "active_expression_exports",
     "recognition_samples",
     "voice_samples",
+    "voice_model_jobs",
+    "voice_profile_versions",
     "adaptation_jobs",
     "recognition_model_references",
 ]
@@ -43,9 +45,52 @@ Count = Annotated[StrictInt, Field(ge=0)]
 DeletionReason = Annotated[str, BeforeValidator(normalized_text), Field(min_length=1, max_length=200)]
 
 
+class VoiceErasureAuthority(FrozenModel):
+    approval_ref: str
+    provider: str
+    gateway_url: str
+    disposal_policy_ref: str
+    data_origin: Literal["real", "synthetic"]
+
+
+class VoiceErasureTarget(FrozenModel):
+    voice_job_id: UUID
+    consent_id: UUID
+    voice_id: UUID | None = None
+    voice_version_id: UUID | None = None
+    model_ref: str | None = Field(default=None, repr=False)
+    contacted: bool
+    authority: VoiceErasureAuthority
+
+    @model_validator(mode="after")
+    def version_shape(self) -> Self:
+        if (self.voice_id is None) != (self.voice_version_id is None):
+            raise ValueError("声线标识与版本标识须同时存在")
+        if self.model_ref is not None and not self.contacted:
+            raise ValueError("有外部模型的声线需要执行服务确认")
+        return self
+
+
+class VoiceErasurePlan(FrozenModel):
+    targets: tuple[VoiceErasureTarget, ...] = ()
+    sample_ids: tuple[UUID, ...] = ()
+
+
 class PreviewRequest(FrozenModel):
     child_id: UUID
     resource_types: Annotated[tuple[ResourceType, ...], Field(min_length=1, max_length=5)]
+    voice_version_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
+    voice_plan: VoiceErasurePlan | None = Field(
+        default=None, exclude_if=lambda value: value is None, repr=False, json_schema_extra={"readOnly": True}
+    )
+
+    @property
+    def includes_voices(self) -> bool:
+        return self.includes_recordings or "voice_profiles" in self.resource_types
+
+    @property
+    def includes_voice_samples(self) -> bool:
+        return "voice_profiles" in self.resource_types and self.voice_version_id is None
 
     @property
     def includes_models(self) -> bool:
@@ -58,6 +103,14 @@ class PreviewRequest(FrozenModel):
     @property
     def whole_child(self) -> bool:
         return "child_profile" in self.resource_types
+
+    @model_validator(mode="after")
+    def voice_range(self) -> Self:
+        if self.voice_version_id is not None and self.resource_types != ("voice_profiles",):
+            raise ValueError("指定声线版本须单独提交个人声线处置")
+        if self.voice_plan is not None and not self.includes_voices:
+            raise ValueError("该范围无法登记声线处置清单")
+        return self
 
     @field_validator("resource_types")
     @classmethod
@@ -81,6 +134,7 @@ class DeletionPreview(FrozenModel):
     child_id: UUID
     resource_types: tuple[ResourceType, ...]
     impact_summary: ImpactSummary
+    voice_version_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class VerifyDeletion(PreviewRequest):
@@ -119,6 +173,8 @@ class DeletionResult(FrozenModel):
     adaptation_jobs: Count = 0
     profile_versions: Count = 0
     child_profiles: Count = 0
+    voice_jobs: Count = Field(default=0, exclude_if=lambda value: value == 0)
+    voice_profile_versions: Count = Field(default=0, exclude_if=lambda value: value == 0)
 
 
 class ChildDisposition(FrozenModel):
@@ -140,6 +196,14 @@ class ModelDisposition(FrozenModel):
     profiles: Count
 
 
+class VoiceDisposition(FrozenModel):
+    jobs: Count
+    local_dispositions: Count
+    confirmed_cancellations: Count
+    confirmed_model_revocations: Count
+    pending_gateway: Count
+
+
 class DeletionJob(FrozenModel):
     job_id: UUID
     child_id: UUID
@@ -152,6 +216,8 @@ class DeletionJob(FrozenModel):
     media_disposition: MediaDisposition | None = None
     model_disposition: ModelDisposition | None = None
     child_disposition: ChildDisposition | None = None
+    voice_disposition: VoiceDisposition | None = Field(default=None, exclude_if=lambda value: value is None)
+    voice_version_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
     error_code: str | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
