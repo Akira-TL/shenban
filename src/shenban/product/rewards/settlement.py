@@ -11,8 +11,14 @@ from shenban.product.rewards.store import Posting, Totals, outbox, owned_items, 
 
 COMPLETIONS = """
 FROM product_training_completions c
-JOIN product_outbox e ON e.event_id=c.completion_event_id AND e.event_type='training.completed'
-  AND e.child_id=c.child_id AND e.resource_id=c.training_session_id
+JOIN product_outbox e ON e.event_id=c.completion_event_id AND e.child_id=c.child_id AND (
+    (e.event_type='training.completed' AND e.resource_id=c.training_session_id)
+    OR (e.event_type='task.completed' AND e.resource_id=c.task_instance_id AND EXISTS (
+        SELECT 1 FROM product_training_task_instances t
+        WHERE t.task_instance_id=c.task_instance_id AND t.child_id=c.child_id AND t.status='completed'
+          AND t.completion_event_id=c.completion_event_id AND t.revision=e.resource_version
+    ))
+)
 JOIN product_training_sessions s ON s.training_session_id=c.training_session_id
   AND s.child_id=c.child_id AND s.status='completed'
 WHERE c.child_id=? AND c.ended_at>=? AND c.ended_at<=?

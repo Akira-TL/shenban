@@ -175,10 +175,11 @@ class RecordedCompletionTests(RecordedCompletionCase):
         event_id = receipt["completionEventId"]
         with connect(self.settings) as conn:
             events = conn.execute(
-                "SELECT event_id FROM product_outbox WHERE event_type='training.completed' AND child_id=?",
+                "SELECT event_id,event_type,resource_id,resource_version FROM product_outbox "
+                "WHERE event_type IN ('training.completed','task.completed') AND child_id=?",
                 (child.child.child_id,),
             ).fetchall()
-            self.assertEqual(events, [(event_id,)])
+            self.assertEqual(events, [(event_id, "task.completed", task, done["revision"])])
         self.verify_withdrawal_preserves_completion(child, equal_time, path, done, before)
         self.verify_erasure_removes_completion(event_id)
 

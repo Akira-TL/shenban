@@ -56,15 +56,17 @@ def save_completion(
     )
     if changed.rowcount != 1:
         raise ProductError(409, "REVISION_CONFLICT", "训练会话已经变化，请重新读取")
+    event_type, resource_id, resource_version = "training.completed", training_id, revision + 1
     if task_id is not None:
         task = conn.execute(
             "UPDATE product_training_task_instances SET status='completed',completion_event_id=?,"
             "revision=revision+1,updated_at=MAX(updated_at,?) WHERE task_instance_id=? AND child_id=? "
-            "AND status='in_progress' AND completion_event_id IS NULL",
+            "AND status='in_progress' AND completion_event_id IS NULL RETURNING revision",
             (event_id, now.timestamp(), task_id, child_id),
-        )
-        if task.rowcount != 1:
+        ).fetchone()
+        if task is None:
             raise ProductError(409, "STATE_TRANSITION_INVALID", "当前计划任务的完成状态已变化")
+        event_type, resource_id, resource_version = "task.completed", task_id, task["revision"]
     payload = receipt.model_dump_json(by_alias=True)
     conn.execute(
         "INSERT INTO product_training_completions "
@@ -75,8 +77,8 @@ def save_completion(
     conn.execute(
         "INSERT INTO product_outbox "
         "(event_id,event_type,resource_id,child_id,resource_version,occurred_at,payload_json) "
-        "VALUES (?,'training.completed',?,?,?,?,?)",
-        (event_id, training_id, child_id, revision + 1, ended_at, payload),
+        "VALUES (?,?,?,?,?,?,?)",
+        (event_id, event_type, resource_id, child_id, resource_version, ended_at, payload),
     )
 
 
