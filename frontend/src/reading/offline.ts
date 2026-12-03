@@ -1,5 +1,6 @@
 import { remainingOfflineTime } from "../child-context/offline-access.ts";
 import type { AccessClock } from "../child-context/offline-access.ts";
+import { fetchOfflineIllustration } from "../child-context/offline-illustration.ts";
 import type { Asset, BookDetail, Progress } from "./api/types.ts";
 import type { Pending, Route } from "./flow.ts";
 import { path } from "./flow.ts";
@@ -27,7 +28,6 @@ interface CachedBook {
 }
 
 const maxCachedImages = 8;
-const maxImageBytes = 2 * 1024 * 1024;
 
 export class OfflineReading {
   private current: CachedBook | null = null;
@@ -96,33 +96,17 @@ export class OfflineReading {
     entry.revision = progress.revision;
     entry.savedIndex = progress.pageIndex;
     entry.index = progress.pageIndex;
-    if (
-      !navigator.onLine ||
-      asset.byteSize > maxImageBytes ||
-      entry.urls.has(asset.assetId) ||
-      entry.loading.has(asset.assetId)
-    )
+    if (!navigator.onLine || entry.urls.has(asset.assetId) || entry.loading.has(asset.assetId))
       return;
     entry.loading.add(asset.assetId);
     try {
-      const response = await fetch(asset.url, {
-        mode: "same-origin",
-        credentials: "same-origin",
-        redirect: "error",
-        cache: "no-store",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-      });
-      if (
-        [401, 403, 410].includes(response.status) &&
-        this.live(scope, progress.bookVersionId) === entry
-      ) {
+      const { status, blob } = await fetchOfflineIllustration(asset, signal);
+      if (signal.aborted || this.live(scope, progress.bookVersionId) !== entry) return;
+      if ([401, 403, 410].includes(status)) {
         this.clear();
         this.expired();
       }
-      if (response.status !== 200 || response.headers.get("Content-Type") !== asset.mime) return;
-      const blob = await response.blob();
-      if (signal.aborted || this.live(scope, progress.bookVersionId) !== entry) return;
-      if (blob.size !== asset.byteSize) return;
+      if (!blob) return;
       if (entry.urls.size >= maxCachedImages) {
         const first = entry.urls.keys().next().value;
         if (first !== undefined) {
