@@ -190,27 +190,21 @@ class DeviceRecordings:
             RecordingContract,
             self.access.clock(),
         )
-        now = self.access.clock()
-        freshness = timedelta(seconds=self.adapter.require_policy(now).telemetry_max_age_seconds)
-        if (
-            not reply.matches(target)
-            or (reply.binding_revision, reply.device_revision, reply.firmware_version_id)
-            != (
-                target.binding_revision,
-                target.expected_device_revision,
-                telemetry.firmware_version_id,
-            )
-            or not now - freshness < reply.observed_at <= now
+        if not reply.matches(target) or (reply.binding_revision, reply.device_revision, reply.firmware_version_id) != (
+            target.binding_revision,
+            target.expected_device_revision,
+            telemetry.firmware_version_id,
         ):
             raise unsupported()
         return observed, reply
 
-    @staticmethod
-    def match_record(conn_record: BindingRecord, probed: BindingRecord, contract: RecordingContract) -> None:
-        telemetry = conn_record.telemetry
+    def match_record(
+        self, current: BindingRecord, probed: BindingRecord, contract: RecordingContract, now: datetime
+    ) -> None:
+        telemetry = current.telemetry
         if (
-            conn_record.view != probed.view
-            or conn_record.adapter_ref != probed.adapter_ref
+            current.view != probed.view
+            or current.adapter_ref != probed.adapter_ref
             or telemetry is None
             or (telemetry.device_revision, telemetry.firmware_version_id)
             != (
@@ -218,13 +212,18 @@ class DeviceRecordings:
                 contract.firmware_version_id,
             )
         ):
-            raise conflict(conn_record.view.revision)
+            raise conflict(current.view.revision)
+        if self.adapter.live(telemetry, now) != "connected":
+            raise ProductError(409, "DEVICE_NOT_CONNECTED", "当前设备连接已变化，请重新核对")
+        limit = timedelta(seconds=self.adapter.require_policy(now).telemetry_max_age_seconds)
+        if not now - limit < contract.observed_at <= now:
+            raise unsupported()
 
     def capability(self, session: ActiveSession, binding: UUID) -> CaptureCapability:
         observed, contract = self.probe(session, binding)
         with transaction(self.access.settings) as conn:
             current = self.local_binding(conn, session, binding, starting=True)
-            self.match_record(current, observed, contract)
+            self.match_record(current, observed, contract, self.access.clock())
             allowed = self.permissions(conn, session, current.view.child_id)
             return CaptureCapability(
                 child_id=current.view.child_id,
@@ -274,9 +273,9 @@ class DeviceRecordings:
             previous = self.replay_reservation(conn, session, binding, body)
             if previous is not None:
                 return previous
-            now = self.access.clock()
             record = self.local_binding(conn, session, binding, starting=True)
-            self.match_record(record, observed, contract)
+            now = self.access.clock()
+            self.match_record(record, observed, contract, now)
             if (body.expected_binding_revision, body.expected_device_revision) != (
                 record.view.revision,
                 contract.device_revision,

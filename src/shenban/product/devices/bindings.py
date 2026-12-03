@@ -70,16 +70,14 @@ class DeviceBindings:
                 record.view.protocol_version,
             ):
                 raise unavailable()
-            live = self.adapter.live(reply.telemetry, self.access.clock())
-            if live == "unknown":
-                return record, "unknown"
         except ProductError:
             return record, "unknown"
         with transaction(self.access.settings, write=True) as conn:
             current, current_scope = self.authority.for_binding(conn, session, binding_id)
             if (
                 current_scope != scope
-                or current.view.revision != record.view.revision
+                or current.view != record.view
+                or current.adapter_ref != record.adapter_ref
                 or binding_claimed(conn, record.view.device_id)
             ):
                 return current, "unknown"
@@ -87,6 +85,12 @@ class DeviceBindings:
             if last is not None and (
                 last.observed_at > reply.telemetry.observed_at or last.device_revision > reply.telemetry.device_revision
             ):
+                return current, "unknown"
+            try:
+                live = self.adapter.live(reply.telemetry, self.access.clock())
+            except ProductError:
+                return current, "unknown"
+            if live == "unknown":
                 return current, "unknown"
             saved = replace(current, telemetry=reply.telemetry)
             save_binding(conn, saved, current)
@@ -98,8 +102,21 @@ class DeviceBindings:
             current, _ = self.authority.for_binding(conn, session, binding_id)
             operation = in_progress(conn, binding_id)
             latest = latest_action(conn, binding_id)
-            if current.view != observed.view or binding_claimed(conn, current.view.device_id):
-                connection = "unknown" if current.view.status != "unbound" else "disconnected"
+            if current.view.status == "unbound":
+                connection = "disconnected"
+            elif (
+                connection == "unknown"
+                or current.view != observed.view
+                or current.adapter_ref != observed.adapter_ref
+                or current.telemetry is None
+                or binding_claimed(conn, current.view.device_id)
+            ):
+                connection = "unknown"
+            else:
+                try:
+                    connection = self.adapter.live(current.telemetry, self.access.clock())
+                except ProductError:
+                    connection = "unknown"
         choices = self._firmware_choices(current, connection) if operation is None else ()
         return BindingStatus(
             binding=current.view,

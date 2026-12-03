@@ -21,6 +21,7 @@
 复用 `SHENBAN_DEVICE_ADAPTER_URL`、`SHENBAN_DEVICE_ADAPTER_TOKEN`、`SHENBAN_DEVICE_RECEIPT_KEY` 和 `SHENBAN_DEVICE_POLICY_PATH`。外层签名沿用 `DeviceAdapter.call` 的挑战值、操作和请求载荷绑定。采音消息的 `mediaVersion` 为 `shenban-device-recording-v1`。
 
 - `media/recording/capabilities` 回显真实绑定、设备、协议、绑定修订、设备修订和固件，提供有时效的观察时间，并声明硬件截止时间、断连停录、媒体互斥、指令顺序及仅按请求上传。可同时提供 `audioMime=audio/wav` 和有上限的 `maxChunkBytes`。
+- 服务端在返回采音能力或保存预留前，重新核对当前绑定的签名遥测和采音能力回执时效。期间收到断连回执，或任一观察超过批准的时限时，须重新核对设备，才能启录。
 - `media/recording/start` 和 `media/recording/stop` 使用同一 `captureId`，分别采用序号 1、2 和稳定指令标识。适配器须以指令标识去重，在处理停录后阻断迟到的开始请求。运行时还须阻止该设备与播报或固件操作同时占用媒体。开始命令携带接受截止时间、硬件停止期限和音频留存上限。
 - `media/recording/status` 按原指令读取签名结果。确认采音或停录须提供确切 `receiptId`、真实观察时间和 `physicalReceipt=true`。停录回执须来自对该录音的物理状态核对，并绑定原设备、协议、绑定修订、采音标识和指令序号。适配器须保留原指令的可核对状态。普通接收确认、离线状态和计时到期只提供待核对状态，该绑定须核对原录音后才能开始新采音。
 - `media/recording/chunk` 在用户明确提交后，按停录回执、录音摘要和有界偏移返回签名片段。服务端逐片重验当前用途与收件绑定，核对完整字节数、摘要和标准单声道 16 kHz、16 位 PCM WAV。浏览器随后使用现有录音预留、上传、处理和任务查询接口。
