@@ -11,6 +11,7 @@ import type {
 import { accessDenied, PracticeError, practiceError } from "../../practice/api/transport.ts";
 import type { ChildBinding } from "../../practice/api/transport.ts";
 import { PracticeClock } from "../../practice/clock.ts";
+import { PracticeDeadline } from "../../practice/deadline.ts";
 import { RecordingFlow } from "../../recording-upload/flow.ts";
 import type { BookDetail } from "../api/types.ts";
 import { FollowAlongPractice, saveFollowAlong } from "./practice.ts";
@@ -56,6 +57,7 @@ interface PageState {
 
 const micPhases = ["checking", "ready", "starting", "recording", "encoding"];
 const startPhases = ["closed", "unavailable", "failed", "cancelled", "interrupted"];
+const limitMessage = "已到监护人设置的跟读时限，可以继续阅读本页。";
 
 class BookFollowAlong implements FollowAlongPanel {
   private readonly lifetime = new AbortController();
@@ -66,6 +68,8 @@ class BookFollowAlong implements FollowAlongPanel {
   private readonly pages = new Map<string, PageState>();
   private page: PageState | null = null;
   private expiry: ReturnType<typeof setTimeout> | undefined;
+  private stopLimitWatch: (() => void) | undefined;
+  private limit: PracticeDeadline | null = null;
   private accessMessage = "";
   private playbackBlocked = false;
 
@@ -148,6 +152,9 @@ class BookFollowAlong implements FollowAlongPanel {
 
   private clear(): void {
     clearTimeout(this.expiry);
+    this.stopLimitWatch?.();
+    this.stopLimitWatch = undefined;
+    this.limit = null;
     for (const page of this.pages.values()) {
       this.deactivate(page);
       this.dropClip(page);
@@ -223,6 +230,34 @@ class BookFollowAlong implements FollowAlongPanel {
     return child;
   }
 
+  private stopAtLimit(): void {
+    const page = this.page;
+    if (page && !page.clip?.approved && !page.pending) {
+      this.deactivate(page);
+      page.message = limitMessage;
+    }
+    this.render();
+  }
+
+  private applyLimit(
+    training: TrainingSession,
+    serverTime: string | null,
+    requestedAt: number,
+  ): void {
+    this.stopLimitWatch?.();
+    this.stopLimitWatch = undefined;
+    const limit = training.practiceDeadlineAt
+      ? new PracticeDeadline(training.practiceDeadlineAt, serverTime, requestedAt)
+      : null;
+    this.limit = limit;
+    if (!limit) return;
+    if (limit.reached)
+      throw new PracticeError(serverTime ? limitMessage : "暂时无法核对本次跟读时限。", 409);
+    this.stopLimitWatch = limit.watch(this.lifetime.signal, this.view.element, () =>
+      this.stopAtLimit(),
+    );
+  }
+
   private async run(page: PageState, work: (signal: AbortSignal) => Promise<void>): Promise<void> {
     if (!this.live(page) || page.request) return;
     const request = new AbortController();
@@ -283,9 +318,17 @@ class BookFollowAlong implements FollowAlongPanel {
       const { meta } = await this.authorize(signal);
       if (!this.live(page) || page.capture !== capture) return;
       page.verified = true;
+      const requestedAt = performance.now();
       const { data, serverTime, observedAt } = await this.practice.open(meta.csrfToken, signal);
       signal.throwIfAborted();
       if (!this.live(page) || page.capture !== capture) return;
+      this.applyLimit(data, serverTime, requestedAt);
+      if (signal.aborted || page.capture !== capture) return;
+      const limit = this.limit;
+      const microphone =
+        limit?.capture(() => {
+          if (this.limit === limit) this.stopAtLimit();
+        }, capture) ?? capture;
       const binding: AttemptBinding = {
         trainingSessionId: data.trainingSessionId,
         itemId: page.itemId,
@@ -295,9 +338,9 @@ class BookFollowAlong implements FollowAlongPanel {
         () => (this.accessMessage || this.lifetime.signal.aborted ? null : this.child.childId),
         () => this.captureChanged(page, flow),
         {
-          prepare: () => capture.prepare(),
-          start: (options) => capture.start(options),
-          finish: () => capture.finish(),
+          prepare: () => microphone.prepare(),
+          start: (options) => microphone.start(options),
+          finish: () => microphone.finish(),
           cancel: () => {
             if (page.capture !== capture) capture.cancel();
           },
@@ -466,9 +509,12 @@ class BookFollowAlong implements FollowAlongPanel {
       this.view.show({ ...state, message: page.message || state.message });
     } else {
       const receipt = page.receipt;
+      const reached = this.limit?.reached === true;
       this.view.show({
-        message: page.message || (receipt ? `本页跟读${attemptLabels[receipt.status]}。` : ""),
-        primary: ["start", receipt ? "再录一遍" : "开始跟读录音"],
+        message:
+          page.message ||
+          (reached ? limitMessage : receipt ? `本页跟读${attemptLabels[receipt.status]}。` : ""),
+        primary: ["start", reached ? "重新核对跟读时限" : receipt ? "再录一遍" : "开始跟读录音"],
       });
     }
     const blocked = this.blocksPlayback;
