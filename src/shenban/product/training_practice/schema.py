@@ -43,6 +43,11 @@ CREATE TABLE IF NOT EXISTS product_training_attempts (
     created_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS product_training_attempts_session ON product_training_attempts(training_session_id);
+CREATE TABLE IF NOT EXISTS product_training_limits (
+    child_id TEXT PRIMARY KEY REFERENCES product_children(child_id) ON DELETE CASCADE,
+    max_minutes INTEGER CHECK(max_minutes IS NULL OR max_minutes BETWEEN 1 AND 60),
+    revision INTEGER NOT NULL CHECK(revision>=1)
+);
 """
 
 
@@ -52,3 +57,8 @@ def erase_child_training(conn: sqlite3.Connection, child: str) -> None:
     ).fetchone()
     if exists is not None:
         conn.execute("DELETE FROM main.product_training_sessions WHERE child_id=?", (child,))
+    limit_table = conn.execute(
+        "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_training_limits'"
+    ).fetchone()
+    if limit_table is not None:
+        conn.execute("DELETE FROM main.product_training_limits WHERE child_id=?", (child,))

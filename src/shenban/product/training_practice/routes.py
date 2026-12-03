@@ -8,6 +8,7 @@ from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.responses import ApiReply, response_meta
 from shenban.product.training_practice.attempts import TrainingAttempts
+from shenban.product.training_practice.limit_routes import mount_training_limits
 from shenban.product.training_practice.models import (
     ScenarioSession,
     StartSession,
@@ -24,6 +25,7 @@ OperationKey = Annotated[UUID, Header(alias="Idempotency-Key")]
 def mount_training_practice(router: APIRouter, access: ProductAccess) -> None:
     with connect(access.settings) as conn:
         conn.executescript(SCHEMA)
+    mount_training_limits(router, access)
     service = TrainingSessions(access)
     attempts = TrainingAttempts(access, service.catalog)
 
