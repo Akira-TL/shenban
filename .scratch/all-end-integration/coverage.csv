@@ -151,7 +151,7 @@
 接口,API-63,,"POST /reports/{reportId}/sign；version,expectedRevision,snapshotHash；ReportVersion+notificationEventId；approved才可签；签发资格和独立复核校验；不可变快照；T07 H06",46,隔离流程实际签发并同事务生成通知事件，已验证无复核、错误哈希、资格变化拒绝以及原请求重试。正式签发资格和用途待验,docs/product/assessment-reports.md
 接口,API-64,,"GET/POST /children/{childId}/observations；POST date,text；GET start?,end?,cursor?；FamilyObservation[]或201 FamilyObservation；日期和内容校验，监护人不能修改专业结论；H06",39,已实测家庭日期、独立记录、本人修订、操作回执、分页、越权及必要授权撤销；正式共同监护按65号,docs/product/family-observations.md
 接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,已接入实际批次预览、提交以及逐人实际排程；真实目标权限与联测待验,docs/product/collaboration.md
-接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,实际批次历史及逐人回执已接入。当前有权对象的失败事件匹配批次和原操作后返回标识，跨机构和运行联动待验。,docs/product/collaboration.md
+接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,实际批次历史及逐人回执已接入。按当前权限、原操作和既有发布版本核对失败事件与撤回回执。此次语法检查，跨机构和运行联动待验。,docs/product/collaboration.md
 接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,已接入失败项专属重试及确切版本撤回；部分失败和实际调度待验,docs/product/collaboration.md
 接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,总览、单儿童进度和机构趋势共用实际授权、排程及统计口径；完整联测待验,docs/product/collaboration.md
 接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,已接入实际事项查询创建及可分配核验并产生收件事件；真实角色及联测待验,docs/product/collaboration.md
@@ -644,7 +644,7 @@
 模块,CO-K03-02,K03,预计负担；每周预计训练时长；按每项 days × minutes 展示，单位分钟／周；不是已完成训练时长。,48,未实现或未验收,
 模块,CO-K03-03,K03,批量分发；预览并批量分发；默认勾选全部儿童；至少选择一位。复制任务快照到选中儿童，逐人版本号 +1，状态设为本机已发布。,48,未实现或未验收,
 模块,CO-K03-04,K03,批次结果；批次 ID、对象、状态；保存一份最新 batch，显示本机成功；没有远程回执、部分失败或批次历史界面。,48,按实际回执展示批次历史、逐人状态及失败事件编号。接口按当前权限核对失败项及实际批次事件。仅做语法检查，部分失败和重放待联测。,docs/product/collaboration.md、frontend/src/collaboration/batches/view.ts
-模块,CO-K03-05,K03,撤回未来任务；确认弹窗；仅将当前 batch.results 状态改为未来安排已撤回；不修改已有 plans 状态或完成记录。没有批次时不会产生有效撤回。,48,精确版本撤回及失败回执接口已实测。K03批次选取与逐人执行尚待联动,docs/product/training-plans.md
+模块,CO-K03-05,K03,撤回未来任务；确认弹窗；仅将当前 batch.results 状态改为未来安排已撤回；不修改已有 plans 状态或完成记录。没有批次时不会产生有效撤回。,48,单计划精确版本撤回已有接口实测。K03 只显示与原操作和对应版本匹配的逐人撤回结果，此次语法检查，批次跨端联动待验。,docs/product/training-plans.md；docs/product/collaboration.md
 页面,REQ-K04,K04,趋势分析,49,实际机构周期对照和受控汇总导出已接入；正式留存、能力分项及联测待验,docs/product/collaboration.md
 模块,CO-K04-01,K04,周期切换；近4周、近3个月、同长周期对比；切换 tab 并重绘示例图；当前曲线仍展示第1至第6周，没有真实时间序列查询。,49,未实现或未验收,
 模块,CO-K04-02,K04,能力趋势；发音清晰度、词语表达、句子表达；点击数据点弹出示例分值；能力评分不等于训练完成率，不作为诊断或疗效保证。,49,未实现或未验收,

@@ -199,9 +199,17 @@ function isWithdrawal(value: unknown): value is Withdrawal {
     isTimestamp(value.effectiveAt) &&
     text(value.reason) &&
     (value.status === "queued" || value.status === "succeeded" || value.status === "failed") &&
-    nullable(value.withdrawnCount, isRevision)
+    (value.status === "succeeded"
+      ? isRevision(value.withdrawnCount)
+      : value.withdrawnCount === null)
   );
 }
+
+const withdrawalStatuses = {
+  queued: "withdrawing",
+  succeeded: "withdrawn",
+  failed: "withdrawal_failed",
+} as const;
 
 const statuses: ReadonlySet<unknown> = new Set<ResultState>([
   "pending",
@@ -229,9 +237,16 @@ function isResult(value: unknown): value is Result {
         (value.status === "failed" || value.status === "withdrawal_failed"))) &&
     nullable(value.planVersionId, isUuid) &&
     nullable(value.publication, isPublication) &&
+    (value.publication === null ||
+      (value.planVersionId !== null &&
+        sameId(value.planVersionId, value.publication.planVersionId))) &&
     nullable(value.withdrawal, isWithdrawal) &&
     (value.withdrawal === null ||
-      (value.childId !== null && sameId(value.childId, value.withdrawal.childId)))
+      (value.childId !== null &&
+        value.planVersionId !== null &&
+        sameId(value.childId, value.withdrawal.childId) &&
+        sameId(value.planVersionId, value.withdrawal.planVersionId) &&
+        value.status === withdrawalStatuses[value.withdrawal.status]))
   );
 }
 

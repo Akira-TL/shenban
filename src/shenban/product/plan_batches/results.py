@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from sqlite3 import Connection, Row
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
@@ -21,9 +21,26 @@ def withdrawal_receipt(conn: Connection, row: Row) -> WithdrawalResult | None:
         if error.status == 404:
             return None
         raise
-    if found["child_id"] != row["child_id"]:
-        raise ValueError("撤回回执的儿童与批次对象不一致")
-    return result(found)
+    child_id = row["child_id"]
+    operation_key = uuid5(UUID(row["operation_id"]), child_id)
+    if (found["child_id"], found["operation_id"]) != (child_id, str(operation_key)):
+        return None
+    published = conn.execute(
+        "SELECT a.publication_json FROM product_plan_batch_attempts a "
+        "JOIN product_plan_batch_operations o USING(operation_id) "
+        "WHERE o.batch_id=? AND o.actor_id=? AND a.child_id=? AND a.item_id=? "
+        "AND o.sequence<? AND o.kind IN ('publish','retry') AND a.state='published' "
+        "ORDER BY o.sequence DESC LIMIT 1",
+        (row["batch_id"], found["actor_id"], child_id, row["item_id"], row["sequence"]),
+    ).fetchone()
+    if published is None or published[0] is None:
+        return None
+    try:
+        version = PublicationReceipt.model_validate_json(published[0]).plan_version_id
+        receipt = result(found)
+    except ValueError:
+        return None
+    return receipt if receipt.plan_version_id == version else None
 
 
 def attempt(conn: Connection, row: Row, nickname: str | None) -> Attempt:
@@ -51,6 +68,7 @@ def attempt(conn: Connection, row: Row, nickname: str | None) -> Attempt:
     failure_event_id = None
     if nickname is not None and state in ("failed", "withdrawal_failed"):
         failure_event_id = store.recorded_failure_event(conn, row, error)
+    receipt = removal or publication
     return Attempt(
         item_id=row["item_id"],
         child_id=row["child_id"] if nickname is not None else None,
@@ -58,7 +76,7 @@ def attempt(conn: Connection, row: Row, nickname: str | None) -> Attempt:
         status=state,
         error_code=error,
         failure_event_id=failure_event_id,
-        plan_version_id=publication.plan_version_id if nickname is not None and publication else None,
+        plan_version_id=receipt.plan_version_id if nickname is not None and receipt else None,
         publication=publication if nickname is not None else None,
         withdrawal=removal if nickname is not None else None,
     )
@@ -123,7 +141,7 @@ def detail(conn: Connection, session: ActiveSession, row: Row, permissions: Batc
             value.model_copy(
                 update={
                     "publication": publication,
-                    "plan_version_id": publication.plan_version_id if publication else None,
+                    "plan_version_id": value.plan_version_id or (publication.plan_version_id if publication else None),
                 }
             )
         )
