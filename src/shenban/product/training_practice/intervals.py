@@ -9,10 +9,10 @@ def training_limit_reached() -> ProductError:
 
 
 def enforce_deadline(
-    intervals: tuple[ActiveInterval, ...], started_at: float, now: datetime, deadline: datetime, *, recorded: bool
+    intervals: tuple[ActiveInterval, ...], started_at: float, now: datetime, deadline: datetime, *, audio: bool
 ) -> None:
     limit_ms = round((deadline.timestamp() - started_at) * 1000)
-    if any(interval.end_ms > limit_ms for interval in intervals) or (now >= deadline and not (intervals and recorded)):
+    if any(interval.end_ms > limit_ms for interval in intervals) or (now >= deadline and not (intervals and audio)):
         raise training_limit_reached()
 
 

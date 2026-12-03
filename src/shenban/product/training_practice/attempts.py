@@ -107,6 +107,8 @@ class TrainingAttempts:
         target: ExerciseTarget,
         body: SubmitAttempt,
         now: datetime,
+        *,
+        reserved_before: datetime | None = None,
     ) -> tuple[AttemptStatus, tuple[str, ...]]:
         if body.action == "skip":
             if isinstance(target.item, ScenarioStep) and not target.item.allow_skip:
@@ -116,10 +118,21 @@ class TrainingAttempts:
             training_session_id=training_id, item_id=body.item_id, attempt_id=body.attempt_id
         )
         if body.recording_id is not None:
-            require_practice_recording(conn, self.media, session, target.child, body.recording_id, reference, now)
+            require_practice_recording(
+                conn,
+                self.media,
+                session,
+                target.child,
+                body.recording_id,
+                reference,
+                now,
+                reserved_before=reserved_before,
+            )
             return "unscored", ("SCORING_UNAVAILABLE",)
         if body.failed_recording_job_id is not None:
-            return "invalid", failed_practice_recording(conn, target.child, body.failed_recording_job_id, reference)
+            return "invalid", failed_practice_recording(
+                conn, target.child, body.failed_recording_job_id, reference, reserved_before=reserved_before
+            )
         if body.answer is None or (isinstance(target.item, PracticeItem) and target.item.kind != "sentence"):
             return "invalid", ("NO_RECORDING",)
         return "unscored", ("SCORING_UNAVAILABLE",)
@@ -141,11 +154,12 @@ class TrainingAttempts:
             validate_intervals(body.active_intervals, training["started_at"], now)
             deadline = deadline_for(conn, training["child_id"], training["started_at"])
             if deadline is not None:
-                recorded = body.action == "record" and any(
-                    (body.recording_id, body.failed_recording_job_id, body.answer)
-                )
-                enforce_deadline(body.active_intervals, training["started_at"], now, deadline, recorded=recorded)
-            status, reasons = self.evaluate(conn, session, training_id, target, body, now)
+                audio = body.recording_id is not None or body.failed_recording_job_id is not None
+                enforce_deadline(body.active_intervals, training["started_at"], now, deadline, audio=audio)
+            reserved_before = deadline if deadline is not None and now >= deadline else None
+            status, reasons = self.evaluate(
+                conn, session, training_id, target, body, now, reserved_before=reserved_before
+            )
             keep_attempt(conn, training, body, status, reasons, digest, now)
             return attempt_view(conn.execute(query, (now.timestamp(), attempt_id)).fetchone())
 

@@ -89,15 +89,19 @@ def require_practice_recording(
     recording_id: UUID,
     expected: PracticeRecordingRef,
     now: datetime,
+    *,
+    reserved_before: datetime | None = None,
 ) -> None:
     result = conn.execute(
-        "SELECT u.request_json FROM recording_uploads u JOIN recording_processing_jobs j USING(upload_id) "
+        "SELECT u.request_json,u.created_at FROM recording_uploads u JOIN recording_processing_jobs j USING(upload_id) "
         "WHERE j.recording_id=? AND j.status='succeeded' AND u.state='ready' "
         "AND u.child_id=? AND u.actor_id=?",
         (str(recording_id), child.child_id, child.actor_id),
     ).fetchone()
     if result is None or ReserveUpload.model_validate_json(result["request_json"]).practice != expected:
         raise ProductError(422, "VALIDATION_FAILED", "录音缺少这次练习、题目和尝试的相同绑定")
+    if reserved_before is not None and result["created_at"] >= reserved_before.timestamp():
+        raise training_limit_reached()
     record = load_recording(conn, str(recording_id))
     media.upload_source(conn, record)
     permit = media.child_permit(conn, session, record, "service", None)
@@ -107,15 +111,23 @@ def require_practice_recording(
 
 
 def failed_practice_recording(
-    conn: sqlite3.Connection, child: ChildActivity, job_id: UUID, expected: PracticeRecordingRef
+    conn: sqlite3.Connection,
+    child: ChildActivity,
+    job_id: UUID,
+    expected: PracticeRecordingRef,
+    *,
+    reserved_before: datetime | None = None,
 ) -> tuple[str, ...]:
     row = conn.execute(
-        "SELECT u.request_json,j.error_code FROM recording_uploads u JOIN recording_processing_jobs j USING(upload_id) "
+        "SELECT u.request_json,u.created_at,j.error_code FROM recording_uploads u "
+        "JOIN recording_processing_jobs j USING(upload_id) "
         "WHERE j.job_id=? AND j.status='failed' AND u.child_id=? AND u.actor_id=?",
         (str(job_id), child.child_id, child.actor_id),
     ).fetchone()
     if row is None or ReserveUpload.model_validate_json(row["request_json"]).practice != expected:
         raise ProductError(422, "VALIDATION_FAILED", "录音失败回执与这次练习或题目不一致")
+    if reserved_before is not None and row["created_at"] >= reserved_before.timestamp():
+        raise training_limit_reached()
     return (
         ("RECORDING_PROCESSING_FAILED", row["error_code"])
         if row["error_code"] is not None
