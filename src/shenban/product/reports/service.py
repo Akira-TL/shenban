@@ -13,9 +13,10 @@ from shenban.product.identity.store import secret_digest
 from shenban.product.recovery.ledger import RecoveryError, attach, binding, require_current
 from shenban.product.reports import repository, source
 from shenban.product.reports.access import ReportAccess, ReportScope
-from shenban.product.reports.models import ReportFilters, ReportVersion, SaveConclusion, invalid_field
+from shenban.product.reports.models import ReportFilters, ReportVersion, ReviewReport, SaveConclusion, invalid_field
 from shenban.product.reports.paging import ListedReports, page
 from shenban.product.reports.schema import SCHEMA
+from shenban.product.reports.workflow import ReportWorkflow, state_error
 
 
 def check_revision(report: ReportVersion, expected: int) -> None:
@@ -57,6 +58,7 @@ class Reports:
     def __init__(self, access: ProductAccess) -> None:
         self.access = access
         self.permissions = ReportAccess(access)
+        self.workflow = ReportWorkflow(access, self.permissions)
         with connect(access.settings) as conn:
             conn.executescript(SCHEMA)
 
@@ -90,7 +92,13 @@ class Reports:
         with self.transaction() as conn:
             record = repository.find(conn, version_id)
             if record is None:
-                raise source.missing()
+                if org_id is None:
+                    raise source.missing()
+                original = source.find(conn, version_id)
+                scope = self.permissions.read(conn, session, original.child_id, org_id, original.org_id, version_id)
+                if not self.permissions.can_edit(conn, scope) or repository.latest(conn, original.report_id):
+                    raise source.missing()
+                return self.current_view(scope, original.initial_version())
             report = record.view
             scope = self.permissions.read(conn, session, report.child_id, org_id, report.org_id, version_id)
             if report.status != "signed" and not self.permissions.can_edit(conn, scope):
@@ -109,10 +117,13 @@ class Reports:
 
     def draft(self, session: ActiveSession, org_id: UUID | None, report_id: UUID) -> ReportVersion:
         with self.transaction() as conn:
-            _, original = self.writer(conn, session, org_id, report_id)
+            scope, original = self.writer(conn, session, org_id, report_id)
             latest = repository.latest(conn, report_id)
             report = latest.view if latest is not None else original.initial_version()
-            return report.model_copy(update={"actions": ("edit",)})
+            return self.current_view(scope, report)
+
+    def current_view(self, scope: ReportScope, report: ReportVersion) -> ReportVersion:
+        return report.model_copy(update={"actions": self.workflow.actions(scope, report)})
 
     def save(
         self,
@@ -132,12 +143,12 @@ class Reports:
             latest = repository.latest(conn, report_id)
             report = latest.view if latest is not None else original.initial_version()
             if previous is not None:
-                return previous.model_copy(update={"actions": ("edit",)}) if previous == report else previous
+                return self.current_view(scope, previous) if previous == report else previous
             check_revision(report, body.expected_revision)
             new_version = report.status == "signed"
-            if not new_version and body.conclusion == report.conclusion:
+            if report.status not in ("signed", "returned") and body.conclusion == report.conclusion:
                 repository.remember(conn, scope, report, key, digest)
-                return report.model_copy(update={"actions": ("edit",)})
+                return self.current_view(scope, report)
             edited = report.model_copy(
                 update={
                     "report_version_id": uuid4() if new_version else report.report_version_id,
@@ -162,4 +173,29 @@ class Reports:
             else:
                 repository.replace(conn, repository.VersionRecord(edited), body.expected_revision)
             write_outcome(conn, scope, edited, key, digest, "edited", request_id, ("conclusion", "status", "version"))
-            return edited.model_copy(update={"actions": ("edit",)})
+            return self.current_view(scope, edited)
+
+    def review(
+        self,
+        session: ActiveSession,
+        org_id: UUID | None,
+        report_id: UUID,
+        body: ReviewReport,
+        key: UUID,
+        request_id: str,
+    ) -> ReportVersion:
+        digest = secret_digest(f"report.review:{report_id}:{body.model_dump_json(by_alias=True)}")
+        with self.transaction(write=True) as conn:
+            scope, original = self.writer(conn, session, org_id, report_id)
+            previous = repository.previous(conn, scope, report_id, key, digest)
+            latest = repository.latest(conn, report_id)
+            report = latest.view if latest is not None else original.initial_version()
+            if previous is not None:
+                return self.current_view(scope, previous) if previous == report else previous
+            check_revision(report, body.expected_revision)
+            if latest is None or report.version != body.version:
+                raise state_error(report, "请先保存并选择当前待复核的报告版本")
+            changed = self.workflow.review(conn, scope, original, report, body)
+            repository.replace(conn, changed, body.expected_revision)
+            write_outcome(conn, scope, changed.view, key, digest, body.action, request_id, ("status", "review"))
+            return self.current_view(scope, changed.view)

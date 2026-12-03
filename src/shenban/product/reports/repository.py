@@ -4,8 +4,9 @@ from uuid import UUID
 
 from shenban.product.assessments.models import Revision
 from shenban.product.errors import ApiModel, ProductError
+from shenban.product.identity.store import secret_digest
 from shenban.product.reports.access import ReportScope
-from shenban.product.reports.models import Digest, ReportVersion
+from shenban.product.reports.models import Digest, ReportContent, ReportVersion
 
 
 class AuthorityEvidence(ApiModel):
@@ -17,6 +18,7 @@ class AuthorityEvidence(ApiModel):
 class ReviewEvidence(AuthorityEvidence):
     approved_revision: Revision
     snapshot_hash: Digest
+    assessment_evidence_hash: Digest
 
 
 class SignatureEvidence(AuthorityEvidence):
@@ -28,6 +30,10 @@ class VersionRecord:
     view: ReportVersion
     approval: ReviewEvidence | None = None
     signature: SignatureEvidence | None = None
+
+
+def content_hash(view: ReportVersion) -> str:
+    return secret_digest(view.model_dump_json(by_alias=True, include=set(ReportContent.model_fields)))
 
 
 def read_row(row: sqlite3.Row) -> VersionRecord:
@@ -61,6 +67,10 @@ def read_row(row: sqlite3.Row) -> VersionRecord:
         raise sqlite3.IntegrityError("报告版本快照与保存范围不一致")
     approval = ReviewEvidence.model_validate_json(row["approval_json"]) if row["approval_json"] else None
     signature = SignatureEvidence.model_validate_json(row["signature_json"]) if row["signature_json"] else None
+    if approval is not None and (
+        view.snapshot_hash != approval.snapshot_hash or content_hash(view) != approval.snapshot_hash
+    ):
+        raise sqlite3.IntegrityError("报告版本与复核确认内容不一致")
     return VersionRecord(view, approval, signature)
 
 
