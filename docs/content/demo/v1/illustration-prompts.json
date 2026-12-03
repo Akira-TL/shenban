@@ -1,0 +1,195 @@
+[
+  {
+    "file": "scenarios/school/scene.webp",
+    "source": "ImageGen",
+    "prompt": "Use case: illustration-story. Asset type: landscape 3:2 illustration for an accessible Mandarin child communication exercise. Scene and action: A Chinese elementary classroom during autumn collage. A child raises a small refillable blue water cup toward a patient teacher. One shared table with colored paper, leaves and a glue stick. Warm diffuse window light. The child's request is the visible action. Style: polished contemporary children's picture-book illustration using gouache and gentle colored-pencil texture, clear large silhouettes legible at a small screen size, lightly textured warm ivory paper, desaturated violet, sky blue, apricot and sage. Grounded and respectful gestures, uncluttered composition with a distinct focal action. Full bleed, original fictional people. No text, no signage lettering, no captions, no logos, no border, no panels, no UI."
+  },
+  {
+    "file": "scenarios/home/scene.webp",
+    "source": "ImageGen",
+    "prompt": "Use case: illustration-story. Asset type: landscape 3:2 illustration for an accessible Mandarin child communication exercise. Scene and action: A Chinese apartment living room after school. A child with a turquoise backpack gestures toward a cushion and asks a seated caregiver to make the room quieter. A small lamp and tidy craft paper. Early evening warm light. The adults listen without crowding the child. Style: polished contemporary children's picture-book illustration using gouache and gentle colored-pencil texture, clear large silhouettes legible at a small screen size, lightly textured warm ivory paper, desaturated violet, sky blue, apricot and sage. Grounded and respectful gestures, uncluttered composition with a distinct focal action. Full bleed, original fictional people. No text, no signage lettering, no captions, no logos, no border, no panels, no UI."
+  },
+  {
+    "file": "scenarios/shopping/scene.webp",
+    "source": "ImageGen",
+    "prompt": "Use case: illustration-story. Asset type: landscape 3:2 illustration for an accessible Mandarin child communication exercise. Scene and action: Inside a friendly neighborhood stationery shop in China. A child gestures toward an unlettered purple notebook on a shelf, while an attentive shopkeeper waits beside the counter and a caregiver stands nearby. Orderly stationery and pale green accents. Ordinary daily activity. Style: polished contemporary children's picture-book illustration using gouache and gentle colored-pencil texture, clear large silhouettes legible at a small screen size, lightly textured warm ivory paper, desaturated violet, sky blue, apricot and sage. Grounded and respectful gestures, uncluttered composition with a distinct focal action. Full bleed, original fictional people. No text, no signage lettering, no captions, no logos, no border, no panels, no UI."
+  },
+  {
+    "file": "scenarios/hospital/scene.webp",
+    "source": "ImageGen",
+    "prompt": "Use case: illustration-story. Asset type: landscape 3:2 illustration for an accessible Mandarin child communication exercise. Scene and action: A calm pediatric clinic waiting area. A child tells a clinician in soft blue scrubs they would like a caregiver to stay nearby. The clinician listens at the child's eye level, caregiver sits adjacent. Neutral pleasant health-care setting, no examination underway, simple background and lavender-blue accents. Style: polished contemporary children's picture-book illustration using gouache and gentle colored-pencil texture, clear large silhouettes legible at a small screen size, lightly textured warm ivory paper, desaturated violet, sky blue, apricot and sage. Grounded and respectful gestures, uncluttered composition with a distinct focal action. Full bleed, original fictional people. No text, no signage lettering, no captions, no logos, no border, no panels, no UI."
+  },
+  {
+    "file": "scenarios/park/scene.webp",
+    "source": "ImageGen",
+    "prompt": "Use case: illustration-story. Asset type: landscape 3:2 illustration for an accessible Mandarin child communication exercise. Scene and action: At a Chinese neighborhood park with a curved path and a shady tree, a child gestures toward a bench as a caregiver stops to listen. A soft apricot cap and mint water bottle near the child. A grassy playground in the distance. Unhurried daylight and warm greens. Style: polished contemporary children's picture-book illustration using gouache and gentle colored-pencil texture, clear large silhouettes legible at a small screen size, lightly textured warm ivory paper, desaturated violet, sky blue, apricot and sage. Grounded and respectful gestures, uncluttered composition with a distinct focal action. Full bleed, original fictional people. No text, no signage lettering, no captions, no logos, no border, no panels, no UI."
+  },
+  {
+    "file": "books/bear/art/page-04.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/bear/art/page-03.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the golden cub with blue backpack, the little brown hedgehog, continuity of the oak meadow, leaf trail and paper-grain gouache. Same recurring characters and scale. New scene: A little gust lifts loose autumn leaves. The cub and hedgehog gently hold two opposite ends of one broad leaf in the meadow; a small pebble anchors nearby leaf edges, red leaf boat remains on the grass. Express cooperation without urgency. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/bear/art/page-05.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/bear/art/page-03.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the golden cub with blue backpack, the little brown hedgehog, continuity of the oak meadow, leaf trail and paper-grain gouache. Same recurring characters and scale. New scene: The cub and hedgehog take a quiet seated break on the grass beside the leaf trail. The cub sips from a small pale-green cup taken from its blue backpack. Hedgehog rests peacefully; familiar oak shade, dry grass. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/bear/art/page-06.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/bear/art/page-03.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the golden cub with blue backpack, the little brown hedgehog, continuity of the oak meadow, leaf trail and paper-grain gouache. Same recurring characters and scale. New scene: Hedgehog uses a short stick to write its name 点点 in soft earth. Cub crouches to read beside it, companionably. A close ground-level view, the exact two Chinese characters 点点 are the only lettering. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/bear/art/page-07.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/bear/art/page-03.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the golden cub with blue backpack, the little brown hedgehog, continuity of the oak meadow, leaf trail and paper-grain gouache. Same recurring characters and scale. New scene: The two characters build a tiny miniature house from a bark base, two twig supports and a red leaf roof. Hedgehog points where a round leaf doorstep belongs and the cub waits to place it. Existing leaf road remains on the same meadow under the oak. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/bear/art/page-08.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/bear/art/page-03.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the golden cub with blue backpack, the little brown hedgehog, continuity of the oak meadow, leaf trail and paper-grain gouache. Same recurring characters and scale. New scene: Warm late light. Cub and hedgehog stand at a comfortable distance on dry grass, smiling and waving goodbye. The small red-leaf house and curving leaf road remain clearly visible by the familiar oak, the cup tucked away in the cub's backpack. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/train/art/cover.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/train/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book cover artwork for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the little ochre-yellow train with humanlike eyes, deep forest green roof and lamp, the vintage station, and original paper-grain colored gouache. The recurring bear stationmaster has a green cap and waistcoat. Railway behavior is safe. New scene: Picture-book cover artwork of the familiar small yellow train carrying book crates on a railway curving through a green mountain landscape. A welcoming reading station is in the distance. Balanced broad light upper sky for title supplied by app, landscape full bleed, no writing. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/train/art/page-03.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/train/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the little ochre-yellow train with humanlike eyes, deep forest green roof and lamp, the vintage station, and original paper-grain colored gouache. The recurring bear stationmaster has a green cap and waistcoat. Railway behavior is safe. New scene: The little yellow train safely stopped at the mountain-front station, gathering courage to ask for a break. A friendly rabbit station attendant listens from the raised platform. The tunnel is visible at a distance beyond the platform and the train remains still. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/train/art/page-04.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/train/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the little ochre-yellow train with humanlike eyes, deep forest green roof and lamp, the vintage station, and original paper-grain colored gouache. The recurring bear stationmaster has a green cap and waistcoat. Railway behavior is safe. New scene: At the same platform, the rabbit attendant holds an open picture map close enough for the stopped yellow train to see, depicting a stone tunnel, bright exit and little station beyond. The train's expression remains thoughtful. Communication is calm, no person on tracks. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/train/art/page-05.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/train/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the little ochre-yellow train with humanlike eyes, deep forest green roof and lamp, the vintage station, and original paper-grain colored gouache. The recurring bear stationmaster has a green cap and waistcoat. Railway behavior is safe. New scene: From just inside a stone tunnel, the little yellow train travels calmly along a single continuous track toward a sunlit exit and a tiny green station beyond. Small warm lamp, soft shadows; its face can look a little tense. Safe surroundings. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/train/art/page-06.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/train/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the little ochre-yellow train with humanlike eyes, deep forest green roof and lamp, the vintage station, and original paper-grain colored gouache. The recurring bear stationmaster has a green cap and waistcoat. Railway behavior is safe. New scene: The familiar yellow train is stopped at a small quiet green-roofed station on the far side of the mountain. A station attendant listens from the platform, a small bird rests under the eaves, calm late-day light and wildflowers. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/train/art/page-07.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/train/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the little ochre-yellow train with humanlike eyes, deep forest green roof and lamp, the vintage station, and original paper-grain colored gouache. The recurring bear stationmaster has a green cap and waistcoat. Railway behavior is safe. New scene: The little yellow train is parked safely at the reading-room station. Staff carry the small wooden book boxes from the train to the platform, where two young animal friends read on a bench. One unlettered blue book cover has a wave drawing. Everyone remains off the tracks. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/train/art/page-08.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/train/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve the little ochre-yellow train with humanlike eyes, deep forest green roof and lamp, the vintage station, and original paper-grain colored gouache. The recurring bear stationmaster has a green cap and waistcoat. Railway behavior is safe. New scene: Golden dusk at the same original station. The returned yellow train rests beside the green-capped bear stationmaster and a folded picture route map. Lit interior windows and serene reflection, a story of being heard and supported, no trophies. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/rainbow/art/page-03.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/rainbow/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve An'an's short dark bob hair, yellow rain jacket, blue trousers, red-brown shoulder art bag and turquoise shoes, and the grandmother's grey bun, glasses and olive cardigan. Same garden with blue hydrangeas, warm gouache paper texture and blue distant hills. New scene: Close, gentle mid-shot: in the same garden An'an takes colored pencils from the red-brown art bag while grandmother listens. The sunlight and faint rainbow remain in the distance and ordinary real objects. Pencils are a comparison in the child's imagination. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/rainbow/art/page-04.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/rainbow/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve An'an's short dark bob hair, yellow rain jacket, blue trousers, red-brown shoulder art bag and turquoise shoes, and the grandmother's grey bun, glasses and olive cardigan. Same garden with blue hydrangeas, warm gouache paper texture and blue distant hills. New scene: In the same quiet garden An'an and grandmother look at a little drawing on a sheet and a single large glistening raindrop on a leaf near them. Depict observed nature and curiosity; any scientific ray explanation will be provided in the separate text. No physics infographic or invented rays. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/rainbow/art/page-05.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/rainbow/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve An'an's short dark bob hair, yellow rain jacket, blue trousers, red-brown shoulder art bag and turquoise shoes, and the grandmother's grey bun, glasses and olive cardigan. Same garden with blue hydrangeas, warm gouache paper texture and blue distant hills. New scene: A broad distant primary rainbow in the damp sky, continuously blended from red on the outer edge through yellow and green to violet on the inner edge. An'an and grandmother watch together in the familiar garden, small in the foreground; sun behind them, rainbow ahead. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/rainbow/art/page-06.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/rainbow/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve An'an's short dark bob hair, yellow rain jacket, blue trousers, red-brown shoulder art bag and turquoise shoes, and the grandmother's grey bun, glasses and olive cardigan. Same garden with blue hydrangeas, warm gouache paper texture and blue distant hills. New scene: An'an holds clean drawing paper and the red-brown art bag at the same dry garden viewing spot. Grandmother with olive cardigan stands close, listening. A faint rainbow beyond the hills; hands hold the paper, no touching or chasing the rainbow. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/rainbow/art/page-07.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/rainbow/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve An'an's short dark bob hair, yellow rain jacket, blue trousers, red-brown shoulder art bag and turquoise shoes, and the grandmother's grey bun, glasses and olive cardigan. Same garden with blue hydrangeas, warm gouache paper texture and blue distant hills. New scene: The two lean back on the familiar wooden bench well away from water, looking at clouds in the same direction, a very faint translucent arc gradually disappearing in the distant blue-gray sky. Hydrangeas and sun-dried path below. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "books/rainbow/art/page-08.webp",
+    "source": "ImageGen",
+    "reference": "docs/content/books/rainbow/art/page-02.png",
+    "prompt": "Use case: illustration-story. Asset type: a new standalone landscape 3:2 picture-book interior illustration for the Mandarin children's demo. Input image 1 is a style and character-continuity reference. Preserve An'an's short dark bob hair, yellow rain jacket, blue trousers, red-brown shoulder art bag and turquoise shoes, and the grandmother's grey bun, glasses and olive cardigan. Same garden with blue hydrangeas, warm gouache paper texture and blue distant hills. New scene: Indoors beside the recognizable green-trimmed garden window, An'an draws a simple childlike rainbow on a sheet with blue pencil nearby. Grandmother quietly looks on from the opposite side of the table. Evening light and hydrangeas visible outdoors, no readable lettering. Full-bleed finely textured gouache and colored pencils on paper, clean focal action and consistent visual world; this is a distinct page, never recreate the reference composition. No watermark, logos, captions, panels, borders or UI."
+  },
+  {
+    "file": "training/water.webp",
+    "source": "ImageGen",
+    "prompt": "Use case: illustration-story. Asset type: clean square illustrated Mandarin speaking practice card for the demo. Subject: a single clear reusable light-blue water bottle and a simple transparent glass; essential concept: asking for water. Original polished paper-grain gouache, muted violet, butter yellow and airy soft blue, large simple silhouettes readable on a small phone. Spacious solid off-white backdrop, reassuring everyday visual. No writing, no labels, no watermark, no charts or medical diagrams."
+  },
+  {
+    "file": "training/rest.webp",
+    "source": "ImageGen",
+    "prompt": "Use case: illustration-story. Asset type: clean square illustrated Mandarin speaking practice card for the demo. Subject: a single lavender cushion on a bright clean reading bench with a folded warm throw; essential concept: requesting a brief rest. Original polished paper-grain gouache, muted violet, butter yellow and airy soft blue, large simple silhouettes readable on a small phone. Spacious solid off-white backdrop, reassuring everyday visual. No writing, no labels, no watermark, no charts or medical diagrams."
+  },
+  {
+    "file": "training/help.webp",
+    "source": "ImageGen",
+    "prompt": "Use case: illustration-story. Asset type: clean square illustrated Mandarin speaking practice card for the demo. Subject: two friendly simplified hands at a table, one gently pointing toward an object just out of reach, the other offering support; essential concept: asking another person for help. Original polished paper-grain gouache, muted violet, butter yellow and airy soft blue, large simple silhouettes readable on a small phone. Spacious solid off-white backdrop, reassuring everyday visual. No writing, no labels, no watermark, no charts or medical diagrams."
+  },
+  {
+    "file": "books/bear/art/cover.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/bear/art/cover.png"
+  },
+  {
+    "file": "books/bear/art/page-01.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/bear/art/page-01.png"
+  },
+  {
+    "file": "books/bear/art/page-02.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/bear/art/page-02.png"
+  },
+  {
+    "file": "books/bear/art/page-03.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/bear/art/page-03.png"
+  },
+  {
+    "file": "books/train/art/page-01.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/train/art/page-01.png"
+  },
+  {
+    "file": "books/train/art/page-02.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/train/art/page-02.png"
+  },
+  {
+    "file": "books/rainbow/art/cover.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/rainbow/art/cover.png"
+  },
+  {
+    "file": "books/rainbow/art/page-01.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/rainbow/art/page-01.png"
+  },
+  {
+    "file": "books/rainbow/art/page-02.webp",
+    "source": "项目现有插画",
+    "reference": "docs/content/books/rainbow/art/page-02.png"
+  }
+]
