@@ -10,6 +10,10 @@ interface PendingCelebration {
 }
 
 const pendingClaims = "pending";
+const pageClaims = new Map<string, PendingCelebration>();
+const displayedClaims = new Set<string>();
+
+type ClaimResult = "show" | "deferred" | "none";
 
 function isPending(value: unknown): value is PendingCelebration {
   return (
@@ -50,11 +54,11 @@ function openClaims(): Promise<IDBDatabase> {
 function updatePending<T>(
   database: IDBDatabase,
   key: string,
-  signal: AbortSignal,
+  signal: AbortSignal | undefined,
   update: (store: IDBObjectStore, existing: PendingCelebration | null) => T,
   mode: IDBTransactionMode = "readwrite",
 ): Promise<T> {
-  signal.throwIfAborted();
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(pendingClaims, mode);
     const store = transaction.objectStore(pendingClaims);
@@ -66,13 +70,13 @@ function updatePending<T>(
         transaction.abort();
       } catch {}
     };
-    signal.addEventListener("abort", abort, { once: true });
+    signal?.addEventListener("abort", abort, { once: true });
     transaction.onabort = () => {
-      signal.removeEventListener("abort", abort);
-      reject(signal.aborted ? signal.reason : (failure ?? transaction.error));
+      signal?.removeEventListener("abort", abort);
+      reject(signal?.aborted ? signal.reason : (failure ?? transaction.error));
     };
     transaction.oncomplete = () => {
-      signal.removeEventListener("abort", abort);
+      signal?.removeEventListener("abort", abort);
       resolve(result);
     };
     read.onsuccess = () => {
@@ -102,24 +106,97 @@ export function claimUnavailable(error: unknown): error is RewardError {
   );
 }
 
-export async function claimBadgeCelebration(scope: RewardScope, badge: Badge): Promise<boolean> {
-  if (!badge.unlockedAt || badge.retired) return false;
-  return claimOnce(scope, badge.celebrationId, [badge.badgeId, badge.ruleVersionId]);
+function selectPending(
+  existing: PendingCelebration | null,
+  identifier: string | null,
+  now: number,
+  expiresAt: number,
+): PendingCelebration | null {
+  if (
+    existing &&
+    existing.expiresAt > now &&
+    (!identifier || sameId(existing.celebrationId, identifier))
+  )
+    return existing;
+  return identifier
+    ? { celebrationId: identifier, operationId: crypto.randomUUID(), expiresAt }
+    : null;
 }
 
-export function claimLevelCelebration(
+function presentation(show: boolean, operationId: string, present?: () => boolean): ClaimResult {
+  if (!show || displayedClaims.has(operationId)) return "none";
+  if (document.hidden || (present && !present())) return "deferred";
+  if (present) displayedClaims.add(operationId);
+  return "show";
+}
+
+async function claimPending(
+  scope: RewardScope,
+  pending: PendingCelebration,
+  consume: (show: boolean) => ClaimResult | Promise<ClaimResult>,
+): Promise<ClaimResult> {
+  try {
+    const show = await claim(scope, pending.celebrationId, pending.operationId);
+    return await consume(show);
+  } catch (error) {
+    if (!scope.signal.aborted && claimUnavailable(error)) await consume(false);
+    throw error;
+  }
+}
+
+async function claimInPage(
+  scope: RewardScope,
+  binding: string,
+  identifier: string | null,
+  present: () => boolean,
+): Promise<ClaimResult> {
+  if (!identifier && !pageClaims.has(binding)) return "none";
+  const { meta } = await boundChild(scope.signal, scope);
+  const now = Date.parse(meta.serverTime);
+  for (const [key, pending] of pageClaims) {
+    if (pending.expiresAt <= now) pageClaims.delete(key);
+  }
+  const pending = selectPending(
+    pageClaims.get(binding) ?? null,
+    identifier,
+    now,
+    Date.parse(meta.sessionExpiresAt),
+  );
+  if (!pending) return "none";
+  pageClaims.set(binding, pending);
+  return claimPending(scope, pending, (show) => {
+    if (scope.signal.aborted || pageClaims.get(binding) !== pending) return "none";
+    const result = presentation(show, pending.operationId, present);
+    if (result !== "deferred") pageClaims.delete(binding);
+    return result;
+  });
+}
+
+export async function claimBadgeCelebration(
+  scope: RewardScope,
+  badge: Badge,
+  present: () => boolean,
+): Promise<ClaimResult> {
+  if (!badge.unlockedAt || badge.retired) return "none";
+  return claimOnce(scope, badge.celebrationId, [badge.badgeId, badge.ruleVersionId], present);
+}
+
+export async function claimLevelCelebration(
   scope: RewardScope,
   level: Level,
   ruleVersionId: string,
 ): Promise<boolean> {
-  return claimOnce(scope, level.celebrationId, ["level", level.level, ruleVersionId]);
+  return (
+    (await claimOnce(scope, level.celebrationId, ["level", level.level, ruleVersionId])) === "show"
+  );
 }
 
 async function claimOnce(
   scope: RewardScope,
   identifier: string | null,
   resource: readonly (string | number)[],
-): Promise<boolean> {
+  present?: () => boolean,
+): Promise<ClaimResult> {
   const { signal } = scope;
   signal.throwIfAborted();
   const binding = JSON.stringify([
@@ -127,6 +204,7 @@ async function claimOnce(
     scope.childId.toLowerCase(),
     ...resource,
   ]);
+  if (present && pageClaims.has(binding)) return claimInPage(scope, binding, identifier, present);
   let database: IDBDatabase;
   let key: string;
   try {
@@ -136,50 +214,33 @@ async function claimOnce(
     database = await openClaims();
   } catch {
     signal.throwIfAborted();
-    return identifier ? claim(scope, identifier) : false;
+    if (present) return claimInPage(scope, binding, identifier, present);
+    return identifier && (await claim(scope, identifier)) ? "show" : "none";
   }
   try {
     if (
       !identifier &&
       !(await updatePending(database, key, signal, (_, existing) => existing, "readonly"))
     )
-      return false;
+      return "none";
     const { meta } = await boundChild(signal, scope);
     const pending = await updatePending(database, key, signal, (store, existing) => {
       const now = Date.parse(meta.serverTime);
       pruneExpired(store, key, now);
-      if (
-        existing &&
-        existing.expiresAt > now &&
-        (!identifier || sameId(existing.celebrationId, identifier))
-      )
-        return existing;
-      if (!identifier) {
-        store.delete(key);
-        return null;
-      }
-      const operation: PendingCelebration = {
-        celebrationId: identifier,
-        operationId: crypto.randomUUID(),
-        expiresAt: Date.parse(meta.sessionExpiresAt),
-      };
-      store.put(operation, key);
+      const operation = selectPending(existing, identifier, now, Date.parse(meta.sessionExpiresAt));
+      if (!operation) store.delete(key);
+      else if (operation !== existing) store.put(operation, key);
       return operation;
     });
-    if (!pending) return false;
+    if (!pending) return "none";
     const consume = (show: boolean) =>
-      updatePending(database, key, signal, (store, current) => {
-        if (current?.operationId !== pending.operationId || (show && document.hidden)) return false;
-        store.delete(key);
-        return show;
+      updatePending<ClaimResult>(database, key, present ? undefined : signal, (store, current) => {
+        if (signal.aborted || current?.operationId !== pending.operationId) return "none";
+        const result = presentation(show, pending.operationId, present);
+        if (result !== "deferred") store.delete(key);
+        return result;
       });
-    try {
-      const show = await claim(scope, pending.celebrationId, pending.operationId);
-      return await consume(show);
-    } catch (error) {
-      if (!signal.aborted && claimUnavailable(error)) await consume(false);
-      throw error;
-    }
+    return await claimPending(scope, pending, consume);
   } finally {
     database.close();
   }

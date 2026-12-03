@@ -111,33 +111,61 @@ function showCelebration(
   badge: Badge,
   display: HTMLElement,
   status: HTMLElement,
+  returnToWall: HTMLAnchorElement,
 ): void {
   if (!badge.unlockedAt || badge.retired) return;
   const { scope } = view;
   const retry = button("重新核对庆祝", () => void check());
+  let checking = false;
+  let checkAgain = false;
+  let complete = false;
+
+  function visible(): boolean {
+    return !scope.signal.aborted && !document.hidden && display.isConnected;
+  }
+
+  function present(): boolean {
+    if (complete || !visible()) return false;
+    complete = true;
+    status.textContent = "新勋章已点亮！";
+    display.classList.add("rewards-celebrate");
+    returnToWall.textContent = "收下勋章";
+    return true;
+  }
 
   async function check(): Promise<void> {
+    if (complete || !visible()) return;
+    if (checking) {
+      checkAgain = true;
+      return;
+    }
+    checking = true;
     retry.remove();
     status.textContent = "";
     try {
-      const show = await claimBadgeCelebration(scope, badge);
-      if (show && !scope.signal.aborted && display.isConnected) {
-        status.textContent = "新勋章已点亮！";
-        display.classList.add("rewards-celebrate");
-      }
+      complete = (await claimBadgeCelebration(scope, badge, present)) !== "deferred";
     } catch (error) {
-      if (scope.signal.aborted) return;
+      if (complete || scope.signal.aborted || !display.isConnected) return;
       if (isForbidden(error)) {
+        complete = true;
         view.fail(error);
       } else if (claimUnavailable(error)) {
+        complete = true;
         status.textContent = "这枚勋章的庆祝当前不可用。";
       } else {
         status.textContent = "首次庆祝的回执暂未核对。";
         status.after(retry);
       }
+    } finally {
+      checking = false;
+      if (checkAgain) {
+        checkAgain = false;
+        void check();
+      }
     }
   }
 
+  document.addEventListener("visibilitychange", () => void check(), { signal: scope.signal });
   void check();
 }
 
@@ -193,6 +221,7 @@ export function detail(view: PageView): void {
     }
     conditions.append(block);
   }
-  root.append(conditions, link("返回勋章墙", "badges", scope, { category }));
-  showCelebration(view, badge, display, celebration);
+  const returnToWall = link("返回勋章墙", "badges", scope, { category });
+  root.append(conditions, returnToWall);
+  showCelebration(view, badge, display, celebration, returnToWall);
 }
