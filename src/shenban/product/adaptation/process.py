@@ -18,6 +18,7 @@ from shenban.asr.personal.contracts import PersonalPhase, PersonalResult
 from shenban.product.adaptation.models import FrozenJobInput
 from shenban.product.adaptation.policy import PERSONAL_RUNNER, REPOSITORY
 from shenban.product.database import ProductSettings
+from shenban.product.errors import ProductError
 from shenban.product.recordings.files import open_recording, private_directory
 from shenban.product.recordings.repository import load_recording
 
@@ -156,6 +157,25 @@ def terminate(process: subprocess.Popen[bytes]) -> None:
         except subprocess.TimeoutExpired:
             continue
     raise OSError("无法取得适配进程的停止回执")
+
+
+def confirm_stop(child: subprocess.Popen[bytes], target: Path, stop: Event) -> bool:
+    terminated = False
+    while True:
+        try:
+            if not terminated:
+                terminate(child)
+                terminated = True
+            with run_lock(target) as descriptor:
+                if descriptor is not None:
+                    return True
+        except FileNotFoundError:
+            if terminated and not os.path.lexists(target):
+                return True
+        except (OSError, ProductError):
+            pass
+        if stop.wait(0.5):
+            return False
 
 
 def read_output(path: Path, *, limit: int = 128 * 1024) -> bytes:

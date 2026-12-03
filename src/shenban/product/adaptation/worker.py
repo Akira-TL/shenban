@@ -46,16 +46,17 @@ def recover(service: Adaptation, root: Path) -> bool:
                 if not process.purge_run(target):
                     waiting = True
                     continue
-                error = "ADAPTATION_WORKER_INTERRUPTED"
             except (OSError, ProductError):
-                error = "ADAPTATION_STOP_UNCONFIRMED"
+                waiting = True
+                continue
+            cancelled = old.view.status == "cancelling"
             repository.transition(
                 connection,
                 old,
-                "failed",
+                "cancelled" if cancelled else "failed",
                 access.clock(),
                 phase=old.view.phase,
-                error=error,
+                error=None if cancelled else "ADAPTATION_WORKER_INTERRUPTED",
             )
     return not waiting
 
@@ -151,8 +152,8 @@ def execute(
     except (OSError, ValueError, subprocess.SubprocessError):
         return evaluation, "ADAPTATION_EXECUTION_FAILED"
     finally:
-        if child is not None:
-            process.terminate(child)
+        if child is not None and not process.confirm_stop(child, target, stop):
+            raise InterruptedError("执行器结束等待，原适配任务仍需核对停止状态。")
 
 
 def finish(
@@ -168,7 +169,7 @@ def finish(
         if stored is None or stored.claim != work.claim:
             return False
         now = access.clock()
-        if stored.view.status == "cancelling" and error != "ADAPTATION_STOP_UNCONFIRMED":
+        if stored.view.status == "cancelling":
             repository.transition(connection, stored, "cancelled", now, phase=stored.view.phase)
             return False
         if error is None and evaluation is not None:
@@ -227,7 +228,7 @@ def settle(
             if stop.wait(1):
                 return
         else:
-            if not published and error != "ADAPTATION_STOP_UNCONFIRMED":
+            if not published:
                 remove_run(target)
             return
 
@@ -246,8 +247,8 @@ def schedule(service: Adaptation, root: Path, stop: Event, wake: Event) -> None:
             target = process.run_directory(root, work.view.job_id, work.claim)
             try:
                 evaluation, error = execute(service, work, target, stop)
-            except OSError:
-                evaluation, error = None, "ADAPTATION_STOP_UNCONFIRMED"
+            except InterruptedError:
+                return
             settle(service, work, target, evaluation, error, stop)
         except ProductError:
             LOG.warning("个人识别适配任务暂时无法核对。")
