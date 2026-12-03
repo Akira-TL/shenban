@@ -10,6 +10,7 @@ import { readContext as readCollaborationContext } from "../collaboration/tasks/
 import { tasksPath } from "../collaboration/tasks/routes.ts";
 import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
 import { clearTrainingHistory, showTrainingHistory } from "./therapist/training-history.ts";
+import { clearWorkspaceMetrics, showWorkspaceMetrics } from "./therapist/workspace-metrics.ts";
 import { PlanError, childDetail, childPage, listChildren } from "./api.ts";
 import type { ChildSummary } from "./contracts.ts";
 import {
@@ -41,6 +42,7 @@ const overviewChild = control("therapist-workspace-child", HTMLSelectElement);
 const more = control("therapist-more", HTMLButtonElement);
 const assessments = control("therapist-assessments", HTMLAnchorElement);
 const overviewAssessment = control("therapist-overview-assessment", HTMLAnchorElement);
+const overviewReviews = control("therapist-overview-reviews", HTMLAnchorElement);
 const childAssessment = control("therapist-child-assessment", HTMLAnchorElement);
 const samples = control("therapist-samples-link", HTMLAnchorElement);
 const annotations = control("therapist-annotations-link", HTMLAnchorElement);
@@ -110,8 +112,8 @@ function links(
     canAssessChild ? childId : null,
     organizationId,
   );
-  assessments.href = overviewAssessment.href = childAssessment.href = assessmentPath;
-  assessments.hidden = overviewAssessment.hidden = !hasAssessmentChild;
+  assessments.href = childAssessment.href = assessmentPath;
+  assessments.hidden = !hasAssessmentChild;
   childAssessment.hidden = !canAssessChild;
   const subject = canAssessChild ? childId : null;
   samples.href = workspacePath("/therapist/samples", subject, organizationId);
@@ -130,11 +132,15 @@ function links(
   const hasReportChild =
     !archiveOnly &&
     (canReadChildReports || children.some((child) => child.scopes?.includes("report.read")));
-  reports.href = overviewReports.href = therapistReportsPath(
-    organizationId,
-    canReadChildReports ? childId : null,
-  );
-  reports.hidden = overviewReports.hidden = !hasReportChild;
+  reports.href = therapistReportsPath(organizationId, canReadChildReports ? childId : null);
+  reports.hidden = !hasReportChild;
+  for (const link of [overviewAssessment, overviewReviews, overviewReports])
+    link.removeAttribute("href");
+  if (canAssessChild || (!childId && hasAssessmentChild)) {
+    overviewAssessment.href = assessmentPath;
+    overviewReviews.href = annotations.href;
+  }
+  if (canReadChildReports || (!childId && hasReportChild)) overviewReports.href = reports.href;
   control("therapist-account", HTMLAnchorElement).href =
     `/account?${new URLSearchParams({ next: url })}`;
 }
@@ -170,14 +176,16 @@ function clear(): void {
   overviewChild.replaceChildren();
   overviewChildField.hidden = true;
   control("therapist-name", HTMLElement).textContent = "";
-  control("therapist-count", HTMLElement).textContent = "";
+  clearWorkspaceMetrics();
   scope.hidden = browser.hidden = overview.hidden = true;
-  for (const link of [assessments, overviewAssessment, childAssessment]) {
+  for (const link of [assessments, childAssessment]) {
     link.href = "/therapist/assessments";
     link.hidden = true;
   }
-  reports.href = overviewReports.href = "/therapist/reports";
-  reports.hidden = overviewReports.hidden = true;
+  reports.href = "/therapist/reports";
+  reports.hidden = true;
+  for (const link of [overviewAssessment, overviewReviews, overviewReports])
+    link.removeAttribute("href");
   for (const link of [overviewCollaboration, overviewNotifications]) {
     link.hidden = true;
     link.removeAttribute("href");
@@ -332,7 +340,7 @@ async function load(): Promise<void> {
   notice.textContent = "正在核对机构和儿童授权…";
   try {
     const query = new URLSearchParams(location.search);
-    if (directory && ((query.has("orgId") && !organization) || (query.has("childId") && !wanted))) {
+    if ((query.has("orgId") && !organization) || (query.has("childId") && !wanted)) {
       throw new PlanError("链接中的机构或儿童编号无效。", 422);
     }
     const session = await restoreSession(request.signal);
@@ -378,16 +386,31 @@ async function load(): Promise<void> {
       if (root !== request) return;
       children = allowed;
       const selectedChild = allowed.find((child) => child.childId === wanted);
-      links(selectedChild?.childId ?? null, active.orgId, selectedChild?.scopes);
+      const inaccessible = Boolean(wanted && !selectedChild);
       overviewChild.replaceChildren(
         new Option("全部授权儿童", ""),
         ...allowed.map((child) => new Option(child.nickname, child.childId)),
       );
+      if (inaccessible) {
+        const missing = new Option("原儿童已不可查看", "unavailable");
+        missing.disabled = true;
+        overviewChild.prepend(missing);
+        overviewChild.value = missing.value;
+        overviewChildField.hidden = false;
+        notice.textContent = "当前儿童无法读取，请重新选择。";
+        return;
+      }
+      links(selectedChild?.childId ?? null, active.orgId, selectedChild?.scopes);
       overviewChild.value = selectedChild?.childId ?? "";
       overviewChildField.hidden = allowed.length === 0;
-      control("therapist-count", HTMLElement).textContent = allowed.length
-        ? `${allowed.length} 名`
-        : "暂无授权儿童";
+      showWorkspaceMetrics(
+        {
+          orgId: active.orgId,
+          childId: selectedChild?.childId ?? null,
+          visibleChildCount: selectedChild ? 1 : allowed.length,
+        },
+        request.signal,
+      );
       if (active.actions.includes("collaboration.read")) {
         const query = new URLSearchParams({ orgId: active.orgId, from: "therapist" });
         overviewCollaboration.href = `/collaboration/tasks?${query}`;
@@ -417,6 +440,7 @@ org.addEventListener("change", () => {
 overviewChild.addEventListener("change", () => {
   if (!root || root.signal.aborted || !org.value || directory) return;
   const child = children.find((entry) => entry.childId === overviewChild.value);
+  if (overviewChild.value && !child) return;
   history.replaceState(history.state, "", workspacePath(path, child?.childId ?? null, org.value));
   void load();
 });

@@ -80,28 +80,45 @@
         <section
           id="therapist-overview"
           class="plan-card therapist-overview"
-          aria-labelledby="therapist-count-title"
+          aria-labelledby="therapist-overview-title"
           hidden
         >
-          <span class="plan-card-icon" aria-hidden="true"><i class="ph-duotone ph-users"></i></span>
-          <div>
-            <h2 id="therapist-count-title">授权儿童</h2>
-            <p id="therapist-count"></p>
+          <header class="therapist-overview-heading">
+            <h2 id="therapist-overview-title">任务概览</h2>
+            <label>
+              训练统计周期
+              <select id="therapist-training-period">
+                <option value="7d">近 7 天</option>
+                <option value="30d">近 30 天</option>
+              </select>
+            </label>
+          </header>
+          <div id="therapist-metrics" class="therapist-metrics">
+            <article class="therapist-metric">
+              <h3><a id="therapist-browse" href="/therapist/children">授权儿童</a></h3>
+              <p id="therapist-count" class="therapist-metric-value"></p>
+            </article>
+            <article class="therapist-metric">
+              <h3><a id="therapist-overview-assessment">评估待办</a></h3>
+              <p id="therapist-assessment-count" class="therapist-metric-value"></p>
+              <p id="therapist-assessment-count-scope" class="therapist-metric-scope"></p>
+            </article>
+            <article class="therapist-metric">
+              <h3><a id="therapist-overview-reports">训练完成率</a></h3>
+              <p id="therapist-training-rate" class="therapist-metric-value"></p>
+              <p id="therapist-training-rate-scope" class="therapist-metric-scope"></p>
+            </article>
+            <article class="therapist-metric">
+              <h3><a id="therapist-overview-reviews">待复核标注</a></h3>
+              <p id="therapist-review-count" class="therapist-metric-value"></p>
+              <p id="therapist-review-count-scope" class="therapist-metric-scope"></p>
+            </article>
           </div>
+          <p id="therapist-metrics-status" class="plan-notice" role="status"></p>
+          <button id="therapist-metrics-retry" class="plan-button" type="button" hidden>
+            重试读取指标
+          </button>
           <div class="therapist-overview-actions">
-            <a id="therapist-browse" class="plan-button plan-primary" href="/therapist/children"
-              >查看儿童档案</a
-            >
-            <a
-              id="therapist-overview-assessment"
-              class="plan-button"
-              href="/therapist/assessments"
-              hidden
-              >查看评估任务</a
-            >
-            <a id="therapist-overview-reports" class="plan-button" href="/therapist/reports" hidden
-              >查看评估报告</a
-            >
             <a id="therapist-overview-collaboration" class="plan-button" hidden>家长协同事项</a>
             <a id="therapist-overview-notifications" class="plan-button" hidden>查看协同消息</a>
           </div>
