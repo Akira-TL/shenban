@@ -119,9 +119,28 @@ function showCelebration(
   let checking = false;
   let checkAgain = false;
   let complete = false;
+  let leaving = false;
+
+  for (const anchor of [view.back, returnToWall]) {
+    anchor.addEventListener(
+      "click",
+      (event) => {
+        if (
+          !event.defaultPrevented &&
+          event.button === 0 &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          !event.shiftKey &&
+          !event.altKey
+        )
+          leaving = true;
+      },
+      { signal: scope.signal },
+    );
+  }
 
   function visible(): boolean {
-    return !scope.signal.aborted && !document.hidden && display.isConnected;
+    return !leaving && !scope.signal.aborted && !document.hidden && display.isConnected;
   }
 
   function present(): boolean {
@@ -131,6 +150,12 @@ function showCelebration(
     display.classList.add("rewards-celebrate");
     returnToWall.textContent = "收下勋章";
     return true;
+  }
+
+  function offerRetry(): void {
+    if (!visible()) return;
+    status.textContent = "首次庆祝待核对。";
+    status.after(retry);
   }
 
   async function check(): Promise<void> {
@@ -143,9 +168,10 @@ function showCelebration(
     retry.remove();
     status.textContent = "";
     try {
-      complete = (await claimBadgeCelebration(scope, badge, present)) !== "deferred";
+      complete = (await claimBadgeCelebration(scope, badge, { visible, present })) !== "deferred";
+      if (!complete) offerRetry();
     } catch (error) {
-      if (complete || scope.signal.aborted || !display.isConnected) return;
+      if (complete || !visible()) return;
       if (isForbidden(error)) {
         complete = true;
         view.fail(error);
@@ -153,8 +179,7 @@ function showCelebration(
         complete = true;
         status.textContent = "这枚勋章的庆祝当前不可用。";
       } else {
-        status.textContent = "首次庆祝的回执暂未核对。";
-        status.after(retry);
+        offerRetry();
       }
     } finally {
       checking = false;

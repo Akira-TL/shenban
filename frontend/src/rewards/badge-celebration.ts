@@ -7,10 +7,18 @@ interface PendingCelebration {
   readonly celebrationId: string;
   readonly operationId: string;
   readonly expiresAt: number;
+  readonly presenting?: true;
+}
+
+interface Presenter {
+  readonly visible: () => boolean;
+  readonly present: () => boolean;
 }
 
 const pendingClaims = "pending";
 const pageClaims = new Map<string, PendingCelebration>();
+const badgeChecks = new Map<string, Promise<ClaimResult>>();
+const cancelledPresentations = new Map<string, PendingCelebration>();
 const displayedClaims = new Set<string>();
 
 type ClaimResult = "show" | "deferred" | "none";
@@ -24,7 +32,8 @@ function isPending(value: unknown): value is PendingCelebration {
     isUuid(value.operationId) &&
     "expiresAt" in value &&
     typeof value.expiresAt === "number" &&
-    Number.isFinite(value.expiresAt)
+    Number.isFinite(value.expiresAt) &&
+    (!("presenting" in value) || value.presenting === true)
   );
 }
 
@@ -123,10 +132,9 @@ function selectPending(
     : null;
 }
 
-function presentation(show: boolean, operationId: string, present?: () => boolean): ClaimResult {
+function presentation(show: boolean, operationId: string, presenter?: Presenter): ClaimResult {
   if (!show || displayedClaims.has(operationId)) return "none";
-  if (document.hidden || (present && !present())) return "deferred";
-  if (present) displayedClaims.add(operationId);
+  if (document.hidden || presenter?.visible() === false) return "deferred";
   return "show";
 }
 
@@ -148,7 +156,7 @@ async function claimInPage(
   scope: RewardScope,
   binding: string,
   identifier: string | null,
-  present: () => boolean,
+  presenter: Presenter,
 ): Promise<ClaimResult> {
   if (!identifier && !pageClaims.has(binding)) return "none";
   const { meta } = await boundChild(scope.signal, scope);
@@ -164,9 +172,14 @@ async function claimInPage(
   );
   if (!pending) return "none";
   pageClaims.set(binding, pending);
+  if (!presenter.visible()) return "deferred";
   return claimPending(scope, pending, (show) => {
     if (scope.signal.aborted || pageClaims.get(binding) !== pending) return "none";
-    const result = presentation(show, pending.operationId, present);
+    const result = presentation(show, pending.operationId, presenter);
+    if (result === "show") {
+      if (!presenter.present()) return "deferred";
+      displayedClaims.add(pending.operationId);
+    }
     if (result !== "deferred") pageClaims.delete(binding);
     return result;
   });
@@ -175,10 +188,19 @@ async function claimInPage(
 export async function claimBadgeCelebration(
   scope: RewardScope,
   badge: Badge,
-  present: () => boolean,
+  presenter: Presenter,
 ): Promise<ClaimResult> {
   if (!badge.unlockedAt || badge.retired) return "none";
-  return claimOnce(scope, badge.celebrationId, [badge.badgeId, badge.ruleVersionId], present);
+  const binding = celebrationBinding(scope, [badge.badgeId, badge.ruleVersionId]);
+  const previous = badgeChecks.get(binding);
+  const run = () => claimOnce(scope, badge.celebrationId, binding, presenter);
+  const checking = previous ? previous.then(run, run) : run();
+  badgeChecks.set(binding, checking);
+  try {
+    return await checking;
+  } finally {
+    if (badgeChecks.get(binding) === checking) badgeChecks.delete(binding);
+  }
 }
 
 export async function claimLevelCelebration(
@@ -186,25 +208,24 @@ export async function claimLevelCelebration(
   level: Level,
   ruleVersionId: string,
 ): Promise<boolean> {
-  return (
-    (await claimOnce(scope, level.celebrationId, ["level", level.level, ruleVersionId])) === "show"
-  );
+  const binding = celebrationBinding(scope, ["level", level.level, ruleVersionId]);
+  return (await claimOnce(scope, level.celebrationId, binding)) === "show";
+}
+
+function celebrationBinding(scope: RewardScope, resource: readonly (string | number)[]): string {
+  return JSON.stringify([scope.sessionId.toLowerCase(), scope.childId.toLowerCase(), ...resource]);
 }
 
 async function claimOnce(
   scope: RewardScope,
   identifier: string | null,
-  resource: readonly (string | number)[],
-  present?: () => boolean,
+  binding: string,
+  presenter?: Presenter,
 ): Promise<ClaimResult> {
   const { signal } = scope;
   signal.throwIfAborted();
-  const binding = JSON.stringify([
-    scope.sessionId.toLowerCase(),
-    scope.childId.toLowerCase(),
-    ...resource,
-  ]);
-  if (present && pageClaims.has(binding)) return claimInPage(scope, binding, identifier, present);
+  if (presenter && pageClaims.has(binding))
+    return claimInPage(scope, binding, identifier, presenter);
   let database: IDBDatabase;
   let key: string;
   try {
@@ -214,32 +235,65 @@ async function claimOnce(
     database = await openClaims();
   } catch {
     signal.throwIfAborted();
-    if (present) return claimInPage(scope, binding, identifier, present);
+    if (presenter) return claimInPage(scope, binding, identifier, presenter);
     return identifier && (await claim(scope, identifier)) ? "show" : "none";
   }
   try {
     if (
       !identifier &&
       !(await updatePending(database, key, signal, (_, existing) => existing, "readonly"))
-    )
+    ) {
+      cancelledPresentations.delete(binding);
       return "none";
+    }
     const { meta } = await boundChild(signal, scope);
+    const cancelled = cancelledPresentations.get(binding);
     const pending = await updatePending(database, key, signal, (store, existing) => {
       const now = Date.parse(meta.serverTime);
       pruneExpired(store, key, now);
-      const operation = selectPending(existing, identifier, now, Date.parse(meta.sessionExpiresAt));
+      const original =
+        existing?.presenting && existing.operationId === cancelled?.operationId
+          ? cancelled
+          : existing;
+      const operation = selectPending(
+        original ?? null,
+        identifier,
+        now,
+        Date.parse(meta.sessionExpiresAt),
+      );
       if (!operation) store.delete(key);
       else if (operation !== existing) store.put(operation, key);
       return operation;
     });
-    if (!pending) return "none";
-    const consume = (show: boolean) =>
-      updatePending<ClaimResult>(database, key, present ? undefined : signal, (store, current) => {
-        if (signal.aborted || current?.operationId !== pending.operationId) return "none";
-        const result = presentation(show, pending.operationId, present);
-        if (result !== "deferred") store.delete(key);
-        return result;
+    if (cancelled) cancelledPresentations.delete(binding);
+    if (!pending || pending.presenting) return "none";
+    if (presenter?.visible() === false) return "deferred";
+    const consume = async (show: boolean): Promise<ClaimResult> => {
+      const result = await updatePending<ClaimResult>(database, key, signal, (store, current) => {
+        if (
+          signal.aborted ||
+          !current ||
+          current.operationId !== pending.operationId ||
+          current.presenting
+        )
+          return "none";
+        const decision = presentation(show, pending.operationId, presenter);
+        if (decision === "show" && presenter) store.put({ ...current, presenting: true }, key);
+        else if (decision !== "deferred") store.delete(key);
+        return decision;
       });
+      if (result !== "show" || !presenter) return result;
+      const shown = !signal.aborted && presenter.present();
+      if (shown) displayedClaims.add(pending.operationId);
+      else cancelledPresentations.set(binding, pending);
+      await updatePending(database, key, undefined, (store, current) => {
+        if (!current || current.operationId !== pending.operationId || !current.presenting) return;
+        if (shown) store.delete(key);
+        else store.put(pending, key);
+      });
+      if (!shown) cancelledPresentations.delete(binding);
+      return shown ? "show" : "deferred";
+    };
     return await claimPending(scope, pending, consume);
   } finally {
     database.close();
