@@ -1,0 +1,140 @@
+{
+  "policies": [
+    {
+      "version": "synthetic-demo-rewards-v1",
+      "approvalRef": "13257dc9-351c-4f1f-bdaa-508f2bd456a8",
+      "dataOrigin": "synthetic",
+      "validFrom": "2026-11-01T00:00:00Z",
+      "expiresAt": "2027-01-01T00:00:00+08:00",
+      "badgeEvidenceFrom": "2026-11-01T00:00:00Z",
+      "training": {
+        "stars": 3,
+        "growth": 1,
+        "maxAwardsPerDay": 2,
+        "contentVersionIds": ["e50bbe21-a9f2-5231-867f-51623873ad6a"],
+        "scheduledOnly": false
+      },
+      "levels": [
+        { "level": 1, "name": "初见伙伴", "minimumGrowth": 0 },
+        { "level": 2, "name": "一起练习", "minimumGrowth": 2 }
+      ],
+      "assets": [
+        {
+          "assetId": "demo-companion",
+          "filename": "companion.png",
+          "licenseRef": "4ddd3ea1-5075-46ba-8a5f-d3a6a7927fcc"
+        },
+        {
+          "assetId": "demo-hat",
+          "filename": "hat.png",
+          "licenseRef": "4ddd3ea1-5075-46ba-8a5f-d3a6a7927fcc"
+        },
+        {
+          "assetId": "demo-scarf",
+          "filename": "scarf.png",
+          "licenseRef": "4ddd3ea1-5075-46ba-8a5f-d3a6a7927fcc"
+        },
+        {
+          "assetId": "demo-background",
+          "filename": "background.png",
+          "licenseRef": "4ddd3ea1-5075-46ba-8a5f-d3a6a7927fcc"
+        },
+        {
+          "assetId": "demo-badge-first",
+          "filename": "badge-first.png",
+          "licenseRef": "4ddd3ea1-5075-46ba-8a5f-d3a6a7927fcc"
+        },
+        {
+          "assetId": "demo-badge-days",
+          "filename": "badge-days.png",
+          "licenseRef": "4ddd3ea1-5075-46ba-8a5f-d3a6a7927fcc"
+        }
+      ],
+      "companionAssetId": "demo-companion",
+      "items": [
+        {
+          "itemId": "demo-hat",
+          "name": "伙伴小帽",
+          "category": "accessory",
+          "slot": "head",
+          "slotName": "头部",
+          "layer": 30,
+          "assetId": "demo-hat",
+          "shopGroups": ["recommended"],
+          "price": {
+            "version": "demo-hat-price-v1",
+            "stars": 1,
+            "validFrom": "2026-11-01T00:00:00Z",
+            "expiresAt": "2027-01-01T00:00:00+08:00"
+          }
+        },
+        {
+          "itemId": "demo-scarf",
+          "name": "暖暖围巾",
+          "category": "clothing",
+          "slot": "neck",
+          "slotName": "颈部",
+          "layer": 20,
+          "assetId": "demo-scarf",
+          "shopGroups": ["recommended"],
+          "price": {
+            "version": "demo-scarf-price-v1",
+            "stars": 2,
+            "validFrom": "2026-11-01T00:00:00Z",
+            "expiresAt": "2027-01-01T00:00:00+08:00"
+          }
+        },
+        {
+          "itemId": "demo-background",
+          "name": "伙伴背景",
+          "category": "scene",
+          "slot": "background",
+          "slotName": "背景",
+          "layer": 0,
+          "assetId": "demo-background",
+          "shopGroups": ["recommended"],
+          "price": {
+            "version": "demo-background-price-v1",
+            "stars": 3,
+            "validFrom": "2026-11-01T00:00:00Z",
+            "expiresAt": "2027-01-01T00:00:00+08:00"
+          }
+        }
+      ],
+      "badges": [
+        {
+          "badgeId": "demo-first-training",
+          "ruleVersionId": "demo-first-training-v1",
+          "name": "第一次练习",
+          "description": "完成一次练习，留下第一条训练足迹。",
+          "category": "progress",
+          "assetId": "demo-badge-first",
+          "conditions": [
+            {
+              "conditionId": "first-completion",
+              "label": "完成一次训练",
+              "metric": "training_completions",
+              "target": 1
+            }
+          ]
+        },
+        {
+          "badgeId": "demo-two-training-days",
+          "ruleVersionId": "demo-two-training-days-v1",
+          "name": "两天的练习足迹",
+          "description": "训练足迹中曾有连续两天完成练习。",
+          "category": "persistence",
+          "assetId": "demo-badge-days",
+          "conditions": [
+            {
+              "conditionId": "two-contiguous-days",
+              "label": "在两个连续的本地日期完成训练",
+              "metric": "training_streak_days",
+              "target": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
