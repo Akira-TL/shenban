@@ -37,6 +37,8 @@ DEVICE_VARIABLES = (
     "SHENBAN_DEVICE_POLICY_PATH",
     "SHENBAN_DEVICE_ALLOW_SYNTHETIC",
 )
+DEMO_MARK_ASSET = "shenban-demo-mark.css"
+DEMO_MARK = '<aside class="shenban-demo-mark">合成演示</aside>'
 
 
 class DeviceAccess(ApiModel):
@@ -138,6 +140,20 @@ def device_environment(path: Path | None) -> dict[str, str]:
     ):
         raise ValueError("设备联测须配置获准的 HTTPS 适配器及有效的回执密钥")
     return dict(zip(DEVICE_VARIABLES, (config.adapter_url, token, key.hex(), str(policy_path), "1"), strict=True))
+
+
+def mark_demo_pages(frontend: Path) -> None:
+    asset = frontend / "assets" / DEMO_MARK_ASSET
+    asset.write_text(Path(__file__).with_name("demo_mark.css").read_text(encoding="utf-8"), encoding="utf-8")
+    link = f'<link rel="stylesheet" href="/assets/{DEMO_MARK_ASSET}">'
+    for document in frontend.rglob("*.html"):
+        markup = document.read_text(encoding="utf-8")
+        head = re.search(r"</head\s*>", markup, re.IGNORECASE)
+        body = re.search(r"<body(?:\s+[^>]*?)?>", markup, re.IGNORECASE)
+        if head is None or body is None or head.end() > body.start():
+            raise ValueError("演示页面缺少可标记的 HTML 结构")
+        prepared = markup[: head.start()] + link + markup[head.start() : body.end()] + DEMO_MARK
+        document.write_text(prepared + markup[body.end() :], encoding="utf-8")
 
 
 def app_for(
@@ -281,4 +297,6 @@ def start_access(
                 env={"PATH": os.environ["PATH"], "TMPDIR": str(instance.directory)},
                 check=True,
             )
-            asyncio.run(serve(instance, Path(temp), device_config, scanner_socket, authority))
+            prepared = Path(temp)
+            mark_demo_pages(prepared)
+            asyncio.run(serve(instance, prepared, device_config, scanner_socket, authority))

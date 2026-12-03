@@ -1,0 +1,19 @@
+.shenban-demo-mark {
+  position: fixed;
+  z-index: 50;
+  top: clamp(5rem, 28vh, 12rem);
+  right: env(safe-area-inset-right, 0px);
+  margin: 0;
+  padding: 0.55rem 0.25rem;
+  border: 1px solid #8499bb;
+  border-right: 0;
+  border-radius: 0.5rem 0 0 0.5rem;
+  background: #edf3fb;
+  color: #1d365a;
+  font:
+    600 0.75rem / 1.15 system-ui,
+    sans-serif;
+  writing-mode: vertical-rl;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+}
