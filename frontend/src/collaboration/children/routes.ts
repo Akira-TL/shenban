@@ -72,6 +72,10 @@ export function overviewPath(address: ChildrenAddress): string {
   return withAddress(overviewRoute, { ...address, childId: null });
 }
 
+export function batchesPath(address: ChildrenAddress): string {
+  return withAddress("/collaboration/batches", address);
+}
+
 export function archivePath(orgId: string, childId: string): string {
   return withAddress("/therapist/children", { orgId, childId });
 }

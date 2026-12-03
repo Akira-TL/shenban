@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f3f5fd" />
+    <title>训练计划管理 · 声伴</title>
+  </head>
+  <body data-mode="collaboration">
+    <a class="plan-skip" href="#batches-main">跳到主要内容</a>
+    <div class="plan-shell collaboration-shell">
+      <aside class="plan-sidebar collaboration-sidebar">
+        <a class="plan-brand" href="/collaboration" data-overview>
+          <i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴
+        </a>
+        <nav aria-label="协同管理">
+          <a href="/collaboration" data-overview>
+            <i class="ph-duotone ph-squares-four" aria-hidden="true"></i>数据总览
+          </a>
+          <a href="/collaboration/children" id="batches-children">
+            <i class="ph-duotone ph-users" aria-hidden="true"></i>儿童详情
+          </a>
+          <a href="/collaboration/batches" id="batches-nav" aria-current="page">
+            <i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>训练计划管理
+          </a>
+        </nav>
+      </aside>
+      <main class="plan-main collaboration-main" id="batches-main" tabindex="-1">
+        <header class="collaboration-header">
+          <div>
+            <h1>训练计划管理</h1>
+            <p id="batches-context" class="plan-caption"></p>
+          </div>
+          <a href="/account" id="batches-account" class="plan-button collaboration-account">账号</a>
+        </header>
+        <div class="batch-feedback">
+          <p id="batches-message" class="plan-notice" role="status">正在核对机构授权…</p>
+          <button id="batches-reload" class="plan-button" type="button" hidden>重新读取</button>
+          <button id="batches-resend" class="plan-button" type="button" hidden>重试原提交</button>
+        </div>
+        <section class="plan-card batch-scope" id="batches-scope" aria-label="机构范围" hidden>
+          <label
+            >当前机构
+            <select id="batches-org"></select
+          ></label>
+          <label
+            >班组
+            <select id="batches-group" disabled></select
+          ></label>
+        </section>
+
+        <div id="batches-content" class="batch-content" hidden>
+          <section class="plan-card" aria-labelledby="batches-template-title">
+            <header class="plan-card-heading">
+              <h2 id="batches-template-title">任务安排与分发模板</h2>
+              <a id="batches-editor" class="plan-button batch-link" href="/therapist/plans" hidden
+                >编辑计划草稿</a
+              >
+            </header>
+            <div class="batch-fields">
+              <label
+                >模板儿童
+                <select id="batches-template-child"></select
+              ></label>
+              <label
+                >计划版本
+                <select id="batches-template-version" disabled></select
+              ></label>
+            </div>
+            <p id="batches-template-message" class="plan-notice" role="status"></p>
+            <div id="batches-template"></div>
+          </section>
+          <div class="batch-grid">
+            <section class="plan-card" aria-labelledby="batches-target-heading">
+              <header class="plan-card-heading">
+                <h2 id="batches-target-heading">发布对象</h2>
+                <span id="batches-target-count" class="plan-tag" aria-live="polite">已选 0 人</span>
+              </header>
+              <p id="batches-directory-message" class="plan-notice" role="status"></p>
+              <fieldset class="batch-fieldset" id="batches-target-field">
+                <legend>选择本次分发的儿童</legend>
+                <div id="batches-targets" class="batch-selection"></div>
+              </fieldset>
+              <button id="batches-more-children" class="plan-button" type="button" hidden>
+                加载更多儿童
+              </button>
+              <form id="batches-start" class="batch-action-form">
+                <label
+                  >期望生效时间（本机时区）
+                  <input id="batches-effective" type="datetime-local" required />
+                </label>
+                <button class="plan-button plan-primary" id="batches-preview" type="submit">
+                  预览并批量分发
+                </button>
+              </form>
+              <p id="batches-access-note" class="plan-caption" hidden>当前机构身份仅有读取权限。</p>
+            </section>
+            <section class="plan-card" aria-labelledby="batches-history-heading">
+              <header class="plan-card-heading">
+                <h2 id="batches-history-heading">批次历史</h2>
+              </header>
+              <p id="batches-history-message" class="plan-notice" role="status"></p>
+              <ul id="batches-history" class="batch-history"></ul>
+              <button id="batches-more-history" class="plan-button" type="button" hidden>
+                加载更早的批次
+              </button>
+            </section>
+          </div>
+          <section
+            class="plan-card"
+            id="batches-detail"
+            aria-labelledby="batches-result-heading"
+            hidden
+          >
+            <header class="plan-card-heading">
+              <h2 id="batches-result-heading" tabindex="-1">批次结果</h2>
+              <button id="batches-refresh-result" class="plan-button" type="button">
+                刷新结果
+              </button>
+            </header>
+            <p id="batches-result-message" class="plan-notice" role="status"></p>
+            <div id="batches-results"></div>
+            <div class="batch-actions">
+              <button type="button" class="plan-button" id="batches-open-retry" disabled>
+                预览失败项重试
+              </button>
+              <button type="button" class="plan-button" id="batches-open-withdraw" disabled>
+                撤回所选版本
+              </button>
+            </div>
+            <div id="batches-operations"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <dialog id="batches-dialog" class="plan-dialog" aria-labelledby="batches-dialog-title">
+      <form id="batches-dialog-form" class="plan-dialog-form">
+        <h2 id="batches-dialog-title"></h2>
+        <div id="batches-dialog-body"></div>
+        <label id="batches-reason-field" hidden
+          >撤回原因
+          <textarea id="batches-reason" maxlength="500" rows="3"></textarea>
+        </label>
+        <label id="batches-dialog-date-field" hidden
+          >生效时间（本机时区）
+          <input id="batches-dialog-date" type="datetime-local" />
+        </label>
+        <p id="batches-dialog-message" class="plan-notice" role="status"></p>
+        <div class="plan-dialog-actions">
+          <button id="batches-dialog-cancel" type="button" class="plan-button">取消</button>
+          <button id="batches-dialog-confirm" type="submit" class="plan-button plan-primary">
+            确认
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/collaboration/batches/main.ts"></script>
+  </body>
+</html>

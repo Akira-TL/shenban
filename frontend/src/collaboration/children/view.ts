@@ -10,7 +10,13 @@ import type {
   readProgress,
   readSignedReports,
 } from "./api.ts";
-import { archivePath, childrenPath, overviewPath, type ChildrenAddress } from "./routes.ts";
+import {
+  archivePath,
+  batchesPath,
+  childrenPath,
+  overviewPath,
+  type ChildrenAddress,
+} from "./routes.ts";
 
 type Profile = Awaited<ReturnType<typeof readProfile>>;
 type Progress = Awaited<ReturnType<typeof readProgress>>;
@@ -134,6 +140,7 @@ export class ChildrenView {
       control(id, HTMLAnchorElement).href = back;
     }
     control("collaboration-current", HTMLAnchorElement).href = current;
+    control("collaboration-batches", HTMLAnchorElement).href = batchesPath(address);
     control("collaboration-trends", HTMLAnchorElement).href =
       "/collaboration/trends" + new URL(back, location.origin).search;
     control("collaboration-account", HTMLAnchorElement).href =
@@ -300,17 +307,9 @@ export class ChildrenView {
     this.plan.replaceChildren(element("p", planText(reading)));
     if (reading.kind !== "ready" || !reading.data) return;
     const plan = reading.data;
-    const button = element("button", "打开计划管理", "plan-button");
-    button.type = "button";
-    button.disabled = true;
-    button.setAttribute("aria-describedby", "collaboration-plan-note");
-    const note = element("p", "计划管理开放后可从这里进入。", "plan-caption");
-    note.id = "collaboration-plan-note";
-    this.plan.append(
-      element("p", `${plan.startDate} 至 ${plan.endDate}`, "plan-caption"),
-      button,
-      note,
-    );
+    const link = element("a", "打开计划管理", "plan-button");
+    link.href = control("collaboration-batches", HTMLAnchorElement).href;
+    this.plan.append(element("p", `${plan.startDate} 至 ${plan.endDate}`, "plan-caption"), link);
   }
 
   showProgress(reading: Reading<Progress>): void {

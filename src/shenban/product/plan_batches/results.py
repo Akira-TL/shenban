@@ -1,0 +1,134 @@
+from datetime import UTC, datetime
+from sqlite3 import Connection, Row
+from uuid import UUID
+
+from shenban.product.errors import ProductError
+from shenban.product.identity.models import ActiveSession
+from shenban.product.plan_batches import store
+from shenban.product.plan_batches.authority import BatchPermissions
+from shenban.product.plan_batches.models import Attempt, AttemptState, BatchDetail, BatchState, Operation
+from shenban.product.plan_withdrawals.models import WithdrawalResult
+from shenban.product.plan_withdrawals.store import result, withdrawal
+from shenban.product.plans.models import PlanVersion, PublicationReceipt
+
+
+def withdrawal_receipt(conn: Connection, row: Row) -> WithdrawalResult | None:
+    if row["withdrawal_id"] is None:
+        return None
+    try:
+        found = withdrawal(conn, UUID(row["withdrawal_id"]))
+    except ProductError as error:
+        if error.status == 404:
+            return None
+        raise
+    if found["child_id"] != row["child_id"]:
+        raise ValueError("撤回回执的儿童与批次对象不一致")
+    return result(found)
+
+
+def attempt(conn: Connection, row: Row, nickname: str | None) -> Attempt:
+    state: AttemptState
+    removal = None
+    publication = None
+    error = row["error_code"]
+    if row["state"] == "withdrawal_requested":
+        removal = withdrawal_receipt(conn, row)
+        if removal is None:
+            state = "withdrawal_unknown"
+        elif removal.status == "succeeded":
+            state = "withdrawn"
+        elif removal.status == "failed":
+            state = "withdrawal_failed"
+            error = removal.failure_code
+        else:
+            state = "withdrawing"
+    else:
+        state = row["state"]
+        if row["kind"] == "withdraw" and state == "failed":
+            state = "withdrawal_failed"
+    if row["publication_json"] is not None:
+        publication = PublicationReceipt.model_validate_json(row["publication_json"])
+    return Attempt(
+        item_id=row["item_id"],
+        child_id=row["child_id"] if nickname is not None else None,
+        nickname=nickname,
+        status=state,
+        error_code=error,
+        plan_version_id=publication.plan_version_id if nickname is not None and publication else None,
+        publication=publication if nickname is not None else None,
+        withdrawal=removal if nickname is not None else None,
+    )
+
+
+def batch_state(entries: tuple[Attempt, ...]) -> BatchState:
+    states = {item.status for item in entries}
+    if states & {"pending", "withdrawing"}:
+        return "processing"
+    if "withdrawal_unknown" in states:
+        return "unknown"
+    return "completed_with_errors" if states & {"failed", "withdrawal_failed"} else "completed"
+
+
+def detail(conn: Connection, session: ActiveSession, row: Row, permissions: BatchPermissions) -> BatchDetail:
+    org = row["org_id"]
+    group = UUID(row["group_id"]) if row["group_id"] else None
+    source = PlanVersion.model_validate_json(row["template_json"])
+    template: PlanVersion | None = source
+    try:
+        permissions.target(conn, session, org, group, source.child_id)
+    except ProductError as error:
+        if error.status not in (403, 404):
+            raise
+        template = None
+
+    nicknames: dict[str, str | None] = {}
+    by_operation: dict[str, list[Attempt]] = {}
+    latest: dict[str, Attempt] = {}
+    newest_publication: dict[str, PublicationReceipt] = {}
+    for item in conn.execute(store.ATTEMPTS + store.LATEST, (row["batch_id"],)):
+        child = item["child_id"]
+        if child not in nicknames:
+            try:
+                nicknames[child] = permissions.target(conn, session, org, group, UUID(child)).nickname
+            except ProductError as error:
+                if error.status not in (403, 404):
+                    raise
+                nicknames[child] = None
+        record = attempt(conn, item, nicknames[child])
+        by_operation.setdefault(item["operation_id"], []).append(record)
+        latest.setdefault(child, record)
+        if record.publication is not None:
+            newest_publication.setdefault(child, record.publication)
+    operations = tuple(
+        Operation(
+            batch_operation_id=item["operation_id"],
+            kind=item["kind"],
+            created_at=datetime.fromtimestamp(item["created_at"], UTC),
+            pending=any(entry.status == "pending" for entry in by_operation.get(item["operation_id"], [])),
+            results=tuple(by_operation.get(item["operation_id"], [])),
+        )
+        for item in conn.execute(
+            "SELECT * FROM product_plan_batch_operations WHERE batch_id=? ORDER BY sequence DESC",
+            (row["batch_id"],),
+        )
+    )
+    items: list[Attempt] = []
+    for child, value in latest.items():
+        publication = newest_publication.get(child)
+        items.append(
+            value.model_copy(
+                update={
+                    "publication": publication,
+                    "plan_version_id": publication.plan_version_id if publication else None,
+                }
+            )
+        )
+    visible = tuple(items)
+    return BatchDetail(
+        **store.summary(row).model_dump(),
+        template_snapshot=template,
+        target_child_ids=tuple(item.child_id for item in visible if item.child_id is not None),
+        status=batch_state(visible),
+        results=visible,
+        operations=operations,
+    )

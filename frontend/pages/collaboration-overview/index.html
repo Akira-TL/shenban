@@ -20,10 +20,10 @@
           <a role="link" aria-disabled="true" data-children-link>
             <i class="ph-duotone ph-users" aria-hidden="true"></i><span>班组儿童</span>
           </a>
-          <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
+          <a role="link" aria-disabled="true" data-batches-link>
             <i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>
-            <span>训练计划管理 <small>暂不可用</small></span>
-          </span>
+            <span>训练计划管理</span>
+          </a>
           <a role="link" aria-disabled="true" data-trends-link>
             <i class="ph-duotone ph-chart-line-up" aria-hidden="true"></i>
             <span>趋势分析</span>
@@ -105,7 +105,9 @@
             <article class="plan-card collaboration-metric">
               <h2>有效训练计划</h2>
               <p id="overview-active-plans" class="collaboration-value"></p>
-              <p class="collaboration-unavailable">训练计划管理暂不可用</p>
+              <a role="link" aria-disabled="true" data-batches-link>
+                打开计划管理 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+              </a>
             </article>
           </section>
 

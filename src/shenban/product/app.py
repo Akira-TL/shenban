@@ -44,6 +44,7 @@ from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
 from shenban.product.personal_voice.playback import mount_voice_playback
 from shenban.product.personal_voice.routes import mount_personal_voice
+from shenban.product.plan_batches.routes import mount_plan_batches
 from shenban.product.overview.routes import mount_overview
 from shenban.product.plans.routes import mount_plans
 from shenban.product.reading.routes import mount_reading
@@ -150,6 +151,7 @@ def mount_product(
     mount_scenes(router, access)
     mount_contents(router, access)
     mount_plans(router, access)
+    mount_plan_batches(router, access)
     collections = mount_collections(router, access)
     samples = mount_collection_samples(router, access, collections.plans, uploads)
     voice_profiles = mount_personal_voice(router, samples)
