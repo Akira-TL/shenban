@@ -501,6 +501,17 @@ async function showFeedback(
     ui.again.hidden = false;
     if (next) {
       ui.feedbackNext.href = practiceHref(content.kind, { ...session, itemId: next.itemId });
+      ui.feedbackNext.textContent = "下一题";
+      ui.feedbackNext.hidden = false;
+    } else if (
+      content.kind === "finals" &&
+      session.taskInstanceId === null &&
+      index === content.items.length - 1 &&
+      attempt.recordingId &&
+      ["valid", "unscored"].includes(attempt.status)
+    ) {
+      ui.feedbackNext.href = practicePath("syllables");
+      ui.feedbackNext.textContent = "继续练音节";
       ui.feedbackNext.hidden = false;
     }
   }

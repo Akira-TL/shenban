@@ -147,6 +147,12 @@ export class CompletionView {
     ui.back.setAttribute("aria-label", "回情景列表");
   }
 
+  showNextTraining(path: string, label: string): void {
+    this.resume.href = path;
+    this.resume.textContent = label;
+    this.resume.hidden = false;
+  }
+
   private setResume(target: ResumePractice | null): void {
     this.resume.hidden = !target;
     ui.back.href = this.resume.href = target?.href ?? "/training";

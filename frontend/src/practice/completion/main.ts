@@ -97,6 +97,7 @@ export function mountCompletion(): void {
     const current = await boundChild(signal, child);
     if (signal.aborted || content.dataOrigin !== current.dataOrigin) return;
     if (content.kind === "scenarios") view.returnToScenarios(practicePath("scenarios"));
+    if (content.kind === "finals") view.showNextTraining(practicePath("syllables"), "继续练音节");
     const practiced = new Set(
       attempts
         .filter((attempt) => attempt.status === "unscored")
