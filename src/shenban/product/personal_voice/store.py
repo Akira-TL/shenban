@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS product_voice_selections (
     revision INTEGER NOT NULL,
     updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS product_voice_playback_revisions (
+    playback_id TEXT PRIMARY KEY REFERENCES product_playback_attempts(playback_id) ON DELETE CASCADE,
+    voice_revision INTEGER NOT NULL CHECK(voice_revision>=1)
+);
 CREATE TABLE IF NOT EXISTS product_voice_guardian_proofs (
     proof_digest TEXT PRIMARY KEY,
     voice_id TEXT NOT NULL,

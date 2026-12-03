@@ -1,5 +1,6 @@
 import hashlib
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -149,6 +150,11 @@ class PlaybackService:
         if preset is None or preset.version_id != voice_version or not self.allowed(view.data_origin):
             raise unavailable()
 
+    def require_attempt_voice(
+        self, connection: sqlite3.Connection, session: ActiveSession, view: ExpressionSession, attempt: PlaybackAttempt
+    ) -> None:
+        self.require_voice(connection, session, view, attempt.voice_id, attempt.voice_version_id)
+
     def reserve(
         self,
         connection: sqlite3.Connection,
@@ -282,7 +288,15 @@ class PlaybackService:
             self.require_target(value, "phone")
             if body.device_receipt is not None:
                 raise ProductError(422, "VALIDATION_FAILED", "手机播放应提交本机音频回执。")
-            return self.record_event(connection, value, str(current.created_by), body, request_id, self.access.clock())
+            return self.record_event(
+                connection,
+                value,
+                str(current.created_by),
+                body,
+                request_id,
+                self.access.clock(),
+                authorize_play=lambda: self.require_attempt_voice(connection, session, current, value),
+            )
 
     def record_event(
         self,
@@ -292,6 +306,8 @@ class PlaybackService:
         body: PlaybackEvent,
         request_id: str,
         observed_at: datetime,
+        *,
+        authorize_play: Callable[[], None] | None = None,
     ) -> PlaybackAttempt:
         identifier = str(value.playback_id)
         digest = hashlib.sha256(body.model_dump_json().encode()).hexdigest()
@@ -303,6 +319,8 @@ class PlaybackService:
             if duplicate[0] != digest:
                 raise ProductError(409, "IDEMPOTENCY_MISMATCH", "这个事件编号已用于不同回执。")
             return PlaybackAttempt.model_validate_json(duplicate[1])
+        if authorize_play is not None and body.type in ("started", "resumed"):
+            authorize_play()
         status = next_status(value.status, body.type)
         if body.type == "started" and value.duration_ms is None:
             raise ProductError(409, "STATE_TRANSITION_INVALID", "请先取得对应的实际语音资源。")

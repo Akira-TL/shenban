@@ -180,7 +180,7 @@ class DevicePlayback:
                 self.local_target(connection, session, run.binding_id, attempt.child_id, run.device_id)
             if body.action in ("start", "resume"):
                 _, current, _ = self.playback.owned(connection, session, identifier)
-                self.playback.require_voice(connection, session, current, attempt.voice_id, attempt.voice_version_id)
+                self.playback.require_attempt_voice(connection, session, current, attempt)
             state = "cancelled" if local_cancel else "queued"
             delivery = "cancelled" if local_cancel else "preparing" if body.action == "start" else "awaiting_receipt"
             expires = (
@@ -235,7 +235,7 @@ class DevicePlayback:
         record = self.local_target(connection, session, run.binding_id, attempt.child_id, run.device_id)
         if item.action in ("start", "resume"):
             _, current, _ = self.playback.owned(connection, session, identifier)
-            self.playback.require_voice(connection, session, current, attempt.voice_id, attempt.voice_version_id)
+            self.playback.require_attempt_voice(connection, session, current, attempt)
         return attempt, run, record
 
     def live_target(

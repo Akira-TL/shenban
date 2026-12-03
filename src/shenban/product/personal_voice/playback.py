@@ -28,7 +28,7 @@ from shenban.product.personal_voice import store
 from shenban.product.personal_voice.device_playback import DevicePlayback
 from shenban.product.personal_voice.gateway import VoiceGateway, unavailable
 from shenban.product.personal_voice.models import VoiceDirectory, VoiceReference
-from shenban.product.personal_voice.profiles import VoiceProfiles, require_same_voice
+from shenban.product.personal_voice.profiles import VoiceProfiles, not_ready, require_same_voice
 from shenban.product.responses import ApiReply, response_meta
 
 
@@ -51,6 +51,27 @@ class VoicePlayback(PlaybackService):
         reference = VoiceReference(voice_id=voice_id, voice_version=voice_version)
         self.profiles.require_voice(connection, session, view.child_id, reference, VoiceGateway.configured())
 
+    def attempt_profile(
+        self, connection: sqlite3.Connection, session: ActiveSession, value: PlaybackAttempt
+    ) -> store.Profile:
+        reference = VoiceReference(voice_id=value.voice_id, voice_version=value.voice_version_id)
+        current = self.profiles.require_voice(connection, session, value.child_id, reference, VoiceGateway.configured())
+        original = connection.execute(
+            "SELECT voice_revision FROM product_voice_playback_revisions WHERE playback_id=?",
+            (str(value.playback_id),),
+        ).fetchone()
+        if current is None or original is None or current.voice.revision != original[0]:
+            raise not_ready("原播报的声线启停状态已变化，请重新发起播报。")
+        return current
+
+    def require_attempt_voice(
+        self, connection: sqlite3.Connection, session: ActiveSession, view: ExpressionSession, attempt: PlaybackAttempt
+    ) -> None:
+        if find_preset(attempt.voice_id) is not None:
+            super().require_attempt_voice(connection, session, view, attempt)
+        else:
+            self.attempt_profile(connection, session, attempt)
+
     def reserve(
         self,
         connection: sqlite3.Connection,
@@ -59,7 +80,27 @@ class VoicePlayback(PlaybackService):
         key: UUID,
         request_id: str,
     ) -> PlaybackAttempt:
+        personal = find_preset(body.voice_id) is None
+        first_request = (
+            personal
+            and connection.execute(
+                "SELECT 1 FROM product_playback_attempts WHERE actor_id=? AND operation_id=?",
+                (str(view.created_by), str(key)),
+            ).fetchone()
+            is None
+        )
         attempt = super().reserve(connection, view, body, key, request_id)
+        if first_request:
+            profile = store.profile(connection, attempt.voice_id)
+            if profile is None or (profile.voice.child_id, profile.voice.version_id) != (
+                attempt.child_id,
+                attempt.voice_version_id,
+            ):
+                raise not_ready("原播报的个人声线已变化，请重新选择。")
+            connection.execute(
+                "INSERT INTO product_voice_playback_revisions (playback_id,voice_revision) VALUES (?,?)",
+                (str(attempt.playback_id), profile.voice.revision),
+            )
         if body.target == "device" and body.device_id is not None:
             existing = connection.execute(
                 "SELECT 1 FROM product_device_playbacks WHERE playback_id=?", (str(attempt.playback_id),)
@@ -84,7 +125,7 @@ class VoicePlayback(PlaybackService):
             self.streamable(live)
             if latest.session_id != current.session_id or confirmed != text:
                 raise unavailable()
-            return self.profiles.require_voice(connection, session, live.child_id, reference, VoiceGateway.configured())
+            return self.attempt_profile(connection, session, live)
 
         def authorize_request() -> store.Profile | None:
             with transaction(self.settings) as connection:
