@@ -1,14 +1,16 @@
+import { adultAccountPath, adultPorts, experiences, type AdultPort } from "../destinations.ts";
 import { contextReady, networkReady, operationLocked } from "../state.ts";
 import type { OnboardingState, SelectedRole } from "../state.ts";
 import { familyToday } from "../profile.ts";
-import { returningToChildren } from "./components.ts";
 import {
+  accountLink,
   button,
   escape,
   fieldError,
   icon,
   invalid,
   loadingOrUnavailable,
+  returningToChildren,
   syntheticExplanation,
 } from "./components.ts";
 
@@ -35,6 +37,7 @@ function welcome(): string {
 }
 
 function roles(state: OnboardingState): string {
+  if (state.adultPort) return adultChoices(state, state.adultPort);
   const options: readonly {
     readonly value: SelectedRole;
     readonly title: string;
@@ -76,6 +79,27 @@ function roles(state: OnboardingState): string {
     }</p></section>`;
 }
 
+function adultChoices(state: OnboardingState, selected: AdultPort): string {
+  return `<section class="role-content"><h1 id="step-title" tabindex="-1">选择使用端</h1>
+    <p class="lead">使用账号已获授权的工作区。</p>
+    <fieldset class="role-list adult-ports" ${state.busy ? "disabled" : ""}>
+      <legend class="sr-only">成人工作区</legend>
+      ${Object.entries(adultPorts)
+        .map(([id, port]) => {
+          const active = id === selected;
+          return `<label class="role-card ${active ? "selected" : ""}">
+            <input type="radio" name="adultPort" value="${id}" ${active ? "checked" : ""} />
+            <span class="role-avatar ${id}">${icon(port.icon)}</span>
+            <span class="role-copy"><strong>${port.title}</strong><span>${port.description}</span></span>
+            <span class="radio-mark" aria-hidden="true">${active ? icon("check") : ""}</span>
+          </label>`;
+        })
+        .join("")}
+    </fieldset>
+    ${state.notice ? `<p class="role-hint"><a href="${escape(adultAccountPath(selected))}">前往账号服务</a></p>` : ""}
+  </section>`;
+}
+
 function profile(state: OnboardingState): string {
   if (!contextReady(state) || !state.context?.rules || !state.serverTime) {
     return `<h1 id="step-title" class="sr-only" tabindex="-1">创建儿童档案</h1>${loadingOrUnavailable(state)}`;
@@ -83,7 +107,7 @@ function profile(state: OnboardingState): string {
   const rules = state.context.rules;
   const locked = state.busy !== null || operationLocked(state);
   const dateMode = state.draft.ageMode === "birthDate";
-  return `<section class="profile-content"><h1 id="step-title" class="sr-only" tabindex="-1">创建儿童档案</h1>
+  return `<section class="profile-content"><h1 id="step-title" class="profile-heading" tabindex="-1">完善基本资料</h1>
     <figure class="default-avatar">
       <button type="button" class="avatar-edit" data-action="avatar-edit" ${locked ? "disabled" : ""}>
         <img src="${escape(state.avatar?.previewUrl ?? "/assets/brand/companion.png")}" alt="当前选择的头像" />
@@ -128,9 +152,8 @@ function profile(state: OnboardingState): string {
           <option value="girl" ${state.draft.gender === "girl" ? "selected" : ""}>女孩</option>
         </select>${fieldError(state, "gender")}</div>
     </fieldset></form>
-    <aside class="profile-note glass-card"><h2>这是你的专属档案</h2>
-      <p>昵称和头像可以随后修改。准备好后，就和伙伴一起开始吧。</p>
-      <p class="quiet">填写的资料只保留在本次引导中，提交前不会创建儿童档案。</p></aside></section>`;
+    <aside class="profile-note glass-card"><p>请监护人协助填写。儿童档案会在完成监护验证和必要服务确认后建立。</p>
+      ${button("undo-profile", "撤销本次基本资料修改", locked, true)}</aside></section>`;
 }
 
 function pending(state: OnboardingState): string {
@@ -175,7 +198,13 @@ function consent(state: OnboardingState): string {
         ${icon("caret-right")}</button>`,
         )
         .join("") ?? ""
-    }</div>
+    }
+      <button class="policy-card" type="button" data-action="data-use">
+        <span class="feature-icon">${icon("list-checks")}</span>
+        <span><strong>数据使用说明</strong><span>查看必要服务、可选用途及撤回方式</span></span>
+        ${icon("caret-right")}
+      </button>
+    </div>
     ${context?.documents.length === 0 ? '<p class="field-error">完整文档暂不可用，不能提交。</p>' : ""}
     <form id="consent-form" novalidate><fieldset class="consent-fields"
       ${locked || !contextReady(state) ? "disabled" : ""}>
@@ -191,7 +220,7 @@ function consent(state: OnboardingState): string {
       <label class="consent-option"><input type="checkbox" id="modelImprovement" name="modelImprovement"
         ${state.modelImprovement ? "checked" : ""} aria-describedby="model-hint modelImprovement-error" />
         <span>允许资料用于模型改进 <span class="optional-label">可选，默认关闭</span></span></label>
-      <p id="model-hint" class="quiet">不勾选仍可使用基础表达；个人声线需要另行同意。</p>
+      <p id="model-hint" class="quiet">基础表达只需必要服务授权。个人声线另行征得同意。</p>
       ${fieldError(state, "modelImprovement")}
       <div class="verification-field"><label for="verificationRef">${synthetic ? "合成资料测试许可引用" : "监护验证引用"}</label>
         <input id="verificationRef" name="verificationRef" type="password" value="${escape(state.verificationRef)}"
@@ -205,7 +234,7 @@ function consent(state: OnboardingState): string {
         }</p>
         ${fieldError(state, "verificationRef")}</div>
     </fieldset></form>
-    <p class="quiet consent-footnote">勾选只表达用途选择。账号角色、阅读文档和提交准备均不代表监护验证通过。</p></section>`;
+    <p class="quiet consent-footnote">服务端完成监护验证，并在同一事务中建立档案、监护关系及同意记录。</p></section>`;
 }
 
 function complete(state: OnboardingState, celebrate: boolean): string {
@@ -223,12 +252,21 @@ function complete(state: OnboardingState, celebrate: boolean): string {
         : ""
     }
     <div class="companion-scene complete-scene"><img src="/assets/brand/companion.png" alt="星星伙伴欢迎你加入声伴" /></div>
-    <div class="feature-shortcuts" aria-label="功能介绍">
-      <button type="button" data-feature="expression">${icon("music-note")}<span>随时表达</span></button>
-      <button type="button" data-feature="training">${icon("sparkle")}<span>趣味训练</span></button>
-      <button type="button" data-feature="story">${icon("book-open-text")}<span>互动故事</span></button>
+    <div class="feature-shortcuts" aria-label="选择第一个体验">
+      ${Object.entries(experiences)
+        .map(
+          ([entry, feature]) =>
+            `<button type="button" data-feature="${entry}" ${state.busy ? "disabled" : ""}>
+          ${icon(feature.icon)}<span>${feature.title}</span>
+        </button>`,
+        )
+        .join("")}
     </div>
-    <p class="quiet">只有主动使用录音功能时才会申请麦克风权限；文字与快捷短语无需录音。</p>
+    <p class="quiet">开始体验时会切换为这位孩子的工作区。返回家长管理时需要监护人重新登录。</p>
+    <button class="completion-help" type="button" data-action="microphone-info" ${state.busy ? "disabled" : ""}>
+      ${icon("microphone")}录音前须知
+    </button>
+    ${state.notice ? `<p class="quiet"><a href="${escape(accountLink("child"))}">重新核对监护账号</a></p>` : ""}
     ${child.dataOrigin === "synthetic" ? '<p class="test-caption">这是一份合成资料测试档案，当前不开放真实儿童录音。</p>' : ""}</section>`;
 }
 
@@ -252,14 +290,15 @@ export function footer(state: OnboardingState): string {
   if (state.step === 1) return button("start", `立即开始 ${icon("arrow-right")}`, busy);
   if (state.step === 2)
     return button(
-      "role-next",
-      `${state.role && state.role !== "child" ? "进入账号服务" : "下一步"} ${icon("arrow-right")}`,
-      !state.role || busy,
+      state.adultPort ? "enter-adult" : "role-next",
+      `${state.busy === "opening" ? "正在核对账号…" : state.adultPort ? `进入${adultPorts[state.adultPort].title}` : "下一步"}
+        ${icon("arrow-right")}`,
+      !state.role || busy || (state.adultPort !== null && !state.online),
     );
   if (state.step === 3)
     return `${button(
       "profile-next",
-      `下一步 ${icon("arrow-right")}`,
+      `确认资料，继续授权 ${icon("arrow-right")}`,
       busy || !contextReady(state) || operationLocked(state),
     )}
     ${button("cancel", "暂不建档", busy, true)}`;
@@ -289,6 +328,10 @@ export function footer(state: OnboardingState): string {
     )}
       ${button("decline", "暂不同意，返回修改", busy || operationLocked(state), true)}`;
   }
-  return `${button("enter", `开始使用 ${icon("arrow-right")}`, busy || !state.child || !state.online)}
+  return `${button(
+    "enter",
+    `${state.busy === "opening" ? "正在进入儿童工作区…" : "开始使用"} ${icon("arrow-right")}`,
+    busy || !state.child || !state.online,
+  )}
     ${returningToChildren() ? button("return-children", "返回孩子管理", busy || !state.child || !state.online, true) : ""}`;
 }

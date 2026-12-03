@@ -1,8 +1,20 @@
 import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/duotone/style.css";
 import "./styles.css";
+import { AccountError, restoreSession } from "../account/api.ts";
 import { openAvatarPicker, releaseAvatarSelection } from "../avatars/index.ts";
 import { isGender } from "./contracts.ts";
+import {
+  adultAccountPath,
+  adultPorts,
+  canOpenAdultPort,
+  childExperiencePath,
+  isAdultPort,
+  isExperience,
+  openChildWorkspace,
+  type AdultPort,
+  type Experience,
+} from "./destinations.ts";
 import {
   OnboardingFlow,
   recoveredOperation,
@@ -11,15 +23,16 @@ import {
 } from "./flow/transactions.ts";
 import { validateProfile } from "./profile.ts";
 import { contextReady, initialState, operationLocked } from "./state.ts";
-import type { SelectedRole, Step } from "./state.ts";
+import type { Modal, SelectedRole, Step } from "./state.ts";
 import { focusTarget, render, renderFieldErrors, updateConsentButton } from "./view.ts";
-import { accountLink, returningToChildren } from "./views/components.ts";
+import { returningToChildren } from "./views/components.ts";
 
 const state = initialState();
 let modalReturn = "#step-title";
 let modalScroll = 0;
 let celebrationPlayed = false;
 let pickerGeneration = 0;
+let opening: AbortController | null = null;
 
 function changed(focus?: string): void {
   const celebrate =
@@ -42,6 +55,7 @@ function clearEditableOperation(): void {
   }
   state.service = false;
   state.modelImprovement = false;
+  state.verificationRef = "";
 }
 
 function go(step: Step): void {
@@ -54,11 +68,12 @@ function go(step: Step): void {
   window.scrollTo({ top: 0 });
 }
 
-function navigate(url: string): void {
+function navigate(url: string, replace = false): void {
   if (state.navigating) return;
   state.navigating = true;
   changed();
-  window.location.assign(url);
+  if (replace) window.location.replace(url);
+  else window.location.assign(url);
 }
 
 function profileNext(): void {
@@ -72,6 +87,7 @@ function profileNext(): void {
     return;
   }
   state.draft.nickname = result.profile.nickname;
+  state.savedDraft = { ...state.draft };
   go(4);
 }
 
@@ -122,9 +138,93 @@ async function pickAvatar(): Promise<void> {
 }
 
 function closeModal(): void {
+  if (state.busy === "opening") return;
   state.modal = null;
   changed(modalReturn);
   window.scrollTo({ top: modalScroll });
+}
+
+function openModal(modal: Modal, opener: string): void {
+  modalReturn = opener;
+  modalScroll = window.scrollY;
+  state.modal = modal;
+  changed("#dialog-title");
+}
+
+function beginOpening(): AbortController {
+  const request = new AbortController();
+  opening = request;
+  state.busy = "opening";
+  state.notice = null;
+  changed();
+  return request;
+}
+
+function finishOpening(request: AbortController, focus?: string): void {
+  if (opening !== request) return;
+  opening = null;
+  state.busy = null;
+  if (!state.navigating) changed(focus);
+}
+
+async function enterAdultPort(port: AdultPort): Promise<void> {
+  const request = beginOpening();
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
+  try {
+    const session = await restoreSession(signal);
+    signal.throwIfAborted();
+    if (!canOpenAdultPort(port, session)) {
+      throw new Error(`当前账号没有${adultPorts[port].title}的访问权限。请核对身份或切换账号。`);
+    }
+    navigate(adultPorts[port].path);
+  } catch (error) {
+    if (request.signal.aborted) return;
+    if (error instanceof AccountError && error.status === 401) navigate(adultAccountPath(port));
+    else
+      state.notice = {
+        message:
+          error instanceof Error && error.name !== "TimeoutError"
+            ? error.message
+            : "暂时无法核对当前账号，请重试。",
+      };
+  } finally {
+    finishOpening(request, state.notice ? "#onboarding-notice" : undefined);
+  }
+}
+
+async function enterChild(entry: Experience, recording = false): Promise<void> {
+  const { child, operation, session } = state;
+  if (
+    state.step !== 5 ||
+    !child ||
+    !session ||
+    operation?.status !== "completed" ||
+    operation.childId !== child.childId ||
+    child.status !== "active"
+  )
+    return;
+  const request = beginOpening();
+  try {
+    const mode = await openChildWorkspace(child, session, request.signal);
+    request.signal.throwIfAborted();
+    rememberOperation(null);
+    navigate(
+      childExperiencePath(
+        mode.childId,
+        entry,
+        recording && mode.capabilities.includes("expression.audio"),
+      ),
+      true,
+    );
+  } catch (error) {
+    if (request.signal.aborted) return;
+    state.modal = null;
+    state.notice = {
+      message: error instanceof Error ? error.message : "儿童工作区暂不可用，请重试。",
+    };
+  } finally {
+    finishOpening(request, state.notice ? "#onboarding-notice" : undefined);
+  }
 }
 
 async function act(action: string): Promise<void> {
@@ -139,20 +239,36 @@ async function act(action: string): Promise<void> {
       break;
     case "role-next":
       if (state.step !== 2 || !state.role) return;
-      if (state.role !== "child") navigate(accountLink(state.role));
-      else {
+      if (state.role !== "child") {
+        state.adultPort = state.role;
+        go(2);
+      } else {
         go(3);
         if (state.access !== "ready") await flow.load();
       }
       break;
+    case "enter-adult":
+      if (state.step === 2 && state.adultPort) await enterAdultPort(state.adultPort);
+      break;
     case "back":
       if (operationLocked(state)) return;
-      if (state.step === 2) go(1);
+      if (state.step === 2 && state.adultPort) {
+        state.adultPort = null;
+        go(2);
+      } else if (state.step === 2) go(1);
       else if (state.step === 3) go(2);
       else if (state.step === 4) go(3);
       break;
     case "profile-next":
       profileNext();
+      break;
+    case "undo-profile":
+      if (state.step !== 3 || operationLocked(state)) return;
+      clearEditableOperation();
+      state.draft = { ...state.savedDraft };
+      state.errors = [];
+      state.notice = null;
+      changed("#nickname");
       break;
     case "avatar-edit":
       await pickAvatar();
@@ -174,31 +290,51 @@ async function act(action: string): Promise<void> {
       clearEditableOperation();
       go(3);
       break;
+    case "data-use":
+      if (state.step === 4) openModal({ kind: "data-use" }, '[data-action="data-use"]');
+      break;
     case "cancel":
       if (operationLocked(state)) return;
-      modalReturn = '[data-action="cancel"]';
-      modalScroll = window.scrollY;
-      state.modal = { kind: "cancel" };
-      changed();
+      openModal({ kind: "cancel" }, '[data-action="cancel"]');
       break;
     case "confirm-cancel":
       if (operationLocked(state)) return;
       clearEditableOperation();
-      state.verificationRef = "";
       go(1);
       break;
     case "enter":
+      await enterChild("expression");
+      break;
+    case "enter-experience":
+      if (state.modal?.kind === "experience") await enterChild(state.modal.feature);
+      break;
+    case "microphone-info":
+      if (state.step === 5 && state.child)
+        openModal({ kind: "microphone" }, '[data-action="microphone-info"]');
+      break;
+    case "enter-recording":
+      if (
+        state.modal?.kind === "microphone" &&
+        state.child?.capabilities.includes("expression.audio")
+      ) {
+        await enterChild("expression", true);
+      }
+      break;
     case "return-children":
-      if (action === "return-children" && !returningToChildren()) return;
-      if (state.step === 5 && state.child && state.operation?.status === "completed") {
+      if (!returningToChildren()) return;
+      if (
+        state.step === 5 &&
+        state.child &&
+        state.operation?.status === "completed" &&
+        state.operation.childId === state.child.childId
+      ) {
         rememberOperation(null);
         if (typeof BroadcastChannel !== "undefined") {
           const channel = new BroadcastChannel("shenban.child-context");
           channel.postMessage({ type: "child-selection", childId: state.child.childId });
           channel.close();
         }
-        const path = action === "return-children" ? "/children" : "/";
-        navigate(`${path}?childId=${encodeURIComponent(state.child.childId)}`);
+        navigate(`/children?${new URLSearchParams({ childId: state.child.childId })}`);
       }
       break;
   }
@@ -217,17 +353,13 @@ document.addEventListener("click", (event) => {
   const documentIndex = control.dataset.document;
   if (documentIndex !== undefined) {
     const index = Number(documentIndex);
-    if (!Number.isInteger(index) || !state.context?.documents[index]) return;
-    modalReturn = `[data-document="${index}"]`;
-    state.modal = { kind: "document", index };
+    if (state.step !== 4 || !Number.isInteger(index) || !state.context?.documents[index]) return;
+    openModal({ kind: "document", index }, `[data-document="${index}"]`);
   } else {
     const feature = control.dataset.feature;
-    if (feature !== "expression" && feature !== "training" && feature !== "story") return;
-    modalReturn = `[data-feature="${feature}"]`;
-    state.modal = { kind: "feature", feature };
+    if (state.step !== 5 || !state.child || !isExperience(feature)) return;
+    openModal({ kind: "experience", feature }, `[data-feature="${feature}"]`);
   }
-  modalScroll = window.scrollY;
-  changed();
 });
 
 document.addEventListener(
@@ -251,13 +383,36 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("change", (event) => {
   const input = event.target;
-  if (!(input instanceof HTMLInputElement) || state.busy || operationLocked(state)) return;
+  if (!(input instanceof HTMLInputElement) || !input.closest("#onboarding-app") || state.busy)
+    return;
+  if (
+    input.name === "experience" &&
+    state.modal?.kind === "experience" &&
+    isExperience(input.value)
+  ) {
+    state.modal = { kind: "experience", feature: input.value };
+    changed(`[name="experience"][value="${input.value}"]`);
+    return;
+  }
+  if (operationLocked(state)) return;
   if (input.name === "role" && state.step === 2) {
     const roles: readonly SelectedRole[] = ["child", "guardian", "therapist"];
     const role = roles.find((role) => role === input.value);
     if (!role) return;
     state.role = role;
+    state.adultPort = null;
+    state.notice = null;
     changed(`[name="role"][value="${role}"]`);
+  }
+  if (
+    input.name === "adultPort" &&
+    state.step === 2 &&
+    state.adultPort &&
+    isAdultPort(input.value)
+  ) {
+    state.adultPort = input.value;
+    state.notice = null;
+    changed(`[name="adultPort"][value="${input.value}"]`);
   }
   if (input.name === "ageMode" && (input.value === "birthDate" || input.value === "ageYears")) {
     clearEditableOperation();
@@ -281,6 +436,7 @@ document.addEventListener("input", (event) => {
   const input = event.target;
   if (
     !(input instanceof HTMLInputElement || input instanceof HTMLSelectElement) ||
+    !input.closest("#onboarding-app") ||
     state.busy ||
     operationLocked(state)
   )
@@ -325,6 +481,8 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 window.addEventListener("pagehide", () => {
+  opening?.abort();
+  opening = null;
   pickerGeneration += 1;
   releaseAvatarSelection(state.avatar);
   state.avatar = null;
@@ -332,10 +490,12 @@ window.addEventListener("pagehide", () => {
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) {
+    state.navigating = false;
     state.child = null;
     state.busy = null;
     if (state.operation) state.step = 4;
-    void flow.load();
+    if (state.role === "child" && state.step >= 3) void flow.load();
+    else changed();
   }
 });
 
@@ -344,12 +504,14 @@ const restoredRoles = new URLSearchParams(location.search).getAll("role");
 const restoredRole = restoredRoles.length === 1 ? restoredRoles[0] : null;
 if (restoredRole === "child" || restoredRole === "guardian" || restoredRole === "therapist") {
   state.role = restoredRole;
+  state.adultPort = restoredRole === "child" ? null : restoredRole;
   state.step = restoredRole === "child" ? 3 : 2;
 }
 if (operationId) {
   state.operation = recoveredOperation(operationId);
   state.step = 4;
   state.role = "child";
+  state.adultPort = null;
 }
 changed();
 if (operationId || restoredRole === "child") void flow.load();

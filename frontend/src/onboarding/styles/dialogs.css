@@ -69,6 +69,54 @@ dialog > p {
   color: #6471db;
   font-size: 36px;
 }
+.purpose-details {
+  display: grid;
+  gap: 6px;
+  margin-block: 16px;
+}
+.purpose-details dt {
+  font-weight: 700;
+}
+.purpose-details dd {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+.microphone-purpose {
+  padding-inline-start: 20px;
+  margin-block: 15px;
+  line-height: 1.65;
+}
+.microphone-purpose li + li {
+  margin-block-start: 8px;
+}
+.experience-options {
+  display: grid;
+  gap: 9px;
+  margin-block: 16px 0;
+}
+.experience-options label {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  min-height: 52px;
+  border: 1px solid #dce3f2;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.experience-options label:has(input:checked) {
+  background: #edf1ff;
+  border-color: #788bd6;
+}
+.experience-options label > span:last-child {
+  display: grid;
+  gap: 4px;
+}
+.experience-options strong + span {
+  color: var(--muted);
+  font-size: 13px;
+}
 .spinner {
   animation: spin 1s linear infinite;
 }

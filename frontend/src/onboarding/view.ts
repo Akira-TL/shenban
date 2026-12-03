@@ -9,7 +9,8 @@ const titles = ["欢迎来到声伴", "选择角色", "创建儿童档案", "监
 export function render(state: OnboardingState, celebrate = false): void {
   const root = document.querySelector<HTMLElement>("#onboarding-app");
   if (!root) throw new Error("引导入口缺失");
-  const title = titles[state.step - 1] ?? "声伴";
+  const title =
+    state.step === 2 && state.adultPort ? "选择使用端" : (titles[state.step - 1] ?? "声伴");
   document.title = `${title} · 声伴`;
   const origin = state.child?.dataOrigin ?? state.context?.dataOrigin;
   const locked = state.busy !== null || operationLocked(state);
@@ -27,7 +28,8 @@ export function render(state: OnboardingState, celebrate = false): void {
           : state.step === 5
             ? '<span class="header-spacer"></span>'
             : `<button type="button" class="icon-button" data-action="back"
-                aria-label="返回上一步" ${locked ? "disabled" : ""}>${icon("caret-left")}</button>`
+                aria-label="${state.step === 2 && state.adultPort ? "返回身份选择" : "返回上一步"}"
+                ${locked ? "disabled" : ""}>${icon("caret-left")}</button>`
       }
         ${
           state.step === 1

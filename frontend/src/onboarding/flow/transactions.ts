@@ -94,6 +94,7 @@ export class OnboardingFlow {
       releaseAvatarSelection(this.state.avatar);
       this.state.avatar = null;
       this.state.draft = emptyDraft();
+      this.state.savedDraft = emptyDraft();
       this.state.child = null;
       this.state.context = null;
       this.state.access = "error";
@@ -265,6 +266,7 @@ export class OnboardingFlow {
     this.state.child = child.data;
     this.state.step = 5;
     this.state.draft = emptyDraft();
+    this.state.savedDraft = emptyDraft();
     this.state.service = false;
     this.state.modelImprovement = false;
     this.state.verificationRef = "";

@@ -1,5 +1,6 @@
 import type { IdentityResponse } from "../account/contracts.ts";
 import type { AvatarSelection } from "../avatars/index.ts";
+import type { AdultPort, Experience } from "./destinations.ts";
 import type {
   Child,
   FieldError,
@@ -14,7 +15,9 @@ export type Step = 1 | 2 | 3 | 4 | 5;
 export type SelectedRole = "child" | "guardian" | "therapist";
 export type Modal =
   | { readonly kind: "document"; readonly index: number }
-  | { readonly kind: "feature"; readonly feature: "expression" | "training" | "story" }
+  | { readonly kind: "data-use" }
+  | { readonly kind: "experience"; readonly feature: Experience }
+  | { readonly kind: "microphone" }
   | { readonly kind: "cancel" };
 
 export interface PendingOperation {
@@ -37,7 +40,9 @@ export interface Notice {
 export interface OnboardingState {
   step: Step;
   role: SelectedRole | null;
+  adultPort: AdultPort | null;
   draft: ProfileDraft;
+  savedDraft: ProfileDraft;
   avatar: AvatarSelection | null;
   service: boolean;
   modelImprovement: boolean;
@@ -46,7 +51,7 @@ export interface OnboardingState {
   context: OnboardingContext | null;
   serverTime: string | null;
   access: "idle" | "loading" | "ready" | "signedOut" | "error";
-  busy: "loading" | "preparing" | "uploadingAvatar" | "creating" | "checking" | null;
+  busy: "loading" | "preparing" | "uploadingAvatar" | "creating" | "checking" | "opening" | null;
   notice: Notice | null;
   errors: readonly FieldError[];
   operation: PendingOperation | null;
@@ -60,7 +65,9 @@ export function initialState(): OnboardingState {
   return {
     step: 1,
     role: null,
+    adultPort: null,
     draft: emptyDraft(),
+    savedDraft: emptyDraft(),
     avatar: null,
     service: false,
     modelImprovement: false,
