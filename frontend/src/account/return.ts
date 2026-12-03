@@ -220,18 +220,24 @@ function operationsReturn(value: string): string | null {
   const origin = "https://return.invalid";
   const url = new URL(value, origin);
   const training = url.pathname === "/ops/training";
+  const datasets = url.pathname === "/ops/datasets";
+  const models = ["/ops", "/ops/model-versions", "/ops/members"].includes(url.pathname);
   if (
     url.origin !== origin ||
     value !== url.pathname + url.search ||
-    (!training && url.pathname !== "/ops/datasets")
+    (!training && !datasets && !models)
   )
     return null;
   const keys = [...url.searchParams.keys()];
-  const permitted = training ? ["projectId", "datasetVersionId", "runId"] : ["projectId"];
+  const permitted = training
+    ? ["projectId", "datasetVersionId", "runId"]
+    : datasets
+      ? ["projectId"]
+      : ["orgId"];
   if (
     new Set(keys).size !== keys.length ||
     keys.some((key) => !permitted.includes(key) || !isUuid(url.searchParams.get(key))) ||
-    keys.some((key) => key !== "projectId" && !keys.includes("projectId"))
+    (training && keys.some((key) => key !== "projectId" && !keys.includes("projectId")))
   )
     return null;
   return value;
@@ -262,7 +268,7 @@ export function onboardingReturnPath(search: string): string | null {
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
   if (destination?.startsWith("/collaboration"))
     return parameters.size === 1 ? collaborationReturn(destination) : null;
-  if (destination?.startsWith("/ops/"))
+  if (destination === "/ops" || destination?.startsWith("/ops/"))
     return parameters.size === 1 ? operationsReturn(destination) : null;
   if (
     destination?.startsWith("/therapist/samples") ||

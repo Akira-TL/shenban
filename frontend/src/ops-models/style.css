@@ -1,0 +1,171 @@
+.ops-shell {
+  min-height: 100dvh;
+}
+
+.ops-sidebar {
+  padding: 0.8rem 1rem;
+  background: linear-gradient(150deg, #19356a, #343678);
+  color: white;
+}
+
+.ops-brand {
+  display: block;
+  margin-block-end: 0.55rem;
+  font-size: 1.45rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.ops-sidebar nav,
+.ops-actions,
+.ops-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.ops-sidebar nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.65rem;
+  text-decoration: none;
+}
+
+.ops-sidebar nav a[aria-current="page"],
+.ops-sidebar nav a:hover {
+  background: #e8efff;
+  color: #233a79;
+}
+
+.ops-main {
+  min-width: 0;
+  width: min(100%, 98rem);
+  margin-inline: auto;
+  padding: clamp(0.9rem, 2.7vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+.ops-header {
+  justify-content: space-between;
+  margin-block-end: 0.8rem;
+}
+
+.ops-header h1 {
+  margin: 0;
+  font-size: clamp(1.52rem, 4.5vw, 2.05rem);
+}
+
+.ops-content,
+.ops-card,
+.ops-stack {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0.8rem;
+}
+
+.ops-card h2,
+.ops-card h3,
+.ops-card p {
+  margin-block: 0;
+}
+
+.ops-card h2 {
+  font-size: 1.15rem;
+}
+
+.ops-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: start;
+  gap: 0.8rem;
+}
+
+.ops-field {
+  display: grid;
+  min-width: 0;
+  gap: 0.3rem;
+  color: var(--plan-muted);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.ops-field :is(input, select, textarea) {
+  min-width: 0;
+  min-height: 2.75rem;
+  width: 100%;
+  padding: 0.5rem 0.66rem;
+  border: 1px solid var(--plan-line);
+  border-radius: 0.64rem;
+  background: #fbfcff;
+  color: var(--plan-ink);
+}
+
+.ops-note {
+  margin: 0;
+  color: var(--plan-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.ops-note:empty {
+  display: none;
+}
+
+.ops-actions > a,
+.ops-card > a {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  text-decoration: none;
+}
+
+.ops-card details summary {
+  min-height: 2.75rem;
+  padding-block: 0.55rem;
+  cursor: pointer;
+}
+
+.ops-fact {
+  display: grid;
+  gap: 0.32rem;
+  padding: 0.65rem;
+  border-radius: 0.65rem;
+  background: #f0f4ff;
+}
+
+.ops-metric {
+  color: #233d8c;
+  font-size: clamp(1.25rem, 3.5vw, 1.8rem);
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-actions > label:has(input[type="checkbox"]) {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ops-dialog {
+  padding: 1rem;
+}
+
+@media (min-width: 58rem) {
+  .ops-shell {
+    display: grid;
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+
+  .ops-sidebar {
+    padding: 1.55rem 0.85rem;
+  }
+
+  .ops-sidebar nav {
+    display: grid;
+  }
+}
