@@ -273,17 +273,23 @@ class ProfilePage {
       const { meta } = await guardianSession(signal, childId, sessionId);
       if (!this.current(request, childId)) return;
       this.pending = pending;
-      const profile = await writeProfile(childId, operation, meta.csrfToken, signal);
-      const latest = await guardianSession(signal, childId, sessionId);
+      await writeProfile(childId, operation, meta.csrfToken, signal);
       if (!this.current(request, childId)) return;
       this.pending = null;
+      this.binding = null;
+      this.message = "已收到启停回执，正在核对档案当前状态…";
+      this.render();
+
+      const profile = await readProfile(childId, signal);
+      const latest = await guardianSession(signal, childId, sessionId);
+      if (!this.current(request, childId)) return;
       this.binding = { childId, sessionId, profile };
       this.expectLiveSession(latest.meta);
       this.message = "";
     } catch (error) {
       if (!this.current(request, childId)) return;
       const failure = problem(error);
-      if ([409, 422].includes(failure.status)) {
+      if (this.pending === pending && [409, 422].includes(failure.status)) {
         this.pending = null;
         void this.load(false, failure.message);
       } else this.failure(failure);
