@@ -73,10 +73,16 @@
       >
         <form id="training-options-form">
           <h2 id="training-options-title">本次训练设置</h2>
-          <p>建议请家长一起安排。</p>
+          <div>
+            <p id="training-options-limit" role="status" tabindex="-1"></p>
+            <p>监护时限从练习开始计时，暂停时也继续计时。</p>
+            <button id="training-options-limit-retry" class="delivery-button" type="button" hidden>
+              重新读取时限
+            </button>
+          </div>
           <div class="practice-dialog-fields">
             <label
-              >连续练习时长（分钟）
+              >休息提醒间隔（分钟）
               <input
                 id="training-options-duration"
                 type="number"

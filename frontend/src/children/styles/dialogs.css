@@ -219,3 +219,8 @@
 .children-page .ch-dialog fieldset:disabled {
   opacity: 0.75;
 }
+.children-page .ch-training-limit-fields {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}

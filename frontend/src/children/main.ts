@@ -10,6 +10,7 @@ import { draftChanged } from "./data/profile.ts";
 import { readInput } from "./flow/forms.ts";
 import { stopPageMedia } from "./flow/media.ts";
 import { ChildMutations } from "./flow/mutations.ts";
+import { TrainingLimitDialog, type TrainingLimitScope } from "./flow/training-limit.ts";
 import { busy, canEdit, initialState } from "./state.ts";
 import type { Notice } from "./state.ts";
 import { render } from "./view.ts";
@@ -24,6 +25,7 @@ function locationChild(): string | null {
 class ChildrenPage {
   readonly state = initialState(locationChild(), null);
   private readonly mutations = new ChildMutations(this);
+  private readonly trainingLimit = new TrainingLimitDialog((error) => this.rejectAccess(error));
   private sessionController: AbortController | null = null;
   private listController: AbortController | null = null;
   private detailController: AbortController | null = null;
@@ -110,7 +112,28 @@ class ChildrenPage {
   }
 
   render(focus?: string): void {
+    this.trainingLimit.sync(this.trainingLimitScope());
     render(this.state, focus);
+  }
+
+  private trainingLimitScope(): TrainingLimitScope | null {
+    const { access, child, detailPhase, modal, pending, selectedId, session } = this.state;
+    if (
+      access !== "ready" ||
+      detailPhase !== "ready" ||
+      !child ||
+      child.childId !== selectedId ||
+      !session ||
+      modal ||
+      pending
+    )
+      return null;
+    return {
+      childId: child.childId,
+      nickname: child.nickname,
+      sessionId: session.meta.sessionId,
+      csrfToken: session.meta.csrfToken,
+    };
   }
 
   private abortReads(): void {
@@ -535,6 +558,10 @@ class ChildrenPage {
       this.guard(() => {
         void this.openChildAction(childId, action);
       });
+    }
+    if (action === "training-limit" && this.state.online) {
+      const scope = this.trainingLimitScope();
+      if (scope && scope.childId === childId) this.trainingLimit.open(scope);
     }
     if (action === "close-dialog") this.closeDialog();
     if (action === "keep-editing") this.keepEditing();

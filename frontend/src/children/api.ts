@@ -1,3 +1,4 @@
+import { sameId } from "../grants/api/primitives.ts";
 import { isChild, isResponse } from "../onboarding/contracts.ts";
 import type { ApiResponse } from "../onboarding/contracts.ts";
 import {
@@ -6,6 +7,7 @@ import {
   isListReply,
   isManagementContext,
   isMutationReply,
+  isTrainingLimit,
   isUploadedAvatar,
 } from "./contracts.ts";
 import type {
@@ -16,6 +18,7 @@ import type {
   ListReply,
   ManagementContext,
   MutationReply,
+  TrainingLimit,
   UpdateBody,
   UploadedAvatar,
 } from "./contracts.ts";
@@ -98,6 +101,49 @@ export async function readChild(childId: string, signal: AbortSignal): Promise<A
     throw new ChildrenError("档案响应与所选儿童不一致，请重新核对儿童。", 404);
   }
   return reply;
+}
+
+async function requestTrainingLimit(
+  childId: string,
+  signal: AbortSignal,
+  options?: RequestInit,
+): Promise<TrainingLimit> {
+  const reply = await request(
+    `/children/${encodeURIComponent(childId)}/training-limit`,
+    (value): value is ApiResponse<TrainingLimit> => isResponse(value, isTrainingLimit),
+    signal,
+    options,
+  );
+  if (!sameId(reply.data.childId, childId)) {
+    throw new ChildrenError("训练时限的回执与当前儿童不一致。");
+  }
+  return reply.data;
+}
+
+export function readTrainingLimit(childId: string, signal: AbortSignal): Promise<TrainingLimit> {
+  return requestTrainingLimit(childId, signal);
+}
+
+export async function writeTrainingLimit(
+  childId: string,
+  maxMinutes: number | null,
+  expectedRevision: number,
+  csrfToken: string,
+  signal: AbortSignal,
+): Promise<TrainingLimit> {
+  const result = await requestTrainingLimit(childId, signal, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({ maxMinutes, expectedRevision }),
+  });
+  if (
+    result.maxMinutes !== maxMinutes ||
+    result.revision < expectedRevision ||
+    result.revision > expectedRevision + 1
+  ) {
+    throw new ChildrenError("训练时限的保存回执无法核对。");
+  }
+  return result;
 }
 
 export function readContext(signal: AbortSignal): Promise<ApiResponse<ManagementContext>> {

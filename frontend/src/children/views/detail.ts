@@ -61,7 +61,12 @@ export function childDetail(state: ChildrenState): string {
       !editable,
       "ch-quiet",
       child.childId,
-    )}<a class="ch-secondary" data-leave
+    )}<button id="ch-training-limit-open" class="ch-secondary" type="button"
+      data-action="training-limit" data-child-id="${escape(child.childId)}"
+      aria-haspopup="dialog" aria-controls="ch-training-limit-dialog"
+      ${state.online && !busy(state) && !state.pending ? "" : "disabled"}>
+      ${icon("timer")}单次训练时限</button>
+    <a class="ch-secondary" data-leave
       href="${escape(privacyEntryPath(child.childId, "H02", fromGuardianHome(location.search)))}"
       ${busy(state) || !state.online ? 'aria-disabled="true" tabindex="-1"' : ""}>
       查看档案删除影响</a>

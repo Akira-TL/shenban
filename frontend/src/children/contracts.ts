@@ -48,6 +48,31 @@ export interface ArchiveBody {
   readonly expectedRevision: number;
 }
 
+export interface TrainingLimit {
+  readonly childId: string;
+  readonly maxMinutes: number | null;
+  readonly revision: number;
+}
+
+export function isTrainingMinutes(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 60;
+}
+
+export function isTrainingLimit(value: unknown): value is TrainingLimit {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "childId" in value &&
+    isUuid(value.childId) &&
+    "maxMinutes" in value &&
+    (value.maxMinutes === null || isTrainingMinutes(value.maxMinutes)) &&
+    "revision" in value &&
+    typeof value.revision === "number" &&
+    Number.isSafeInteger(value.revision) &&
+    value.revision >= 0
+  );
+}
+
 export interface PendingOperation {
   readonly operationId: string;
   readonly childId: string;

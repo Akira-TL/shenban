@@ -31,6 +31,47 @@
         >
       </div>
     </dialog>
+    <dialog
+      id="ch-training-limit-dialog"
+      class="ch-dialog"
+      aria-labelledby="ch-training-limit-title"
+      aria-describedby="ch-training-limit-subject ch-training-limit-help"
+    >
+      <h2 id="ch-training-limit-title" tabindex="-1">单次训练时限</h2>
+      <p id="ch-training-limit-subject"></p>
+      <p id="ch-training-limit-help" class="ch-dialog-intro">从练习开始计时。暂停期间仍计时。</p>
+      <p id="ch-training-limit-current" aria-live="polite"></p>
+      <form id="ch-training-limit-form">
+        <fieldset id="ch-training-limit-fields" class="ch-training-limit-fields" disabled>
+          <div class="ch-choice-row">
+            <label><input id="ch-training-limit-enabled" type="checkbox" /> 启用单次时限</label>
+          </div>
+          <div class="ch-field">
+            <label for="ch-training-limit-minutes">最多练习（分钟）</label>
+            <input
+              id="ch-training-limit-minutes"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="60"
+              step="1"
+              required
+              disabled
+            />
+          </div>
+        </fieldset>
+        <p id="ch-training-limit-status" role="status" tabindex="-1"></p>
+        <div class="ch-dialog-actions">
+          <button id="ch-training-limit-close" type="button" class="ch-secondary">关闭</button>
+          <button id="ch-training-limit-retry" type="button" class="ch-secondary" hidden>
+            重新读取时限
+          </button>
+          <button id="ch-training-limit-save" type="submit" class="ch-primary" disabled>
+            保存时限
+          </button>
+        </div>
+      </form>
+    </dialog>
     <noscript>请启用 JavaScript 后使用孩子管理。</noscript>
     <script type="module" src="/src/children/main.ts"></script>
     <script type="module" src="/src/child-workspace/handoff.ts"></script>
