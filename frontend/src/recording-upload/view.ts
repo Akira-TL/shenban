@@ -112,7 +112,12 @@ export class RecordingView {
       bar.style.height = `${level === undefined ? 0 : 2 + Math.min(1, Math.sqrt(level) * 2) * 46}px`;
     });
     let help = flow.message;
-    if (phase === "ready") help = "按住麦克风说话，松开结束。也可以点按下方按钮开始和结束。";
+    if (phase === "ready")
+      help = "主动开始后才使用麦克风识别语音。可以按住说话、松开结束，也可以点按开始和结束。";
+    if (phase === "interrupted")
+      help = [flow.message, "这段未提交的录音不会上传。可以重新录音，也可以返回对话。"]
+        .filter(Boolean)
+        .join(" ");
     if (phase === "recording")
       help = sliding
         ? "移回麦克风可继续录音。"
