@@ -2,6 +2,7 @@ import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/bold/style.css";
 import "@phosphor-icons/web/duotone/style.css";
 import "./style.css";
+import "../professional-reports/export/style.css";
 
 import { AccountError } from "../account/api.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
@@ -329,10 +330,22 @@ class ReportsPage {
   }
 
   private showReports(load: Load, child: ChildChoice, target: ReportTarget): void {
+    const { session } = load;
+    if (!session) return;
     this.professional.show(target, {
       child,
+      requesterId: session.userId,
       signal: load.controller.signal,
       current: () => this.current(load),
+      csrf: async (signal) => {
+        try {
+          return await observationCsrf(session, signal);
+        } catch (error) {
+          if (!signal.aborted && this.current(load) && this.denied(error, load))
+            control("title", HTMLHeadingElement).focus();
+          throw error;
+        }
+      },
       verify: async () => {
         if (!load.session || !this.current(load)) return false;
         const session = await confirmGuardian(load.session, load.controller.signal);

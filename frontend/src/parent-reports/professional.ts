@@ -6,6 +6,7 @@ import {
   type ReportPage,
   type ReportVersion,
 } from "../professional-reports/api.ts";
+import { ReportExportDialog } from "../professional-reports/export/dialog.ts";
 import type { ChildChoice } from "../recognition-profile/access.ts";
 import { weeks, type Week } from "./contracts.ts";
 import { reportVersionPath } from "./navigation.ts";
@@ -16,9 +17,11 @@ export type ReportTarget =
 
 interface Access {
   readonly child: ChildChoice;
+  readonly requesterId: string;
   readonly signal: AbortSignal;
   readonly current: () => boolean;
   readonly verify: () => Promise<boolean>;
+  readonly csrf: (signal: AbortSignal) => Promise<string>;
   readonly reject: (error: unknown) => boolean;
 }
 
@@ -53,7 +56,11 @@ function signedTime(value: string, timezone: string): HTMLTimeElement {
   return time;
 }
 
-function reportCard(version: ReportVersion, exact: boolean): HTMLLIElement {
+function reportCard(
+  version: ReportVersion,
+  exact: boolean,
+  button: HTMLButtonElement,
+): HTMLLIElement {
   const { period, scoreSource, signedAt } = version;
   const item = document.createElement("li");
   item.className = "reports-record reports-professional-record";
@@ -93,14 +100,18 @@ function reportCard(version: ReportVersion, exact: boolean): HTMLLIElement {
     conclusion,
     paragraph(version.conclusion ?? "此版本未记录专业结论。", "reports-observation-text"),
   );
+  const actions = document.createElement("div");
+  actions.className = "reports-report-actions";
   if (!exact) {
     const link = document.createElement("a");
     link.className = "reports-action";
     link.textContent = "查看签发版本";
     link.href = reportVersionPath(version.childId, version.reportVersionId);
     link.setAttribute("aria-label", `查看${scoreSource.scaleTitle}第 ${version.version} 版`);
-    item.append(link);
+    actions.append(link);
   }
+  actions.append(button);
+  item.append(actions);
   return item;
 }
 
@@ -112,6 +123,7 @@ export class SignedReports {
   private readonly list = control("professional-list", HTMLUListElement);
   private readonly more = control("professional-more", HTMLButtonElement);
   private selection: Selection | null = null;
+  private exportDialog: ReportExportDialog | null = null;
 
   constructor() {
     this.more.addEventListener("click", () => {
@@ -122,6 +134,7 @@ export class SignedReports {
 
   clear(): void {
     this.selection = null;
+    this.exportDialog?.clear();
     this.section.hidden = this.child.hidden = this.more.hidden = true;
     this.child.textContent = this.status.textContent = "";
     this.list.replaceChildren();
@@ -148,6 +161,36 @@ export class SignedReports {
 
   private current(selection: Selection): boolean {
     return this.selection === selection && selection.access.current();
+  }
+
+  private exportButton(selection: Selection, version: ReportVersion): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.className = "reports-action";
+    button.type = "button";
+    button.textContent = "导出报告";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", () => {
+      if (!this.current(selection) || !button.isConnected || version.status !== "signed") return;
+      const { child, requesterId, signal, csrf } = selection.access;
+      if (!this.exportDialog) {
+        const dialog = document.getElementById("report-export-dialog");
+        if (!(dialog instanceof HTMLDialogElement)) throw new Error("成长报告缺少导出弹层");
+        this.exportDialog = new ReportExportDialog(dialog);
+      }
+      this.exportDialog.open(
+        {
+          childId: child.childId,
+          reportVersionId: version.reportVersionId,
+          version: version.version,
+          label: `${child.nickname} · ${version.scoreSource.scaleTitle} · 第 ${version.version} 版（已签发）`,
+          requesterId,
+          signal,
+          csrf,
+        },
+        button,
+      );
+    });
+    return button;
   }
 
   private async page(selection: Selection, cursor: string | null): Promise<ReportPage> {
@@ -182,8 +225,8 @@ export class SignedReports {
       const cards = new Map<string, HTMLLIElement>();
       for (const version of page.reports) {
         const id = version.reportVersionId.toLowerCase();
-        if (!selection.versions.has(id) && !cards.has(id))
-          cards.set(id, reportCard(version, exact));
+        if (selection.versions.has(id) || cards.has(id)) continue;
+        cards.set(id, reportCard(version, exact, this.exportButton(selection, version)));
       }
       this.list.append(...cards.values());
       for (const id of cards.keys()) selection.versions.add(id);
@@ -198,6 +241,7 @@ export class SignedReports {
     } catch (error) {
       if (!this.current(selection) || access.reject(error)) return;
       if (error instanceof PlanError && [403, 404, 410].includes(error.status ?? 0)) {
+        this.exportDialog?.clear();
         this.list.replaceChildren();
         selection.versions.clear();
         selection.cursor = null;

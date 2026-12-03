@@ -15,3 +15,9 @@
 任务绑定儿童、不可变版本、原授权、审批及失效时刻。工作进程在生成前和保存附件前重新核验。`GET /api/v1/exports/{exportId}` 和下载接口再次核验当前请求者、原授权及批准范围。下载附件使用禁止缓存标头和下载审计。结构化文件只含选中的签发快照字段及生成时间。到期后清理服务器附件。
 
 隔离接口测试实测了缺审批时拒绝、相同申请重试、跨类型操作编号冲突、只导出原签发版、到期后拒绝以及实际 JSON 和 PDF 下载。隔离 PDF 文件由 `pdftotext` 提取原结论和版本标识。证据见 `logs/report-export-retention-green-dec03.log`、`logs/report-export-lifecycle-dec03.log` 和 `logs/report-export-pdf-render-dec03.log`。
+
+## 家长端和康复师端
+
+从 H06 或 T07 的签发报告进入导出，先核对儿童和版本，再选择当前允许的格式、填写用途并确认。页面查到任务完成后才提供下载。网络结果未知时可用原操作重试。切换儿童或报告会中止在途请求并清除导出状态。
+
+使用虚构儿童、量表与审批材料，Chromium 在 T07 实际下载了第 1 版报告 PDF，并从文件提取到所选版本编号和原结论。H06 在 390 像素宽视口下载了同一版的 JSON，文件保留签发结论和来源，键盘取消弹层后焦点返回导出按钮。证据见 `logs/report-export-browser-proof-dec03.log`，文件及截图位于 `outputs/product/report-export-browser-dec03/`。正式资料、留存期和正式版式仍需第 66、76 号议题的实际批准与验收。

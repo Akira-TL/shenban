@@ -347,6 +347,8 @@ test("周报告翻页和精确读取只显示当前儿童的签发快照", async
       signal,
       current: () => !signal.aborted,
       verify: async () => true,
+      requesterId: authorId,
+      csrf: async () => "guardian-csrf-token",
       reject: () => false,
     };
   }
@@ -398,7 +400,10 @@ test("周报告翻页和精确读取只显示当前儿童的签发快照", async
   assert.ok(
     item?.children.some(({ children }) => children[0]?.textContent.startsWith("评估分数 0 分")),
   );
-  assert.ok(item?.children.every(({ textContent }) => textContent !== "查看签发版本"));
+  assert.deepEqual(
+    item?.children.at(-1)?.children.map(({ textContent }) => textContent),
+    ["导出报告"],
+  );
   allowed = false;
   view.show({ reportVersionId }, access(otherChild));
   await setImmediate();

@@ -3,9 +3,11 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import "../../grants/controller/test-loader.ts";
 import type { ReportVersion } from "../../professional-reports/contracts.ts";
+import "./exports.test.ts";
 
 const { readReports, readReportVersion } = await import("../../professional-reports/api.ts");
 const { readSelection } = await import("../routes.ts");
+const { canExportReport } = await import("../scope.ts");
 const { ReportSubmission } = await import("../workflow.ts");
 
 const id = (number: number) => `10000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
@@ -183,6 +185,16 @@ const identity = {
   },
 } as const;
 const scope = { orgId: signed.orgId, childId: signed.childId };
+
+test("机构报告导出允许康复师申请，拒绝教师和协同人员", () => {
+  const signal = new AbortController().signal;
+  const viewing = { identity, scope, child, signedOnly: true, signal };
+  assert.equal(canExportReport(viewing), true);
+  for (const role of ["teacher", "collaborator"] as const) {
+    const data = { ...identity.data, roles: [role], memberships: [{ ...membership, role }] };
+    assert.equal(canExportReport({ ...viewing, identity: { ...identity, data } }), false);
+  }
+});
 
 function authorization(url: string, permitted = true): Response | null {
   if (url === "/api/v1/me") return Response.json(identity);

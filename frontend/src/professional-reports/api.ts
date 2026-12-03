@@ -22,11 +22,12 @@ export async function reportRequest(
   path: string,
   options: ReportReadOptions,
   init?: RequestInit,
+  expectedStatus = 200,
 ): Promise<Reply> {
   const { signal } = options;
   signal.throwIfAborted();
   try {
-    return await request(path, options.orgId ?? null, signal, init);
+    return await request(path, options.orgId ?? null, signal, init, expectedStatus);
   } finally {
     signal.throwIfAborted();
   }

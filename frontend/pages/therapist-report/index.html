@@ -71,6 +71,15 @@
               <button id="report-sign" class="plan-button plan-primary" type="button" hidden>
                 签发
               </button>
+              <button
+                id="report-export"
+                class="plan-button"
+                type="button"
+                aria-haspopup="dialog"
+                hidden
+              >
+                导出报告
+              </button>
             </div>
           </header>
           <p id="report-feedback" class="plan-notice" role="status"></p>
@@ -109,7 +118,6 @@
                 </div>
               </form>
               <dl id="report-record" class="assessment-summary report-record"></dl>
-              <p class="plan-caption">受控报告导出服务暂未开放。</p>
             </section>
           </div>
         </article>
@@ -161,6 +169,12 @@
         </div>
       </form>
     </dialog>
+    <dialog
+      id="report-export-dialog"
+      class="plan-dialog"
+      aria-labelledby="report-export-title"
+      aria-describedby="report-export-scope"
+    ></dialog>
     <script type="module" src="/src/therapist-reports/main.ts"></script>
   </body>
 </html>

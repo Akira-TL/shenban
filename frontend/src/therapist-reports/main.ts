@@ -4,6 +4,7 @@ import "@phosphor-icons/web/bold/style.css";
 import "../plans/style.css";
 import "../therapist-assessments/style.css";
 import "./style.css";
+import "../professional-reports/export/style.css";
 import type { Membership } from "../account/contracts.ts";
 import { isUuid, sameId } from "../grants/api/primitives.ts";
 import { PlanError } from "../plans/api.ts";

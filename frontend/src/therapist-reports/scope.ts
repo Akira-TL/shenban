@@ -60,8 +60,15 @@ export function canManage(member: Membership, child: ChildSummary): boolean {
   );
 }
 
-export async function verifyReportScope(context: ReportContext): Promise<string> {
-  const { scope, signal } = context;
+export function canExportReport(context: ReportContext): boolean {
+  return (
+    reportOrganizations(context.identity).find((item) => sameId(item.orgId, context.scope.orgId))
+      ?.role === "therapist"
+  );
+}
+
+async function currentAuthority(context: ReportContext, signal: AbortSignal) {
+  const { scope } = context;
   const identity = await readIdentity(signal);
   if (!sameSession(context.identity, identity))
     throw new PlanError("账号会话已更换，请重新核对机构和儿童。", 401);
@@ -69,8 +76,23 @@ export async function verifyReportScope(context: ReportContext): Promise<string>
   if (!member) throw new PlanError("当前机构的报告权限已失效。", 403);
   const child = await childDetail({ organizationId: scope.orgId, childId: scope.childId }, signal);
   signal.throwIfAborted();
+  return { identity, member, child };
+}
+
+export async function verifyReportScope(context: ReportContext): Promise<string> {
+  const { identity, member, child } = await currentAuthority(context, context.signal);
   if (context.signedOnly || !canRead(child) || !canManage(member, child))
     throw new PlanError("当前儿童的报告编辑与复核权限已失效。", 403);
+  return identity.meta.csrfToken;
+}
+
+export async function verifyReportExportScope(
+  context: ReportContext,
+  signal: AbortSignal,
+): Promise<string> {
+  const { identity, member, child } = await currentAuthority(context, signal);
+  if (!canRead(child) || member.role !== "therapist")
+    throw new PlanError("当前机构或儿童的报告导出权限已失效。", 403);
   return identity.meta.csrfToken;
 }
 

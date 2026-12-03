@@ -4,9 +4,10 @@ import { control, statusText } from "../plans/navigation.ts";
 import { readReportDraft } from "../professional-reports/api.ts";
 import { reportActions } from "../professional-reports/contracts.ts";
 import type { ReportAction, ReportVersion } from "../professional-reports/contracts.ts";
+import { ReportExportDialog } from "../professional-reports/export/dialog.ts";
 import type { ReportCommand } from "../professional-reports/writes.ts";
 import { ReportConfirmation } from "./confirmation.ts";
-import { verifyReportScope } from "./scope.ts";
+import { canExportReport, verifyReportExportScope, verifyReportScope } from "./scope.ts";
 import type { ReportContext } from "./scope.ts";
 import { paintReport } from "./view.ts";
 import { mayAct, ReportSubmission, validateText, verifyReportRevision } from "./workflow.ts";
@@ -20,6 +21,7 @@ const save = control("report-save", HTMLButtonElement);
 const cancel = control("report-cancel-edit", HTMLButtonElement);
 const repeat = control("report-retry-operation", HTMLButtonElement);
 const readLatest = control("report-read-latest", HTMLButtonElement);
+const exportButton = control("report-export", HTMLButtonElement);
 
 const actionButtons = reportActions.map((action) => ({
   action,
@@ -53,6 +55,9 @@ export class ReportDetail {
   private readonly confirmation = new ReportConfirmation((report, command) =>
     this.submit(report, command),
   );
+  private readonly exportDialog = new ReportExportDialog(
+    control("report-export-dialog", HTMLDialogElement),
+  );
 
   constructor(
     private readonly updated: (context: ReportContext, report: ReportVersion) => void,
@@ -61,6 +66,7 @@ export class ReportDetail {
     for (const { action, button } of actionButtons) {
       button.addEventListener("click", () => this.begin(action));
     }
+    exportButton.addEventListener("click", () => this.openExport());
     editor.addEventListener("submit", (event) => {
       event.preventDefault();
       if (!this.report || this.busy || this.pending || this.conflict || !this.editing) return;
@@ -105,6 +111,7 @@ export class ReportDetail {
     this.conflict = false;
     this.pending = null;
     this.confirmation.clear();
+    this.exportDialog.clear();
     input.value = "";
     feedback.textContent = "";
     paintReport(null);
@@ -113,6 +120,8 @@ export class ReportDetail {
   }
 
   show(context: ReportContext, report: ReportVersion): void {
+    if (this.context !== context || this.report?.reportVersionId !== report.reportVersionId)
+      this.exportDialog.clear();
     this.context = context;
     this.report = report;
     article.hidden = false;
@@ -138,7 +147,40 @@ export class ReportDetail {
     repeat.hidden = pending === null || busy;
     readLatest.hidden = !conflict;
     readLatest.disabled = busy;
+    exportButton.hidden = !context || report?.status !== "signed" || !canExportReport(context);
+    exportButton.disabled = busy || editing;
     article.setAttribute("aria-busy", String(busy));
+  }
+
+  private openExport(): void {
+    const { context, report } = this;
+    if (
+      !context ||
+      report?.status !== "signed" ||
+      exportButton.disabled ||
+      !canExportReport(context)
+    )
+      return;
+    this.exportDialog.open(
+      {
+        ...context.scope,
+        reportVersionId: report.reportVersionId,
+        version: report.version,
+        label: `${context.child.nickname} · ${report.scoreSource.scaleTitle} · 第 ${report.version} 版（已签发）`,
+        requesterId: context.identity.data.userId,
+        signal: context.signal,
+        csrf: async (signal) => {
+          try {
+            return await verifyReportExportScope(context, signal);
+          } catch (error) {
+            if (!signal.aborted && this.context === context && this.rejectAccess(error))
+              control("report-main", HTMLElement).focus();
+            throw error;
+          }
+        },
+      },
+      exportButton,
+    );
   }
 
   private begin(action: ReportAction): void {

@@ -203,6 +203,12 @@ body {
   justify-self: start;
 }
 
+.reports-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .reports-professional-record summary {
   min-height: 2.75rem;
   align-content: center;
