@@ -5,6 +5,9 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Header, Query, Request, Response
 
 from shenban.product.devices.bindings import DeviceBindings
+from shenban.product.devices.media.recording_store import require_idle as require_capture_idle
+from shenban.product.devices.media.store import Command, Transfer
+from shenban.product.devices.store import BindingRecord
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import ExpressionSession
 from shenban.product.expression_sessions.playback.device import DeviceCommand, DevicePlaybackView, not_configured
@@ -47,6 +50,23 @@ class VoicePlayback(PlaybackService):
             return
         reference = VoiceReference(voice_id=voice_id, voice_version=voice_version)
         self.profiles.require_voice(connection, session, view.child_id, reference, VoiceGateway.configured())
+
+    def reserve(
+        self,
+        connection: sqlite3.Connection,
+        view: ExpressionSession,
+        body: PlaybackInput,
+        key: UUID,
+        request_id: str,
+    ) -> PlaybackAttempt:
+        attempt = super().reserve(connection, view, body, key, request_id)
+        if body.target == "device" and body.device_id is not None:
+            existing = connection.execute(
+                "SELECT 1 FROM product_device_playbacks WHERE playback_id=?", (str(attempt.playback_id),)
+            ).fetchone()
+            if existing is None:
+                require_capture_idle(connection, body.device_id, self.access.clock())
+        return attempt
 
     def render(self, session: ActiveSession, identifier: UUID, target: Target) -> RenderedAudio:
         with transaction(self.settings) as connection:
@@ -93,6 +113,20 @@ class VoicePlayback(PlaybackService):
         return rendered
 
 
+class InterlockedDevicePlayback(DevicePlayback):
+    def checked(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        identifier: UUID,
+        item: Command,
+    ) -> tuple[PlaybackAttempt, Transfer, BindingRecord]:
+        attempt, run, record = super().checked(connection, session, identifier, item)
+        if item.action in ("start", "resume"):
+            require_capture_idle(connection, record.view.device_id, self.access.clock())
+        return attempt, run, record
+
+
 def mount_voice_playback(
     router: APIRouter,
     expressions: ExpressionSessions,
@@ -101,7 +135,7 @@ def mount_voice_playback(
 ) -> None:
     service = VoicePlayback(expressions, profiles)
     access = expressions.access
-    devices = DevicePlayback(service, bindings) if bindings is not None else None
+    devices = InterlockedDevicePlayback(service, bindings) if bindings is not None else None
 
     def device_service() -> DevicePlayback:
         if devices is None:

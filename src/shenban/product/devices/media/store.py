@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS product_device_playbacks (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS product_device_playbacks_current
 ON product_device_playbacks(binding_id) WHERE active=1;
+CREATE INDEX IF NOT EXISTS product_device_playbacks_device_active
+ON product_device_playbacks(device_id) WHERE active=1;
 CREATE TABLE IF NOT EXISTS product_device_playback_commands (
     playback_id TEXT NOT NULL,
     command_id TEXT NOT NULL,

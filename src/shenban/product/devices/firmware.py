@@ -12,6 +12,7 @@ from shenban.product.devices.action_store import (
 from shenban.product.devices.actions import DeviceActions
 from shenban.product.devices.adapter import FirmwareRequest, PreflightReceipt, RecoveryRequest, UpgradeRequest
 from shenban.product.devices.authority import consume_proof, require_proof
+from shenban.product.devices.media.recording_store import require_idle as require_capture_idle
 from shenban.product.devices.models import (
     FirmwareApproval,
     GuardianScope,
@@ -71,6 +72,7 @@ class DeviceFirmware:
             if cached is not None:
                 return cached.view
             ensure_idle(conn, record)
+            require_capture_idle(conn, record.view.device_id, self.access.clock())
             intent = GuardianScope(
                 action="upgrade",
                 expected_revision=record.view.revision,
@@ -125,6 +127,7 @@ class DeviceFirmware:
             now = self.access.clock()
             self.authority.enable(conn, scope, now)
             ensure_idle(conn, current)
+            require_capture_idle(conn, current.view.device_id, now)
             if current.view.revision != intent.expected_revision:
                 raise conflict(current.view.revision)
             latest, policy_release, current_version = self._eligible(current, body.firmware_version_id, now)

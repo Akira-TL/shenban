@@ -85,9 +85,9 @@ class DeviceRecordings:
             if (
                 playback_store is not None
                 and conn.execute(
-                    "SELECT 1 FROM product_device_playbacks WHERE binding_id=? AND active=1 AND "
+                    "SELECT 1 FROM product_device_playbacks WHERE device_id=? AND active=1 AND "
                     "(start_dispatched=1 OR expires_at>?)",
-                    (str(identifier), now.timestamp()),
+                    (str(record.view.device_id), now.timestamp()),
                 ).fetchone()
                 is not None
             ):
@@ -282,8 +282,8 @@ class DeviceRecordings:
                 contract.device_revision,
             ):
                 raise conflict(record.view.revision)
-            if store.active(conn, binding, now) is not None:
-                raise ProductError(409, "DEVICE_CAPTURE_BUSY", "请先核对或停止此绑定的原录音")
+            store.expire_reservations(conn, binding, now)
+            store.require_idle(conn, record.view.device_id, now)
             authority = self.permissions(conn, session, record.view.child_id)
             conn.execute(
                 "INSERT INTO product_device_captures (capture_id,binding_id,child_id,device_id,session_id,actor_id,"
@@ -312,8 +312,10 @@ class DeviceRecordings:
 
     def current(self, session: ActiveSession, binding: UUID) -> CaptureView | None:
         with transaction(self.access.settings, write=True) as conn:
-            self.local_binding(conn, session, binding)
-            row = store.active(conn, binding, self.access.clock())
+            record = self.local_binding(conn, session, binding)
+            now = self.access.clock()
+            store.expire_reservations(conn, binding, now)
+            row = store.occupied(conn, record.view.device_id, now, binding_id=binding)
             if row is None:
                 return None
             owned, _ = self.owned(conn, session, UUID(row["capture_id"]))
@@ -323,12 +325,13 @@ class DeviceRecordings:
         if body.command_id != store.command_id(capture, "start"):
             raise mismatch()
         with transaction(self.access.settings) as conn:
-            row, _ = self.owned(conn, session, capture)
+            row, record = self.owned(conn, session, capture)
             self.original(conn, session, row)
             if row["start_at"] is not None and row["start_revision"] != body.expected_revision:
                 raise mismatch()
             if row["start_at"] is not None or row["state"] != "reserved":
                 return self.authorized_view(conn, session, row)
+            store.require_idle(conn, record.view.device_id, self.access.clock(), except_capture=capture)
             binding = UUID(row["binding_id"])
         observed, connection = self.bindings.observe(session, binding)
         with transaction(self.access.settings, write=True) as conn:
@@ -343,6 +346,7 @@ class DeviceRecordings:
             record = self.local_binding(conn, session, binding, starting=True)
             telemetry = record.telemetry
             now = self.access.clock()
+            store.require_idle(conn, record.view.device_id, now, except_capture=capture)
             if (
                 connection != "connected"
                 or record.view != observed.view

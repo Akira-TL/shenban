@@ -16,6 +16,7 @@ from shenban.product.devices.action_store import (
 from shenban.product.devices.adapter import ActionReceipt, ActionRequest, CommandRequest, unavailable
 from shenban.product.devices.authority import consume_proof
 from shenban.product.devices.bindings import DeviceBindings
+from shenban.product.devices.media.recording_store import require_idle as require_capture_idle
 from shenban.product.devices.models import CommandInput, GuardianScope, OperationView, UnbindInput
 from shenban.product.devices.store import BindingRecord, audit_device, conflict, missing, save_binding, transaction
 from shenban.product.errors import ProductError
@@ -111,6 +112,7 @@ class DeviceActions:
             ensure_idle(conn, current)
             if current.view.revision != body.expected_revision:
                 raise conflict(current.view.revision)
+            require_capture_idle(conn, current.view.device_id, now)
             intent = GuardianScope(action="unbind", expected_revision=body.expected_revision)
             consume_proof(conn, session, current, scope, intent, body.guardian_proof_ref, now)
             locked = current.view.model_copy(update={"status": "unbinding", "revision": current.view.revision + 1})
