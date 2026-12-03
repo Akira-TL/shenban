@@ -70,6 +70,7 @@ export interface Result {
   readonly nickname: string | null;
   readonly status: ResultState;
   readonly errorCode: string | null;
+  readonly failureEventId?: string | null;
   readonly planVersionId: string | null;
   readonly publication: Publication | null;
   readonly withdrawal: Withdrawal | null;
@@ -221,6 +222,11 @@ function isResult(value: unknown): value is Result {
     (value.childId === null) === (value.nickname === null) &&
     statuses.has(value.status) &&
     nullable(value.errorCode, text) &&
+    (value.failureEventId === undefined ||
+      value.failureEventId === null ||
+      (isUuid(value.failureEventId) &&
+        value.childId !== null &&
+        (value.status === "failed" || value.status === "withdrawal_failed"))) &&
     nullable(value.planVersionId, isUuid) &&
     nullable(value.publication, isPublication) &&
     nullable(value.withdrawal, isWithdrawal) &&

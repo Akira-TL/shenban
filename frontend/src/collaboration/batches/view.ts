@@ -132,6 +132,9 @@ function resultRow(result: Result): HTMLLIElement {
     el("p", states[result.status]),
   );
   if (result.errorCode) label.append(el("p", errorLabel(result.errorCode), "plan-caption"));
+  if (result.failureEventId) {
+    label.append(el("p", `失败事件编号 ${result.failureEventId}`, "batch-id"));
+  }
   if (result.publication) {
     const receipt = result.publication;
     label.append(
