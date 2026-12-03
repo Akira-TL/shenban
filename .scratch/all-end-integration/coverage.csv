@@ -134,7 +134,7 @@
 接口,API-46,,"GET /contents；query type,category?,ageBand?,locale,cursor?；ContentVersion[]；只返回审核通过且有版权授权的版本；D01 E01 E03 T08",24,目录版本筛选和隔离浏览器通过；正式内容尚未上架,docs/product/content-catalog.md；docs/product/reading.md
 接口,API-47,,GET /contents/{versionId}；无；ContentVersion+pages/items+assetRefs；资源版本一致；失效有明确原因，不能换无关素材；D02至D08 E02 E04,24,版本详情与资产读取的隔离接口通过；正式资源待签署,docs/product/content-catalog.md；docs/product/reading.md
 接口,API-48,,"GET/PUT /children/{childId}/reading-progress/{bookVersionId}；PUT pageIndex,toolDraft?,expectedRevision；ReadingProgress；书籍页数越界422；创编草稿不因换工具丢失；E01 E02",32,逐书版本进度及逐页草稿已有隔离联动证据。新增授权缓存截止和复网修订检查，断流与同步待验,docs/product/reading.md；提交 82a3b27
-接口,API-49,,"GET /children/{childId}/rewards；query cursor?；balance,ledger,level,badges,ownedItemIds,outfit；所有值来自事件账本；不返回排名假值；F01至F06",34,实际训练事件、等级、勋章、账本和清单已接入；正式规则、资产和完整联动待验,docs/product/child-practice-and-growth.md
+接口,API-49,,"GET /children/{childId}/rewards；query cursor?；balance,ledger,level,badges,ownedItemIds,outfit；所有值来自事件账本；不返回排名假值；F01至F06",34,实际账本及拥有清单已接入。等级快照附本次庆祝实际获得的装扮编号，商店与试穿使用同一拥有清单。正式规则、资产及联动待验,docs/product/child-practice-and-growth.md；提交 b964783
 接口,API-50,,"POST /children/{childId}/exchanges；itemId,priceVersion,expectedBalanceRevision；201 exchangeId,balance,ownedItemId；价格服务器权威，余额锁定原子扣减；已拥有409；F03",35,服务端实际定价、幂等扣减和归属事务已接入；并发与真实价格待验,docs/product/child-practice-and-growth.md
 接口,API-51,,"PUT /children/{childId}/outfit；slots:{slot:itemId},expectedRevision；outfit,revision；只能装备已拥有且适配部位的物品；取消不提交；F02 F04",34,版本化装扮保存核对拥有权与槽位；冲突、撤权与完整联动待验,docs/product/child-practice-and-growth.md
 接口,API-52,,"GET/POST /assessments；GET childId,status?,cursor?；POST childId,type,scaleVersionId,reason；Assessment[]或201 Assessment；仅授权康复师；类型与量表匹配；新任务空答案；T03",42,明确机构和儿童授权、已审演示量表三类型、原因、两个独立任务、分页和幂等通过；正式量表待69号,docs/product/assessment-tasks.md
@@ -445,12 +445,12 @@
 补充状态,E04-S2,E04,情景练习完成；这是第5步完成后的补充状态。；✓ 完成需求表达；✓ 学会礼貌地发起交流；可以再练一次，也可以休息；回场景列表 → E03；再练一次,33,实际完成会话提供总结、已练和已跳过题，并可回场景列表；待联测,docs/product/child-practice-and-growth.md
 页面,REQ-F01,F01,我的伙伴,34,伙伴训练与足迹曾实测；真实等级、奖励和装扮入口已接入，批准规则与联测待验,docs/product/training-practice.md；docs/product/child-practice-and-growth.md
 模块,CH-F01-01,F01,F01-M01 伙伴反馈与问候；进入伙伴页；展示与今天训练相关的鼓励；目标 F01；不制造伙伴依赖或愧疚感,34,静态追溯。伙伴页根据当前儿童家庭日内的真实训练完成计数，在「已记下练习」与「可以从今日任务开始」两种反馈中选用。真实训练前后及服务不可用状态的联动待验。,frontend/pages/companion/index.html:108、frontend/src/rewards/companion.ts:39、src/shenban/product/rewards/service.py:130。提交 f1589bf
-模块,CH-F01-02,F01,F01-M02 等级与成长值；奖励入账；进度条变化，满级后更新等级；目标 F01-S1；720/1000是示例，真实值来自账本,34,静态追溯。当前等级和下一级阈值按实际账本成长值计算，页面显示本级进度，越过阈值后可领取一次升级庆祝。当前无按等级解锁装扮的门槛或展示，正式成长规则及入账升级待验。,frontend/src/rewards/companion.ts:60、src/shenban/product/rewards/settlement.py:81、src/shenban/product/rewards/settlement.py:261、src/shenban/product/rewards/policy.py:48。提交 f1589bf、227877b
+模块,CH-F01-02,F01,F01-M02 等级与成长值；奖励入账；进度条变化，满级后更新等级；目标 F01-S1；720/1000是示例，真实值来自账本,34,等级和阈值按真实账本成长值计算。获准升级任务可在同一结算事务下授予装扮，页面依据实际庆祝回执显示。正式规则、结算及真机待验,docs/product/child-practice-and-growth.md；提交 b964783、5739b61
 模块,CH-F01-03,F01,F01-M03 装扮伙伴/勋章成就；点击入口；分别进入装扮和勋章墙；目标 F02；成长导航统一至F05,34,静态追溯。伙伴页分别直达当前儿童的 F02 装扮和 F05 勋章墙，儿童主页成长入口也指向 F05。切换儿童、权限失效及返回的联动待验。,frontend/src/rewards/companion.ts:44、frontend/src/rewards/context.ts:9、frontend/src/expression-scenes/navigation.ts:31、src/shenban/web/routes.py:108。提交 f1589bf
 模块,CH-F01-04,F01,F01-M04 任务中心/成长足迹；点击入口；查看任务及历史成长记录；目标 F01-S2；原图未提供独立详情，标注补充设计,34,真实今日任务与完成足迹可读取，足迹直达原完成回执,docs/product/training-practice.md
 模块,CH-F01-05,F01,F01-M05 语音档案独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 B01；不增加介绍中间页；按来源返回；触控面积至少48px,34,320像素实测入口至少48像素，从伙伴直达语音档案及返回同一孩子,docs/product/training-practice.md
 模块,CH-F01-06,F01,F01-M06 声线建档独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 G01；不增加介绍中间页；按来源返回；触控面积至少48px,34,320像素实测入口至少48像素，从伙伴直达声线建档及返回同一孩子。声线能力按条件另验,docs/product/training-practice.md
-补充状态,F01-S1,F01,等级提升 · 示例；成长值达到阈值后触发。；Lv.6 → Lv.7（示意）；新装扮解锁按真实规则展示；只播放一次庆祝，不重复发奖；去装扮伙伴 → F02；稍后,34,等级和庆祝使用真实账本；正式成长规则与触发联测待验,docs/product/child-practice-and-growth.md
+补充状态,F01-S1,F01,等级提升 · 示例；成长值达到阈值后触发。；Lv.6 → Lv.7（示意）；新装扮解锁按真实规则展示；只播放一次庆祝，不重复发奖；去装扮伙伴 → F02；稍后,34,真实升级回执关联实际解锁装扮，一次庆祝可核对原请求。第二版合成演示规则已装入独立库，实际结算、动画及转入装扮页面仍待验,docs/product/demo-rewards.md；提交 c15b5e6、5739b61
 补充状态,F01-S2,F01,今日任务与足迹；这里记录你的努力，不与别人比较。；完成一次发音练习；读一页绘本并说一说；用自己的方式表达一个需求；成长记录按日期查看；去训练 → D01；返回伙伴,34,实际完成任务、足迹、用时与去训练入口均来自真实接口，回执链接已实测,docs/product/training-practice.md
 页面,REQ-F02,F02,伙伴装扮,34,按真实拥有和槽位试穿、草稿及取消已接入；实际素材和数据联测待验,docs/product/child-practice-and-growth.md
 模块,CH-F02-01,F02,F02-M01 服饰饰品特效场景；点击顶部分组；内容交叉淡入，保留各类选择；目标 F02；未保存装扮只在本地预览,34,静态追溯。服饰、饰品、特效、场景按拥有清单筛选，换分类保留各部位试穿草稿。部位筛选切换分类时清空，分类网格尚无交叉淡入效果，正式四类资产及联动待验。,frontend/src/rewards/models.ts:5、frontend/src/rewards/wardrobe.ts:131、frontend/src/rewards/wardrobe.ts:159、frontend/src/rewards/draft.ts:66、frontend/src/rewards/style.css:229。提交 f1589bf
