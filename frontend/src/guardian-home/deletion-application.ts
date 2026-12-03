@@ -63,6 +63,7 @@ export class DeletionApplication {
     this.selection = scope?.childId === this.context?.childId ? scope : null;
     this.ui.form.reset();
     this.render();
+    if (this.selection && !this.availability && !this.pending) void this.refresh();
   }
 
   private message(value: string): void {
@@ -191,7 +192,8 @@ export class DeletionApplication {
       if (current) this.onReceipt(current);
       this.setAvailability(availability);
       this.pending = null;
-      if (current && pending) this.clearPreview();
+      if (current && pending && (current.childDisposition || this.selection === pending.scope))
+        this.clearPreview();
       this.message("");
     } catch (error) {
       if (this.active(action)) {
@@ -236,12 +238,32 @@ export class DeletionApplication {
       this.current = job;
       this.onReceipt(job);
       this.pending = null;
-      this.clearPreview();
+      if (job.childDisposition || this.selection === scope) this.clearPreview();
       this.message("");
     } catch (error) {
       if (!this.active(action)) return;
-      if (error instanceof MemberInvitationError && error.kind === "http" && !error.outcomeUnknown)
+      if (
+        error instanceof MemberInvitationError &&
+        error.kind === "http" &&
+        !error.outcomeUnknown
+      ) {
+        const proofRejected =
+          this.pending !== null &&
+          error.status === 403 &&
+          error.details?.code === "DELETION_PROOF_INVALID";
         this.pending = null;
+        if (proofRejected) {
+          const samePreview = this.selection === scope;
+          if (samePreview) {
+            this.setAvailability(null);
+            this.clearPreview();
+          }
+          this.message(
+            samePreview ? "删除核验已失效，请重新读取影响清单，再使用新的核验凭证。" : "",
+          );
+          return;
+        }
+      }
       this.message(
         this.pending
           ? "提交结果待核对，请查询原申请。"

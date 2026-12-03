@@ -365,7 +365,11 @@ export async function submitDeletion(
     signed,
     signal,
     { ...range, reason, guardianProofRef },
-    { expectedStatus: 202, metaGuard: isGrantWriteMeta },
+    {
+      expectedStatus: 202,
+      metaGuard: isGrantWriteMeta,
+      additionalErrorCodes: ["DELETION_PROOF_INVALID"],
+    },
   );
   if (
     !sameDeletionScope(scope, data.job) ||
