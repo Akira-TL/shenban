@@ -27,4 +27,11 @@ WHERE status IN ('queued','succeeded');
 CREATE INDEX IF NOT EXISTS product_plan_withdrawals_version ON product_plan_withdrawals(plan_version_id,sequence);
 CREATE INDEX IF NOT EXISTS product_plan_withdrawals_due ON product_plan_withdrawals(effective_at,sequence)
 WHERE status='queued';
+CREATE TRIGGER IF NOT EXISTS product_plan_withdrawal_erase_event
+AFTER DELETE ON product_plan_withdrawals
+BEGIN
+    DELETE FROM product_outbox WHERE event_type='plan.withdrawn' AND resource_id=OLD.plan_version_id
+    AND json_extract(CASE WHEN json_valid(payload_json) THEN payload_json ELSE '{}' END,'$.withdrawalId')
+        =OLD.withdrawal_id;
+END;
 """

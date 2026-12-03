@@ -9,14 +9,21 @@ from shenban.product.child_workspace.access import guardian_authority
 from shenban.product.collaboration_tasks.authority import DATA_SCOPES, CollaborationAuthority
 from shenban.product.collaboration_tasks.models import AssignedEvent
 from shenban.product.errors import ProductError
-from shenban.product.grants.access import ChildResource
+from shenban.product.grants.access import ChildResource, GrantPermit
 from shenban.product.grants.models import DataOrigin
 from shenban.product.identity.models import IdentityView, Role
 from shenban.product.notifications.report_events import REPORT_SIGNED, report_event_id, report_source_exists
 from shenban.product.notifications.staging import PLAN_PUBLISHED, PlanPublishedEvent
+from shenban.product.notifications.withdrawal_events import (
+    PLAN_WITHDRAWN,
+    PlanWithdrawnEvent,
+    withdrawal_event_id,
+    withdrawal_source,
+    withdrawal_source_exists,
+)
 
 ASSIGNED = "collaboration.assigned"
-EventType = Literal["plan.published", "report.signed", "collaboration.assigned"]
+EventType = Literal["plan.published", "plan.withdrawn", "report.signed", "collaboration.assigned"]
 FailureCode = Literal[
     "SOURCE_MISMATCH",
     "TARGET_UNVERIFIED",
@@ -78,6 +85,25 @@ def source_for(conn: sqlite3.Connection, event: sqlite3.Row) -> Source:
         ):
             raise DeliveryUnavailable("SOURCE_MISMATCH", terminal=True)
         return Source(identifier, kind, resource, version, child_id, row["org_id"], origin)
+    if kind == PLAN_WITHDRAWN and withdrawal_source_exists(conn):
+        payload = PlanWithdrawnEvent.model_validate_json(event["payload_json"])
+        row = withdrawal_source(conn, payload.withdrawal_id)
+        if (
+            row is None
+            or (row["plan_version_id"], row["child_id"], row["version"], row["finished_at"])
+            != (str(resource), child_id, version, event["occurred_at"])
+            or identifier != withdrawal_event_id(resource)
+        ):
+            raise DeliveryUnavailable("SOURCE_MISMATCH", terminal=True)
+        permit = GrantPermit.model_validate_json(row["permit_json"])
+        if (
+            permit.child_id != child_id
+            or permit.data_origin != origin
+            or permit.scope != "plan.write"
+            or permit.purpose != "service"
+        ):
+            raise DeliveryUnavailable("SOURCE_MISMATCH", terminal=True)
+        return Source(identifier, kind, resource, version, child_id, permit.org_id, origin)
     if kind == REPORT_SIGNED and report_source_exists(conn):
         row = conn.execute(
             "SELECT org_id FROM product_report_versions WHERE report_version_id=? AND child_id=? "

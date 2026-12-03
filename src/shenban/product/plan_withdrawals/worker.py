@@ -2,9 +2,11 @@ import logging
 import sqlite3
 from datetime import datetime
 from threading import Event
+from uuid import UUID
 
 from shenban.product.errors import ProductError
 from shenban.product.grants.access import ChildResource, GrantPermit
+from shenban.product.notifications.withdrawal_events import stage_withdrawal_event
 from shenban.product.plan_withdrawals.store import audit, pending
 from shenban.product.plans.publication import require_release
 from shenban.product.plans.service import Plans
@@ -67,6 +69,8 @@ def execute(conn: sqlite3.Connection, plans: Plans, row: sqlite3.Row, now: datet
         (status, now.timestamp(), count, failure, row["withdrawal_id"]),
     )
     audit(conn, row, permit, now, "plan.withdrawal.finished", audit_result)
+    if status == "succeeded":
+        stage_withdrawal_event(conn, UUID(row["withdrawal_id"]), now)
 
 
 def process_next(plans: Plans) -> bool:

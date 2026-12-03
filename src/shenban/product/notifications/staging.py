@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
 from shenban.product.errors import ApiModel
+from shenban.product.notifications.schema import GUARDIAN_EVENT_BINDINGS
 
 if TYPE_CHECKING:
     from shenban.product.plans.models import PlanVersion
@@ -15,6 +16,19 @@ PLAN_PUBLISHED = "plan.published"
 
 class PlanPublishedEvent(ApiModel):
     effective_on: date
+
+
+def pin_guardian_event(conn: sqlite3.Connection, event_id: UUID) -> None:
+    conn.execute(
+        "INSERT INTO product_notification_targets "
+        "(event_id,recipient_id,org_id,membership_id,membership_revision,relationship_id,consent_id) "
+        "SELECT o.event_id,f.primary_guardian_id,NULL,NULL,NULL,g.relationship_id,p.consent_id FROM product_outbox o "
+        + GUARDIAN_EVENT_BINDINGS
+        + " WHERE o.event_id=? AND c.status='active' "
+        "AND NOT EXISTS (SELECT 1 FROM product_data_deletion_children d WHERE d.child_id=c.child_id) "
+        "ON CONFLICT(event_id) DO NOTHING",
+        (str(event_id),),
+    )
 
 
 def stage_plan_delivery(conn: sqlite3.Connection, plan: PlanVersion, effective_on: date, now: datetime) -> UUID:

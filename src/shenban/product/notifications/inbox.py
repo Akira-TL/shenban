@@ -25,6 +25,7 @@ from shenban.product.notifications.store import (
     instant_us,
     timestamp_us,
 )
+from shenban.product.notifications.withdrawal_events import WITHDRAWN_EVENT_MATCH, withdrawal_source_exists
 
 INBOX = f"""
 SELECT n.notification_id,n.recipient_id,n.created_at_us,n.read_at_us,
@@ -71,6 +72,8 @@ def inbox_query(conn: sqlite3.Connection) -> str:
     events = PLAN_INBOX_EVENT
     if report_source_exists(conn):
         events = f"{events} OR ({SIGNED_REPORT_EVENT})"
+    if withdrawal_source_exists(conn):
+        events = f"{events} OR (t.event_id IS NOT NULL AND ({WITHDRAWN_EVENT_MATCH}))"
     return f"{INBOX} AND ({events})"
 
 

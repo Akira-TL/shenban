@@ -45,7 +45,21 @@ BEGIN
 END;
 """
 
-RELIABLE_DELIVERY_SCHEMA = """
+GUARDIAN_EVENT_BINDINGS = """
+JOIN product_children c ON c.child_id=o.child_id
+JOIN product_families f ON f.family_id=c.owner_family_id
+JOIN guardian_children g ON g.child_id=c.child_id AND g.guardian_id=f.primary_guardian_id
+    AND g.role='primary' AND g.status='verified' AND g.verified_at<=o.occurred_at AND g.updated_at<=o.occurred_at
+JOIN product_consent_current s ON s.child_id=c.child_id AND s.guardian_id=f.primary_guardian_id
+    AND s.purpose='service' AND s.updated_at<=o.occurred_at
+JOIN product_consents p ON p.consent_id=s.consent_id AND p.child_id=c.child_id
+    AND p.guardian_id=f.primary_guardian_id AND p.data_origin=c.data_origin AND p.purpose='service'
+    AND p.granted_at<=o.occurred_at AND (p.revoked_at IS NULL OR p.revoked_at>o.occurred_at)
+    AND (p.expires_at IS NULL OR p.expires_at>o.occurred_at)
+"""
+
+RELIABLE_DELIVERY_SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS product_notification_targets (
     event_id TEXT PRIMARY KEY REFERENCES product_outbox(event_id) ON DELETE CASCADE,
     recipient_id TEXT NOT NULL REFERENCES identity_users(user_id) ON DELETE CASCADE,
@@ -92,22 +106,17 @@ CREATE TABLE IF NOT EXISTS product_notification_client_receipts (
 );
 CREATE INDEX IF NOT EXISTS product_supported_outbox_pending ON product_outbox(event_type,occurred_at,event_id)
     WHERE delivered_at IS NULL AND event_type IN ('plan.published','report.signed','collaboration.assigned');
+CREATE INDEX IF NOT EXISTS product_plan_withdrawn_outbox_pending ON product_outbox(occurred_at,event_id)
+    WHERE delivered_at IS NULL AND event_type='plan.withdrawn';
 
 CREATE VIEW IF NOT EXISTS product_notification_target_candidates AS
 SELECT o.event_id,
        CASE WHEN o.event_type='collaboration.assigned' THEN m.user_id ELSE f.primary_guardian_id END AS recipient_id,
        m.org_id,m.membership_id,m.revision AS membership_revision,g.relationship_id,p.consent_id
 FROM product_outbox o
-JOIN product_children c ON c.child_id=o.child_id
-JOIN product_families f ON f.family_id=c.owner_family_id
-JOIN guardian_children g ON g.child_id=c.child_id AND g.guardian_id=f.primary_guardian_id
-    AND g.role='primary' AND g.status='verified' AND g.verified_at<=o.occurred_at AND g.updated_at<=o.occurred_at
-JOIN product_consent_current s ON s.child_id=c.child_id AND s.guardian_id=f.primary_guardian_id
-    AND s.purpose='service' AND s.updated_at<=o.occurred_at
-JOIN product_consents p ON p.consent_id=s.consent_id AND p.child_id=c.child_id
-    AND p.guardian_id=f.primary_guardian_id AND p.data_origin=c.data_origin AND p.purpose='service'
-    AND p.granted_at<=o.occurred_at AND (p.revoked_at IS NULL OR p.revoked_at>o.occurred_at)
-    AND (p.expires_at IS NULL OR p.expires_at>o.occurred_at)
+"""
+    + GUARDIAN_EVENT_BINDINGS
+    + """
 LEFT JOIN product_memberships m ON o.event_type='collaboration.assigned'
     AND m.org_id=json_extract(CASE WHEN json_valid(o.payload_json) THEN o.payload_json ELSE '{}' END,'$.orgId')
     AND m.user_id=json_extract(CASE WHEN json_valid(o.payload_json) THEN o.payload_json ELSE '{}' END,'$.ownerId')
@@ -139,3 +148,4 @@ BEGIN
 END;
 INSERT OR IGNORE INTO product_notification_targets SELECT * FROM product_notification_target_candidates;
 """
+)

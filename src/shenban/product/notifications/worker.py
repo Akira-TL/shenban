@@ -16,6 +16,7 @@ from shenban.product.notifications.targets import (
     require_recipient,
     source_for,
 )
+from shenban.product.notifications.withdrawal_events import PLAN_WITHDRAWN
 from shenban.product.recovery.ledger import RecoveryError
 
 LOG = logging.getLogger(__name__)
@@ -156,9 +157,10 @@ def deliver_next_collaboration(access: ProductAccess) -> bool:
 
 def deliver_next(access: ProductAccess) -> bool:
     plan = deliver_next_plan(access)
+    withdrawal = deliver_kind(access, PLAN_WITHDRAWN)
     report = deliver_next_report(access)
     collaboration = deliver_next_collaboration(access)
-    return plan or report or collaboration
+    return plan or withdrawal or report or collaboration
 
 
 def maintain(access: ProductAccess, stop: Event) -> None:

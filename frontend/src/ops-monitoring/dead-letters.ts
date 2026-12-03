@@ -26,6 +26,7 @@ const inspect = "notifications.dead_letters.read";
 const replay = "notifications.dead_letters.retry";
 const eventNames = new Map([
   ["plan.published", "计划发布"],
+  ["plan.withdrawn", "计划撤回"],
   ["report.signed", "报告签发"],
   ["collaboration.assigned", "协同事项分派"],
 ]);
