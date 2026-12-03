@@ -14,21 +14,34 @@ from shenban.product.collaboration_tasks.authority import CollaborationAuthority
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.models import IdentityView
 from shenban.product.notifications.client_receipts import record_receipts
-from shenban.product.notifications.models import AcknowledgeNotifications, ClientReceipt, CollaborationNotice, MarkRead
+from shenban.product.notifications.models import (
+    AcknowledgeNotifications,
+    ClientReceipt,
+    CollaborationNotice,
+    MarkRead,
+    PlanDerivedNotice,
+    StaffNotice,
+    StaffNoticeFields,
+)
+from shenban.product.notifications.plan_derived_events import PLAN_DERIVED
 from shenban.product.notifications.store import EPOCH, instant_us, timestamp_us
 from shenban.product.notifications.targets import (
     DeliveryUnavailable,
     collaboration_source_exists,
+    plan_recipient_member,
     require_recipient,
     source_for,
 )
+from shenban.product.organizations.mutations.policy import require_activation
+from shenban.product.organizations.mutations.store import read_member
 
 INBOX = """
 SELECT o.*,n.notification_id,n.recipient_id,n.created_at_us,n.read_at_us,r.received_at_us,t.org_id
 FROM product_notification_targets t JOIN product_outbox o USING(event_id)
 JOIN product_notifications n ON n.event_id=t.event_id AND n.recipient_id=t.recipient_id
 LEFT JOIN product_notification_client_receipts r ON r.notification_id=n.notification_id
-WHERE o.event_type='collaboration.assigned' AND o.delivered_at IS NOT NULL AND t.org_id=? AND t.recipient_id=?
+WHERE o.event_type IN ('collaboration.assigned','plan.derived')
+    AND o.delivered_at IS NOT NULL AND t.org_id=? AND t.recipient_id=?
 """
 
 
@@ -75,18 +88,28 @@ def authorized(
             continue
 
 
-def require_inbox(conn: sqlite3.Connection, access: ProductAccess, identity: IdentityView, org: str) -> None:
+def require_inbox(
+    conn: sqlite3.Connection, access: ProductAccess, identity: IdentityView, org: str, now: datetime
+) -> None:
+    member = plan_recipient_member(identity, org, now)
+    if member is not None:
+        try:
+            require_activation(conn, read_member(conn, org, member.membership_id, now), now)
+        except ProductError as error:
+            if error.status not in (403, 404):
+                raise
+        else:
+            return
     CollaborationAuthority(access).active(conn, identity, org, write=True)
     if not collaboration_source_exists(conn):
         raise ProductError(503, "SERVICE_UNAVAILABLE", "协同事项通知来源尚未接入", retryable=True)
 
 
-def notice(row: sqlite3.Row) -> CollaborationNotice:
-    return CollaborationNotice(
+def notice(row: sqlite3.Row) -> StaffNotice:
+    fields = StaffNoticeFields(
         notification_id=row["notification_id"],
         recipient_id=row["recipient_id"],
         event_id=row["event_id"],
-        event_type=row["event_type"],
         org_id=row["org_id"],
         resource_id=row["resource_id"],
         resource_version=row["resource_version"],
@@ -95,6 +118,9 @@ def notice(row: sqlite3.Row) -> CollaborationNotice:
         received_at=instant_us(row["received_at_us"]) if row["received_at_us"] is not None else None,
         read_at=instant_us(row["read_at_us"]) if row["read_at_us"] is not None else None,
     )
+    if row["event_type"] == PLAN_DERIVED:
+        return PlanDerivedNotice(event_type=PLAN_DERIVED, child_id=row["child_id"], **fields.model_dump())
+    return CollaborationNotice(event_type=row["event_type"], **fields.model_dump())
 
 
 def page(
@@ -107,8 +133,8 @@ def page(
     cursor: str | None,
     unread: bool,
     limit: int,
-) -> tuple[tuple[CollaborationNotice, ...], datetime, str | None]:
-    require_inbox(conn, access, identity, org)
+) -> tuple[tuple[StaffNotice, ...], datetime, str | None]:
+    require_inbox(conn, access, identity, org, now)
     position = StaffCursor.parse(cursor, identity.user_id, org, unread) if cursor else None
     before = timestamp_us(position.before) if position else None
     rows = conn.execute(
@@ -140,7 +166,7 @@ def checkpoint(
     session: str,
     now: datetime,
 ) -> str:
-    require_inbox(conn, access, identity, org)
+    require_inbox(conn, access, identity, org, now)
     digest = sha256(f"{session}:{org}".encode())
     rows = conn.execute(INBOX + " ORDER BY n.created_at_us DESC", (org, identity.user_id))
     for row in authorized(conn, access, identity, org, now, rows):
@@ -156,7 +182,7 @@ def acknowledge(
     now: datetime,
     body: AcknowledgeNotifications,
 ) -> tuple[ClientReceipt, ...]:
-    require_inbox(conn, access, identity, org)
+    require_inbox(conn, access, identity, org, now)
     placeholders = ",".join("?" for _ in body.entries)
     rows = conn.execute(
         INBOX + f" AND n.notification_id IN ({placeholders})",
@@ -173,7 +199,7 @@ def mark_read(
     now: datetime,
     body: MarkRead,
 ) -> int:
-    require_inbox(conn, access, identity, org)
+    require_inbox(conn, access, identity, org, now)
     where = " AND n.read_at_us IS NULL"
     if body.ids is not None:
         placeholders = ",".join("?" for _ in body.ids)
@@ -201,13 +227,13 @@ def target(
     now: datetime,
     notification_id: UUID,
     event_id: UUID,
-) -> CollaborationNotice:
-    require_inbox(conn, access, identity, org)
+) -> StaffNotice:
+    require_inbox(conn, access, identity, org, now)
     rows = conn.execute(
-        INBOX + " AND n.notification_id=? AND o.event_id=?",
-        (org, identity.user_id, str(notification_id), str(event_id)),
+        INBOX + " AND n.notification_id=? AND o.event_id=? AND o.delivered_at<=?",
+        (org, identity.user_id, str(notification_id), str(event_id), now.timestamp()),
     )
     row = next(authorized(conn, access, identity, org, now, rows), None)
     if row is None:
-        raise ProductError(404, "RESOURCE_NOT_FOUND", "事项分派已变更或当前账号无权查看")
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "当前范围内没有可查看的通知目标")
     return notice(row)

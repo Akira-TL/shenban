@@ -1,4 +1,5 @@
 import { isErrorResponse } from "../../account/contracts.ts";
+import type { Membership } from "../../account/contracts.ts";
 import {
   isCursor,
   isPositiveInteger,
@@ -11,6 +12,17 @@ import { object } from "../../plans/contracts.ts";
 
 export const inspectAction = "notifications.dead_letters.read";
 export const retryAction = "notifications.dead_letters.retry";
+const collaborationRoles = new Set(["collaborator", "teacher", "therapist"]);
+
+export function canOpenInbox(member: Membership): boolean {
+  const { role, actions } = member;
+  return (
+    (collaborationRoles.has(role) &&
+      actions.includes("collaboration.read") &&
+      actions.includes("collaboration.write")) ||
+    (role === "therapist" && (actions.includes("plan.read") || actions.includes("plan.write")))
+  );
+}
 
 export interface Scope {
   readonly organization: string;
@@ -20,8 +32,7 @@ export interface Scope {
   readonly signal: AbortSignal;
 }
 
-export interface Notice extends NotificationKey {
-  readonly eventType: "collaboration.assigned";
+interface NoticeFields extends NotificationKey {
   readonly orgId: string;
   readonly recipientId: string;
   readonly resourceId: string;
@@ -31,6 +42,12 @@ export interface Notice extends NotificationKey {
   readonly receivedAt: string | null;
   readonly readAt: string | null;
 }
+
+export type Notice = NoticeFields &
+  (
+    | { readonly eventType: "collaboration.assigned" }
+    | { readonly eventType: "plan.derived"; readonly childId: string }
+  );
 
 export interface DeadLetter {
   readonly eventId: string;
@@ -66,7 +83,8 @@ function digest(value: unknown): value is string {
 function isNotice(value: unknown): value is Notice {
   return (
     object(value) &&
-    value.eventType === "collaboration.assigned" &&
+    (value.eventType === "collaboration.assigned" ||
+      (value.eventType === "plan.derived" && isUuid(value.childId))) &&
     isUuid(value.notificationId) &&
     isUuid(value.eventId) &&
     isUuid(value.orgId) &&
@@ -193,17 +211,26 @@ export async function markRead(
 }
 
 export async function target(scope: Scope, notice: Notice): Promise<Notice> {
+  requireScope(scope, notice);
   const query = new URLSearchParams({ eventId: notice.eventId });
   const path = `/notifications/collaboration/${notice.notificationId}/target?${query}`;
   const { data } = await request(scope, path);
   if (
     !isNotice(data) ||
+    data.eventType !== notice.eventType ||
     !sameId(data.eventId, notice.eventId) ||
     !sameId(data.resourceId, notice.resourceId) ||
     !sameId(data.notificationId, notice.notificationId) ||
-    data.resourceVersion !== notice.resourceVersion
+    data.resourceVersion !== notice.resourceVersion ||
+    (notice.eventType === "plan.derived" &&
+      (data.eventType !== "plan.derived" || !sameId(data.childId, notice.childId)))
   ) {
-    throw new NotificationError("此消息与原事项分派不一致。", 404);
+    throw new NotificationError(
+      notice.eventType === "plan.derived"
+        ? "此消息与原计划版本不一致。"
+        : "此消息与原事项分派不一致。",
+      404,
+    );
   }
   requireScope(scope, data);
   return data;

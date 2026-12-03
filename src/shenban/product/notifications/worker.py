@@ -6,6 +6,7 @@ from uuid import UUID, uuid5
 
 from shenban.product.access import ProductAccess
 from shenban.product.errors import ProductError
+from shenban.product.notifications.plan_derived_events import PLAN_DERIVED
 from shenban.product.notifications.report_events import REPORT_SIGNED
 from shenban.product.notifications.staging import PLAN_PUBLISHED
 from shenban.product.notifications.store import timestamp_us, transaction
@@ -160,7 +161,8 @@ def deliver_next(access: ProductAccess) -> bool:
     withdrawal = deliver_kind(access, PLAN_WITHDRAWN)
     report = deliver_next_report(access)
     collaboration = deliver_next_collaboration(access)
-    return plan or withdrawal or report or collaboration
+    derived = deliver_kind(access, PLAN_DERIVED)
+    return plan or withdrawal or report or collaboration or derived
 
 
 def maintain(access: ProductAccess, stop: Event) -> None:

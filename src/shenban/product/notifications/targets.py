@@ -9,9 +9,10 @@ from shenban.product.child_workspace.access import guardian_authority
 from shenban.product.collaboration_tasks.authority import DATA_SCOPES, CollaborationAuthority
 from shenban.product.collaboration_tasks.models import AssignedEvent
 from shenban.product.errors import ProductError
-from shenban.product.grants.access import ChildResource, GrantPermit
-from shenban.product.grants.models import DataOrigin
-from shenban.product.identity.models import IdentityView, Role
+from shenban.product.grants.access import ChildResource, GrantAccess, GrantPermit
+from shenban.product.grants.models import DataOrigin, GrantScope
+from shenban.product.identity.models import IdentityView, MembershipView, Role
+from shenban.product.notifications.plan_derived_events import PLAN_DERIVED, PlanDerivedEvent, derived_publication
 from shenban.product.notifications.report_events import REPORT_SIGNED, report_event_id, report_source_exists
 from shenban.product.notifications.staging import PLAN_PUBLISHED, PlanPublishedEvent
 from shenban.product.notifications.withdrawal_events import (
@@ -23,7 +24,9 @@ from shenban.product.notifications.withdrawal_events import (
 )
 
 ASSIGNED = "collaboration.assigned"
-EventType = Literal["plan.published", "plan.withdrawn", "report.signed", "collaboration.assigned"]
+STAFF_EVENTS = (ASSIGNED, PLAN_DERIVED)
+PLAN_SCOPES: tuple[GrantScope, ...] = ("plan.write", "plan.read")
+EventType = Literal["plan.published", "plan.withdrawn", "plan.derived", "report.signed", "collaboration.assigned"]
 FailureCode = Literal[
     "SOURCE_MISMATCH",
     "TARGET_UNVERIFIED",
@@ -104,6 +107,17 @@ def source_for(conn: sqlite3.Connection, event: sqlite3.Row) -> Source:
         ):
             raise DeliveryUnavailable("SOURCE_MISMATCH", terminal=True)
         return Source(identifier, kind, resource, version, child_id, permit.org_id, origin)
+    if kind == PLAN_DERIVED:
+        payload = PlanDerivedEvent.model_validate_json(event["payload_json"])
+        publication = derived_publication(conn, child_id, resource)
+        if (
+            publication is None
+            or (publication.version, publication.occurred_at, publication.original_plan_version_id)
+            != (version, event["occurred_at"], payload.original_plan_version_id)
+            or identifier != uuid5(resource, PLAN_DERIVED)
+        ):
+            raise DeliveryUnavailable("SOURCE_MISMATCH", terminal=True)
+        return Source(identifier, kind, resource, version, child_id, publication.org_id, origin, publication.author_id)
     if kind == REPORT_SIGNED and report_source_exists(conn):
         row = conn.execute(
             "SELECT org_id FROM product_report_versions WHERE report_version_id=? AND child_id=? "
@@ -154,7 +168,7 @@ def pinned_recipient(conn: sqlite3.Connection, source: Source) -> sqlite3.Row:
         "SELECT * FROM product_notification_targets WHERE event_id=?", (str(source.event_id),)
     ).fetchone()
     if row is None or (
-        source.event_type == ASSIGNED
+        source.event_type in STAFF_EVENTS
         and (row["recipient_id"], row["org_id"])
         != (
             source.owner_id,
@@ -162,7 +176,7 @@ def pinned_recipient(conn: sqlite3.Connection, source: Source) -> sqlite3.Row:
         )
     ):
         raise DeliveryUnavailable("TARGET_UNVERIFIED", terminal=True)
-    if source.event_type != ASSIGNED and row["org_id"] is not None:
+    if source.event_type not in STAFF_EVENTS and row["org_id"] is not None:
         raise DeliveryUnavailable("TARGET_UNVERIFIED", terminal=True)
     return row
 
@@ -212,10 +226,10 @@ def require_recipient(conn: sqlite3.Connection, access: ProductAccess, source: S
         raise DeliveryUnavailable("TARGET_SUPERSEDED", terminal=True)
     try:
         identity = access.identities.identity(conn, recipient, now=now)
-        if source.event_type != ASSIGNED:
+        if source.event_type not in STAFF_EVENTS:
             if matches_guardian(conn, access, identity, source.child_id, target, now):
                 return recipient
-        elif eligible_assignee(conn, access, source, target, identity):
+        elif eligible_staff(conn, access, source, target, identity, now):
             return recipient
     except ProductError as error:
         if error.status == 503:
@@ -225,13 +239,43 @@ def require_recipient(conn: sqlite3.Connection, access: ProductAccess, source: S
     raise DeliveryUnavailable("RECIPIENT_DENIED")
 
 
-def eligible_assignee(
-    conn: sqlite3.Connection, access: ProductAccess, source: Source, target: sqlite3.Row, identity: IdentityView
+def plan_recipient_member(identity: IdentityView, org: str, now: datetime) -> MembershipView | None:
+    if identity.status != "active" or Role.CHILD in identity.roles:
+        return None
+    return next(
+        (
+            member
+            for member in identity.memberships
+            if member.org_id == org
+            and member.role == Role.THERAPIST
+            and member.status == "active"
+            and member.expires_at > now
+            and any(scope in member.actions for scope in PLAN_SCOPES)
+        ),
+        None,
+    )
+
+
+def eligible_staff(
+    conn: sqlite3.Connection,
+    access: ProductAccess,
+    source: Source,
+    target: sqlite3.Row,
+    identity: IdentityView,
+    now: datetime,
 ) -> bool:
-    authority = CollaborationAuthority(access)
     org = target["org_id"]
-    member = authority.active(conn, identity, org, write=True)
-    if (member.membership_id, member.revision) != (target["membership_id"], target["membership_revision"]):
+    if source.event_type == ASSIGNED:
+        authority = CollaborationAuthority(access)
+        member = authority.active(conn, identity, org, write=True)
+        grants, scopes = authority.grants, DATA_SCOPES
+    else:
+        member = plan_recipient_member(identity, org, now)
+        grants, scopes = GrantAccess(access.settings, access.clock), PLAN_SCOPES
+    if member is None or (member.membership_id, member.revision) != (
+        target["membership_id"],
+        target["membership_revision"],
+    ):
         return False
     resource = ChildResource(str(source.resource_id), source.child_id, source.data_origin, True)
     permits = conn.execute(
@@ -240,11 +284,11 @@ def eligible_assignee(
     ).fetchall()
     unavailable: ProductError | None = None
     for original in permits:
-        for action in DATA_SCOPES:
+        for action in scopes:
             if action not in member.actions:
                 continue
             try:
-                permit = authority.grants.for_identity(
+                permit = grants.for_identity(
                     conn,
                     identity,
                     resource,

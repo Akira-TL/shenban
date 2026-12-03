@@ -20,7 +20,6 @@ from shenban.product.notifications.inbox import inbox_checkpoint, mark_read, not
 from shenban.product.notifications.models import (
     AcknowledgeNotifications,
     ClientReceipt,
-    CollaborationNotice,
     CollaborationNotificationPage,
     DeadLetter,
     DeliveryReceipt,
@@ -32,6 +31,7 @@ from shenban.product.notifications.models import (
     NotificationPage,
     ReplayDelivery,
     ReplayReceipt,
+    StaffNotice,
 )
 from shenban.product.notifications.schema import RELIABLE_DELIVERY_SCHEMA, SCHEMA
 from shenban.product.notifications.store import delivery, receipt, request_transaction, require_effective_delivery
@@ -310,7 +310,7 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
         request: Request,
         response: Response,
         org_id: Organization = None,
-    ) -> ApiReply[CollaborationNotice]:
+    ) -> ApiReply[StaffNotice]:
         org = staff_organization(request, org_id)
         unique_query(request, "eventId")
         session = access.session(request)

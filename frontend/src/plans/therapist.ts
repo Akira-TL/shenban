@@ -6,6 +6,7 @@ import "./therapist.css";
 import { restoreSession } from "../account/api.ts";
 import { readArchive, staffOrganizations } from "../collaboration/children/api.ts";
 import { archiveSource, childrenPath } from "../collaboration/children/routes.ts";
+import { canOpenInbox } from "../collaboration/notifications/api.ts";
 import { readContext as readCollaborationContext } from "../collaboration/tasks/api.ts";
 import { tasksPath } from "../collaboration/tasks/routes.ts";
 import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
@@ -430,14 +431,14 @@ async function load(): Promise<void> {
         },
         request.signal,
       );
+      const query = new URLSearchParams({ orgId: active.orgId, from: "therapist" });
       if (active.actions.includes("collaboration.read")) {
-        const query = new URLSearchParams({ orgId: active.orgId, from: "therapist" });
         overviewCollaboration.href = `/collaboration/tasks?${query}`;
         overviewCollaboration.hidden = false;
-        if (active.actions.includes("collaboration.write")) {
-          overviewNotifications.href = `/collaboration/notifications?${query}`;
-          overviewNotifications.hidden = false;
-        }
+      }
+      if (canOpenInbox(active)) {
+        overviewNotifications.href = `/collaboration/notifications?${query}`;
+        overviewNotifications.hidden = false;
       }
       overview.hidden = false;
       if (allowed.length) {

@@ -108,6 +108,8 @@ CREATE INDEX IF NOT EXISTS product_supported_outbox_pending ON product_outbox(ev
     WHERE delivered_at IS NULL AND event_type IN ('plan.published','report.signed','collaboration.assigned');
 CREATE INDEX IF NOT EXISTS product_plan_withdrawn_outbox_pending ON product_outbox(occurred_at,event_id)
     WHERE delivered_at IS NULL AND event_type='plan.withdrawn';
+CREATE INDEX IF NOT EXISTS product_plan_derived_outbox_pending ON product_outbox(occurred_at,event_id)
+    WHERE delivered_at IS NULL AND event_type='plan.derived';
 
 CREATE VIEW IF NOT EXISTS product_notification_target_candidates AS
 SELECT o.event_id,

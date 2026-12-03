@@ -86,11 +86,10 @@ class ClientReceipt(ApiModel):
     read_at: AwareDatetime | None
 
 
-class CollaborationNotice(ApiModel):
+class StaffNoticeFields(ApiModel):
     notification_id: UUID
     recipient_id: UUID
     event_id: UUID
-    event_type: Literal["collaboration.assigned"]
     org_id: UUID
     resource_id: UUID
     resource_version: int = Field(ge=1)
@@ -100,7 +99,19 @@ class CollaborationNotice(ApiModel):
     read_at: AwareDatetime | None
 
 
-class CollaborationNotificationPage(ApiReply[tuple[CollaborationNotice, ...]]):
+class CollaborationNotice(StaffNoticeFields):
+    event_type: Literal["collaboration.assigned"]
+
+
+class PlanDerivedNotice(StaffNoticeFields):
+    event_type: Literal["plan.derived"]
+    child_id: UUID
+
+
+StaffNotice = Annotated[CollaborationNotice | PlanDerivedNotice, Field(discriminator="event_type")]
+
+
+class CollaborationNotificationPage(ApiReply[tuple[StaffNotice, ...]]):
     meta: NotificationMeta
 
 

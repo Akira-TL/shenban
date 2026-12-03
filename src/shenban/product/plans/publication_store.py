@@ -5,6 +5,7 @@ from uuid import UUID
 from shenban.product.errors import ProductError
 from shenban.product.grants.access import GrantPermit
 from shenban.product.identity.store import secret_digest
+from shenban.product.notifications.plan_derived_events import stage_plan_derived
 from shenban.product.plans.models import PlanVersion, PublicationReceipt, PublishPlan
 
 PUBLICATION_SCHEMA = """
@@ -120,3 +121,5 @@ def insert_publication(
         "identity_subject,request_digest,plan_version_id) VALUES (?,?,?,?,?,?,?,?)",
         (permit.actor_id, str(key), *binding(draft.plan_id, permit, body), str(result.plan_version_id)),
     )
+    if draft.derived_from is not None:
+        stage_plan_derived(connection, draft.child_id, result.plan_version_id)

@@ -18,7 +18,14 @@ from shenban.product.identity.store import secret_digest
 from shenban.product.notifications.models import DeadLetter, ReplayDelivery, ReplayReceipt
 from shenban.product.notifications.report_events import REPORT_SIGNED
 from shenban.product.notifications.staging import PLAN_PUBLISHED
-from shenban.product.notifications.targets import ASSIGNED, DeliveryUnavailable, Source, require_recipient, source_for
+from shenban.product.notifications.targets import (
+    ASSIGNED,
+    STAFF_EVENTS,
+    DeliveryUnavailable,
+    Source,
+    require_recipient,
+    source_for,
+)
 from shenban.product.organizations.mutations.policy import require_activation
 from shenban.product.organizations.mutations.store import read_member
 
@@ -112,7 +119,7 @@ def authorized_source(
     identity = acting.identity
     member = acting.membership
     if member is None:
-        if source.event_type == ASSIGNED or row["recipient_id"] != identity.user_id:
+        if source.event_type in STAFF_EVENTS or row["recipient_id"] != identity.user_id:
             raise missing()
         guardian_authority(conn, access.settings, identity, source.child_id, identity.user_id, now)
         return source

@@ -3,9 +3,11 @@ import { AccountError, restoreSession } from "../../account/api.ts";
 import type { Membership } from "../../account/contracts.ts";
 import { isUuid, sameId } from "../../grants/api/primitives.ts";
 import { sendClientReceipts } from "../../parent-messages/client-receipt.ts";
+import { workspacePath } from "../../plans/navigation.ts";
 import { DeliveryError } from "../../training-delivery/api.ts";
 import { reloadablePage, sessionLifetime } from "../../training-delivery/page.ts";
 import {
+  canOpenInbox,
   checkpoint,
   deadLetters,
   inbox,
@@ -21,7 +23,6 @@ import {
 } from "./api.ts";
 import "./style.css";
 
-const roles = new Set(["collaborator", "teacher", "therapist"]);
 const time = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short" });
 const CHECKPOINT_INTERVAL = 5000;
 
@@ -167,8 +168,9 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
     if (!state.notices.size)
       status.textContent = state.unread ? "暂无未读消息。" : "暂无协同消息。";
     for (const notice of state.notices.values()) {
+      const derived = notice.eventType === "plan.derived";
       const item = node("li");
-      const heading = node("h2", "有一项协同事项分派给你");
+      const heading = node("h2", derived ? "专业计划的派生版本已发布" : "有一项协同事项分派给你");
       const meta = node("p");
       meta.append(`第 ${notice.resourceVersion} 版 · 站内送达 `, timeLabel(notice.deliveredAt));
       const received = node("p");
@@ -176,7 +178,10 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
       else received.textContent = "等待客户端收件回执";
       received.append(notice.readAt ? " · 已读 " : " · 未读");
       if (notice.readAt) received.append(timeLabel(notice.readAt));
-      const view = button("查看事项", () => void openNotice(state, notice));
+      const view = button(
+        derived ? "查看计划版本" : "查看事项",
+        () => void openNotice(state, notice),
+      );
       view.disabled = state.busy;
       item.append(heading, meta, received, view);
       if (!notice.readAt) {
@@ -266,9 +271,19 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
   async function openNotice(state: ViewState, notice: Notice): Promise<void> {
     await operate(state, async () => {
       const authorized = await target(state.scope, notice);
+      if (active !== state || state.scope.signal.aborted) return;
       if (!authorized.readAt) await markRead(state.scope, { ids: [authorized.notificationId] });
-      if (active === state && !state.scope.signal.aborted)
-        location.assign(tasksHref(state.scope.organization, authorized));
+      if (active !== state || state.scope.signal.aborted) return;
+      location.assign(
+        authorized.eventType === "plan.derived"
+          ? workspacePath(
+              "/therapist/plans",
+              authorized.childId,
+              authorized.orgId,
+              authorized.resourceId,
+            )
+          : tasksHref(state.scope.organization, authorized),
+      );
     });
   }
 
@@ -328,9 +343,7 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
             (member) =>
               member.status === "active" &&
               Date.parse(member.expiresAt) > now &&
-              roles.has(member.role) &&
-              member.actions.includes("collaboration.read") &&
-              member.actions.includes("collaboration.write"),
+              canOpenInbox(member),
           );
       const choices = new URLSearchParams(location.search).getAll("orgId");
       const member =
