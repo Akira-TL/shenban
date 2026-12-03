@@ -231,8 +231,9 @@ def operation(
         raise missing()
     command = DeploymentCommand.model_validate_json(row[0])
     status = DeploymentOperation.model_validate_json(row[1])
-    if (command.org_id, command.deployment_operation_id, command.release_id, command.action, command.target_ratio) != (
-        org_id,
+    if (command.org_id, command.deployment_operation_id) != (org_id, identifier):
+        raise missing()
+    if (command.deployment_operation_id, command.release_id, command.action, command.target_ratio) != (
         status.deployment_operation_id,
         status.release_id,
         status.action,

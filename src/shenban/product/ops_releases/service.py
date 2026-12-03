@@ -5,21 +5,17 @@ from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.ops_models.access import Principal, denied, require, transaction
-from shenban.product.ops_monitoring.alerts import deployment_alert
-from shenban.product.ops_releases import evidence, store
+from shenban.product.ops_releases import evidence, receipts, store
 from shenban.product.ops_releases.contracts import (
     BaselineQuery,
     CreateRelease,
     DeploymentCommand,
     DeploymentOperation,
-    DeploymentReceipt,
     HealthQuery,
-    OperationStatus,
     Promote,
     Release,
     ReviewRelease,
     Rollback,
-    State,
 )
 
 
@@ -278,7 +274,7 @@ class Releases:
             release = store.read(conn, principal.org_id, operation.release_id)
             if principal.actor_id in (release.reviewer_id, release.submitter_id):
                 raise denied()
-            if operation.status in ("applied", "failed"):
+            if not receipts.can_reconcile(release, operation):
                 return operation
         return self.process(session, principal, command, request_id, submit=False)
 
@@ -293,6 +289,12 @@ class Releases:
     ) -> DeploymentOperation:
         with transaction(self.access.settings) as conn:
             require(conn, self.access, session, str(principal.org_id), "ops.releases.execute", production=True)
+            stored, operation = store.operation(conn, principal.org_id, command.deployment_operation_id)
+            current = store.read(conn, principal.org_id, command.release_id)
+            if stored != command:
+                raise store.missing()
+            if not receipts.can_reconcile(current, operation):
+                return operation
         try:
             receipt = evidence.deployment(principal, command, submit=submit)
         except ProductError:
@@ -300,70 +302,7 @@ class Releases:
         with transaction(self.access.settings, write=True) as conn:
             _, operation = store.operation(conn, principal.org_id, command.deployment_operation_id)
             current = store.read(conn, principal.org_id, command.release_id)
-            if (
-                operation.status in ("applied", "failed")
-                or current.deployment_operation_id != command.deployment_operation_id
-                or receipt is not None
-                and operation.received_at is not None
-                and receipt.observed_at < operation.received_at
-            ):
-                return operation
-            now = self.access.clock()
-            if receipt is not None and not operation.created_at <= receipt.observed_at <= now:
-                receipt = None
-            status, state, known = outcome(current, operation, receipt)
-            if status == operation.status and receipt is None:
-                return operation
-            latest = operation.model_copy(
-                update={
-                    "status": status,
-                    "updated_at": now,
-                    "received_at": receipt.observed_at if receipt else operation.received_at,
-                }
-            )
-            store.update_operation(conn, principal.org_id, latest)
-            if status in ("unknown", "failed", "applied"):
-                deployment_alert(
-                    conn,
-                    principal.org_id,
-                    command.deployment_operation_id,
-                    command.model_version_id,
-                    command.environment,
-                    rollback=command.action == "rollback",
-                    now=now,
-                    recovered=status == "applied",
-                )
-            if status in ("failed", "applied"):
-                fields: dict[str, object] = {
-                    "state": state,
-                    "traffic_known": known,
-                    "revision": current.revision + 1,
-                    "updated_at": now,
-                    "traffic_confirmed_at": receipt.observed_at if known and receipt else current.traffic_confirmed_at,
-                }
-                if status == "applied" and receipt is not None:
-                    fields.update(ratio=command.target_ratio, deployment_id=receipt.deployment_id)
-                changed = current.model_copy(update=fields)
-                store.save(conn, changed, principal.actor_id, f"release.operation_{status}", request_id)
-            return latest
-
-
-def outcome(
-    current: Release,
-    operation: DeploymentOperation,
-    receipt: DeploymentReceipt | None,
-) -> tuple[OperationStatus, State, bool]:
-    if receipt is None:
-        return "unknown", current.state, False
-    if receipt.result == "applied":
-        state: State = (
-            "rolled_back" if operation.action == "rollback" else "full" if operation.target_ratio == 100 else "canary"
-        )
-        return "applied", state, True
-    if receipt.result == "accepted":
-        return "accepted", current.state, False
-    deployment = current.deployment_id or current.evidence.baseline_deployment_id
-    known = receipt.observed_ratio == current.ratio and receipt.deployment_id == deployment
-    if receipt.result == "not_found" and not known:
-        return "unknown", current.state, False
-    return "failed", "rollback_failed" if operation.action == "rollback" else "deployment_failed", known
+            latest = receipts.record(conn, principal, current, operation, receipt, request_id, self.access.clock())
+        with transaction(self.access.settings) as conn:
+            require(conn, self.access, session, str(principal.org_id), "ops.releases.execute", production=True)
+        return latest

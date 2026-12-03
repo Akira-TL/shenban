@@ -24,6 +24,7 @@ State = Literal[
     "deployment_failed",
 ]
 OperationStatus = Literal["pending_dispatch", "accepted", "applied", "failed", "unknown"]
+DeploymentResult = Literal["accepted", "applied", "failed", "not_found"]
 Action = Literal["promote", "rollback"]
 RELEASE_STATE_CHANGED: Final = "release.state_changed"
 
@@ -220,13 +221,25 @@ class DeploymentCommand(FrozenModel):
     reason: Reason | None = None
 
 
-class DeploymentReceipt(FrozenModel):
-    command: DeploymentCommand
-    result: Literal["accepted", "applied", "failed", "not_found"]
+class DeploymentObservation(FrozenModel):
+    result: DeploymentResult
     observed_at: AwareDatetime
     deployment_id: UUID | None = None
     observed_ratio: Ratio | None = None
     baseline_restored: bool | None = None
+
+
+class DeploymentReceipt(DeploymentObservation):
+    command: DeploymentCommand
+
+    def observation(self) -> DeploymentObservation:
+        return DeploymentObservation(
+            result=self.result,
+            observed_at=self.observed_at,
+            deployment_id=self.deployment_id,
+            observed_ratio=self.observed_ratio,
+            baseline_restored=self.baseline_restored,
+        )
 
 
 class DeploymentRequest(FrozenModel):
@@ -243,3 +256,4 @@ class DeploymentOperation(FrozenModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     received_at: AwareDatetime | None = None
+    observation: DeploymentObservation | None = Field(default=None, exclude_if=lambda value: value is None)
