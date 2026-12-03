@@ -30,6 +30,7 @@ export HF_HOME="$project_root/models/hf-cache"
 export CUDA_CACHE_PATH="$project_root/models/cuda-cache"
 export HF_HUB_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
+export MPLCONFIGDIR="${MPLCONFIGDIR:-$project_root/outputs/matplotlib-cache}"
 export SHENBAN_INSECURE_LOCAL_COOKIE="${SHENBAN_INSECURE_LOCAL_COOKIE:-1}"
 export SHENBAN_ALLOW_SYNTHETIC_DATA="${SHENBAN_ALLOW_SYNTHETIC_DATA:-1}"
 product_database="${SHENBAN_PRODUCT_DATABASE:-outputs/product/state.sqlite3}"
