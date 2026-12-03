@@ -9,7 +9,6 @@ from shenban.product.errors import ProductError
 from shenban.product.ops_models.access import (
     Operation,
     Organization,
-    for_request,
     invalid,
     key_header,
     require,
@@ -25,6 +24,7 @@ from shenban.product.ops_monitoring.contracts import (
     ChangeAlert,
     LogFilter,
     LogsQuery,
+    LogsReceipt,
     LogsReply,
     LogStatus,
     MetricsFilter,
@@ -56,7 +56,10 @@ def mount_ops_monitoring(router: APIRouter, access: ProductAccess) -> None:
         filters: Annotated[MetricsFilter, Query()],
         org_id: Organization = None,
     ) -> ApiReply[MetricsReply]:
-        principal = for_request(access, request, org_id, "ops.monitoring.read")
+        session = access.session(request)
+        action = "ops.monitoring.read"
+        with transaction(access.settings) as conn:
+            principal = require(conn, access, session, organization_selection(request, org_id), action)
         validate_window(filters.start, filters.end, request)
         value = telemetry.metrics(
             principal,
@@ -66,6 +69,8 @@ def mount_ops_monitoring(router: APIRouter, access: ProductAccess) -> None:
                 filters=filters,
             ),
         )
+        with transaction(access.settings) as conn:
+            require(conn, access, session, str(principal.org_id), action)
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
     @router.get("/ops/alerts")
@@ -78,10 +83,14 @@ def mount_ops_monitoring(router: APIRouter, access: ProductAccess) -> None:
         cursor: UUID | None = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
     ) -> ApiReply[AlertList]:
-        principal = for_request(access, request, org_id, "ops.monitoring.read")
+        session = access.session(request)
+        action = "ops.monitoring.read"
+        with transaction(access.settings) as conn:
+            principal = require(conn, access, session, organization_selection(request, org_id), action)
         query = AlertQuery(org_id=principal.org_id, actor_id=principal.actor_id, environment=environment)
         source = telemetry.alerts(principal, query)
         with transaction(access.settings, write=True) as conn:
+            require(conn, access, session, str(principal.org_id), action)
             for item in source or ():
                 alerts.record(conn, principal.org_id, item, "monitoring")
             visible = alerts.list_alerts(
@@ -153,12 +162,16 @@ def mount_ops_monitoring(router: APIRouter, access: ProductAccess) -> None:
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         org_id: Organization = None,
     ) -> ApiReply[LogsReply]:
-        principal = for_request(access, request, org_id, "ops.logs.read")
+        session = access.session(request)
+        action = "ops.logs.read"
+        with transaction(access.settings) as conn:
+            principal = require(conn, access, session, organization_selection(request, org_id), action)
         validate_window(start, end, request)
         filters = LogFilter(
             environment=environment, start=start, end=end, request_id=request_id, service=service, status=status
         )
         meta = response_meta(response, access.clock)
+        result: LogsReceipt | None
         try:
             result = telemetry.logs(
                 principal,
@@ -173,6 +186,10 @@ def mount_ops_monitoring(router: APIRouter, access: ProductAccess) -> None:
         except ProductError as error:
             if error.status != 503:
                 raise
+            result = None
+        with transaction(access.settings) as conn:
+            require(conn, access, session, str(principal.org_id), action)
+        if result is None:
             return ApiReply(data=LogsReply(status="unavailable"), meta=meta)
         meta.next_cursor = str(result.next_cursor) if result.next_cursor is not None else None
         meta.has_more = meta.next_cursor is not None
