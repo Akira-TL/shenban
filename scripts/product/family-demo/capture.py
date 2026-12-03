@@ -7,13 +7,21 @@ from typing import Literal
 from uuid import UUID
 
 from shenban.product.access import ProductAccess
+from shenban.product.assessment_scales.catalog import AssessmentScales
+from shenban.product.assessments.authority import AssessmentAuthority, TherapistScope
 from shenban.product.child_workspace.access import guardian_authority, principal_child, principal_provider
 from shenban.product.child_workspace.schema import initialize as initialize_child_workspace
 from shenban.product.child_workspace.service import child_identity
 from shenban.product.consents.current import effective_consents
 from shenban.product.database import ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
+from shenban.product.grants.consents import bind_consents, current_consents
+from shenban.product.grants.store import load_record
 from shenban.product.identity.models import Role
+from shenban.product.organizations.mutations.store import read_member
+from shenban.product.recording_uploads.assessment import question_scope, require_capture
+from shenban.product.recording_uploads.authority import denied
+from shenban.product.recording_uploads.models import AssessmentRecordingRef
 from shenban.product.recording_uploads.policy import approve_test_capture
 
 CapturePurpose = Literal["service", "recognition_adaptation", "voice_synthesis"]
@@ -91,5 +99,77 @@ def issue_capture_approval(
         until,
         until,
         clock=access.clock,
+    )
+    return permit_id, until
+
+
+def issue_assessment_capture_approval(
+    settings: ProductSettings,
+    *,
+    therapist_id: UUID,
+    guardian_id: UUID,
+    child_id: UUID,
+    group_id: UUID,
+    reference: AssessmentRecordingRef,
+    hours: int,
+) -> tuple[str, datetime]:
+    if not settings.allow_synthetic_data or not 1 <= hours <= MAX_HOURS:
+        raise ValueError("合成评估录音许可的有效期须为 1 至 24 小时")
+    access = ProductAccess(settings, utc_now)
+    authority = AssessmentAuthority(access)
+    scales = AssessmentScales(settings)
+    org = str(reference.org_id)
+    with connect(settings) as connection:
+        connection.execute("BEGIN")
+        now = access.clock()
+        identity = access.identities.identity(connection, str(therapist_id), now=now)
+        member = next((item for item in identity.memberships if item.org_id == org), None)
+        if (
+            identity.identity_provider != "local_research"
+            or identity.identity_subject != str(therapist_id)
+            or identity.roles != (Role.THERAPIST,)
+            or member is None
+            or member.role != Role.THERAPIST
+            or member.resources != (str(group_id),)
+            or read_member(connection, org, member.membership_id, now).activation_kind != "accepted_invitation"
+        ):
+            raise denied()
+
+        therapist = TherapistScope(identity, reference.org_id, now)
+        task, grant = question_scope(connection, authority, therapist, reference, child_id)
+        require_capture(connection, authority, therapist, task, reference, scales)
+
+        guardian = access.identities.identity(connection, str(guardian_id), now=now)
+        scope = guardian_authority(connection, settings, guardian, grant.child_id, grant.actor_id, now)
+        consents = current_consents(connection, guardian.user_id, grant.child_id, scope.activity.data_origin, now)
+        if (grant.relationship_id, grant.relationship_revision, grant.consent_bindings) != (
+            scope.relationship_id,
+            scope.relationship_revision,
+            bind_consents(consents, ("service",), scope.consent_id),
+        ):
+            raise denied()
+
+        records = (
+            load_record(connection, grant.child_id, "person", grant.actor_id),
+            load_record(connection, grant.child_id, "organization", org),
+        )
+        record = next((item for item in records if item is not None and item.grant_id == grant.grant_id), None)
+        if record is None or record.authorization is None:
+            raise denied()
+        cutoffs = (
+            now + timedelta(hours=hours),
+            member.expires_at,
+            record.authorization.expires_at,
+            record.policy.valid_until,
+            scope.expires_at,
+        )
+        until = min(cutoff for cutoff in cutoffs if cutoff is not None)
+
+    evidence = (
+        f"synthetic-demo-t04:{reference.org_id}:{reference.assessment_id}:{reference.question_id}:"
+        f"consent:{scope.consent_id}:r{scope.consent_revision}"
+    )
+    permit_id = approve_test_capture(
+        settings, therapist_id, child_id, "service", evidence, until, until, clock=access.clock
     )
     return permit_id, until

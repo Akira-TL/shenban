@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 from pydantic import AwareDatetime
 
-from capture import CAPTURE_PURPOSES, MAX_HOURS, issue_capture_approval
+from capture import CAPTURE_PURPOSES, MAX_HOURS, issue_assessment_capture_approval, issue_capture_approval
 from shenban.product.access import ProductAccess
 from shenban.product.consents.issuance.cli import main as issue_consent_evidence
 from shenban.product.database import connect, utc_now
@@ -34,6 +34,7 @@ from shenban.product.organizations.invitations.evidence import issue_synthetic_i
 from shenban.product.organizations.invitations.models import AcceptInvitation, CreateMemberInvitation, MemberRole
 from shenban.product.organizations.mutations.policy import require_activation
 from shenban.product.organizations.mutations.store import read_member
+from shenban.product.recording_uploads.models import AssessmentRecordingRef
 from tests.product.family_demo.workspace import BASE, Instance, instance_path, prepare, read_private, write_private
 
 READ_ACTIONS: tuple[ReadAction, ...] = ("plan.read", "progress.read", "report.read")
@@ -41,6 +42,7 @@ THERAPIST_ACTIONS: tuple[GrantScope, ...] = (*READ_ACTIONS, "plan.write", "asses
 ACCESS_ROLES = ("guardian", "therapist", "collaborator")
 OPTIONAL_PURPOSES = ("recognition_adaptation", "model_improvement", "voice_synthesis")
 MANIFEST_NAME = "access.json"
+ASSESSMENT_CAPTURE_RUN = "dec04-showcase"
 
 
 class AccessManifest(ApiModel):
@@ -313,12 +315,19 @@ def main() -> int:
     capture.add_argument("--synthetic-only", action="store_true", required=True)
     capture.add_argument("--purpose", choices=CAPTURE_PURPOSES, required=True)
     capture.add_argument("--hours", type=int, choices=range(1, MAX_HOURS + 1), default=MAX_HOURS)
+    capture.add_argument("--assessment-id", type=UUID, help="康复师主动录音的进行中评估标识")
+    capture.add_argument("--question-id", type=UUID, help="该评估的当前题目标识")
     start = commands.add_parser("start-access")
     start.add_argument("--run", required=True)
     start.add_argument("--device-config", type=Path)
     start.add_argument("--scanner-socket", type=Path)
     start.add_argument("--https-origin")
     args = parser.parse_args()
+    if args.command == "approve-capture":
+        if (args.assessment_id is None) != (args.question_id is None):
+            capture.error("评估标识和当前题目标识须同时提供")
+        if args.assessment_id is not None and (args.run != ASSESSMENT_CAPTURE_RUN or args.purpose != "service"):
+            capture.error(f"康复师主动录音仅支持 {ASSESSMENT_CAPTURE_RUN} 的必要服务用途")
     try:
         if args.command == "prepare-access":
             path = prepare_access(args.run, args.port)
@@ -329,9 +338,24 @@ def main() -> int:
             path = issue_access_credential(instance, manifest, args.role)
             print(f"一次性凭证私有文件 {path}")
         elif args.command == "approve-capture":
-            permit_id, until = issue_capture_approval(
-                instance.settings, manifest.guardian_id, manifest.child_id, args.purpose, args.hours
-            )
+            if args.assessment_id is None:
+                permit_id, until = issue_capture_approval(
+                    instance.settings, manifest.guardian_id, manifest.child_id, args.purpose, args.hours
+                )
+            else:
+                permit_id, until = issue_assessment_capture_approval(
+                    instance.settings,
+                    therapist_id=manifest.therapist_id,
+                    guardian_id=manifest.guardian_id,
+                    child_id=manifest.child_id,
+                    group_id=manifest.group_id,
+                    reference=AssessmentRecordingRef(
+                        org_id=manifest.organization_id,
+                        assessment_id=args.assessment_id,
+                        question_id=args.question_id,
+                    ),
+                    hours=args.hours,
+                )
             print(f"合成录音许可 {permit_id}，用途 {args.purpose}，有效和保留截止 {until.isoformat()}。")
         elif args.command == "start-access":
             from access_server import start_access

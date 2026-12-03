@@ -50,6 +50,16 @@ bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase \
 
 签发命令复核此实例的主监护关系和所选用途的当前同意。儿童受限主体沿用产品的儿童模式身份，签发时只准备主体和许可，联测仍由监护人进入同一儿童的受限会话。小星本次基础录音许可已签至北京时间 12 月 4 日 20:18。有效期与保留期默认同为 24 小时，遇到同意较早到期时相应缩短。用 `--hours` 可选 1 至 24 小时。
 
+康复师主动录音使用同一库里已接受邀请的登记账号。在 T03 为合成小星新建并开始评估，进入 T04。从现有评估详情接口 `GET /assessments/{assessmentId}` 的 `data.assessment` 读取 `assessmentId` 和 `cursor`，后者是当前题目的标识。在同一主机用实际值签发必要服务许可。
+
+```sh
+bash scripts/product/family-demo/demo.sh approve-capture --run dec04-showcase \
+  --synthetic-only --purpose service --hours 24 \
+  --assessment-id "$assessment_id" --question-id "$question_id"
+```
+
+签发时核对登记机构和班组、已接受的邀请、儿童级 `assessment.write`、有效服务同意、进行中的任务及当前量表题目。有效期和保留期同时受成员资格、儿童授权和服务同意到期时间约束，最长 24 小时。许可按康复师账号、儿童和 `service` 用途生效，签发所用任务和题目写入许可依据。每次录音仍由 T04 服务重新校验会话、机构、儿童、任务和当前题目。签发后刷新 T04，再由康复师主动录制，提交的音频继续由实际 ClamAV 扫描。麦克风不可用时可保存文字观察。[评估录音契约](assessment-tasks.md)
+
 识别适配与个人声线默认关闭。需要联测时先分别取得 `recognition_adaptation` 或 `voice_synthesis` 的有效同意，再显式选择该用途签发。基础服务录音许可只用于 `service`。
 
 `start-access` 在启动前静态核对套接字的类型、归属及权限，将合格路径交给录音服务。安全扫描在处理主动提交的录音时执行，回执来自 ClamAV。缺少扫描路径或有效许可时，录音保持不可用。台架同时使用外设时，可在同一启动命令中提供下述 `--device-config`。 [录音服务契约](recording-uploads.md)
