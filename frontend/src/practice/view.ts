@@ -70,6 +70,8 @@ export const ui = {
 };
 
 const syllableChoices = mountSyllableChoices(ui.choices);
+const initialLetterEnter = "practice-initial-letter-enter";
+let displayedInitial: { readonly content: PracticeContent; readonly itemId: string } | null = null;
 
 export function versionCard(
   kind: PracticeKind,
@@ -170,6 +172,41 @@ function showScenarioIllustration(
   void load(item.imageAssetId, item.imageUrl).then(show, () => show(null));
 }
 
+export function cancelInitialQuestionFade(): void {
+  ui.target.querySelector(`.${initialLetterEnter}`)?.classList.remove(initialLetterEnter);
+}
+
+function showTarget(content: PracticeContent, item: PracticeItem, index: number): void {
+  const previous = displayedInitial;
+  const current =
+    content.kind === "initials" &&
+    content.available &&
+    item.kind === "phoneme" &&
+    content.items[index] === item
+      ? { content, itemId: item.itemId.toLowerCase() }
+      : null;
+  displayedInitial = current;
+
+  if (!current || previous?.content !== content) cancelInitialQuestionFade();
+  if (
+    current &&
+    previous?.content === content &&
+    previous.itemId !== current.itemId &&
+    !ui.exercise.hidden
+  ) {
+    const letter = document.createElement("span");
+    letter.textContent = item.text;
+    letter.className = initialLetterEnter;
+    ui.target.replaceChildren(letter);
+    const [animation] = letter.getAnimations?.() ?? [];
+    const finish = () => letter.classList.remove(initialLetterEnter);
+    if (animation) void animation.finished.then(finish, finish);
+    else finish();
+  } else if (ui.target.textContent !== item.text) {
+    ui.target.textContent = item.text;
+  }
+}
+
 export function showQuestion(
   content: PracticeContent,
   item: PracticeItem,
@@ -183,7 +220,7 @@ export function showQuestion(
   ui.position.textContent = `第 ${index + 1} / ${content.items.length} 题`;
   ui.progress.max = content.items.length;
   ui.progress.value = index + 1;
-  ui.target.textContent = item.text;
+  showTarget(content, item, index);
   ui.pinyin.textContent = item.pinyin;
   ui.pinyin.hidden = !item.pinyin || (content.kind !== "words" && item.pinyin === item.text);
   ui.hint.textContent = item.mouthHint;
@@ -243,6 +280,7 @@ export function attemptLabel(attempt: TrainingAttempt): string {
 }
 
 export function clearQuestion(): void {
+  displayedInitial = null;
   for (const picture of [ui.wordImage, ui.illustration, ui.mouth]) {
     picture.querySelector("img")?.removeAttribute("src");
     picture.replaceChildren();

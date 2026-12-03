@@ -2,7 +2,7 @@ import type { RecordingFlow } from "../../recording-upload/flow.ts";
 import type { PracticeContent, PracticeItem } from "../api/catalog.ts";
 import type { TrainingAttempt } from "../api/sessions.ts";
 import type { PracticeDialog } from "./dialog.ts";
-import { ui } from "../view.ts";
+import { cancelInitialQuestionFade, ui } from "../view.ts";
 
 export function showWordSelection(
   dialog: PracticeDialog,
@@ -99,6 +99,8 @@ export function renderExercise(state: ExerciseView): void {
   const reviewing = flow?.phase === "review";
   const position = state.content.items.indexOf(state.item);
   const microphone = !!navigator.mediaDevices?.getUserMedia && typeof AudioContext !== "undefined";
+  if (state.content.kind === "initials" && state.paused && !ui.exercise.hidden)
+    cancelInitialQuestionFade();
   ui.exercise.hidden = state.paused;
   ui.paused.hidden = !state.paused;
   ui.pausedMessage.textContent =
