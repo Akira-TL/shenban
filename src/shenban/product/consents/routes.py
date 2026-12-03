@@ -17,6 +17,8 @@ from shenban.product.expression_records.deletion import ExpressionRecordRemovals
 from shenban.product.expression_sessions.recognition.models import RecognitionJob, RetryVersion
 from shenban.product.expression_sessions.recognition.repository import missing
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
+from shenban.product.personal_voice.build import VoiceBuilds
+from shenban.product.personal_voice.models import JobCommand, VoiceJob
 from shenban.product.recording_uploads.jobs import read_job
 from shenban.product.recording_uploads.models import RecordingDeletionJob, RecordingJob
 from shenban.product.responses import ApiReply, response_meta
@@ -29,6 +31,7 @@ def mount_consents(
     record_removals: ExpressionRecordRemovals,
     samples: Samples,
     adaptation: Adaptation,
+    voice_builds: VoiceBuilds,
 ) -> None:
     service = ConsentService(access.settings, access.clock)
     mount_consent_issuance(router, access)
@@ -59,6 +62,7 @@ def mount_consents(
         | RecordRemovalJob
         | QualityJob
         | AdaptationJob
+        | VoiceJob
     ]:
         session = access.session(request)
         value = (
@@ -66,6 +70,7 @@ def mount_consents(
             or record_removals.job(session, job_id)
             or samples.job(session, job_id)
             or adaptation.job(session, job_id)
+            or voice_builds.job(session, job_id)
             or read_job(access, service, session, str(job_id))
         )
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
@@ -77,15 +82,20 @@ def mount_consents(
         request: Request,
         response: Response,
         idempotency_key: Annotated[UUID, Header()],
-    ) -> ApiReply[RecognitionJob | AdaptationJob]:
+    ) -> ApiReply[RecognitionJob | AdaptationJob | VoiceJob]:
         session = access.write(request)
         meta = response_meta(response, access.clock)
-        data: RecognitionJob | AdaptationJob | None
+        data: RecognitionJob | AdaptationJob | VoiceJob | None
         if adaptation.job(session, job_id) is not None:
             command = AdaptationCommand(expected_revision=body.expected_revision, reason=body.reason)
             key = operation_key(request, idempotency_key)
             data = adaptation.command(session, job_id, "retry", command, key, meta.request_id)
             adaptation.wake.set()
+        elif voice_builds.job(session, job_id) is not None:
+            voice_command = JobCommand(expected_revision=body.expected_revision, reason=body.reason)
+            key = operation_key(request, idempotency_key)
+            data = voice_builds.command(session, job_id, "retry", voice_command, key, meta.request_id)
+            voice_builds.wake.set()
         else:
             accepted, _ = recognition.enqueue(
                 session,

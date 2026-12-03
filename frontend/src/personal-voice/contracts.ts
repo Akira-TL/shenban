@@ -259,6 +259,7 @@ export interface VoiceJob {
   readonly status: JobStatus;
   readonly progress: number | null;
   readonly errorCode: string | null;
+  readonly parentJobId: string | null;
   readonly resultRef: string | null;
   readonly readyEvent?: VoiceReadyEvent;
   readonly revision: number;
@@ -283,6 +284,7 @@ export function isJob(value: unknown): value is VoiceJob {
     states.some((status) => status === value.status) &&
     (value.progress === null || (isRevision(value.progress) && value.progress <= 100)) &&
     nullable(value.errorCode, isString) &&
+    nullable(value.parentJobId, isUuid) &&
     (value.status === "succeeded"
       ? isUuid(value.resultRef) &&
         (!("readyEvent" in value) || isReadyEvent(value.readyEvent, value.resultRef))

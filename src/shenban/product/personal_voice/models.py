@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, SecretStr, StrictBool, StrictInt, StringConstraints, model_validator
 
+from shenban.product.contents.models import Reason
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.expression_sessions.playback.models import PresetVoice
 from shenban.product.grants.models import DataOrigin
@@ -68,6 +69,7 @@ class BuildRequest(FrozenModel):
 
 class JobCommand(FrozenModel):
     expected_revision: Revision
+    reason: Reason | None = None
 
 
 class JobSummary(FrozenModel):

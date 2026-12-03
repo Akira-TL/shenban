@@ -16,6 +16,7 @@ from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.grants.consents import current_consents
 from shenban.product.identity.models import ActiveSession
+from shenban.product.identity.store import secret_digest
 from shenban.product.personal_voice import store
 from shenban.product.personal_voice.authority import binding_matches, no_consent, speaker_evidence
 from shenban.product.personal_voice.gateway import VoiceGateway, unavailable
@@ -332,25 +333,31 @@ class VoiceBuilds:
             actor = scope.workspace.activity.actor_id
             prior = store.operation(connection, actor, key, binding)
             if prior is not None:
-                return self.owned(connection, session, prior, now)[0]
+                return self.owned(connection, session, store.job_row(connection, prior), now)[0]
             if batch.revision != body.expected_revision:
                 raise conflict(batch.revision)
             inputs = self.freeze(connection, session, scope, batch, now)
             return self.schedule(connection, scope, batch, inputs, None, key, binding, request_id, now)
 
     def owned(
-        self, connection: sqlite3.Connection, session: ActiveSession, identifier: UUID, now: datetime
+        self, connection: sqlite3.Connection, session: ActiveSession, row: sqlite3.Row | None, now: datetime
     ) -> tuple[VoiceJob, CollectionScope, CollectionView]:
-        row = store.job_row(connection, identifier)
         if row is None:
             raise store.missing()
         scope, batch = authorized_collection(connection, self.access, session, UUID(row["collection_id"]), now)
         source_scope(connection, scope, batch, now)
         return self.job_view(connection, session, row, batch), scope, batch
 
-    def read(self, session: ActiveSession, identifier: UUID) -> VoiceJob:
+    def job(self, session: ActiveSession, identifier: UUID) -> VoiceJob | None:
         with transaction(self.access.settings) as connection:
-            return self.owned(connection, session, identifier, self.access.clock())[0]
+            row = store.job_row(connection, identifier)
+            return self.owned(connection, session, row, self.access.clock())[0] if row is not None else None
+
+    def read(self, session: ActiveSession, identifier: UUID) -> VoiceJob:
+        job = self.job(session, identifier)
+        if job is None:
+            raise store.missing()
+        return job
 
     def command(
         self,
@@ -361,14 +368,16 @@ class VoiceBuilds:
         key: UUID,
         request_id: str,
     ) -> VoiceJob:
-        binding = f"{action}/{identifier}/{body.model_dump_json()}"
+        binding = f"{action}/{identifier}/{body.model_dump_json(exclude={'reason'})}"
+        if body.reason is not None:
+            binding = f"{binding}/{secret_digest(body.reason)}"
         with transaction(self.access.settings, write=True) as connection:
             now = self.access.clock()
-            job, scope, batch = self.owned(connection, session, identifier, now)
+            job, scope, batch = self.owned(connection, session, store.job_row(connection, identifier), now)
             actor = scope.workspace.activity.actor_id
             prior = store.operation(connection, actor, key, binding)
             if prior is not None:
-                return self.owned(connection, session, prior, now)[0]
+                return self.owned(connection, session, store.job_row(connection, prior), now)[0]
             if job.revision != body.expected_revision:
                 raise conflict(job.revision)
             if action == "retry" and job.status == "failed":

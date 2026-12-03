@@ -329,9 +329,9 @@ export async function submitBuild(
   key: string,
   signal: AbortSignal,
 ) {
-  const result = await request(
-    collectionPath(preview.collectionId) + "/voice-build",
-    isJob,
+  const accepted = await request(
+    collectionPath(preview.collectionId) + "/build",
+    (value): value is { jobId: string } => isObject(value) && isUuid(value.jobId),
     signal,
     {
       method: "POST",
@@ -341,7 +341,9 @@ export async function submitBuild(
     },
     202,
   );
+  const result = await request(`/jobs/${accepted.jobId}`, isJob, signal);
   requireMatchingBuild(workspace, capture, result);
+  if (!sameId(result.jobId, accepted.jobId)) throw invalid();
   return result;
 }
 
@@ -354,7 +356,7 @@ export async function command(
   signal: AbortSignal,
 ) {
   const result = await request(
-    `/voice-jobs/${job.jobId}/${action}`,
+    `/jobs/${job.jobId}/${action}`,
     isJob,
     signal,
     {
@@ -366,7 +368,14 @@ export async function command(
     202,
   );
   requireMatchingBuild(workspace, capture, result);
-  if (action === "cancel" && result.jobId !== job.jobId) throw invalid();
+  if (
+    action === "cancel"
+      ? !sameId(result.jobId, job.jobId)
+      : sameId(result.jobId, job.jobId) ||
+        !isUuid(result.parentJobId) ||
+        !sameId(result.parentJobId, job.jobId)
+  )
+    throw invalid();
   return result;
 }
 
