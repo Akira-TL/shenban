@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from shenban.product.devices.action_store import ensure_idle
@@ -23,6 +23,20 @@ from shenban.product.devices.store import save_binding, transaction
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
+
+_PAIR_TERMINAL = frozenset({"bound", "cancelled", "rejected", "expired"})
+
+
+def _scan_at(view: ScanView, now: datetime) -> ScanView:
+    if now >= view.expires_at:
+        return view.model_copy(update={"status": "expired", "candidates": ()})
+    return view
+
+
+def _pair_at(view: PairingView, now: datetime) -> PairingView:
+    if now >= view.expires_at and view.status not in _PAIR_TERMINAL:
+        return view.model_copy(update={"status": "expired", "physical_confirmation_at": None})
+    return view
 
 
 class DiscoveryService:
@@ -48,8 +62,9 @@ class DiscoveryService:
             old = find_discovery(
                 conn, session, scope, kind="scan", scope=body.child_id, key_digest=key_digest, request_digest=digest
             )
+            now = self.access.clock()
             if old is not None:
-                return old.scan()
+                return _scan_at(old.scan(), now)
             expires_at = min(session.expires_at, now + timedelta(seconds=policy.scan_seconds))
             view = ScanView(scan_id=uuid4(), status="scanning", expires_at=expires_at)
             row = save_discovery(conn, session, scope, view, body.platform, now, key_digest, digest)
@@ -66,9 +81,7 @@ class DiscoveryService:
     def scan(self, session: ActiveSession, scan_id: UUID, *, stop: bool = False) -> ScanView:
         with transaction(self.access.settings, write=stop) as conn:
             row = self._read(conn, session, scan_id, "scan")
-            view = row.scan()
-            if self.access.clock() >= view.expires_at:
-                return view.model_copy(update={"status": "expired", "candidates": ()})
+            view = _scan_at(row.scan(), self.access.clock())
             if view.status in ("cancelled", "expired", "denied", "blocked", "unsupported"):
                 return view
             if stop:
@@ -94,7 +107,9 @@ class DiscoveryService:
             result = old.model_copy(update={"status": status, "candidates": ()})
         with transaction(self.access.settings, write=True) as conn:
             self._read(conn, session, row.id, "scan")
-            return update_discovery(conn, row, result).scan()
+            now = self.access.clock()
+            updated = update_discovery(conn, row, _scan_at(result, now))
+            return _scan_at(updated.scan(), now)
 
     def _candidates(self, row: Discovery, result: ScanView) -> tuple[Candidate, ...]:
         if result.status not in ("scanning", "complete") or len(result.candidates) > 100:
@@ -122,8 +137,11 @@ class DiscoveryService:
             old = find_discovery(
                 conn, session, scope, kind="pair", scope=scan.id, key_digest=key_digest, request_digest=digest
             )
+            now = self.access.clock()
             if old is not None:
-                return old.pair()
+                pair = old.pair()
+                claim = binding_claim(conn, pair.device_id)
+                return pair if claim is not None and claim.pairing_id == old.id else _pair_at(pair, now)
             view = scan.scan()
             if scan.stopped or view.status not in ("scanning", "complete") or view.expires_at <= now:
                 raise ProductError(409, "DEVICE_SCAN_EXPIRED", "请重新搜索后选择设备")
@@ -157,15 +175,16 @@ class DiscoveryService:
             row = self._read(conn, session, pairing_id, "pair")
             view = row.pair()
             claim = binding_claim(conn, view.device_id)
-            if view.status in ("bound", "cancelled", "rejected", "expired"):
+            if view.status in _PAIR_TERMINAL:
                 return view
             if claim is not None and claim.pairing_id == row.id:
                 if stop:
                     raise busy()
             else:
                 claim = None
-                if self.access.clock() >= view.expires_at:
-                    return view.model_copy(update={"status": "expired", "physical_confirmation_at": None})
+                view = _pair_at(view, self.access.clock())
+                if view.status == "expired":
+                    return view
                 if stop:
                     row = update_discovery(conn, row, view.model_copy(update={"status": "unknown"}), stop=True)
         if claim is not None:
@@ -208,10 +227,14 @@ class DiscoveryService:
         except ProductError:
             result = old.model_copy(update={"status": "unknown", "physical_confirmation_at": None})
         with transaction(self.access.settings, write=True) as conn:
-            self._read(conn, session, row.id, "pair")
-            if binding_claim(conn, old.device_id) is not None:
-                return discovery(conn, row.id, "pair").pair()
-            return update_discovery(conn, row, result).pair()
+            current = self._read(conn, session, row.id, "pair")
+            now = self.access.clock()
+            claim = binding_claim(conn, old.device_id)
+            if claim is not None:
+                pair = current.pair()
+                return pair if claim.pairing_id == row.id else _pair_at(pair, now)
+            updated = update_discovery(conn, row, _pair_at(result, now))
+            return _pair_at(updated.pair(), now)
 
     def bind(self, session: ActiveSession, body: BindInput, key: str, request_id: str) -> Binding:
         digest, key_digest = secret_digest(body.model_dump_json()), secret_digest(key)
