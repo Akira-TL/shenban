@@ -44,6 +44,25 @@ CREATE TABLE IF NOT EXISTS product_data_deletion_jobs (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS product_data_deletion_pending
     ON product_data_deletion_jobs(child_id) WHERE status IN ('queued','running','failed');
+CREATE TABLE IF NOT EXISTS product_data_deletion_policy_bindings (
+    job_id TEXT NOT NULL PRIMARY KEY REFERENCES product_data_deletion_jobs(job_id) ON DELETE CASCADE,
+    approval_ref TEXT NOT NULL CHECK(length(trim(approval_ref))>0),
+    policy_revision INTEGER NOT NULL CHECK(typeof(policy_revision)='integer' AND policy_revision>=1)
+);
+CREATE TRIGGER IF NOT EXISTS product_data_deletion_policy_binding_immutable
+BEFORE UPDATE ON product_data_deletion_policy_bindings
+BEGIN
+    SELECT RAISE(ABORT, 'immutable deletion policy binding');
+END;
+CREATE TABLE IF NOT EXISTS product_data_deletion_gateway_evidence (
+    evidence_digest TEXT NOT NULL PRIMARY KEY CHECK(
+        typeof(evidence_digest)='text' AND length(evidence_digest)=64
+        AND evidence_digest NOT GLOB '*[^0-9a-f]*'
+    ),
+    expires_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS product_data_deletion_gateway_evidence_expiry
+    ON product_data_deletion_gateway_evidence(expires_at);
 CREATE TABLE IF NOT EXISTS product_data_deletion_expressions (
     session_id TEXT PRIMARY KEY,
     record_id TEXT UNIQUE,

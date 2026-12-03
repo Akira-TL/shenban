@@ -44,6 +44,8 @@ export const inventoryLabels = {
   active_expression_exports: "待核对的在途表达导出",
   recognition_samples: "个人识别样本",
   voice_samples: "个人声线样本",
+  voice_model_jobs: "个人声线生成任务",
+  voice_profile_versions: "个人声线版本",
   adaptation_jobs: "个人识别适配任务",
   recognition_model_references: "个人识别模型引用",
 } as const;

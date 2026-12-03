@@ -32,6 +32,16 @@
 | `GET /operations/{operationId}?childId=...` | 通过原操作标识核对丢失回执或正在处置的申请。 |
 | `GET /latest?childId=...` | 查询当前监护关系下最近的申请，支持重新打开页面后读取。 |
 
+### 正式资料二次核验
+
+正式资料申请同时核对当前主监护、独立删除清单和当前处置审批。服务端通过 `SHENBAN_DELETION_APPROVALS_PATH` 读取私有审批文件的绝对路径，按 `SHENBAN_DELETION_PROCESSING_REGION` 和 `SHENBAN_DELETION_PROCESSOR_REF` 核对运行环境。文件 `approvals` 中每条记录包含 `approvalRef`、`policyRevision`、`childId`、`guardianId`、`identityProvider`、`identitySubject`、`relationshipId`、`relationshipRevision`、`processingRegion`、`processorRef`、`resourceTypes`、`validFrom` 和 `expiresAt`。当前儿童、主监护、监护关系和部署环境须唯一匹配有效审批。`resourceTypes` 中的 `child_profile` 代表影响清单覆盖的整档处置。原音等类型包括影响清单显示的必要衍生物。
+
+正式范围可用时，家长页提示输入受信监护渠道发放的一次性凭证。服务端将凭证、随机挑战和 `binding` 发送到 `SHENBAN_GUARDIAN_GATEWAY_URL` 下的 HTTPS `POST /deletions/verify`，以 `SHENBAN_GUARDIAN_GATEWAY_TOKEN` 配置服务凭证。`binding` 包含 `guardianId`、`childId`、`identityProvider`、`identitySubject`、`sessionId`、`relationshipId`、`relationshipRevision`、`scopeDigest`、`approvalRef` 和 `policyRevision`。网关实际核验监护凭证后回传原 `binding`、原 `challenge`、`dataOrigin`、`guardianConfirmed`、`verifiedAt`、`expiresAt` 和 `evidenceRef`。服务端接收真实来源、已确认且仍有效的匹配回执。
+
+网关调用返回后，服务端再次核对原会话、监护关系、当前审批和资料范围。回执引用仅以摘要保存，用于拒绝重放。短期证明随受理一次性消费，原审批标识和修订随任务保留。后台重新核对原监护身份、关系及正式处置记录，按目标儿童和资料来源处置已登记文件。正式网关和审批文件仍待按真实配置联调。保留例外、跨境范围、外部副本及正式备份恢复仍由第 66 号议题核验。
+
+### 受理后的访问封锁及处置
+
 受理将证明一次性使用、任务入队、受影响会话的访问封锁和缓存失效写入同一事务。相同操作标识及载荷可取得原任务，不同载荷发生冲突。已生成且含目标记录的表达导出及该儿童在途表达导出失效，旧缓存内容和搜索文字清除。后台在主数据库的单一事务中删除实际表达记录、历次修订及确认、会话版本、关联识别与播放记录。仅保存拒绝原操作恢复所需的标识、处置回执和最小审计。故障回滚正文处置部分并记录失败，受理时的访问封锁保持生效。状态由受理和主库处置回执决定。
 
 原音范围的影响清单包含已登记文件、未结束的上传或待清的暂存，以及与录音有关的表达、质检和样本。受理在同一个事务中封锁录音和受影响会话，取消上传及扫描任务的租约，清除上传暂存，并关闭旧样本提交和质检查询。后台以单个文件为单位确认清理并记录进度，再清除质检报告、样本和关联会话版本。文件身份异常会保留该文件并返回失败回执，已核对完成的文件数仍可查询，所选录音继续保持不可读取。
@@ -54,7 +64,7 @@
 
 2026-12-03 在隔离 Chromium 上实际从 H02、H07 打开并返回同一儿童。弹层改选归档档案后从服务端读取了一条登记原音，原页面回来后仍选中原儿童。在「我的」未选择活动儿童时也能打开归档资料。证据见 `logs/deletion-entries-live-dec03.jsonl`。
 
-家长在「我的」查看影响后，可对服务端当前允许的资料填写原因、输入新的本机一次性凭证并主动确认。申请原标识仅在当前页面暂存，关页后从服务端读取最近回执。输入的凭证和核验引用不进入浏览器持久存储。再次核验和正式提交是连续的独立接口操作，切换资料范围时已取得的核验引用不会转用于新范围。
+家长在「我的」查看影响后，可对服务端当前允许的资料填写原因，按本机合成资料或正式监护渠道的提示输入新的一次性凭证并主动确认。申请原标识仅在当前页面暂存，关页后从服务端读取最近回执。输入的凭证和核验引用不进入浏览器持久存储。再次核验和正式提交是连续的独立接口操作，切换资料范围时已取得的核验引用不会转用于新范围。
 
 2026-12-03 在隔离 Chromium 上实际验证取消确认、旧资料继续可读、本机再次核验、成功受理响应在浏览器端丢失以及查询原申请。服务端在回执丢失时已封锁原记录。通过查询原操作及重新进入家长页，取得同一条删除一条合成表达的完成回执。测试使用已获授权的临时凭证，正式身份渠道继续按 65 号验证。320×500 视口滚动长清单后仍可用常驻关闭按钮。最小事实见 `logs/deletion-application-live-dec03.jsonl`。
 

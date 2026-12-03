@@ -8,7 +8,7 @@ from shenban.product.access import ProductAccess
 from shenban.product.database import connect
 from shenban.product.deletion_requests import adaptations, repository, voice, whole_child
 from shenban.product.deletion_requests.disposal import erase_expressions
-from shenban.product.deletion_requests.media import dispose_next, disposition, erase_samples
+from shenban.product.deletion_requests.media import child_origin, dispose_next, disposition, erase_samples
 from shenban.product.deletion_requests.models import DeletionResult, PreviewRequest
 from shenban.product.errors import ProductError
 from shenban.product.personal_voice import deletion as voice_erasure
@@ -51,6 +51,10 @@ def erase_step(
     identifier = str(row["job_id"])
     scope = PreviewRequest.model_validate_json(row["scope_json"])
     child_id = str(scope.child_id)
+    if child_id != row["child_id"]:
+        raise ProductError(409, "DELETION_TARGET_CHANGED", "受理回执的儿童与处置范围不一致")
+    if restoring and child_origin(connection, child_id) != "synthetic":
+        raise ProductError(409, "DELETION_TARGET_CHANGED", "旧快照重放仅适用于合成资料")
     voice.prepare(connection, access.settings, row, scope, now, restoring=restoring)
     step = (
         adaptations.dispose_next(connection, access.settings, identifier, child_id, now, restoring=restoring)

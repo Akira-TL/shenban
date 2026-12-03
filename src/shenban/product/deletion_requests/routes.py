@@ -57,21 +57,23 @@ def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
     ) -> ApiReply[DeletionAvailability]:
         session = access.session(request)
         with transaction(access.settings) as connection:
+            now = access.clock()
             owner = require_owner(
                 connection,
                 access.settings,
                 access.identities,
                 session,
                 str(child_id),
-                access.clock(),
+                now,
                 include_archived=True,
             )
-            supported = () if is_closed(connection, str(child_id)) else available_types(access, owner)
+            supported = () if is_closed(connection, str(child_id)) else available_types(access, owner, now)
+        mode = "trusted_guardian" if owner.data_origin == "real" else "local_credential"
         return ApiReply(
             data=DeletionAvailability(
                 child_id=child_id,
                 resource_types=supported,
-                verification_mode="local_credential" if supported else "unavailable",
+                verification_mode=mode if supported else "unavailable",
             ),
             meta=response_meta(response, access.clock),
         )

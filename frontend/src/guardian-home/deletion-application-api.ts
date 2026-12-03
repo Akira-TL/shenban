@@ -4,6 +4,7 @@ import {
   isObject,
   isTimestamp,
   isUuid,
+  onlyKeys,
   sameId,
   sameSet,
   unique,
@@ -15,10 +16,10 @@ import type { ImpactSummary, ResourceType } from "./deletion-preview.ts";
 const path = "/deletion-requests";
 const secretPattern = /^[A-Za-z0-9_-]{32,128}$/;
 
-interface Availability {
+export interface Availability {
   readonly childId: string;
   readonly resourceTypes: readonly ResourceType[];
-  readonly verificationMode: "local_credential" | "unavailable";
+  readonly verificationMode: "local_credential" | "trusted_guardian" | "unavailable";
 }
 
 interface Verification {
@@ -36,6 +37,8 @@ interface DeletionResult {
   readonly adaptationJobs: number;
   readonly profileVersions: number;
   readonly childProfiles: number;
+  readonly voiceJobs?: number;
+  readonly voiceProfileVersions?: number;
 }
 
 interface MediaDisposition {
@@ -57,6 +60,14 @@ interface ChildDisposition {
   readonly profileDisposed: boolean;
 }
 
+interface VoiceDisposition {
+  readonly jobs: number;
+  readonly localDispositions: number;
+  readonly confirmedCancellations: number;
+  readonly confirmedModelRevocations: number;
+  readonly pendingGateway: number;
+}
+
 export interface DeletionJob {
   readonly jobId: string;
   readonly childId: string;
@@ -69,6 +80,8 @@ export interface DeletionJob {
   readonly mediaDisposition: MediaDisposition | null;
   readonly modelDisposition: ModelDisposition | null;
   readonly childDisposition: ChildDisposition | null;
+  readonly voiceDisposition?: VoiceDisposition;
+  readonly voiceVersionId?: string;
   readonly errorCode: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -85,13 +98,14 @@ export interface RequestScope {
   readonly resourceTypes: readonly ResourceType[];
 }
 
-function fields<Key extends string>(
+function fields<Key extends string, OptionalKey extends string = never>(
   value: unknown,
   keys: readonly Key[],
-): value is Record<Key, unknown> {
+  optional: readonly OptionalKey[] = [],
+): value is Record<Key, unknown> & Partial<Record<OptionalKey, unknown>> {
   return (
     isObject(value) &&
-    Object.keys(value).length === keys.length &&
+    onlyKeys(value, [...keys, ...optional]) &&
     keys.every((key) => Object.hasOwn(value, key))
   );
 }
@@ -106,8 +120,12 @@ function isAvailability(value: unknown): value is Availability {
     isUuid(value.childId) &&
     isList(value.resourceTypes, isResourceType) &&
     unique(value.resourceTypes) &&
-    (value.verificationMode === "local_credential" || value.verificationMode === "unavailable") &&
-    (value.verificationMode === "local_credential") === value.resourceTypes.length > 0
+    (value.verificationMode === "local_credential" ||
+      value.verificationMode === "trusted_guardian" ||
+      value.verificationMode === "unavailable") &&
+    (value.verificationMode === "unavailable"
+      ? value.resourceTypes.length === 0
+      : value.resourceTypes.length > 0)
   );
 }
 
@@ -132,7 +150,12 @@ function isResult(value: unknown): value is DeletionResult {
     "profileVersions",
     "childProfiles",
   ] as const;
-  return fields(value, keys) && keys.every((key) => count(value[key]));
+  return (
+    fields(value, keys, ["voiceJobs", "voiceProfileVersions"]) &&
+    keys.every((key) => count(value[key])) &&
+    (!("voiceJobs" in value) || count(value.voiceJobs)) &&
+    (!("voiceProfileVersions" in value) || count(value.voiceProfileVersions))
+  );
 }
 
 function isMediaDisposition(value: unknown): value is MediaDisposition {
@@ -168,24 +191,39 @@ function isChildDisposition(value: unknown): value is ChildDisposition {
   );
 }
 
+function isVoiceDisposition(value: unknown): value is VoiceDisposition {
+  const keys = [
+    "jobs",
+    "localDispositions",
+    "confirmedCancellations",
+    "confirmedModelRevocations",
+    "pendingGateway",
+  ] as const;
+  return fields(value, keys) && keys.every((key) => count(value[key]));
+}
+
 function isJob(value: unknown): value is DeletionJob {
   if (
-    !fields(value, [
-      "jobId",
-      "childId",
-      "kind",
-      "resourceTypes",
-      "status",
-      "progress",
-      "revision",
-      "result",
-      "mediaDisposition",
-      "modelDisposition",
-      "childDisposition",
-      "errorCode",
-      "createdAt",
-      "updatedAt",
-    ])
+    !fields(
+      value,
+      [
+        "jobId",
+        "childId",
+        "kind",
+        "resourceTypes",
+        "status",
+        "progress",
+        "revision",
+        "result",
+        "mediaDisposition",
+        "modelDisposition",
+        "childDisposition",
+        "errorCode",
+        "createdAt",
+        "updatedAt",
+      ],
+      ["voiceDisposition", "voiceVersionId"],
+    )
   )
     return false;
   return (
@@ -207,6 +245,16 @@ function isJob(value: unknown): value is DeletionJob {
     (value.resourceTypes.includes("child_profile")
       ? isChildDisposition(value.childDisposition)
       : value.childDisposition === null) &&
+    (!("voiceDisposition" in value) ||
+      (value.resourceTypes.some(
+        (scope) =>
+          scope === "recordings" || scope === "child_profile" || scope === "voice_profiles",
+      ) &&
+        isVoiceDisposition(value.voiceDisposition))) &&
+    (!("voiceVersionId" in value) ||
+      (value.resourceTypes.length === 1 &&
+        value.resourceTypes[0] === "voice_profiles" &&
+        isUuid(value.voiceVersionId))) &&
     count(value.revision) &&
     value.revision > 0 &&
     value.progress === null &&

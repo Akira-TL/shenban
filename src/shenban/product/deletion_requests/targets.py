@@ -63,7 +63,7 @@ def fingerprint(connection: sqlite3.Connection, scope: PreviewRequest, voices: V
             for export_id, revision in REPORT_EXPORTS.versions(connection, child_id)
         )
     frozen = voices if voices is not None else voice_plan(connection, scope)
-    if frozen.targets or frozen.sample_ids:
+    if frozen.targets or frozen.sample_ids or frozen.reuse_ids:
         rows.append(("voice_disposition", frozen.model_dump_json(), None, None))
     return secret_digest(json.dumps(rows))
 

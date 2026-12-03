@@ -6,7 +6,7 @@ import {
   submitDeletion,
   verifyDeletion,
 } from "./deletion-application-api.ts";
-import type { DeletionJob, RequestScope } from "./deletion-application-api.ts";
+import type { Availability, DeletionJob, RequestScope } from "./deletion-application-api.ts";
 import type { ResourceType } from "./deletion-preview.ts";
 
 type Context = Omit<RequestScope, "resourceTypes">;
@@ -26,16 +26,19 @@ export interface DeletionApplicationControls {
 export class DeletionApplication {
   private context: Context | null = null;
   private selection: RequestScope | null = null;
-  private supported: readonly ResourceType[] = [];
+  private availability: Availability | null = null;
   private current: DeletionJob | null = null;
   private pending: string | null = null;
   private action: AbortController | null = null;
+  private notice = "";
+  private readonly credentialLabel: HTMLSpanElement | null;
 
   constructor(
     private readonly ui: DeletionApplicationControls,
     private readonly clearPreview: () => void,
     private readonly onReceipt: (job: DeletionJob) => void,
   ) {
+    this.credentialLabel = ui.credential.labels?.item(0)?.querySelector("span") ?? null;
     ui.form.addEventListener("input", () => this.render());
     ui.form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -49,7 +52,7 @@ export class DeletionApplication {
     this.action = null;
     this.context = context;
     this.selection = null;
-    this.supported = [];
+    this.availability = null;
     this.current = null;
     this.pending = null;
     this.ui.form.reset();
@@ -65,16 +68,42 @@ export class DeletionApplication {
   }
 
   private message(value: string): void {
-    this.ui.message.textContent = value;
+    this.notice = value;
+  }
+
+  private verificationMode() {
+    const { availability, selection } = this;
+    if (
+      !availability ||
+      availability.verificationMode === "unavailable" ||
+      !selection?.resourceTypes.length ||
+      !selection.resourceTypes.every((scope) => availability.resourceTypes.includes(scope))
+    )
+      return null;
+    return availability.verificationMode;
+  }
+
+  private setAvailability(availability: Availability | null): void {
+    const previous = this.verificationMode();
+    this.availability = availability;
+    if (previous !== this.verificationMode()) {
+      this.ui.credential.value = "";
+      this.ui.confirm.checked = false;
+    }
   }
 
   private render(): void {
-    const applicable = this.selection?.resourceTypes.every((scope) =>
-      this.supported.includes(scope),
-    );
+    const mode = this.verificationMode();
+    const unavailable = this.selection !== null && this.availability !== null && mode === null;
     const canApply =
-      applicable && !this.pending && !["queued", "failed"].includes(this.current?.status ?? "");
+      mode !== null && !this.pending && !["queued", "failed"].includes(this.current?.status ?? "");
     this.ui.form.hidden = !canApply;
+    const label =
+      canApply && mode === "trusted_guardian"
+        ? "受信监护渠道签发的短期核验凭证"
+        : "本机一次性核验凭证";
+    if (this.credentialLabel && this.credentialLabel.textContent !== label)
+      this.credentialLabel.textContent = label;
     this.ui.submit.disabled =
       this.action !== null ||
       !canApply ||
@@ -82,9 +111,15 @@ export class DeletionApplication {
       !this.ui.reason.value.trim() ||
       !this.ui.credential.validity.valid ||
       !this.ui.credential.value;
+    this.ui.message.textContent =
+      this.notice || (unavailable ? "当前所选资料暂不能在线申请删除。" : "");
     this.ui.refresh.hidden = !(this.current || this.pending || this.ui.message.textContent);
     this.ui.refresh.disabled = this.action !== null;
-    this.ui.refresh.textContent = this.pending ? "查回本次申请" : "查询处置回执";
+    this.ui.refresh.textContent = this.pending
+      ? "查回本次申请"
+      : unavailable && !this.current
+        ? "重新核对申请条件"
+        : "查询处置回执";
     this.ui.region.hidden = !this.context || (this.ui.form.hidden && this.ui.refresh.hidden);
     this.ui.receipt.hidden = !this.current;
     const job = this.current;
@@ -102,25 +137,39 @@ export class DeletionApplication {
     if (models?.jobs) details.push(`已清理适配任务产物 ${models.jobsDisposed}/${models.jobs}`);
     if (child?.avatarAssets)
       details.push(`已清理头像文件 ${child.avatarAssetsDisposed}/${child.avatarAssets}`);
+    if (!job.result && job.voiceDisposition?.pendingGateway)
+      details.push(`待确认处置的声线任务 ${job.voiceDisposition.pendingGateway} 项`);
     const counts = details.length ? ` ${details.join("，")}。` : "";
     if (job.status === "queued") return "申请已受理，等待服务端处置。" + counts;
     if (!job.result) return "处置失败，受影响资料仍不可访问。" + counts;
+    const completed = "已完成服务端登记的处置。备份和保留例外仍待核对。";
     const {
       expressionRecords,
       expressionSessions,
       expressionExports,
       collectionSamples,
       profileVersions,
+      voiceJobs,
+      voiceProfileVersions,
     } = job.result;
-    if (!media && !models)
-      return `处置完成。已删除 ${expressionRecords} 条表达记录，已清理 ${expressionExports} 份相关导出。`;
+    if (
+      !media &&
+      !models &&
+      !job.resourceTypes.includes("voice_profiles") &&
+      voiceJobs === undefined &&
+      voiceProfileVersions === undefined
+    )
+      return `已删除 ${expressionRecords} 条表达记录，已清理 ${expressionExports} 份相关导出。${completed}`;
     if (expressionSessions) details.push(`关联会话 ${expressionSessions} 个`);
     if (collectionSamples) details.push(`样本 ${collectionSamples} 条`);
     if (profileVersions) details.push(`已清理个人识别版本 ${profileVersions} 个`);
+    if (voiceJobs !== undefined) details.push(`已处置个人声线任务 ${voiceJobs} 项`);
+    if (voiceProfileVersions !== undefined)
+      details.push(`已处置个人声线版本 ${voiceProfileVersions} 个`);
     if (job.result.childProfiles) details.push("儿童档案的个人资料已清除");
     if (expressionRecords) details.push(`表达记录 ${expressionRecords} 条`);
     if (expressionExports) details.push(`相关导出 ${expressionExports} 份`);
-    return `处置完成。${details.join("，")}。`;
+    return details.length ? `${details.join("，")}。${completed}` : completed;
   }
 
   private active(action: AbortController): boolean {
@@ -142,17 +191,19 @@ export class DeletionApplication {
       if (!this.active(action)) return;
       this.current = current;
       if (current) this.onReceipt(current);
-      this.supported = availability.resourceTypes;
+      this.setAvailability(availability);
       this.pending = null;
       if (current && pending) this.clearPreview();
       this.message("");
     } catch (error) {
-      if (this.active(action))
+      if (this.active(action)) {
+        this.setAvailability(null);
         this.message(
           this.pending && error instanceof MemberInvitationError && error.status === 404
             ? "暂未查到本次申请，可继续查询。"
             : "暂时无法核对处置回执，可重新查询。",
         );
+      }
     } finally {
       if (this.active(action)) {
         this.action = null;
@@ -163,7 +214,8 @@ export class DeletionApplication {
 
   private async apply(): Promise<void> {
     const scope = this.selection;
-    if (!scope || this.action || this.ui.form.hidden || this.ui.submit.disabled) return;
+    const mode = this.verificationMode();
+    if (!scope || !mode || this.action || this.ui.form.hidden || this.ui.submit.disabled) return;
     const reason = this.ui.reason.value.trim();
     const credential = this.ui.credential.value;
     this.ui.credential.value = "";
@@ -195,7 +247,9 @@ export class DeletionApplication {
       this.message(
         this.pending
           ? "提交结果待核对，请查询原申请。"
-          : "本次未能受理，请重新核对所选资料和一次性凭证。",
+          : mode === "trusted_guardian"
+            ? "本次未能受理，请重新核对所选资料和受信监护短期核验凭证。"
+            : "本次未能受理，请重新核对所选资料和一次性凭证。",
       );
     } finally {
       if (this.active(action)) {

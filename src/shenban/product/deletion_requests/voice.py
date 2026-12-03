@@ -11,8 +11,11 @@ from shenban.product.deletion_requests.models import PreviewRequest, VoiceErasur
 from shenban.product.deletion_requests.proofs import local_disposal
 from shenban.product.errors import ProductError
 from shenban.product.grants.ownership import owner_scope
+from shenban.product.identity.models import Role
 from shenban.product.personal_voice import deletion as voice_erasure
+from shenban.product.recovery.ledger import binding as ledger_binding
 from shenban.product.recovery.ledger import deletion_transaction
+from shenban.product.report_authority.models import SYNTHETIC_PROVIDER
 
 DISPOSITION_BACKOFF = 30
 
@@ -21,8 +24,24 @@ def require_owner(access: ProductAccess, connection: sqlite3.Connection, row: sq
     identity = access.identities.identity(connection, row["actor_id"], now=now)
     owner = owner_scope(connection, access.settings, identity, row["child_id"], now, include_archived=True)
     repository.require_request_owner(row, owner)
-    if not local_disposal(access, owner):
-        raise ProductError(503, "SERVICE_UNAVAILABLE", "当前处置环境已变化")
+    if local_disposal(access, owner):
+        return
+    if (
+        owner.data_origin != "real"
+        or identity.status != "active"
+        or identity.verified_at is None
+        or identity.verified_at > now
+        or identity.identity_provider in (SYNTHETIC_PROVIDER, "child_workspace")
+        or Role.CHILD in identity.roles
+        or access.settings.erasure_ledger_path is None
+        or ledger_binding(connection) is None
+    ):
+        raise ProductError(503, "SERVICE_UNAVAILABLE", "当前正式资料处置环境或原监护权限已变化")
+    approved = connection.execute(
+        "SELECT 1 FROM product_data_deletion_policy_bindings WHERE job_id=?", (row["job_id"],)
+    ).fetchone()
+    if approved is None:
+        raise ProductError(409, "DELETION_AUTHORITY_MISSING", "没有本次正式资料处置的原审批记录")
 
 
 def restore_samples(connection: sqlite3.Connection, scope: PreviewRequest, identifier: str, now: datetime) -> None:

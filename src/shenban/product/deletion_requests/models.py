@@ -150,7 +150,7 @@ class VerifiedDeletion(FrozenModel):
 class DeletionAvailability(FrozenModel):
     child_id: UUID
     resource_types: tuple[ResourceType, ...]
-    verification_mode: Literal["local_credential", "unavailable"]
+    verification_mode: Literal["local_credential", "trusted_guardian", "unavailable"]
 
 
 class DeletionSubject(FrozenModel):

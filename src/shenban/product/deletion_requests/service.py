@@ -63,9 +63,12 @@ def submit(
             repository.require_request_owner(earlier, owner)
             return repository.receipt(connection, earlier)
         whole_child.require_open(connection, child_id)
-        verify_scope(access, owner, scope)
+        approval = verify_scope(access, owner, scope, now)
         voices = voice_plan(connection, scope)
-        consume(connection, body.guardian_proof_ref, binding(connection, owner, session, scope, voices), now)
+        if any(target.authority.data_origin != owner.data_origin for target in voices.targets):
+            raise ProductError(409, "DELETION_TARGET_CHANGED", "待处置声线与儿童资料来源不一致")
+        digest = binding(connection, owner, session, scope, voices, approval=approval)
+        consume(connection, body.guardian_proof_ref, digest, now)
         pending = connection.execute(
             "SELECT 1 FROM product_data_deletion_jobs WHERE child_id=? AND status IN ('queued','running','failed')",
             (child_id,),
@@ -94,6 +97,12 @@ def submit(
                 now.timestamp(),
             ),
         )
+        if approval is not None:
+            connection.execute(
+                "INSERT INTO product_data_deletion_policy_bindings (job_id,approval_ref,policy_revision) "
+                "VALUES (?,?,?)",
+                (job_id, str(approval.approval_ref), approval.policy_revision),
+            )
         models = adaptations.register(connection, scope, job_id) if scope.includes_models else 0
         registered = targets.register(connection, scope, job_id)
         voice_erasure.register(connection, job_id, scope.child_id, voices.targets, now)
