@@ -28,6 +28,7 @@ from shenban.product.personal_voice.models import (
     VoiceReference,
     VoiceSelection,
 )
+from shenban.product.recovery.ledger import deletion_transaction, remember_voice_disabled
 
 
 def not_ready(reason: str) -> ProductError:
@@ -326,7 +327,7 @@ class VoiceProfiles:
 
     def toggle(self, session: ActiveSession, identifier: UUID, body: ToggleVoice, request_id: str) -> PersonalVoice:
         gateway = VoiceGateway.configured()
-        with transaction(self.access.settings, write=True) as connection:
+        with deletion_transaction(self.access.settings, unavailable_message="暂时无法保存声线启停") as connection:
             now = self.access.clock()
             found, owner = self.guardian(
                 connection, session, identifier, body.expected_revision, body.enabled, gateway, now
@@ -370,6 +371,8 @@ class VoiceProfiles:
                     request_id,
                     now,
                 )
+                if not body.enabled:
+                    remember_voice_disabled(connection, identifier, revision)
             changed = store.profile(connection, identifier)
             if changed is None:
                 raise store.missing()

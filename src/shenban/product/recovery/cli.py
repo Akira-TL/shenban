@@ -21,7 +21,7 @@ def main() -> int:
             print("已创建待重放的隔离备份。")
         else:
             count = replay(settings)
-            print(f"已核对并完成 {count} 项删除重放。")
+            print(f"已应用 {count} 项删除或授权变更清单记录。")
     except RecoveryError as error:
         print(f"操作尚未完成。{error}", file=sys.stderr)
         return 1

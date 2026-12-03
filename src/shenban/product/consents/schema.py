@@ -1,4 +1,4 @@
-SCHEMA = """
+CONSENT_JOBS = """
 CREATE TABLE IF NOT EXISTS product_consent_jobs (
     job_id TEXT PRIMARY KEY,
     consent_id TEXT NOT NULL UNIQUE REFERENCES product_consents(consent_id),
@@ -7,6 +7,11 @@ CREATE TABLE IF NOT EXISTS product_consent_jobs (
     state_json TEXT NOT NULL,
     created_at REAL NOT NULL
 );
+"""
+
+SCHEMA = (
+    CONSENT_JOBS
+    + """
 CREATE TABLE IF NOT EXISTS product_consent_revocations (
     actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
     consent_id TEXT NOT NULL REFERENCES product_consents(consent_id),
@@ -29,3 +34,4 @@ CREATE TABLE IF NOT EXISTS product_outbox (
     UNIQUE(event_type, resource_id, resource_version)
 );
 """
+)

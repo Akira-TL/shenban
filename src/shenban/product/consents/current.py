@@ -6,7 +6,18 @@ from shenban.product.children.models import ConsentPurpose
 from shenban.product.consents.issuance.models import ConsentPolicy, policy_digest
 from shenban.product.errors import ProductError
 
-SCHEMA = """
+RECOVERY_FLOORS = """
+CREATE TABLE IF NOT EXISTS product_consent_recovery_floors (
+    guardian_id TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    revision INTEGER NOT NULL CHECK(revision>=1),
+    PRIMARY KEY(guardian_id,child_id,purpose)
+);
+"""
+
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS product_schema_migrations (
     migration_id TEXT PRIMARY KEY,
     applied_at REAL NOT NULL
@@ -26,6 +37,8 @@ CREATE TABLE IF NOT EXISTS product_consent_policy_snapshots (
     policy_json TEXT NOT NULL
 );
 """
+    + RECOVERY_FLOORS
+)
 
 
 @dataclass(frozen=True)
@@ -60,6 +73,8 @@ def migrate_current_consents(connection: sqlite3.Connection, now: datetime) -> N
         "AND NOT EXISTS (SELECT 1 FROM product_consents peer WHERE peer.guardian_id = p.guardian_id "
         "AND peer.child_id = p.child_id AND peer.purpose = p.purpose AND peer.granted_at = p.granted_at "
         "AND peer.created_at = p.created_at AND peer.consent_id != p.consent_id) "
+        "AND NOT EXISTS (SELECT 1 FROM product_consent_recovery_floors floor "
+        "WHERE floor.guardian_id=p.guardian_id AND floor.child_id=p.child_id AND floor.purpose=p.purpose) "
         "AND NOT EXISTS (SELECT 1 FROM product_consent_current selected WHERE selected.guardian_id = p.guardian_id "
         "AND selected.child_id = p.child_id AND selected.purpose = p.purpose)",
         (now.timestamp(),),

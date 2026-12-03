@@ -4,19 +4,23 @@ from pathlib import Path
 
 from shenban.product.access import ProductAccess
 from shenban.product.adaptation.process import storage_root as adaptation_root
+from shenban.product.consents.recovery import restore_withdrawal
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.deletion_requests import repository
 from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, reports_remain
 from shenban.product.deletion_requests.worker import erase_step
+from shenban.product.personal_voice.consent_recovery import apply_disabled_voice
 from shenban.product.recording_uploads.schema import REPLAYED_DELETIONS
 from shenban.product.recordings.files import storage_root as recording_root
 from shenban.product.recovery.events import (
     AcceptedErasure,
+    ConsentWithdrawal,
     ErasureEntry,
     ExpressionRecordErasure,
     LedgerEntry,
     RecordingErasure,
+    VoiceDisabled,
 )
 from shenban.product.recovery.expression_record import restore_record
 from shenban.product.recovery.lease import store_lease
@@ -103,6 +107,14 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
 
 
 def apply_event(access: ProductAccess, event: ErasureEntry) -> None:
+    if isinstance(event, ConsentWithdrawal):
+        restore_withdrawal(access.settings, event)
+        return
+    if isinstance(event, VoiceDisabled):
+        with connect(access.settings) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            apply_disabled_voice(connection, event)
+        return
     if isinstance(event, ExpressionRecordErasure):
         restore_record(access.settings, event, access.clock())
         return

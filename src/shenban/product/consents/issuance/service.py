@@ -64,14 +64,25 @@ class ConsentIssuanceService:
         cursor.row_factory = sqlite3.Row
         row = cursor.execute(
             "SELECT c.child_id, c.data_origin, g.relationship_id, g.revision AS relationship_revision, "
-            "selected.consent_id AS current_consent_id, coalesce(selected.revision, 0) AS current_revision "
+            "selected.consent_id AS current_consent_id, "
+            "coalesce(selected.revision, floor.revision, 0) AS current_revision "
             "FROM product_children c JOIN guardian_children g ON g.child_id = c.child_id "
             "LEFT JOIN product_consent_current selected ON selected.child_id = c.child_id "
             "AND selected.guardian_id = g.guardian_id AND selected.purpose = ? "
+            "LEFT JOIN product_consent_recovery_floors floor ON floor.child_id = c.child_id "
+            "AND floor.guardian_id = g.guardian_id AND floor.purpose = ? "
             "WHERE c.child_id = ? AND g.guardian_id = ? AND g.status = 'verified' "
             "AND g.verified_at IS NOT NULL AND g.verified_at <= ? AND c.status = 'active' "
             "AND (? OR g.archived_at IS NULL) AND (? OR c.data_origin = 'real')",
-            (purpose, child_id, actor_id, now.timestamp(), include_archived, self.settings.allow_synthetic_data),
+            (
+                purpose,
+                purpose,
+                child_id,
+                actor_id,
+                now.timestamp(),
+                include_archived,
+                self.settings.allow_synthetic_data,
+            ),
         ).fetchone()
         if row is None:
             raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可管理这项用途的儿童档案")
@@ -342,8 +353,16 @@ class ConsentIssuanceService:
             connection.execute(
                 "INSERT INTO product_consent_current "
                 "(guardian_id, child_id, purpose, consent_id, revision, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, 1, ?, ?)",
-                (actor_id, subject.child_id, value.purpose, value.consent_id, now.timestamp(), now.timestamp()),
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    actor_id,
+                    subject.child_id,
+                    value.purpose,
+                    value.consent_id,
+                    subject.current_revision + 1,
+                    now.timestamp(),
+                    now.timestamp(),
+                ),
             )
         else:
             result = connection.execute(

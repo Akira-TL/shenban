@@ -89,7 +89,36 @@ class RecordingErasure(FrozenModel):
     created_at: AwareDatetime
 
 
-ErasureEntry = AcceptedErasure | ExpressionRecordErasure | RecordingErasure
+class ConsentWithdrawal(FrozenModel):
+    kind: Literal["consent_withdrawal"] = "consent_withdrawal"
+    job_id: UUID
+    consent_id: UUID
+    guardian_id: UUID
+    child_id: UUID
+    family_id: UUID
+    purpose: ConsentPurpose
+    data_origin: Literal["real", "synthetic"]
+    policy_version: str
+    consent_revision: Annotated[int, Field(ge=2)]
+    current_revision_before: Annotated[int, Field(ge=1)] | None = None
+    granted_at: AwareDatetime
+    consent_created_at: AwareDatetime
+    revoked_at: AwareDatetime
+
+
+class VoiceDisabled(FrozenModel):
+    kind: Literal["voice_disabled"] = "voice_disabled"
+    job_id: UUID
+    child_id: UUID
+    family_id: UUID
+    data_origin: Literal["real", "synthetic"]
+    voice_id: UUID
+    version_id: UUID
+    revision: Annotated[int, Field(ge=2)]
+    disabled_at: AwareDatetime
+
+
+ErasureEntry = AcceptedErasure | ExpressionRecordErasure | RecordingErasure | ConsentWithdrawal | VoiceDisabled
 
 
 class LedgerEntry(RootModel[Annotated[ErasureEntry, Field(discriminator="kind")]]):

@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
-from shenban.product.recovery.events import ErasureEntry, capture, capture_record, capture_recording
+from shenban.product.recovery.events import ConsentWithdrawal, ErasureEntry, capture, capture_record, capture_recording
 
 ROLLBACK_JOURNALS = frozenset(("delete", "truncate", "persist"))
 
@@ -144,6 +144,65 @@ def remember_recording(connection: sqlite3.Connection, job_id: str) -> None:
         append(connection, capture_recording(connection, job_id))
 
 
+def remember_consent_withdrawal(connection: sqlite3.Connection, event: ConsentWithdrawal) -> None:
+    if binding(connection) is not None:
+        append(connection, event)
+
+
+def remember_voice_disabled(connection: sqlite3.Connection, voice_id: UUID, revision: int) -> None:
+    from shenban.product.personal_voice.consent_recovery import capture_disabled_voice
+
+    if binding(connection) is None:
+        return
+    row = connection.execute(
+        "SELECT a.audit_id FROM product_audit_events a JOIN product_voice_profiles p ON p.voice_id=a.resource_id "
+        "AND p.child_id=a.child_id WHERE p.voice_id=? AND p.enabled=0 AND p.revision=? "
+        "AND a.resource_type='voice_profile' AND a.action='voice.disabled' AND a.result='success' "
+        "AND json_extract(a.diff,'$.revision')=p.revision LIMIT 2",
+        (str(voice_id), revision),
+    ).fetchall()
+    if len(row) != 1:
+        raise RecoveryError("缺少与当前版本匹配的声线停用事实")
+    audit_id = row[0][0]
+    recorded = connection.execute("SELECT 1 FROM erasure.erasure_events WHERE event_id=?", (audit_id,)).fetchone()
+    if recorded is None:
+        append(connection, capture_disabled_voice(connection, audit_id))
+
+
+def backfill_withdrawals(connection: sqlite3.Connection) -> None:
+    from shenban.product.consents.recovery import capture_withdrawal
+    from shenban.product.personal_voice.consent_recovery import (
+        capture_disabled_voice,
+        seal_withdrawn_consent,
+        voice_store_exists,
+    )
+
+    if (
+        connection.execute(
+            "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_consent_jobs'"
+        ).fetchone()
+        is not None
+    ):
+        jobs = connection.execute(
+            "SELECT j.job_id FROM main.product_consent_jobs j JOIN main.product_consents p USING(consent_id) "
+            "WHERE p.revoked_at IS NOT NULL AND NOT EXISTS ("
+            "SELECT 1 FROM erasure.erasure_events e WHERE e.event_id=j.job_id) ORDER BY j.created_at,j.rowid"
+        ).fetchall()
+        for (job_id,) in jobs:
+            event = capture_withdrawal(connection, job_id)
+            seal_withdrawn_consent(connection, event)
+            append(connection, event)
+    if voice_store_exists(connection):
+        audits = connection.execute(
+            "SELECT a.audit_id FROM main.product_audit_events a JOIN main.product_voice_profiles p "
+            "ON p.voice_id=a.resource_id AND p.child_id=a.child_id WHERE a.resource_type='voice_profile' "
+            "AND a.action='voice.disabled' AND a.result='success' AND NOT EXISTS ("
+            "SELECT 1 FROM erasure.erasure_events e WHERE e.event_id=a.audit_id) ORDER BY a.server_time,a.rowid"
+        ).fetchall()
+        for (audit_id,) in audits:
+            append(connection, capture_disabled_voice(connection, audit_id))
+
+
 def append(connection: sqlite3.Connection, command: ErasureEntry) -> None:
     inserted = connection.execute(
         "INSERT INTO erasure.erasure_events (event_id,command_json) VALUES (?,?) RETURNING seq",
@@ -183,6 +242,7 @@ def initialize(settings: ProductSettings) -> None:
             "ORDER BY d.created_at,d.rowid"
         ):
             append(connection, capture_recording(connection, job_id))
+        backfill_withdrawals(connection)
 
 
 def create_binding(connection: sqlite3.Connection) -> None:
@@ -203,7 +263,9 @@ def create_binding(connection: sqlite3.Connection) -> None:
 
 
 @contextmanager
-def deletion_transaction(settings: ProductSettings) -> Iterator[sqlite3.Connection]:
+def deletion_transaction(
+    settings: ProductSettings, *, unavailable_message: str = "暂时无法保存删除申请，请稍后重试"
+) -> Iterator[sqlite3.Connection]:
     try:
         with connect(settings) as connection:
             if settings.erasure_ledger_path is not None:
@@ -215,4 +277,4 @@ def deletion_transaction(settings: ProductSettings) -> Iterator[sqlite3.Connecti
                 raise RecoveryError("需配置独立的删除清单")
             yield connection
     except (OSError, RecoveryError, sqlite3.Error, ValueError):
-        raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法保存删除申请，请稍后重试", retryable=True) from None
+        raise ProductError(503, "SERVICE_UNAVAILABLE", unavailable_message, retryable=True) from None

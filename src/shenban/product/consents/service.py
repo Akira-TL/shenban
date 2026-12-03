@@ -13,11 +13,14 @@ from shenban.product.consents.models import (
     RevokeConsent,
     RevokedConsent,
 )
+from shenban.product.consents.recovery import capture_withdrawal
 from shenban.product.consents.schema import SCHEMA
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.identity.store import IdentityStore
+from shenban.product.personal_voice.consent_recovery import seal_withdrawn_consent
+from shenban.product.recovery.ledger import deletion_transaction, remember_consent_withdrawal
 from shenban.product.report_exports.repository import invalidate_consent
 
 
@@ -84,8 +87,7 @@ class ConsentService:
         key = require_key(key)
         key_digest = hashlib.sha256(key.encode()).hexdigest()
         request_digest = hashlib.sha256((consent_id + "/" + body.model_dump_json(by_alias=True)).encode()).hexdigest()
-        with connect(self.settings) as connection:
-            connection.execute("BEGIN IMMEDIATE")
+        with deletion_transaction(self.settings, unavailable_message="暂时无法保存用途撤回，请稍后重试") as connection:
             now = self.clock()
             actor_id = session.identity.user_id
             self.identities.assert_current(connection, session, now, Role.GUARDIAN)
@@ -105,6 +107,11 @@ class ConsentService:
                 )
             if previous.revoked_at is not None:
                 raise ProductError(409, "STATE_TRANSITION_INVALID", "这份同意已经撤回，请查询原处置任务")
+            selected = connection.execute(
+                "SELECT revision FROM product_consent_current "
+                "WHERE guardian_id=? AND child_id=? AND purpose=? AND consent_id=?",
+                (actor_id, previous.child_id, previous.purpose, consent_id),
+            ).fetchone()
             connection.execute(
                 "UPDATE product_consents SET revoked_at = ?, revision = revision + 1, updated_at = ? "
                 "WHERE consent_id = ? AND revision = ? AND revoked_at IS NULL",
@@ -185,4 +192,7 @@ class ConsentService:
                     event.model_dump_json(by_alias=True),
                 ),
             )
+            withdrawal = capture_withdrawal(connection, job.job_id, selected[0] if selected is not None else None)
+            seal_withdrawn_consent(connection, withdrawal)
+            remember_consent_withdrawal(connection, withdrawal)
             return result
