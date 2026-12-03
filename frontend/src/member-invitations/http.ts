@@ -48,6 +48,7 @@ interface MemberInvitationRequestOptions {
   readonly method?: "GET" | "POST";
   readonly expectedStatus?: 200 | 201 | 202;
   readonly metaGuard?: (meta: unknown) => meta is ApiMeta;
+  readonly additionalErrorCodes?: readonly string[];
 }
 
 function interrupted(
@@ -138,7 +139,9 @@ export async function memberInvitationRequest<T, Body extends object = MemberInv
   }
   if (combined.aborted) throw interrupted(caller, timeout, write);
   if (!response.ok) {
-    const parsed = json ? memberInvitationErrorDetails(value, response.status) : null;
+    const parsed = json
+      ? memberInvitationErrorDetails(value, response.status, options.additionalErrorCodes)
+      : null;
     const details = parsed && (headerId === null || parsed.requestId === requestId) ? parsed : null;
     const outcomeUnknown =
       write && (response.status >= 500 || response.status === 408 || details === null);

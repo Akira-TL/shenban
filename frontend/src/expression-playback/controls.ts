@@ -1,12 +1,12 @@
 import type { ConfirmationContext } from "../expression-confirmation/workspace.ts";
 import type { Confirmed } from "../state.ts";
-import { MemberInvitationError } from "../member-invitations/http.ts";
 import { readPlaybackChoice } from "../personal-voice/api.ts";
 import { isStandardPreset } from "../personal-voice/presets.ts";
 import { elements } from "../view.ts";
 import {
   playbackIdentity,
   playbackStandard,
+  PlaybackVoiceUnavailable,
   reportPlayback,
   requestPlayback,
   type PlaybackBinding,
@@ -463,16 +463,15 @@ export class PlaybackControls {
       await this.playAudio(run, "started");
     } catch (error) {
       if (!this.live(run)) return;
-      if (
-        !run.playbackId &&
-        error instanceof MemberInvitationError &&
-        (error.details?.code === "VOICE_NOT_READY" || error.details?.code === "CONSENT_REVOKED")
-      ) {
+      if (error instanceof PlaybackVoiceUnavailable && (!run.playbackId || !run.deviceId)) {
         run.preset = null;
         run.requestKey = null;
-        run.stage = "unavailable";
         run.note = error.message;
-        this.paint();
+        if (run.playbackId) this.stop("failed");
+        else {
+          run.stage = "unavailable";
+          this.paint();
+        }
         return;
       }
       if (run.deviceId) {
@@ -658,6 +657,7 @@ export class PlaybackControls {
   private async report(run: Run): Promise<void> {
     if (run.reporting || !run.binding || !run.csrf || !run.playbackId) return;
     run.reporting = true;
+    let reportFailure = false;
     try {
       while (this.live(run) && run.events.length) {
         const event = run.events[0]!;
@@ -676,8 +676,27 @@ export class PlaybackControls {
         if (terminal(run.stage)) this.release();
         this.paint();
       }
-    } catch {
+    } catch (error) {
       if (!this.live(run)) return;
+      const denied = run.events[0];
+      if (
+        error instanceof PlaybackVoiceUnavailable &&
+        (denied?.type === "started" || denied?.type === "resumed")
+      ) {
+        run.position = this.position(run);
+        run.preset = null;
+        run.note = error.message;
+        run.closing = true;
+        run.expectedStart = null;
+        run.events.splice(0, run.events.length, {
+          eventId: crypto.randomUUID(),
+          type: "failed",
+          positionMs: run.position,
+        });
+        this.release();
+        reportFailure = true;
+        return;
+      }
       if (!run.closing) {
         run.closing = true;
         run.position = this.position(run);
@@ -692,6 +711,7 @@ export class PlaybackControls {
       this.paint();
     } finally {
       run.reporting = false;
+      if (reportFailure && this.live(run)) void this.report(run);
     }
   }
 

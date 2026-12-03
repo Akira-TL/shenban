@@ -5,6 +5,7 @@ import { writeHeaders } from "../grants/api/input.ts";
 import { isGrantReadMeta, isGrantWriteMeta } from "../grants/api/metadata.ts";
 import { isPositiveInteger, isUuid } from "../grants/api/primitives.ts";
 import { memberInvitationRequest } from "../member-invitations/http.ts";
+import { reservePlayback } from "./api.ts";
 import type { PlaybackBinding, PlaybackStatus } from "./api.ts";
 
 export type DeviceAction = "start" | "pause" | "resume" | "stop";
@@ -118,25 +119,15 @@ export async function requestDevice(
   csrf: string,
   signal: AbortSignal,
 ): Promise<DevicePlayback> {
-  const reply = await memberInvitationRequest(
-    `/expression-sessions/${binding.expressionId}/playbacks`,
-    playback,
-    writeHeaders(key, csrf),
+  const reply = await reservePlayback(
+    binding,
+    { target: "device", deviceId: device },
+    key,
+    csrf,
     signal,
-    {
-      target: "device",
-      deviceId: device,
-      confirmedRevision: binding.confirmedRevision,
-      voiceId: binding.preset.voiceId,
-      voiceVersion: binding.preset.versionId,
-    },
-    { expectedStatus: 202, metaGuard: isGrantWriteMeta },
+    playback,
   );
-  if (
-    reply.meta.operationId !== key ||
-    reply.meta.revision !== reply.data.revision ||
-    !matches(reply.data, binding, device)
-  )
+  if (reply.meta.revision !== reply.data.revision || !matches(reply.data, binding, device))
     throw new Error("设备播报申请的回执无法核对。");
   return reply.data;
 }

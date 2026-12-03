@@ -328,10 +328,10 @@ function errorField(value: string): MemberInvitationErrorField {
   }
 }
 
-function isErrorCode(value: unknown): value is string {
+function isErrorCode(value: unknown, additional: readonly string[]): value is string {
   return (
     typeof value === "string" &&
-    [
+    ([
       "SESSION_EXPIRED",
       "GRANT_DENIED",
       "RESOURCE_NOT_FOUND",
@@ -342,19 +342,21 @@ function isErrorCode(value: unknown): value is string {
       "VALIDATION_FAILED",
       "RATE_LIMITED",
       "SERVICE_UNAVAILABLE",
-    ].includes(value)
+    ].includes(value) ||
+      additional.includes(value))
   );
 }
 
 export function memberInvitationErrorDetails(
   value: unknown,
   status: number,
+  additionalCodes: readonly string[] = [],
 ): MemberInvitationErrorDetails | null {
   if (!isObject(value) || !("error" in value) || !isObject(value.error)) return null;
   const error = value.error;
   if (
     !("code" in error) ||
-    !isErrorCode(error.code) ||
+    !isErrorCode(error.code, additionalCodes) ||
     !("message" in error) ||
     typeof error.message !== "string" ||
     !("retryable" in error) ||

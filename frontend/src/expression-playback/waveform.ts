@@ -1,3 +1,5 @@
+import { readVoiceFailure } from "./api.ts";
+
 const maxBytes = 16_000_000;
 
 interface Envelope {
@@ -70,14 +72,16 @@ export async function readPlaybackWaveform(
 ): Promise<PlaybackWaveform> {
   if (!/^\/api\/v1\/playbacks\/[0-9a-f-]+\/audio$/.test(path))
     throw new Error("播报语音地址无效。");
+  const current = AbortSignal.any([signal, AbortSignal.timeout(25_000)]);
   const response = await fetch(path, {
     headers: { Accept: "audio/wav" },
     credentials: "same-origin",
     mode: "same-origin",
     redirect: "error",
     cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
+    signal: current,
   });
+  if (!response.ok) await readVoiceFailure(response, current);
   if (
     !response.ok ||
     !response.headers.get("Content-Type")?.startsWith("audio/wav") ||

@@ -1,8 +1,9 @@
 import { restoreSession } from "../account/api.ts";
 import type { ConfirmationContext } from "../expression-confirmation/workspace.ts";
+import { grantErrorDetails } from "../grants/api/errors.ts";
 import { writeHeaders } from "../grants/api/input.ts";
 import { isEmptyGrantMeta, isGrantWriteMeta } from "../grants/api/metadata.ts";
-import { memberInvitationRequest } from "../member-invitations/http.ts";
+import { MemberInvitationError, memberInvitationRequest } from "../member-invitations/http.ts";
 import { isObject, isPositiveInteger, isUuid } from "../member-invitations/primitives.ts";
 import { findStandardPreset, isPresetKey, type PresetKey } from "../personal-voice/presets.ts";
 
@@ -154,27 +155,72 @@ export interface PlaybackBinding {
   readonly preset: PlaybackVoice;
 }
 
+type PlaybackTarget =
+  { readonly target: "phone" } | { readonly target: "device"; readonly deviceId: string };
+
+export class PlaybackVoiceUnavailable extends Error {}
+
+const voiceErrors = ["VOICE_NOT_READY", "CONSENT_REVOKED"];
+
+function voiceUnavailable(status: number, code: string | null | undefined): void {
+  if (status === 409 && code === "VOICE_NOT_READY")
+    throw new PlaybackVoiceUnavailable("当前所选声线不可用。");
+  if (status === 403 && code === "CONSENT_REVOKED")
+    throw new PlaybackVoiceUnavailable("声线合成用途已失效。");
+}
+
+function rethrowPlaybackError(error: unknown): never {
+  if (error instanceof MemberInvitationError) voiceUnavailable(error.status, error.details?.code);
+  throw error;
+}
+
+export async function readVoiceFailure(response: Response, signal: AbortSignal): Promise<void> {
+  if (response.status !== 403 && response.status !== 409) return;
+  const requestId = response.headers.get("X-Request-ID");
+  const contentType = response.headers.get("Content-Type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (!isUuid(requestId) || contentType !== "application/json") return;
+  const value: unknown = await response.json().catch(() => null);
+  signal.throwIfAborted();
+  voiceUnavailable(response.status, grantErrorDetails(value, requestId)?.code);
+}
+
+export async function reservePlayback<T>(
+  binding: PlaybackBinding,
+  target: PlaybackTarget,
+  key: string,
+  csrf: string,
+  signal: AbortSignal,
+  guard: (data: unknown) => data is T,
+) {
+  try {
+    const reply = await memberInvitationRequest(
+      `/expression-sessions/${binding.expressionId}/playbacks`,
+      guard,
+      writeHeaders(key, csrf),
+      signal,
+      {
+        ...target,
+        confirmedRevision: binding.confirmedRevision,
+        voiceId: binding.preset.voiceId,
+        voiceVersion: binding.preset.versionId,
+      },
+      { expectedStatus: 202, metaGuard: isGrantWriteMeta, additionalErrorCodes: voiceErrors },
+    );
+    if (reply.meta.operationId !== key) throw new Error("播放请求的回执无法核对。");
+    return reply;
+  } catch (error) {
+    return rethrowPlaybackError(error);
+  }
+}
+
 export async function requestPlayback(
   binding: PlaybackBinding,
   key: string,
   csrf: string,
   signal: AbortSignal,
 ): Promise<PlaybackReceipt> {
-  const reply = await memberInvitationRequest(
-    "/expression-sessions/" + binding.expressionId + "/playbacks",
-    receipt,
-    writeHeaders(key, csrf),
-    signal,
-    {
-      target: "phone",
-      confirmedRevision: binding.confirmedRevision,
-      voiceId: binding.preset.voiceId,
-      voiceVersion: binding.preset.versionId,
-    },
-    { expectedStatus: 202, metaGuard: isGrantWriteMeta },
-  );
-  if (reply.meta.operationId !== key || reply.meta.revision !== 1)
-    throw new Error("播放请求的回执无法核对。");
+  const reply = await reservePlayback(binding, { target: "phone" }, key, csrf, signal, receipt);
+  if (reply.meta.revision !== 1) throw new Error("播放请求的回执无法核对。");
   return reply.data;
 }
 
@@ -191,8 +237,8 @@ export async function reportPlayback(
     writeHeaders(event.eventId, csrf),
     signal,
     event,
-    { expectedStatus: 200, metaGuard: isGrantWriteMeta },
-  );
+    { expectedStatus: 200, metaGuard: isGrantWriteMeta, additionalErrorCodes: voiceErrors },
+  ).catch(rethrowPlaybackError);
   const value = reply.data;
   if (
     reply.meta.operationId !== event.eventId ||
