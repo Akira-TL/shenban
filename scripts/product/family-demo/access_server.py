@@ -1,6 +1,7 @@
 import asyncio
 import fcntl
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -44,6 +45,37 @@ class DeviceAccess(ApiModel):
     receipt_key_hex: SecretStr
     policy_file: Path
     valid_until: AwareDatetime
+
+
+def https_authority(origin: str | None) -> str | None:
+    if origin is None:
+        return None
+    parsed = urlsplit(origin)
+    if (
+        parsed.scheme != "https"
+        or parsed.path not in ("", "/")
+        or "?" in origin
+        or "#" in origin
+        or re.fullmatch(r"(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:]+\])(?::[0-9]+)?", parsed.netloc) is None
+        or parsed.port == 0
+    ):
+        raise ValueError("手机联测须使用完整的 HTTPS 来源地址")
+    authority = parsed.netloc.lower()
+    return authority.rsplit(":", 1)[0] if parsed.port == 443 else authority
+
+
+def accept_access(request: Request, port: int, authority: str | None) -> bool:
+    if authority is None:
+        return local(request, port)
+    if (
+        request.client is None
+        or request.client.host != HOST
+        or request.headers.getlist("host") != [authority]
+        or request.headers.getlist("x-forwarded-proto") != ["https"]
+    ):
+        return False
+    request.scope["scheme"] = "https"
+    return True
 
 
 def require_private_path(path: Path, info: os.stat_result, *, directory: bool = False) -> None:
@@ -109,7 +141,11 @@ def device_environment(path: Path | None) -> dict[str, str]:
 
 
 def app_for(
-    instance: Instance, frontend: Path, device_config: Path | None, scanner_socket: Path | None = None
+    instance: Instance,
+    frontend: Path,
+    device_config: Path | None,
+    scanner_socket: Path | None,
+    authority: str | None,
 ) -> FastAPI:
     from shenban.api.backend import WhisperRecognizer
 
@@ -117,7 +153,12 @@ def app_for(
     temp.mkdir(mode=0o700, exist_ok=True)
     require_private_path(temp, temp.lstat(), directory=True)
     speech = SpeechService(WhisperRecognizer(), temp)
-    settings = replace(instance.settings, guardian_gateway_url=None, guardian_gateway_token=None)
+    settings = replace(
+        instance.settings,
+        guardian_gateway_url=None,
+        guardian_gateway_token=None,
+        secure_cookie=authority is not None or instance.settings.secure_cookie,
+    )
     app = ShenbanFastAPI(
         openapi_url=None,
         max_body_size=MAX_UPLOAD_BYTES,
@@ -144,8 +185,8 @@ def app_for(
     mount_web(app, unavailable_audio, frontend_dist=frontend)
 
     @app.middleware("http")
-    async def local_only(request: Request, call_next: RequestResponseEndpoint) -> Response:
-        if not local(request, instance.manifest.http_port):
+    async def access_boundary(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if not accept_access(request, instance.manifest.http_port, authority):
             return Response(status_code=403)
         if any(
             key.casefold() in {"token", "credential", "identityproofref", "csrftoken"} for key in request.query_params
@@ -159,10 +200,14 @@ def app_for(
 
 
 async def serve(
-    instance: Instance, frontend: Path, device_config: Path | None, scanner_socket: Path | None = None
+    instance: Instance,
+    frontend: Path,
+    device_config: Path | None,
+    scanner_socket: Path | None,
+    authority: str | None,
 ) -> None:
     port = instance.manifest.http_port
-    product = server(app_for(instance, frontend, device_config, scanner_socket), port)
+    product = server(app_for(instance, frontend, device_config, scanner_socket, authority), port)
     endpoint = instance.directory / "control.sock"
     if endpoint.is_socket():
         endpoint.unlink()
@@ -188,7 +233,8 @@ async def serve(
             loop.add_signal_handler(sig, stop)
         try:
             async with control_socket:
-                print(f"合成联测入口 http://{HOST}:{port}/account", flush=True)
+                address = f"https://{authority}" if authority else f"http://{HOST}:{port}"
+                print(f"合成联测入口 {address}/account", flush=True)
                 await product.serve(sockets=[listener])
         finally:
             for sig in (signal.SIGINT, signal.SIGTERM):
@@ -201,8 +247,10 @@ def start_access(
     device_config: Path | None = None,
     *,
     scanner_socket: Path | None = None,
+    https_origin: str | None = None,
 ) -> None:
     scanner_socket = checked_scanner_socket(scanner_socket)
+    authority = https_authority(https_origin)
     lock_path = instance.directory / "run.lock"
     endpoint = instance.directory / "control.sock"
     if lock_path.is_symlink() or endpoint.is_symlink() or (endpoint.exists() and not endpoint.is_socket()):
@@ -233,4 +281,4 @@ def start_access(
                 env={"PATH": os.environ["PATH"], "TMPDIR": str(instance.directory)},
                 check=True,
             )
-            asyncio.run(serve(instance, Path(temp), device_config, scanner_socket))
+            asyncio.run(serve(instance, Path(temp), device_config, scanner_socket, authority))

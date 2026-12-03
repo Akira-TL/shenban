@@ -317,6 +317,7 @@ def main() -> int:
     start.add_argument("--run", required=True)
     start.add_argument("--device-config", type=Path)
     start.add_argument("--scanner-socket", type=Path)
+    start.add_argument("--https-origin")
     args = parser.parse_args()
     try:
         if args.command == "prepare-access":
@@ -335,7 +336,9 @@ def main() -> int:
         elif args.command == "start-access":
             from access_server import start_access
 
-            start_access(instance, args.device_config, scanner_socket=args.scanner_socket)
+            start_access(
+                instance, args.device_config, scanner_socket=args.scanner_socket, https_origin=args.https_origin
+            )
         else:
             if args.include_speaker_consent and args.purpose != "voice_synthesis":
                 raise ValueError("本人同意选项仅适用于个人声线演示用途")

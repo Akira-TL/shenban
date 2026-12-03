@@ -14,6 +14,25 @@ bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase
 
 演示服务接入本机缓存的真实识别后端。识别任务仍须有当前儿童上下文和主动提交的录音。正式端的个人资料、模型发布和真实身份授权继续沿用生产门禁。
 
+### 从手机进入
+
+让同机反向代理用手机信任的证书提供专用 HTTPS 地址，并限制访问范围到联测人员。代理上游仍指向 `http://127.0.0.1:18785`。在该 HTTPS 站点的转发位置设置以下字段，把 `demo.example.net` 换成批准的实际域名。使用其他端口时，`Host` 和启动来源都带同一个端口。
+
+```nginx
+proxy_pass http://127.0.0.1:18785;
+proxy_set_header Host demo.example.net;
+proxy_set_header X-Forwarded-Proto https;
+proxy_buffering off;
+client_max_body_size 2m;
+```
+
+```sh
+bash scripts/product/family-demo/demo.sh start-access --run dec04-showcase \
+  --https-origin https://demo.example.net
+```
+
+手机在该域名的 `/account` 登录。应用核对代理从本机发来的固定站点和 HTTPS 标记，并在此模式中启用安全会话。录音与外设接入可在同一命令里叠加对应参数。当前未部署联测代理，原有本机入口可单独使用。
+
 ### 录音联测接入
 
 录音使用 `dec04-showcase` 的现有隔离库 `outputs/family-demo/dec04-showcase/product.sqlite3`。用实际 ClamAV 守护进程提供的 Unix 套接字绝对路径启动。基础表达和训练录音可签发 `service` 用途许可。
