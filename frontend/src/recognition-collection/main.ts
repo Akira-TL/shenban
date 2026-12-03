@@ -20,9 +20,11 @@ import {
 import type { CollectionSnapshot } from "./api.ts";
 import { readCapture } from "./capture/api.ts";
 import { nextItem } from "./capture/flow.ts";
+import { microphoneIssue, type MicrophoneIssue } from "./capture/microphone.ts";
 import { CapturePanel } from "./capture/panel.ts";
 import type { CollectionMutation, CollectionView } from "./contracts.ts";
 import { profileState, readCollectionProfile } from "./profile.ts";
+import { captureBackLabel, renderCollectionPage } from "./render-page.ts";
 import type { ProfileState } from "./profile.ts";
 import {
   adaptationSelection,
@@ -49,20 +51,23 @@ import {
 } from "./routes.ts";
 import { SampleReview, type SampleRecovery } from "./samples/panel.ts";
 import {
+  bindProfileDetails,
   closeDialog,
   confirmDiscard,
   controls,
-  showDraft,
-  showDraftCard,
-  showFeedback,
-  showPlans,
-  showProfileStatus,
+  showMicrophoneIssue,
   showScreen,
 } from "./view.ts";
 
 interface Binding {
   readonly childId: string;
   readonly request: AbortController;
+}
+
+interface CaptureEntry {
+  readonly push?: boolean;
+  readonly retake?: boolean;
+  readonly checkMicrophone?: boolean;
 }
 
 class CollectionPage {
@@ -85,6 +90,11 @@ class CollectionPage {
 
   constructor() {
     controls.hero.src = heroUrl;
+    bindProfileDetails(
+      () => (this.snapshot ? Boolean(this.snapshot.directory.consentId) : null),
+      () => this.openPlan(),
+      () => this.leave(),
+    );
     controls.back.addEventListener("click", () => this.back());
     controls.later.addEventListener("click", () => {
       if (captureSelection(location.search)?.samples) this.finishCapture(true);
@@ -320,7 +330,7 @@ class CollectionPage {
         const { draft } = snapshot;
         if (draft && sameId(draft.collectionId, target.collectionId)) {
           if (target.samples) await this.enterReview(draft, binding, snapshot);
-          else await this.enterCapture(draft, target.itemId, false, retake);
+          else await this.enterCapture(draft, target.itemId, { retake });
           return;
         }
         this.message = snapshot.directory.consentId
@@ -410,6 +420,17 @@ class CollectionPage {
     });
   }
 
+  private resumeDraft(draft: CollectionView): void {
+    const plan = this.draftPlan;
+    if (!plan || this.snapshot?.draft !== draft) return;
+    if (draft.confirmedItemIds.length >= plan.items.length) this.openSamples(draft);
+    else
+      void this.enterCapture(draft, null, {
+        push: !captureSelection(location.search),
+        checkMicrophone: this.plan,
+      });
+  }
+
   private primaryAction(): void {
     if (this.busy || this.leaving) return;
     if (this.review) {
@@ -431,7 +452,7 @@ class CollectionPage {
         this.selectedPlanId = this.draftPlan?.collectionPlanVersionId ?? null;
         this.render();
       } else {
-        void this.enterCapture(draft, null, !captureSelection(location.search));
+        this.resumeDraft(draft);
       }
       return;
     }
@@ -449,8 +470,7 @@ class CollectionPage {
   private async enterCapture(
     draft: CollectionView,
     itemId: string | null,
-    fromPlan: boolean,
-    retake = false,
+    { push = false, retake = false, checkMicrophone = false }: CaptureEntry = {},
   ): Promise<void> {
     const binding = this.binding;
     const snapshot = this.snapshot;
@@ -461,6 +481,7 @@ class CollectionPage {
     this.message = "正在核对采集计划与录音条件…";
     this.retryRead = false;
     this.render();
+    let issue: MicrophoneIssue | null = null;
     try {
       const context = await readCapture(draft, signal);
       const session = await checkSession(binding.childId, signal, snapshot.session.sessionId);
@@ -494,11 +515,25 @@ class CollectionPage {
               : "这份计划暂无题目。";
         return;
       }
+      const recoverable =
+        !retake && context.samples.some((sample) => sameId(sample.itemId, item.itemId));
+      if (checkMicrophone && !recoverable) {
+        this.message = "正在核对麦克风权限…";
+        this.render();
+        issue = await microphoneIssue(signal);
+        if (!this.current(binding)) return;
+        if (issue) {
+          this.message = "";
+          return;
+        }
+      }
       this.message = "";
       const collectionId = context.collection.collectionId;
-      if (fromPlan) pushCapture(binding.childId, collectionId, item.itemId);
-      const fromSamples = collectionOrigin(binding.childId) === "samples";
-      const backLabel = fromSamples ? "返回样本确认" : "返回采集计划";
+      if (push) pushCapture(binding.childId, collectionId, item.itemId);
+      const origin = collectionOrigin(binding.childId);
+      const fromSamples = origin === "samples";
+      const backLabel = captureBackLabel(origin);
+      this.plan = true;
       this.capture = new CapturePanel(controls.capture, context, session.sessionId, {
         screen: (quality) => {
           showScreen(quality ? "quality" : "capture", true);
@@ -534,6 +569,10 @@ class CollectionPage {
       if (this.current(binding)) {
         this.busy = false;
         this.render();
+        if (issue) {
+          controls.primary.focus({ preventScroll: true });
+          showMicrophoneIssue(issue, () => this.leave());
+        }
       }
     }
   }
@@ -642,6 +681,7 @@ class CollectionPage {
     const signal = binding.request.signal;
     const sessionId = snapshot.session.sessionId;
     let received = false;
+    let created: CollectionView | null = null;
     try {
       const session = await checkSession(binding.childId, signal, sessionId);
       if (!this.current(binding)) return;
@@ -659,6 +699,7 @@ class CollectionPage {
         session: confirmed,
         draft: result.status === "draft" ? result : null,
       });
+      if (operation.action === "create" && result.status === "draft") created = result;
       this.message = operation.action === "create" ? "采集草稿已建立。" : "采集草稿已清除。";
     } catch (error) {
       if (!this.current(binding)) return;
@@ -679,121 +720,36 @@ class CollectionPage {
         this.render();
       }
     }
-  }
-
-  private primaryLabel(): string {
-    if (this.pending) return this.pending.action === "create" ? "重试建立草稿" : "重试清除草稿";
-    if (!this.snapshot) return "";
-    if (!this.plan) return "查看采集计划";
-    const { draft } = this.snapshot;
-    if (draft) {
-      const plan = this.draftPlan;
-      if (!plan || !plan.items.length) return "";
-      if (plan !== this.selectedPlan) return "回到草稿的计划";
-      if (draft.confirmedItemIds.length >= plan.items.length) return "";
-      return draft.confirmedItemIds.length ? "继续采集" : "开始采集";
-    }
-    return this.snapshot.directory.consentId && this.selectedPlan ? "建立采集草稿" : "";
-  }
-
-  private availability(): string {
-    const snapshot = this.snapshot;
-    if (!snapshot) return "";
-    const missing = !snapshot.directory.plans.length;
-    if (!snapshot.directory.consentId) {
-      return missing
-        ? "当前儿童没有有效的识别采集授权，也暂无适用的已审核计划。"
-        : "当前儿童没有有效的识别采集授权。可以查看计划，请由监护人核对授权后再建立草稿。";
-    }
-    if (snapshot.draft && !this.draftPlan) return "这份草稿关联的计划版本当前不可用。";
-    if (missing) return "暂无适用于当前儿童的已审核采集计划。";
-    if (this.plan && snapshot.draft && this.selectedPlan !== this.draftPlan)
-      return "已有一份采集草稿。打开草稿可查看它所用的计划。";
-    return "";
+    if (created && this.current(binding)) this.resumeDraft(created);
   }
 
   private render(focus = false): void {
     if (this.capture) return;
-    const target = captureSelection(location.search);
-    const childId = collectionChild(location.search);
-    showProfileStatus(this.plan ? null : this.profile);
-    controls.later.textContent = "稍后再说";
-    controls.retry.disabled = this.busy || this.pending !== null;
-    if (adaptationSelection(location.search)) {
-      showScreen("adaptation", focus);
-      if (childId && collectionOrigin(childId) === "samples")
-        controls.back.setAttribute("aria-label", "返回样本确认");
-      else if (fromRecognitionProfile(location.search))
-        controls.back.setAttribute("aria-label", "返回语音档案");
-      showFeedback(this.message, this.retryRead);
-      return;
-    }
-    if (target?.samples && childId) {
-      showScreen("samples", focus);
-      if (collectionOrigin(childId) === "capture")
-        controls.back.setAttribute("aria-label", "返回录音质量检查");
-      else if (fromRecognitionProfile(location.search) && !collectionOrigin(childId))
-        controls.back.setAttribute("aria-label", "返回语音档案");
-      showFeedback(this.message, this.retryRead);
-      const label = this.review?.primaryLabel ?? "";
-      controls.primary.textContent = label;
-      controls.primary.hidden = !label;
-      controls.primary.disabled = this.review?.working ?? false;
-      controls.later.disabled = controls.primary.disabled;
-      return;
-    }
-    showScreen(this.plan ? "plan" : "profile", focus);
-    if (isCollectionProfileView(location.search)) {
-      if (this.plan) controls.later.textContent = "返回语音档案";
-      else if (profileFromAdaptation(childId)) {
-        controls.back.setAttribute("aria-label", "返回适配结果");
-        controls.later.textContent = "返回适配结果";
-      } else if (fromRecognitionProfile(location.search)) {
-        controls.back.setAttribute("aria-label", "返回家长语音档案");
-        controls.later.textContent = "返回家长语音档案";
-      }
-    }
-    if (this.plan && target) {
-      const fromSamples = childId && collectionOrigin(childId) === "samples";
-      controls.back.setAttribute("aria-label", fromSamples ? "返回样本确认" : "返回采集计划");
-    }
-    controls.later.disabled = false;
-    const draft = this.snapshot?.draft ?? null;
-    const locked = this.busy || this.pending !== null;
-    showDraftCard(
-      this.plan ? null : draft,
-      this.draftPlan,
-      locked,
-      () => this.openPlan(),
-      () => {
-        if (draft) this.requestDiscard(draft);
-      },
-    );
-    showPlans(
-      this.plan ? (this.snapshot?.directory.plans ?? null) : null,
-      this.plan ? this.selectedPlan : null,
-      draft,
-      locked,
+    renderCollectionPage(
       {
-        view: () => {
-          if (draft) showDraft(draft, this.draftPlan);
-        },
-        discard: () => {
-          if (draft) this.requestDiscard(draft);
-        },
-        openItem: (itemId) => {
-          if (draft) void this.enterCapture(draft, itemId, !captureSelection(location.search));
-        },
-        samples: () => {
-          if (draft) this.openSamples(draft);
-        },
+        snapshot: this.snapshot,
+        profile: this.profile,
+        plan: this.plan,
+        selectedPlan: this.selectedPlan,
+        draftPlan: this.draftPlan,
+        pending: this.pending?.action ?? null,
+        review: this.review,
+        busy: this.busy,
+        message: this.message,
+        retryRead: this.retryRead,
       },
+      {
+        resume: (draft) => this.resumeDraft(draft),
+        discard: (draft) => this.requestDiscard(draft),
+        leave: () => this.leave(),
+        samples: (draft) => this.openSamples(draft),
+        openItem: (draft, itemId) => {
+          void this.enterCapture(draft, itemId, { push: !captureSelection(location.search) });
+        },
+        start: () => this.primaryAction(),
+      },
+      focus,
     );
-    showFeedback(this.message || this.availability(), this.retryRead);
-    const label = this.primaryLabel();
-    controls.primary.textContent = label;
-    controls.primary.hidden = !label;
-    controls.primary.disabled = this.busy;
   }
 }
 

@@ -121,10 +121,13 @@ export function pushPlan(childId: string): void {
   history.pushState({ collectionPlanFor: childId }, "");
 }
 
-export function collectionOrigin(childId: string): "plan" | "capture" | "samples" | null {
+export function collectionOrigin(
+  childId: string,
+): "profile" | "plan" | "capture" | "samples" | null {
   if (!showingPlan(childId)) return null;
   const origin: unknown = history.state.collectionFrom;
-  if (origin === "plan" || origin === "capture" || origin === "samples") return origin;
+  if (origin === "profile" || origin === "plan" || origin === "capture" || origin === "samples")
+    return origin;
   return history.state.captureFromPlan === true ? "plan" : null;
 }
 
@@ -144,7 +147,16 @@ function pushCollectionView(
   reviewRetake = false,
 ): void {
   const current = captureSelection(location.search);
-  const origin = current ? (current.samples ? "samples" : "capture") : "plan";
+  const fromPlan =
+    showingPlan(childId) ||
+    (fromRecognitionProfile(location.search) && !isCollectionProfileView(location.search));
+  const origin = current
+    ? current.samples
+      ? "samples"
+      : "capture"
+    : fromPlan
+      ? "plan"
+      : "profile";
   const distance = distanceToPlan(childId);
   const collectionPlanDistance = current && !distance ? 0 : distance + 1;
   const url = new URL(location.href);

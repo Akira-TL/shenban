@@ -1,5 +1,6 @@
 import { action, el, icon } from "../reading/ui/dom.ts";
 import { sameId } from "../grants/api/primitives.ts";
+import { microphoneSettings, type MicrophoneIssue } from "./capture/microphone.ts";
 import {
   categories,
   type Category,
@@ -8,10 +9,10 @@ import {
 } from "./contracts.ts";
 import type { ProfileState } from "./profile.ts";
 
-const descriptions: ReadonlyMap<string, readonly [string, string]> = new Map([
-  ["recognition", ["识别发音", "经确认的语音样本可以帮助声伴学习你熟悉的发音方式。"]],
-  ["practice", ["练习建议", "经确认的语音样本可为后续的发音练习建议提供参考。"]],
-  ["progress", ["逐步完善", "采集可以分几次完成，已经确认的题目会计入这份草稿。"]],
+const descriptions = new Map([
+  ["recognition", "经确认的语音样本可以帮助声伴适配你的发音方式。"],
+  ["practice", "先听示范，再自然地跟读，录音提交后会检查质量。"],
+  ["progress", "采集可以分几次完成，已经确认的题目会保存在草稿里。"],
 ]);
 
 export const categoryLabels: Readonly<Record<Category, { label: string; glyph: string }>> = {
@@ -139,11 +140,52 @@ dialog.addEventListener("close", () => {
   if (!dialog.open) emptyDialog();
 });
 
-for (const button of profile.querySelectorAll<HTMLButtonElement>("[data-benefit]")) {
-  button.addEventListener("click", () => {
-    const benefit = descriptions.get(button.dataset.benefit ?? "");
-    if (benefit) showDialog(benefit[0], [el("p", benefit[1])], [closeButton()]);
-  });
+export function bindProfileDetails(
+  consent: () => boolean | null,
+  openPlan: () => void,
+  later: () => void,
+): void {
+  for (const button of profile.querySelectorAll<HTMLButtonElement>("[data-benefit]")) {
+    button.addEventListener("click", () => {
+      const benefit = descriptions.get(button.dataset.benefit ?? "");
+      if (!benefit) return;
+      const allowed = consent();
+      const next = action(
+        "开始建档",
+        () => {
+          closeDialog();
+          openPlan();
+        },
+        "primary",
+      );
+      next.disabled = allowed === null;
+      const status =
+        allowed === null
+          ? "暂未核对识别适配授权。"
+          : allowed
+            ? "识别适配授权有效。"
+            : "开始采集前需要监护人同意识别适配。";
+      showDialog(
+        "专属识别档案",
+        [
+          el("p", benefit),
+          el("p", "录音会经过质量检查。你可以分次采集，随时休息。"),
+          el("p", status),
+        ],
+        [
+          action(
+            "稍后",
+            () => {
+              closeDialog();
+              later();
+            },
+            "secondary",
+          ),
+          next,
+        ],
+      );
+    });
+  }
 }
 
 function closeButton(label = "关闭"): HTMLButtonElement {
@@ -155,25 +197,40 @@ function draftProgress(draft: CollectionView, plan: CollectionPlanVersion | null
   return plan ? `已确认 ${count} / ${plan.items.length} 题` : `已确认 ${count} 题`;
 }
 
+function draftDetails(draft: CollectionView, plan: CollectionPlanVersion | null): HTMLElement[] {
+  const progress = el("p", draftProgress(draft, plan));
+  if (!plan) return [progress, el("p", "这份草稿关联的计划版本当前不可用。")];
+  const confirmed = new Set(draft.confirmedItemIds.map((id) => id.toLowerCase()));
+  const next = plan.items.find((item) => !confirmed.has(item.itemId.toLowerCase()));
+  return [
+    el("p", `${plan.title} · 第 ${plan.version} 版`),
+    progress,
+    el("p", next ? `下一项 · ${categoryLabels[next.category].label}` : "计划题目已全部确认。"),
+  ];
+}
+
 export function showDraftCard(
   draft: CollectionView | null,
   plan: CollectionPlanVersion | null,
   locked: boolean,
   open: () => void,
   discard: () => void,
+  later: () => void,
 ): void {
   draftCard.replaceChildren();
   if (!draft) return;
   const card = el("div", undefined, "surface draft-card");
-  card.append(el("h3", "有一份未完成的采集草稿"));
-  card.append(el("p", draftProgress(draft, plan)));
-  if (plan) card.append(el("p", plan.title));
+  const completed = Boolean(plan && draft.confirmedItemIds.length === plan.items.length);
+  card.append(el("h3", completed ? "发现已完成采集的草稿" : "发现未完成草稿"));
+  card.append(...draftDetails(draft, plan));
   const buttons = el("div", undefined, "dialog-actions");
-  const openDraft = action("打开草稿", open, "secondary");
+  const openDraft = action(completed ? "查看已确认样本" : "继续采集", open, "primary");
+  const keepDraft = action("保留草稿，稍后", later, "secondary");
   const clearDraft = action("清除草稿", discard, "danger");
-  openDraft.disabled = clearDraft.disabled = locked;
+  openDraft.disabled = locked || !plan;
+  clearDraft.disabled = locked;
   clearDraft.setAttribute("aria-haspopup", "dialog");
-  buttons.append(openDraft, clearDraft);
+  buttons.append(openDraft, keepDraft, clearDraft);
   card.append(buttons);
   draftCard.append(card);
 }
@@ -200,12 +257,12 @@ export function confirmDiscard(
 
 export function confirmRetake(hasConfirmed: boolean, retake: () => void): void {
   showDialog(
-    "重录本题？",
+    hasConfirmed ? "替换当前录音？" : "重录本题？",
     [
       el(
         "p",
         hasConfirmed
-          ? "你确认新录音后才会替换原录音。原录音仍可试听，也会继续计入进度。"
+          ? "只重录这一题。确认新录音前，可以继续试听已确认的录音。"
           : "录完可以提交检查，再决定是否确认这段录音。",
       ),
     ],
@@ -224,17 +281,7 @@ export function confirmRetake(hasConfirmed: boolean, retake: () => void): void {
 }
 
 export function showDraft(draft: CollectionView, plan: CollectionPlanVersion | null): void {
-  const content = [el("p", draftProgress(draft, plan))];
-  if (plan) {
-    content.unshift(el("p", `${plan.title} · 第 ${plan.version} 版`));
-    const confirmed = new Set(draft.confirmedItemIds.map((id) => id.toLowerCase()));
-    const next = plan.items.find((item) => !confirmed.has(item.itemId.toLowerCase()));
-    if (next) content.push(el("p", `下一类题目为${categoryLabels[next.category].label}。`));
-    else if (plan.items.length) content.push(el("p", "这份计划的题目已全部确认。"));
-  } else {
-    content.push(el("p", "这份草稿关联的计划版本当前不可用。"));
-  }
-  showDialog("采集草稿", content, [closeButton()]);
+  showDialog("采集草稿", draftDetails(draft, plan), [closeButton()]);
 }
 
 function showCategory(
@@ -242,6 +289,7 @@ function showCategory(
   category: Category,
   draft: CollectionView | null,
   openItem: (itemId: string) => void,
+  start: (() => void) | null,
 ): void {
   const label = categoryLabels[category].label;
   const items = plan.items.filter((item) => item.category === category);
@@ -256,10 +304,50 @@ function showCategory(
     }
     list.append(row);
   }
-  const count = items.length ? `共 ${items.length} 题` : "这个计划没有这类题目。";
-  showDialog(label, items.length ? [el("p", count), list] : [el("p", count)], [
-    closeButton("返回计划"),
-  ]);
+  const done = items.filter((item) => confirmed.has(item.itemId.toLowerCase())).length;
+  const content = [el("p", `${label} · ${items.length} 题 · 已确认 ${done} 题`)];
+  if (items.length) content.push(el("p", "可以随时暂停，已确认的样本会保存。"));
+  const buttons = [closeButton("返回计划")];
+  if (start && items.length)
+    buttons.push(
+      action(
+        draft ? "继续采集" : "从第一题开始",
+        () => {
+          closeDialog();
+          start();
+        },
+        "primary",
+      ),
+    );
+  showDialog("采集任务详情", items.length ? [...content, list] : content, buttons);
+}
+
+export function showMicrophoneIssue(issue: MicrophoneIssue, later: () => void): void {
+  const back = closeButton("返回计划");
+  const postpone = action(
+    "稍后采集",
+    () => {
+      closeDialog();
+      later();
+    },
+    "secondary",
+  );
+  if (issue === "denied") {
+    const guide = action(
+      "查看设置指引",
+      () => {
+        showDialog("麦克风设置指引", [el("p", microphoneSettings)], [postpone, back]);
+      },
+      "primary",
+    );
+    showDialog("未开启麦克风", [el("p", "允许使用麦克风后可以继续采集。")], [postpone, guide]);
+    return;
+  }
+  const message =
+    issue === "missing"
+      ? "当前设备没有可用的麦克风，请连接后再继续。"
+      : "当前无法打开麦克风，请检查设备与浏览器的录音设置。";
+  showDialog("麦克风暂不可用", [el("p", message)], [postpone, back]);
 }
 
 function language(locale: string): string {
@@ -308,6 +396,7 @@ interface DraftActions {
   readonly discard: () => void;
   readonly openItem: (itemId: string) => void;
   readonly samples: () => void;
+  readonly start: (() => void) | null;
 }
 
 export function showPlans(
@@ -343,7 +432,7 @@ export function showPlans(
     const { label, glyph } = categoryLabels[category];
     const count = plan.items.filter((item) => item.category === category).length;
     const button = entry(label, `${count} 题`, glyph, () =>
-      showCategory(plan, category, saved, actions.openItem),
+      showCategory(plan, category, saved, actions.openItem, actions.start),
     );
     button.disabled = locked;
     list.append(button);

@@ -101,7 +101,13 @@ function sampleState(sample: SampleView): Presentation {
     };
   }
   if (sample.status === "rejected")
-    return { title: "这段录音需要重录", tone: "attention", sample, retake: true };
+    return {
+      title: "录音质量未通过",
+      tone: "attention",
+      message: "重录本题后可以再提交检查。",
+      sample,
+      retake: true,
+    };
   return {
     title: "质量检查未能完成",
     tone: "attention",
@@ -173,6 +179,7 @@ export class QualityView {
   private readonly prior = action("", () => this.play(true), "capture-outline quality-prior");
   private readonly primary = action("", () => this.run(), "primary");
   private readonly retake: HTMLButtonElement;
+  private readonly later: HTMLButtonElement;
   private display: Presentation | null = null;
   private report: QualityReport | null = null;
   private tone: Presentation["tone"] | null = null;
@@ -183,7 +190,7 @@ export class QualityView {
     private readonly flow: CaptureFlow,
     private readonly audio: CaptureAudio,
     leave: () => void,
-    backLabel: string,
+    private readonly backLabel: string,
     rerecord: () => void,
     private readonly confirm: () => void,
   ) {
@@ -194,8 +201,10 @@ export class QualityView {
     this.preview.append(icon("play"), this.previewLabel);
     this.prior.append(icon("play"), this.priorLabel);
     this.retake = action("重录本题", rerecord, "capture-outline");
+    this.retake.setAttribute("aria-haspopup", "dialog");
+    this.later = action(backLabel, leave, "later");
     const actions = el("div", undefined, "quality-actions");
-    actions.append(this.primary, this.retake, action(backLabel, leave, "later"));
+    actions.append(this.primary, this.retake, this.later);
     this.element.append(
       this.mark,
       this.headline,
@@ -310,5 +319,6 @@ export class QualityView {
     this.primary.textContent = this.display.label ?? "";
     this.primary.hidden = !this.display.action;
     this.retake.hidden = !display.retake;
+    this.later.textContent = display.sample?.status === "rejected" ? "稍后继续" : this.backLabel;
   }
 }

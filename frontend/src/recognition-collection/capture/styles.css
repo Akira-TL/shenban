@@ -196,6 +196,17 @@
   font-size: 1.35rem;
 }
 
+.follow-recovery {
+  width: 100%;
+  padding: 0.8rem 1rem;
+  text-align: left;
+}
+
+.follow-recovery p {
+  margin-block-start: 0.25rem;
+  color: var(--muted);
+}
+
 .follow-later {
   align-self: center;
   margin-top: auto;

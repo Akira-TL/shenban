@@ -2,8 +2,10 @@ import { action, el, icon } from "../../reading/ui/dom.ts";
 import type { RecordingPhase } from "../../recording-upload/contracts.ts";
 import { RecordingHold } from "../../recording-upload/hold.ts";
 import { categoryLabels } from "../view.ts";
+import { sampleMediaPath } from "./api.ts";
 import type { CaptureAudio } from "./audio.ts";
 import type { CaptureFlow } from "./flow.ts";
+import { microphoneSettings } from "./microphone.ts";
 
 function canStart(phase: RecordingPhase): boolean {
   return (
@@ -49,6 +51,7 @@ export class FollowView {
   private readonly micLabel = el("p", undefined, "follow-mic-label");
   private readonly hint = el("p", undefined, "follow-hint");
   private readonly feedback = el("p", undefined, "capture-feedback");
+  private readonly recovery = el("div", undefined, "follow-recovery surface");
   private readonly cancel = action("取消录音", () => this.cancelRecording(), "capture-outline");
   private readonly review = el("div", undefined, "follow-review");
   private readonly listenReview = action(
@@ -57,6 +60,11 @@ export class FollowView {
     "capture-outline",
   );
   private readonly submitReview = action("提交并检查", () => this.submitRecording(), "primary");
+  private readonly listenPrior = action(
+    "试听已确认录音",
+    () => this.previewPrior(),
+    "capture-outline",
+  );
   private readonly retry = action("重新核对录音条件", () => this.flow.retry(), "capture-outline");
   private readonly settings = el("details", undefined, "capture-details follow-settings");
   private readonly hold = new RecordingHold();
@@ -72,7 +80,6 @@ export class FollowView {
     private readonly audio: CaptureAudio,
     leave: () => void,
     events: AbortSignal,
-    private readonly parentSupplement = false,
   ) {
     const progress = el("div", undefined, "follow-progress");
     const progressLabel = el("div", undefined, "follow-progress-label");
@@ -89,15 +96,12 @@ export class FollowView {
     this.micArea.append(this.mic, this.micLabel, this.hint);
     this.feedback.setAttribute("role", "status");
     this.review.append(el("h3", "要检查这段录音吗？"));
-    if (this.parentSupplement) this.review.append(this.listenReview);
-    this.review.append(this.submitReview);
+    this.review.append(this.listenReview, this.submitReview);
+    this.recovery.append(el("h3", "再录一次吧"), el("p", "靠近麦克风一点，在安静的地方自然地说。"));
     this.settings.append(
       el("summary", "查看设置指引"),
-      el(
-        "p",
-        "在浏览器地址栏打开本站权限，允许使用麦克风。如果设备也限制了权限，请到系统设置允许浏览器使用麦克风。",
-      ),
-      el("p", "允许后可回来点按录音，也可以选择稍后再说。"),
+      el("p", microphoneSettings),
+      el("p", "允许后可回来点按录音，也可以选择稍后继续。"),
     );
     const controls = el("div", undefined, "follow-controls");
     controls.append(
@@ -106,11 +110,13 @@ export class FollowView {
       this.micArea,
       this.review,
       this.feedback,
+      this.recovery,
+      this.listenPrior,
       this.cancel,
       this.retry,
       this.settings,
     );
-    this.element.append(progress, card, controls, action("稍后再说", leave, "later follow-later"));
+    this.element.append(progress, card, controls, action("稍后继续", leave, "later follow-later"));
     this.bind(events);
   }
 
@@ -234,6 +240,13 @@ export class FollowView {
     this.audio.toggle(this.localReview.path, "本段录音", "pause");
   }
 
+  private previewPrior(): void {
+    const sample = this.flow.previous;
+    if (sample && !this.listenPrior.disabled && !this.hold.active) {
+      this.audio.toggle(sampleMediaPath(sample), "已确认录音", "pause");
+    }
+  }
+
   private submitRecording(): void {
     this.releaseReview();
     this.flow.submit();
@@ -281,6 +294,7 @@ export class FollowView {
       this.hold.active,
       this.hold.sliding,
       this.audio.active,
+      this.audio.paused,
       this.audio.message,
       recording.message,
     ].join("\n");
@@ -297,6 +311,9 @@ export class FollowView {
     const isOpen = phase === "starting" || phase === "recording";
     const review = phase === "review";
     const denied = phase === "interrupted" && recording.message.includes("麦克风权限");
+    const missingAudio =
+      phase === "interrupted" &&
+      /没有录到|没有收到音频帧|没有返回音频帧|没有可提交的录音/u.test(recording.message);
     this.demo.disabled = this.hold.active || !(canStart(phase) || review);
     this.demoLabel.textContent = this.audio.active === this.demoPath ? "停止示范" : "听示范";
     this.demo.setAttribute("aria-pressed", String(this.audio.active === this.demoPath));
@@ -322,10 +339,17 @@ export class FollowView {
             : "";
     this.review.hidden = !review;
     this.submitReview.disabled = !recording.fitsUpload;
-    this.listenReview.textContent =
-      this.audio.active === this.localReview?.path && !this.audio.paused
-        ? "暂停试听"
-        : "试听本段录音";
+    const previewing = this.audio.active === this.localReview?.path && !this.audio.paused;
+    this.listenReview.textContent = previewing ? "暂停试听" : "试听本段录音";
+    this.listenReview.setAttribute("aria-pressed", String(previewing));
+    this.recovery.hidden = !missingAudio;
+    const priorPlaying = Boolean(
+      previous && this.audio.active === sampleMediaPath(previous) && !this.audio.paused,
+    );
+    this.listenPrior.hidden = !previous || !(canStart(phase) || review);
+    this.listenPrior.disabled = isOpen || this.hold.active;
+    this.listenPrior.textContent = priorPlaying ? "暂停已确认录音" : "试听已确认录音";
+    this.listenPrior.setAttribute("aria-pressed", String(priorPlaying));
     this.cancel.hidden = !isOpen && !review && phase !== "encoding";
     this.cancel.textContent = review ? "丢弃这段录音" : "取消录音";
     this.retry.hidden = phase !== "unavailable";

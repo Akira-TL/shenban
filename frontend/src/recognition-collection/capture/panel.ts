@@ -49,13 +49,7 @@ export class CapturePanel {
       () => this.render(),
       () => void this.flow.verifyAccess(),
     );
-    this.follow = new FollowView(
-      this.flow,
-      this.audio,
-      options.leave,
-      this.events.signal,
-      options.parentSupplement,
-    );
+    this.follow = new FollowView(this.flow, this.audio, options.leave, this.events.signal);
     this.quality = new QualityView(
       this.flow,
       this.audio,
