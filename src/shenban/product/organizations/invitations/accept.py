@@ -12,6 +12,7 @@ from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession, IdentityView, Role
 from shenban.product.invitations.keys import InvitationKeys
+from shenban.product.organizations.invitations.acceptance_reads import stored_acceptance
 from shenban.product.organizations.invitations.evidence import consume_evidence, query_for, verify_evidence
 from shenban.product.organizations.invitations.inviter import assignment, inviter_state, ready
 from shenban.product.organizations.invitations.models import (
@@ -61,25 +62,30 @@ class MemberInvitationAcceptor:
         now: datetime,
     ) -> InvitationAccepted | None:
         row = connection.execute(
-            "SELECT request_digest, result_json, resource_id FROM product_member_invitation_operations "
+            "SELECT request_digest, operation_id, resource_id FROM product_member_invitation_operations "
             "WHERE actor_id = ? AND org_id = ? AND kind = 'accept' AND key_digest = ?",
             (identity.user_id, record.view.target_id, key_digest),
         ).fetchone()
         if row is not None:
             if row[0] != request_digest or row[2] != record.view.invitation_id:
                 raise ProductError(409, "IDEMPOTENCY_MISMATCH", "原提交标识已用于不同的接受内容")
-            return InvitationAccepted.model_validate_json(row[1])
+            return stored_acceptance(
+                connection, identity, record.view.invitation_id, str(row[1]), self.settings.allow_synthetic_data
+            )
         if record.view.status == "accepted":
             if record.view.accepted_by != identity.user_id:
                 raise ProductError(403, "GRANT_DENIED", "当前邀请不能由此账号重复接受")
             row = connection.execute(
-                "SELECT result_json FROM product_member_invitation_operations "
-                "WHERE actor_id = ? AND org_id = ? AND resource_id = ? AND kind = 'accept' ORDER BY created_at LIMIT 1",
+                "SELECT operation_id FROM product_member_invitation_operations "
+                "WHERE actor_id = ? AND org_id = ? AND resource_id = ? AND kind = 'accept' "
+                "ORDER BY created_at,operation_id LIMIT 1",
                 (identity.user_id, record.view.target_id, record.view.invitation_id),
             ).fetchone()
             if row is None:
                 raise ProductError(409, "STATE_TRANSITION_INVALID", "接受回执需要核对，请联系管理员")
-            original = InvitationAccepted.model_validate_json(row[0])
+            original = stored_acceptance(
+                connection, identity, record.view.invitation_id, str(row[0]), self.settings.allow_synthetic_data
+            )
             repeated = original.model_copy(update={"operation_id": operation_id(key)})
             try:
                 connection.execute(

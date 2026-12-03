@@ -84,24 +84,36 @@ class MemberInvitationAcceptanceReads:
             connection.execute("BEGIN")
             now = self.clock()
             identity = self.identities.current_identity(connection, session, now)
-            cursor = connection.cursor()
-            cursor.row_factory = sqlite3.Row
-            row = cursor.execute(
-                "SELECT op.result_json, e.evidence_json, e.proof_digest, "
-                "e.accepted_at AS evidence_accepted_at, i.accepted_at AS invitation_accepted_at "
-                "FROM product_member_invitation_operations op "
-                "JOIN product_member_invitations i ON i.invitation_id = op.resource_id AND i.org_id = op.org_id "
-                "JOIN product_organizations o ON o.org_id = i.org_id AND o.data_origin = i.data_origin "
-                "JOIN product_memberships m ON m.membership_id = i.membership_id AND m.org_id = i.org_id "
-                "AND m.user_id = i.accepted_by AND m.activation_kind = 'accepted_invitation' "
-                "AND m.activation_ref = i.invitation_id "
-                "JOIN product_invitation_acceptance_evidence e ON e.invitation_id = i.invitation_id "
-                "AND e.user_id = i.accepted_by "
-                "WHERE op.actor_id = ? AND op.kind = 'accept' AND op.operation_id = ? AND op.resource_id = ? "
-                "AND i.status = 'accepted' AND i.accepted_by = ? AND (? OR i.data_origin = 'real')",
-                (identity.user_id, operation_id, invitation_id, identity.user_id, self.settings.allow_synthetic_data),
-            ).fetchone()
-            if row is None:
-                raise unavailable()
-            record = read_invitation(connection, invitation_id)
-            return validate_receipt(row, identity, record, operation_id)
+            return stored_acceptance(
+                connection, identity, invitation_id, operation_id, self.settings.allow_synthetic_data
+            )
+
+
+def stored_acceptance(
+    connection: sqlite3.Connection,
+    identity: IdentityView,
+    invitation_id: str,
+    operation_id: str,
+    allow_synthetic: bool,
+) -> InvitationAccepted:
+    cursor = connection.cursor()
+    cursor.row_factory = sqlite3.Row
+    row = cursor.execute(
+        "SELECT op.result_json, e.evidence_json, e.proof_digest, "
+        "e.accepted_at AS evidence_accepted_at, i.accepted_at AS invitation_accepted_at "
+        "FROM product_member_invitation_operations op "
+        "JOIN product_member_invitations i ON i.invitation_id = op.resource_id AND i.org_id = op.org_id "
+        "JOIN product_organizations o ON o.org_id = i.org_id AND o.data_origin = i.data_origin "
+        "JOIN product_memberships m ON m.membership_id = i.membership_id AND m.org_id = i.org_id "
+        "AND m.user_id = i.accepted_by AND m.activation_kind = 'accepted_invitation' "
+        "AND m.activation_ref = i.invitation_id "
+        "JOIN product_invitation_acceptance_evidence e ON e.invitation_id = i.invitation_id "
+        "AND e.user_id = i.accepted_by "
+        "WHERE op.actor_id = ? AND op.kind = 'accept' AND op.operation_id = ? AND op.resource_id = ? "
+        "AND i.status = 'accepted' AND i.accepted_by = ? AND (? OR i.data_origin = 'real')",
+        (identity.user_id, operation_id, invitation_id, identity.user_id, allow_synthetic),
+    ).fetchone()
+    if row is None:
+        raise unavailable()
+    record = read_invitation(connection, invitation_id)
+    return validate_receipt(row, identity, record, operation_id)
