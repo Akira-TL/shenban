@@ -48,3 +48,15 @@ FAMILY_OBSERVATIONS = ChildRecords(
     "product_family_observations", "observation_id", "product_family_observation_operations"
 )
 ASSESSMENTS = ChildRecords("product_assessments", "assessment_id", "product_assessment_operations")
+REPORTS = ChildRecords("product_report_versions", "report_version_id", "product_report_operations")
+
+
+def reports_remain(connection: sqlite3.Connection, child_id: str) -> bool:
+    if REPORTS.remains(connection, child_id):
+        return True
+    if not _has_table(connection, "product_outbox"):
+        return False
+    event = connection.execute(
+        "SELECT 1 FROM main.product_outbox WHERE child_id=? AND event_type='report.signed' LIMIT 1", (child_id,)
+    ).fetchone()
+    return event is not None

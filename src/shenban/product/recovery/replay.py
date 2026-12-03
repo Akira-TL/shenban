@@ -7,7 +7,7 @@ from shenban.product.adaptation.process import storage_root as adaptation_root
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.deletion_requests import repository
 from shenban.product.deletion_requests.adaptations import run_folders
-from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS
+from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, reports_remain
 from shenban.product.deletion_requests.worker import erase_step
 from shenban.product.recording_uploads.schema import REPLAYED_DELETIONS
 from shenban.product.recordings.files import storage_root as recording_root
@@ -70,6 +70,8 @@ def require_removed(settings: ProductSettings, event: AcceptedErasure) -> None:
                 raise RecoveryError("恢复副本仍包含已删除儿童的家庭观察或提交回执")
             if ASSESSMENTS.remains(connection, child):
                 raise RecoveryError("恢复副本仍包含已删除儿童的评估任务或提交回执")
+            if reports_remain(connection, child):
+                raise RecoveryError("恢复副本仍包含已删除儿童的报告版本、提交回执或签发事件")
 
 
 def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:

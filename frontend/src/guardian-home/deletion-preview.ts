@@ -30,6 +30,7 @@ export const inventoryLabels = {
   reading_drafts: "绘本工具草稿",
   family_observations: "家庭观察",
   assessment_tasks: "专业评估任务",
+  assessment_report_versions: "评估报告版本",
   training_plan_versions: "训练计划版本",
   recording_entries: "登记的录音",
   recording_uploads: "未完成的录音上传",

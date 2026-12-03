@@ -7,7 +7,7 @@ from datetime import datetime
 from uuid import UUID
 
 from shenban.product.database import ProductSettings
-from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS
+from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, REPORTS, reports_remain
 from shenban.product.deletion_requests.inventory import TARGETS, target_parameters
 from shenban.product.deletion_requests.models import ChildDisposition, PreviewRequest
 from shenban.product.errors import ProductError
@@ -216,6 +216,7 @@ def erase(connection: sqlite3.Connection, child: str, job_id: str, now: datetime
         erase_child_training(connection, child)
         erase_child_plans(connection, child)
         FAMILY_OBSERVATIONS.erase(connection, child)
+        REPORTS.erase(connection, child)
         ASSESSMENTS.erase(connection, child)
         for table in (
             "product_child_sessions",
@@ -232,6 +233,8 @@ def erase(connection: sqlite3.Connection, child: str, job_id: str, now: datetime
             "product_outbox",
         ):
             connection.execute(f"DELETE FROM {table} WHERE child_id=?", (child,))
+        if reports_remain(connection, child):
+            raise sqlite3.IntegrityError("整档处置后仍有报告版本、提交回执或签发事件")
         erase_recording_rows(connection, child)
         erase_family_rows(connection, child)
         erase_consent_rows(connection, child, job_id)
