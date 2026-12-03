@@ -42,7 +42,7 @@ function summary(job: AdaptationJob, enabled: boolean): readonly [string, string
     case "succeeded":
       if (enabled) return ["专属识别档案已就绪", "你可以在表达中使用它。"];
       return job.resultRef
-        ? ["候选档案已核验", ""]
+        ? ["候选档案已核验", "当前尚未核对到该任务对应的已启用档案。"]
         : ["适配任务已完成", "候选档案回执暂不可读取。"];
     case "failed": {
       const code = job.errorCode;
@@ -109,6 +109,7 @@ interface JobState {
   readonly enabled: boolean;
   readonly loading: boolean;
   readonly writing: boolean;
+  readonly checkingExperience: boolean;
   readonly readMessage: string;
   readonly operationMessage: string;
   readonly pending: JobAction | null;
@@ -174,7 +175,7 @@ export class JobView {
   }
 
   render(state: JobState): void {
-    const { job, enabled, loading, writing, readMessage, pending } = state;
+    const { job, enabled, loading, writing, checkingExperience, readMessage, pending } = state;
     const [title, description] = job
       ? summary(job, enabled)
       : readMessage
@@ -184,7 +185,11 @@ export class JobView {
     updateText(this.description, description);
     const ready = job?.status === "succeeded" && enabled;
     const experience = ready && this.leaveLabel === "返回表达首页";
-    updateText(this.leave, experience ? "体验实时表达" : this.leaveLabel);
+    updateText(
+      this.leave,
+      checkingExperience ? "正在核对档案…" : experience ? "体验实时表达" : this.leaveLabel,
+    );
+    this.leave.disabled = checkingExperience;
     this.profile.hidden = !ready;
     if (ready) this.profile.href = this.profileLink.href;
     else this.profile.removeAttribute("href");

@@ -35,6 +35,7 @@ export class AdaptationPanel {
   private job: AdaptationJob | null = null;
   private enabled = false;
   private writing = false;
+  private checkingExperience = false;
   private readMessage = "";
   private operationMessage = "";
 
@@ -49,7 +50,7 @@ export class AdaptationPanel {
       "retry",
     ]);
     this.view = new JobView(
-      options.leave,
+      () => void this.leave(),
       options.leaveLabel,
       () => this.confirm(),
       () => void this.refresh(),
@@ -112,11 +113,11 @@ export class AdaptationPanel {
     }
   }
 
-  async refresh(): Promise<void> {
-    if (!this.current() || this.reading || this.writing) return;
+  async refresh(): Promise<boolean> {
+    if (!this.current() || this.reading || this.writing) return false;
     if (!navigator.onLine) {
       this.offline();
-      return;
+      return false;
     }
     window.clearTimeout(this.timer);
     const request = new AbortController();
@@ -127,9 +128,11 @@ export class AdaptationPanel {
       const job = await readAdaptationJob(this.target, request.signal);
       const enabled = await readActivation(job, request.signal);
       await checkSession(this.target.childId, request.signal, this.sessionId);
-      if (current()) this.adopt(job, enabled);
+      if (!current()) return false;
+      this.adopt(job, enabled);
+      return enabled;
     } catch (error) {
-      if (!current()) return;
+      if (!current()) return false;
       if (accessLost(error)) this.options.invalid(error);
       else {
         this.job = null;
@@ -137,12 +140,36 @@ export class AdaptationPanel {
         this.readMessage = "暂未核对到当前任务状态，请重新读取。";
         closeDialog();
       }
+      return false;
     } finally {
       if (current()) {
         this.reading = null;
         this.render();
         this.timer = window.setTimeout(() => void this.refresh(), 4_000);
       }
+    }
+  }
+
+  private async leave(): Promise<void> {
+    if (!this.current() || this.checkingExperience) return;
+    if (
+      this.options.leaveLabel !== "返回表达首页" ||
+      this.job?.status !== "succeeded" ||
+      !this.enabled
+    ) {
+      this.options.leave();
+      return;
+    }
+    this.checkingExperience = true;
+    this.enabled = false;
+    this.stopRead();
+    try {
+      const ready = await this.refresh();
+      if (!this.current()) return;
+      if (ready && this.enabled && navigator.onLine) this.options.leave();
+    } finally {
+      this.checkingExperience = false;
+      if (this.current()) this.render();
     }
   }
 
@@ -241,6 +268,7 @@ export class AdaptationPanel {
       enabled: this.enabled,
       loading: !!this.reading,
       writing: this.writing,
+      checkingExperience: this.checkingExperience,
       readMessage: this.readMessage,
       operationMessage: this.operationMessage,
       pending: this.recovery.pending?.kind ?? null,
