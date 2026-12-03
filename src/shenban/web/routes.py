@@ -8,7 +8,13 @@ from fastapi.staticfiles import StaticFiles
 from shenban.api.page import render_page
 
 
-def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist: Path | None = None) -> None:
+def mount_web(
+    app: FastAPI,
+    example_audio: Callable[[], bytes],
+    *,
+    frontend_dist: Path | None = None,
+    include_research: bool = False,
+) -> None:
     directory = (
         frontend_dist if frontend_dist is not None else Path(__file__).resolve().parents[3] / "frontend" / "dist"
     )
@@ -23,7 +29,9 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
     def frontend() -> Response:
         if index.is_file():
             return FileResponse(index, media_type="text/html")
-        return HTMLResponse(render_page())
+        if include_research:
+            return HTMLResponse(render_page())
+        raise HTTPException(status_code=503, detail="产品表达页面尚未构建")
 
     @app.get("/account", response_class=HTMLResponse, include_in_schema=False)
     def account() -> Response:
@@ -246,10 +254,6 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             raise HTTPException(status_code=503, detail="引导页面尚未构建，请先运行前端构建")
         return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
 
-    @app.get("/research", response_class=HTMLResponse, include_in_schema=False)
-    def research() -> str:
-        return render_page()
-
     @app.get("/children", response_class=HTMLResponse, include_in_schema=False)
     def children() -> Response:
         document = directory / "children.html"
@@ -301,10 +305,16 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             raise HTTPException(status_code=503, detail="绘本页面尚未构建，请先运行前端构建")
         return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
 
-    @app.get("/demo/example.wav", include_in_schema=False)
-    def sample() -> Response:
-        try:
-            payload = example_audio()
-        except (OSError, ValueError, StopIteration):
-            raise HTTPException(status_code=503, detail="本机研究示例不可用，可以上传自己的录音试用。") from None
-        return Response(payload, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+    if include_research:
+
+        @app.get("/research", response_class=HTMLResponse, include_in_schema=False)
+        def research() -> str:
+            return render_page()
+
+        @app.get("/demo/example.wav", include_in_schema=False)
+        def sample() -> Response:
+            try:
+                payload = example_audio()
+            except (OSError, ValueError, StopIteration):
+                raise HTTPException(status_code=503, detail="本机研究示例不可用，可以上传自己的录音试用。") from None
+            return Response(payload, media_type="audio/wav", headers={"Cache-Control": "no-store"})

@@ -83,6 +83,7 @@ def serve(config: Configuration, ready: Callable[[], None]) -> None:
                 raise OperationsError("资料库与权威删除清单尚未同步")
             app = create_app(
                 SpeechService(WhisperRecognizer(), Path(work)),
+                mode="product",
                 frontend_dist=frontend,
                 product_settings=product,
             )
