@@ -5,7 +5,7 @@ import { readReportDraft } from "../professional-reports/api.ts";
 import { reportActions } from "../professional-reports/contracts.ts";
 import type { ReportAction, ReportVersion } from "../professional-reports/contracts.ts";
 import { ReportExportDialog } from "../professional-reports/export/dialog.ts";
-import type { ReportCommand } from "../professional-reports/writes.ts";
+import { sameRevision, type ReportCommand } from "../professional-reports/writes.ts";
 import { ReportConfirmation } from "./confirmation.ts";
 import { canExportReport, verifyReportExportScope, verifyReportScope } from "./scope.ts";
 import type { ReportContext } from "./scope.ts";
@@ -264,13 +264,42 @@ export class ReportDetail {
     } catch (error) {
       if (context.signal.aborted) return;
       if (!retryable(error)) this.pending = null;
-      this.fail(context, error);
+      if (
+        error instanceof PlanError &&
+        error.status === 403 &&
+        (pending.action === "approve" || pending.action === "return" || pending.action === "sign")
+      )
+        await this.recheckAfterDenial(context, error);
+      else this.fail(context, error);
     } finally {
       if (!context.signal.aborted) {
         this.busy = false;
         this.renderActions();
         if (this.pending) repeat.focus();
       }
+    }
+  }
+
+  private async recheckAfterDenial(context: ReportContext, error: PlanError): Promise<void> {
+    const report = this.report;
+    if (!report) return this.fail(context, error);
+    article.hidden = true;
+    try {
+      const current = await readReportDraft(context.scope, report.reportId, context.signal);
+      await verifyReportScope(context);
+      if (context.signal.aborted) return;
+      if (!sameRevision(current, report)) {
+        article.hidden = false;
+        this.confirmation.clear();
+        this.fail(context, new PlanError("报告修订已有变化。", 409, "REVISION_CONFLICT"));
+        return;
+      }
+      this.show(context, current);
+      feedback.textContent = statusText(error);
+      title.focus();
+    } catch (verificationError) {
+      if (!context.signal.aborted && !this.rejectAccess(verificationError))
+        this.fail(context, error);
     }
   }
 
