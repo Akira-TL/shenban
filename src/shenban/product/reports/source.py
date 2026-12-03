@@ -13,7 +13,7 @@ from shenban.product.reports.models import ReportMetric, ReportPeriod, ReportSco
 
 SOURCE = """
 SELECT d.report_draft_id,d.created_at,c.data_origin,a.report_id,a.assessment_id,a.child_id,a.org_id,a.scale_version_id,
-       a.scale_snapshot_json,a.type,e.evidence_json,f.timezone
+       a.scale_snapshot_json,a.assessment_type,e.evidence_json,f.timezone
 FROM product_assessment_report_drafts d
 JOIN product_assessments a ON a.assessment_id=d.assessment_id AND a.status='completed'
 JOIN product_assessment_completions e ON e.assessment_id=a.assessment_id
@@ -96,7 +96,7 @@ def load(row: sqlite3.Row) -> ReportSource:
         identifiers != (row["assessment_id"], row["child_id"], row["org_id"], row["scale_version_id"])
         or row["report_id"] != row["report_draft_id"]
         or completed.scale_version_id != scale.scale_version_id
-        or scale.type != row["type"]
+        or scale.type != row["assessment_type"]
     ):
         raise sqlite3.IntegrityError("报告来源与评估完成凭据不一致")
     return ReportSource(
