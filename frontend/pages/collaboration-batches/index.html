@@ -53,9 +53,7 @@
           <section class="plan-card" aria-labelledby="batches-template-title">
             <header class="plan-card-heading">
               <h2 id="batches-template-title">任务安排与分发模板</h2>
-              <a id="batches-editor" class="plan-button batch-link" href="/therapist/plans" hidden
-                >编辑计划草稿</a
-              >
+              <button id="batches-derive" class="plan-button" type="button" hidden></button>
             </header>
             <div class="batch-fields">
               <label
@@ -69,6 +67,69 @@
             </div>
             <p id="batches-template-message" class="plan-notice" role="status"></p>
             <div id="batches-template"></div>
+            <form id="plan-form" class="batch-draft" hidden>
+              <div class="batch-fields">
+                <section class="plan-card" aria-labelledby="batches-goal-heading">
+                  <header class="plan-card-heading">
+                    <h3 id="batches-goal-heading">训练目标</h3>
+                    <span id="plan-state" class="plan-tag"></span>
+                  </header>
+                  <label for="plan-goal">阶段目标</label>
+                  <textarea id="plan-goal" rows="3" required></textarea>
+                  <div class="plan-dates">
+                    <label>开始日期 <input id="plan-start" type="date" required /></label>
+                    <label>结束日期 <input id="plan-end" type="date" required /></label>
+                  </div>
+                  <p id="plan-zone" class="plan-caption"></p>
+                </section>
+                <section class="plan-card" aria-labelledby="batches-draft-tasks">
+                  <header class="plan-card-heading">
+                    <h3 id="batches-draft-tasks">每周训练任务</h3>
+                    <span id="plan-count" class="plan-tag"></span>
+                  </header>
+                  <ul id="plan-tasks" class="plan-tasks"></ul>
+                  <p id="plan-task-empty" class="plan-empty"></p>
+                  <button id="plan-add" class="plan-add" type="button" aria-haspopup="dialog">
+                    添加训练任务
+                  </button>
+                </section>
+              </div>
+              <div class="plan-actions">
+                <span class="plan-load">每周预计 <strong id="plan-minutes"></strong> 分钟</span>
+                <button id="plan-preview" class="plan-button" type="button" aria-haspopup="dialog">
+                  查看每周安排
+                </button>
+                <button id="plan-discard" class="plan-button" type="button">取消修改</button>
+                <button id="plan-save" class="plan-button plan-primary" type="submit">
+                  保存草稿
+                </button>
+              </div>
+            </form>
+            <div class="batch-actions">
+              <button id="batches-template-retry" class="plan-button" type="button" hidden>
+                重试原保存
+              </button>
+              <button id="batches-template-latest" class="plan-button" type="button" hidden>
+                核对服务器草稿
+              </button>
+            </div>
+            <section
+              id="batches-template-review"
+              class="plan-card batch-draft-review"
+              aria-labelledby="batches-template-review-title"
+              hidden
+            >
+              <h3 id="batches-template-review-title" tabindex="-1">服务器当前草稿</h3>
+              <div id="batches-template-latest-content"></div>
+              <div class="batch-actions">
+                <button id="batches-template-adopt" type="button" class="plan-button">
+                  采用服务器版本
+                </button>
+                <button id="batches-template-keep" type="button" class="plan-button">
+                  保留本地修改并重新保存
+                </button>
+              </div>
+            </section>
           </section>
           <div class="batch-grid">
             <section class="plan-card" aria-labelledby="batches-target-heading">
@@ -93,6 +154,9 @@
                   预览并批量分发
                 </button>
               </form>
+              <p id="batches-template-reminder" class="plan-caption" hidden>
+                保存共用草稿或取消本地修改后，可预览分发。
+              </p>
               <p id="batches-access-note" class="plan-caption" hidden>当前机构身份仅有读取权限。</p>
             </section>
             <section class="plan-card" aria-labelledby="batches-history-heading">
@@ -133,6 +197,61 @@
         </div>
       </main>
     </div>
+    <dialog id="plan-task-dialog" class="plan-dialog" aria-labelledby="plan-task-title">
+      <form id="plan-task-form" class="plan-dialog-form">
+        <h2 id="plan-task-title">训练任务</h2>
+        <label>任务名称 <input id="plan-task-name" type="text" required /></label>
+        <div class="plan-dates">
+          <label>
+            资源类型
+            <select id="plan-resource-type">
+              <option value="phoneme">发音练习</option>
+              <option value="word">词语练习</option>
+              <option value="sentence">句子练习</option>
+              <option value="scenario">情景对话</option>
+              <option value="book">绘本跟读</option>
+            </select>
+          </label>
+          <label
+            >训练资源版本
+            <select id="plan-resource" required></select
+          ></label>
+        </div>
+        <p id="plan-resource-note" class="plan-caption" role="status"></p>
+        <fieldset id="plan-weekdays" class="plan-days">
+          <legend>安排在每周哪几天</legend>
+        </fieldset>
+        <label>
+          每天分钟
+          <input id="plan-task-minutes" type="number" min="1" max="60" step="1" required />
+        </label>
+        <p id="plan-task-error" class="plan-error" role="alert"></p>
+        <div class="plan-dialog-actions">
+          <button id="plan-task-cancel" class="plan-button" type="button">取消</button>
+          <button class="plan-button plan-primary" type="submit">确认任务</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="plan-preview-dialog" class="plan-dialog" aria-labelledby="plan-preview-title">
+      <div class="plan-dialog-form">
+        <h2 id="plan-preview-title">每周训练安排</h2>
+        <p id="plan-preview-summary"></p>
+        <ul id="plan-preview-days" class="plan-preview-days"></ul>
+        <form class="plan-dialog-actions" method="dialog">
+          <button class="plan-button plan-primary">返回</button>
+        </form>
+      </div>
+    </dialog>
+    <dialog id="plan-remove-dialog" class="plan-dialog" aria-labelledby="plan-remove-title">
+      <form method="dialog" class="plan-dialog-form">
+        <h2 id="plan-remove-title">从草稿移除这项训练？</h2>
+        <p id="plan-remove-name"></p>
+        <div class="plan-dialog-actions">
+          <button class="plan-button" value="cancel" autofocus>取消</button>
+          <button class="plan-button plan-primary" value="remove">确认移除</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="batches-dialog" class="plan-dialog" aria-labelledby="batches-dialog-title">
       <form id="batches-dialog-form" class="plan-dialog-form">
         <h2 id="batches-dialog-title"></h2>

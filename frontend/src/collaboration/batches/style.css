@@ -116,10 +116,24 @@
   overflow-wrap: anywhere;
 }
 
-.batch-link {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
+.batch-draft,
+.batch-draft-review {
+  margin-block-start: 0.8rem;
+}
+
+.batch-draft .plan-card {
+  border-color: var(--plan-line);
+  box-shadow: none;
+}
+
+.batch-draft h3,
+.batch-draft-review h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.batch-draft .plan-dates {
+  margin-block-start: 0.65rem;
 }
 
 #batches-operations details {

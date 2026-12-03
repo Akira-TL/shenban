@@ -96,7 +96,11 @@ export function showTasks(
 
 export function renderPreview(preview: Preview): HTMLElement {
   const wrapper = el("div");
-  wrapper.append(el("h3", `模板 ${planLabel(preview.template)}`), ...showTasks(preview.template));
+  const label =
+    preview.template.status === "draft"
+      ? `草稿 r${preview.template.revision}`
+      : planLabel(preview.template);
+  wrapper.append(el("h3", `模板 ${label}`), ...showTasks(preview.template));
   const rows = el("ul", undefined, "batch-lanes");
   for (const target of preview.targets) {
     const row = el("li", undefined, "batch-task");
@@ -157,10 +161,6 @@ export class BatchView {
   readonly org = control("batches-org", HTMLSelectElement);
   readonly group = control("batches-group", HTMLSelectElement);
   readonly templateChild = control("batches-template-child", HTMLSelectElement);
-  readonly templateVersion = control("batches-template-version", HTMLSelectElement);
-  readonly template = control("batches-template", HTMLElement);
-  readonly templateMessage = control("batches-template-message", HTMLElement);
-  readonly editor = control("batches-editor", HTMLAnchorElement);
   readonly message = control("batches-message", HTMLElement);
   readonly moreChildren = control("batches-more-children", HTMLButtonElement);
   readonly moreHistory = control("batches-more-history", HTMLButtonElement);

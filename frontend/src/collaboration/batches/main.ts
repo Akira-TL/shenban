@@ -4,10 +4,11 @@ import "../../plans/style.css";
 import "../shared.css";
 import "./style.css";
 import { restoreSession } from "../../account/api.ts";
+import type { IdentityResponse } from "../../account/contracts.ts";
 import { isUuid, sameId } from "../../grants/api/primitives.ts";
 import { listPlans, PlanError } from "../../plans/api.ts";
-import type { ChildSummary, Plan } from "../../plans/contracts.ts";
-import { control, statusText, workspacePath } from "../../plans/navigation.ts";
+import type { ChildSummary } from "../../plans/contracts.ts";
+import { control, statusText } from "../../plans/navigation.ts";
 import {
   readArchive,
   readChildren,
@@ -32,7 +33,8 @@ import {
   type Preview,
   type Summary,
 } from "./api.ts";
-import { BatchView, el, planLabel, renderPreview, showTasks } from "./view.ts";
+import { TemplateEditor } from "./template-editor.ts";
+import { BatchView, el, renderPreview } from "./view.ts";
 
 const page = "/collaboration/batches";
 
@@ -45,7 +47,7 @@ interface Context {
   readonly groupId: string | null;
   readonly csrf: string;
   readonly write: boolean;
-  readonly therapist: boolean;
+  readonly identity: IdentityResponse;
   readonly signal: AbortSignal;
 }
 
@@ -66,6 +68,7 @@ type Dialogue =
   | (Followup & { readonly kind: "retry"; readonly preview: Preview });
 
 const view = new BatchView();
+const templates = new TemplateEditor(refreshButtons, failure);
 const children = new Map<string, ChildSummary>();
 const history = new Map<string, Summary>();
 const selectedTargets = new Set<string>();
@@ -80,7 +83,6 @@ let polling: ReturnType<typeof setTimeout> | undefined;
 let active: Context | null = null;
 let childCursor: string | null = null;
 let historyCursor: string | null = null;
-let plans: readonly Plan[] = [];
 let batch: Detail | null = null;
 let dialogue: Dialogue | null = null;
 let submission: Submission | null = null;
@@ -118,14 +120,17 @@ function setAddress(next: Address, write = true): void {
 }
 
 function refreshButtons(): void {
-  const available = Boolean(active?.write && !working && !submission);
+  const busy = working || templates.busy;
+  templates.setLocked(working || submission !== null || dialogue !== null);
+  const available = Boolean(active?.write && !busy && !submission);
   const pending = batch?.operations.some((item) => item.pending);
-  view.preview.disabled = !available || !view.templateVersion.value;
+  view.preview.disabled = !available || !templates.canPreview;
+  control("batches-template-reminder", HTMLElement).hidden = !active?.write || !templates.needsSave;
   view.retry.disabled = !available || Boolean(pending) || retryTargets.size === 0;
   view.withdraw.disabled = !available || Boolean(pending) || withdrawTargets.size === 0;
-  view.org.disabled = working;
-  view.group.disabled = working || active === null;
-  view.templateChild.disabled = working || children.size === 0;
+  view.org.disabled = busy;
+  view.group.disabled = busy || active === null;
+  view.templateChild.disabled = busy || children.size === 0;
   view.targetField.disabled = working;
   view.dialogConfirm.disabled = working;
   view.resend.hidden = !submission || working;
@@ -137,6 +142,7 @@ function closeDialogue(): void {
   view.dialogMessage.textContent = "";
   control("batches-dialog-body", HTMLElement).replaceChildren();
   view.dialogReason.value = view.dialogDate.value = "";
+  refreshButtons();
 }
 
 function clear(): void {
@@ -152,21 +158,14 @@ function clear(): void {
   retryTargets.clear();
   withdrawTargets.clear();
   childCursor = historyCursor = null;
-  plans = [];
+  templates.clear();
   batch = null;
   working = false;
   submission = null;
   view.context.textContent = "";
   view.scope.hidden = view.content.hidden = view.detail.hidden = true;
-  view.moreChildren.hidden =
-    view.moreHistory.hidden =
-    view.editor.hidden =
-    view.reload.hidden =
-      true;
+  view.moreChildren.hidden = view.moreHistory.hidden = view.reload.hidden = true;
   view.templateChild.replaceChildren();
-  view.templateVersion.replaceChildren();
-  view.template.replaceChildren();
-  view.templateMessage.textContent = "";
   view.showTargets([], selectedTargets, false, refreshButtons);
   view.targetCount(0);
   view.showHistory([], null, (id) => void openBatch(id));
@@ -224,7 +223,7 @@ async function loadChildren(context: Context, append = false): Promise<void> {
       });
       context.signal.throwIfAborted();
       if (child) children.set(child.childId.toLowerCase(), child);
-      else view.templateMessage.textContent = "链接中的儿童在当前范围不可访问。";
+      else templates.message.textContent = "链接中的儿童在当前范围不可访问。";
     }
     showDirectory();
     if (!append && view.templateChild.value) void loadTemplate(view.templateChild.value, false);
@@ -238,7 +237,7 @@ async function loadChildren(context: Context, append = false): Promise<void> {
   }
 }
 
-async function loadTemplate(childId: string, update = true): Promise<void> {
+async function loadTemplate(childId: string, update = true, preferred?: string): Promise<void> {
   const context = active;
   if (!context) return;
   readingTemplate?.abort();
@@ -246,37 +245,24 @@ async function loadTemplate(childId: string, update = true): Promise<void> {
   readingTemplate = reader;
   const signal = AbortSignal.any([reader.signal, context.signal]);
   if (update) setAddress({ ...address, childId: childId || null });
-  view.template.replaceChildren();
-  view.templateVersion.replaceChildren();
-  view.templateVersion.disabled = view.editor.hidden = true;
-  plans = [];
-  view.templateMessage.textContent = childId ? "正在读取真实计划版本…" : "请选择模板儿童。";
+  templates.clear();
+  templates.message.textContent = childId ? "正在读取真实计划版本…" : "请选择模板儿童。";
   refreshButtons();
   if (!childId) return;
   try {
+    const child = await readArchive(
+      { childId, orgId: context.orgId, groupId: context.groupId },
+      signal,
+    );
     const response = await listPlans({ childId, organizationId: context.orgId }, signal);
     signal.throwIfAborted();
-    plans = response.plans;
-    view.templateVersion.replaceChildren(
-      ...plans.map((plan) => new Option(planLabel(plan), plan.planVersionId)),
-    );
-    view.templateVersion.disabled = plans.length === 0;
-    view.templateMessage.textContent = plans.length ? "" : "这名儿童尚无可作模板的计划版本。";
-    view.editor.hidden = !(context.therapist && response.context.canEdit);
-    view.editor.href = workspacePath("/therapist/plans", childId, context.orgId);
-    showTemplate();
+    templates.bind({ ...context, childId, age: child.ageYears, signal }, response, preferred);
   } catch (error) {
     if (!signal.aborted) {
-      view.templateMessage.textContent = statusText(error);
+      templates.message.textContent = statusText(error);
       if (responseStatus(error) === 401) failure(error);
     }
   }
-}
-
-function showTemplate(): void {
-  const plan = plans.find((item) => item.planVersionId === view.templateVersion.value);
-  view.template.replaceChildren(...(plan ? showTasks(plan) : []));
-  refreshButtons();
 }
 
 async function loadHistory(context: Context, append = false): Promise<void> {
@@ -418,14 +404,14 @@ async function load(): Promise<void> {
       groupId,
       csrf: session.meta.csrfToken,
       write: member.actions.includes("plan.write"),
-      therapist: member.role === "therapist",
+      identity: session,
       signal,
     };
     active = context;
     setAddress({ ...address, orgId: org.orgId });
     view.content.hidden = false;
     view.message.textContent = "";
-    view.templateMessage.textContent = "请选择模板儿童。";
+    templates.message.textContent = "请选择模板儿童。";
     void loadChildren(context);
     void loadHistory(context);
     if (address.batchId) void openBatch(address.batchId);
@@ -482,25 +468,26 @@ function showDialogue(next: Dialogue): void {
     view.dialogConfirm.textContent = next.kind === "withdraw" ? "确认撤回" : "读取重试预览";
   }
   if (!view.dialog.open) view.dialog.showModal();
+  refreshButtons();
 }
 
 async function preparePublish(): Promise<void> {
   const context = active;
-  if (!context?.write || working || submission) return;
+  const template = templates.plan;
+  if (!context?.write || working || submission || !template || !templates.canPreview) return;
   if (!selectedTargets.size) {
     view.message.textContent = "请至少选择一位儿童。";
     return;
   }
-  const version = view.templateVersion.value;
   const when = instant(view.effective);
-  if (!version || !when) return;
+  if (!when) return;
   working = true;
   refreshButtons();
   try {
     const value = await preview(
       context,
       {
-        templatePlanVersionId: version,
+        templatePlanVersionId: template.planVersionId,
         targetChildIds: [...selectedTargets].sort(),
         groupId: context.groupId,
         effectiveAt: when,
@@ -508,6 +495,11 @@ async function preparePublish(): Promise<void> {
       crypto.randomUUID(),
     );
     context.signal.throwIfAborted();
+    if (!templates.matches(value.template)) {
+      view.message.textContent = "模板已更新，请核对当前版本后重新预览。";
+      void loadTemplate(template.childId, false, template.planVersionId);
+      return;
+    }
     showDialogue({ kind: "publish", preview: value });
     view.message.textContent = "";
   } catch (error) {
@@ -522,7 +514,7 @@ async function preparePublish(): Promise<void> {
 
 async function send(original: Submission): Promise<void> {
   const context = active;
-  if (!context?.write || working) return;
+  if (!context?.write || working || templates.busy) return;
   submission = original;
   working = true;
   refreshButtons();
@@ -546,7 +538,16 @@ async function send(original: Submission): Promise<void> {
     } else {
       submission = null;
       if (status === 401) failure(error);
-      else if (view.dialog.open) view.dialogMessage.textContent = statusText(error);
+      else if (
+        original.path === "/plan-batches" &&
+        error instanceof PlanError &&
+        error.code === "PLAN_PREVIEW_CHANGED"
+      ) {
+        const template = templates.plan;
+        closeDialogue();
+        view.message.textContent = "原预览已失效，请核对最新模板和分发条件后重新预览。";
+        if (template) void loadTemplate(template.childId, false, template.planVersionId);
+      } else if (view.dialog.open) view.dialogMessage.textContent = statusText(error);
       else failure(error);
     }
   } finally {
@@ -595,6 +596,11 @@ async function confirm(): Promise<void> {
   const key = crypto.randomUUID();
   if (action.kind === "publish") {
     const value = action.preview;
+    if (!templates.canPreview || !templates.matches(value.template)) {
+      closeDialogue();
+      view.message.textContent = "模板已变化，请重新预览分发。";
+      return;
+    }
     await send({
       path: "/plan-batches",
       key,
@@ -643,22 +649,34 @@ async function continueBatch(operationId: string): Promise<void> {
 }
 
 view.org.addEventListener("change", () => {
+  if (!templates.confirmLeave()) {
+    view.org.value = address.orgId ?? "";
+    return;
+  }
   setAddress({ orgId: view.org.value || null, dates: address.dates });
   void load();
 });
 view.group.addEventListener("change", () => {
+  if (!templates.confirmLeave()) {
+    view.group.value = address.groupId ?? "";
+    return;
+  }
   setAddress({ ...address, groupId: view.group.value || null, childId: null, batchId: null });
   void load();
 });
-view.templateChild.addEventListener("change", () => void loadTemplate(view.templateChild.value));
-view.templateVersion.addEventListener("change", showTemplate);
+view.templateChild.addEventListener("change", () => {
+  if (templates.confirmLeave()) void loadTemplate(view.templateChild.value);
+  else view.templateChild.value = address.childId ?? "";
+});
 view.moreChildren.addEventListener("click", () => {
   if (active && childCursor) void loadChildren(active, true);
 });
 view.moreHistory.addEventListener("click", () => {
   if (active && historyCursor) void loadHistory(active, true);
 });
-view.reload.addEventListener("click", () => void load());
+view.reload.addEventListener("click", () => {
+  if (templates.confirmLeave()) void load();
+});
 view.resend.addEventListener("click", () => {
   if (submission) void send(submission);
 });
@@ -691,10 +709,18 @@ view.dialog.addEventListener("cancel", (event) => {
   if (!working) closeDialogue();
 });
 window.addEventListener("pagehide", clear);
+window.addEventListener("beforeunload", (event) => {
+  if (!templates.hasLocalChanges) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) void load();
 });
-window.addEventListener("popstate", () => void load());
+window.addEventListener("popstate", () => {
+  if (templates.confirmLeave()) void load();
+  else setAddress(address);
+});
 window.addEventListener("focus", () => {
   if (active && address.batchId && !working && !view.dialog.open)
     void openBatch(address.batchId, false);
