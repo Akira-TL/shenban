@@ -1,0 +1,25 @@
+.reading-follow-along {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.reading-follow-along [hidden] {
+  display: none;
+}
+
+.follow-along-actions,
+.follow-along-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.follow-along-actions button {
+  min-block-size: 48px;
+  min-inline-size: 48px;
+}
+
+.follow-along-readout meter {
+  inline-size: clamp(3rem, 22vw, 7rem);
+}

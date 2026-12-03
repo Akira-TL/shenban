@@ -63,7 +63,7 @@ class ReadingApp {
     });
     window.addEventListener("popstate", () => {
       const next = location.href;
-      if (this.route?.version && this.buffer.hasBook(this.route.version) && next !== this.href) {
+      if (this.hasUnsavedBook() && next !== this.href) {
         history.pushState(null, "", this.href);
         this.navigate(next);
         return;
@@ -71,7 +71,12 @@ class ReadingApp {
       void this.load();
     });
     window.addEventListener("beforeunload", (e) => {
-      if (this.buffer.dirty || this.pending.size || this.offline.unsynced) {
+      if (
+        this.buffer.dirty ||
+        this.pending.size ||
+        this.offline.unsynced ||
+        this.book?.hasUnsavedRecording
+      ) {
         e.preventDefault();
         e.returnValue = "";
       }
@@ -128,15 +133,21 @@ class ReadingApp {
       history.pushState(null, "", next);
       void this.load();
     };
-    if (this.route?.version && this.buffer.hasBook(this.route.version) && next !== this.href) {
-      this.book?.stop();
+    if (this.hasUnsavedBook() && next !== this.href) {
+      this.book?.stopPageAudio();
       confirmAction(
         "离开这本书？",
-        "未保存的文字暂留在本次阅读中。关闭或刷新页面会丢失。",
+        this.book?.hasUnsavedRecording
+          ? "未提交的录音会丢弃。未保存的文字暂留在本次阅读中。"
+          : "未保存的文字暂留在本次阅读中。关闭或刷新页面会丢失。",
         "离开绘本",
         run,
       );
     } else run();
+  }
+  private hasUnsavedBook(): boolean {
+    const version = this.route?.version;
+    return Boolean(this.book?.hasUnsavedRecording || (version && this.buffer.hasBook(version)));
   }
   private async filter(route: Route, identity: IdentityResponse, child: string): Promise<void> {
     this.request.abort();

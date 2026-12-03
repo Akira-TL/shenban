@@ -4,6 +4,8 @@ import { position, readBook, ReadingError, readPosition } from "./api/client.ts"
 import type { BookDetail, Page, Progress, Save, Subject, Tool } from "./api/types.ts";
 import { DraftBuffer, PageAudio, reconcile, savedText } from "./flow.ts";
 import type { Pending } from "./flow.ts";
+import { mountFollowAlong } from "./follow-along/index.ts";
+import type { FollowAlongPanel } from "./follow-along/index.ts";
 import type { OfflineReading } from "./offline.ts";
 import { confirmAction } from "./ui/dom.ts";
 import { reader } from "./ui/reader.ts";
@@ -28,6 +30,7 @@ export class BookReader {
   private selected: Tool | null = null;
   private busy = false;
   private listening: AbortController | null = null;
+  private followAlong: FollowAlongPanel | null = null;
   private notice = "";
   private retryReady = false;
   private readonly h: ReaderHost;
@@ -50,7 +53,14 @@ export class BookReader {
   private live(): boolean {
     return !this.h.signal.aborted && !document.hidden;
   }
+  get hasUnsavedRecording(): boolean {
+    return this.followAlong?.hasUnsavedRecording ?? false;
+  }
   stop(): void {
+    this.stopPageAudio();
+    this.followAlong?.show(null);
+  }
+  stopPageAudio(): void {
     this.listening?.abort();
     this.listening = null;
     this.audio.stop();
@@ -100,6 +110,16 @@ export class BookReader {
     if (deadline) this.h.offline?.remember(this.scope, book, current, deadline);
     else this.h.offline?.clear();
     this.book = book;
+    if (this.h.session.data.roles.includes("child")) {
+      this.followAlong = mountFollowAlong({
+        child: { childId: subject.childId, sessionId: this.h.session.meta.sessionId },
+        book,
+        signal,
+        stopPageAudio: () => this.stopPageAudio(),
+        onPlaybackBlockChange: () => this.h.draw(),
+        onAccessLost: () => void this.recheckBookAccess(),
+      });
+    }
     this.setProgress(current);
     if (book.expiresAt) this.h.expires(book.expiresAt);
     const pending = this.h.pending.get(this.key);
@@ -188,13 +208,13 @@ export class BookReader {
   }
   private async speak(page: Page): Promise<void> {
     if (this.audio.active || this.listening) {
-      this.stop();
+      this.stopPageAudio();
       this.notice = "已停止朗读。";
       this.h.draw();
       return;
     }
     const doc = this.book;
-    if (!doc || this.busy || !this.live()) return;
+    if (!doc || this.busy || !this.live() || this.followAlong?.blocksPlayback) return;
     const request = new AbortController();
     this.listening = request;
     const signal = AbortSignal.any([this.h.signal, request.signal]);
@@ -222,6 +242,21 @@ export class BookReader {
       }
     }
   }
+  private async recheckBookAccess(): Promise<void> {
+    const book = this.book;
+    if (!book || !this.live()) return;
+    try {
+      await this.h.verify();
+      if (this.live()) await position(this.h.subject, book, this.h.signal);
+    } catch (error) {
+      if (this.live()) this.h.denied(error);
+    }
+  }
+  private changeReading(title: string, confirm: string, change: () => void): void {
+    if (this.selected === "readAlong" && this.hasUnsavedRecording) {
+      confirmAction(title, "未提交的录音会丢弃。已提交的跟读仍可回到原页核对。", confirm, change);
+    } else change();
+  }
   render(): DocumentFragment | null {
     const doc = this.book,
       p = this.progress,
@@ -239,18 +274,27 @@ export class BookReader {
       saved,
       busy: this.busy,
       playing: this.audio.active || this.listening !== null,
+      recording: this.followAlong?.blocksPlayback,
+      followAlong:
+        selected === "readAlong" && !this.busy ? this.followAlong?.show(page.pageId) : null,
       message: this.notice,
       pending: this.h.pending.has(this.key),
       retryLabel: this.retryReady ? "重试原保存" : "核对保存结果",
       turn: (index) => {
-        if (index >= 0 && index < doc.pageCount)
-          void this.save({ pageIndex: index, expectedRevision: p.revision });
+        if (index >= 0 && index < doc.pageCount) {
+          this.changeReading("翻到另一页？", "翻页", () => {
+            if (this.progress === p)
+              void this.save({ pageIndex: index, expectedRevision: p.revision });
+          });
+        }
       },
       toggle: (t) => {
-        this.stop();
-        this.selected = t === this.selected ? null : t;
-        this.notice = "";
-        this.h.draw();
+        this.changeReading("离开跟读工具？", "离开跟读", () => {
+          this.stop();
+          this.selected = t === this.selected ? null : t;
+          this.notice = "";
+          this.h.draw();
+        });
       },
       speak: () => void this.speak(page),
       input: (value) => this.h.buffer.set(key, value, saved),

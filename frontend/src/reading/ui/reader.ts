@@ -11,6 +11,8 @@ export interface ReaderView {
   saved: string;
   busy: boolean;
   playing: boolean;
+  recording?: boolean;
+  followAlong?: HTMLElement | null;
   message: string;
   pending: boolean;
   retryLabel: string;
@@ -33,7 +35,7 @@ export function reader(s: ReaderView): DocumentFragment {
     "primary",
     s.playing ? "stop" : "speaker-high",
   );
-  speak.disabled = s.busy && !s.playing;
+  speak.disabled = (s.busy || s.recording === true) && !s.playing;
   story.append(el("p", s.page.text), speak);
   frag.append(story);
   const pager = el("nav", undefined, "pager");
@@ -78,8 +80,9 @@ export function reader(s: ReaderView): DocumentFragment {
       action("收起", () => s.toggle(t), "subtle", "caret-up"),
     );
     section.append(bar, el("p", s.page.prompts[t]));
-    if (t === "readAlong")
-      section.append(notice("可以先听本页配音，再自己跟读。跟读录音和训练同步尚未开放。"));
+    if (t === "readAlong" && s.followAlong) section.append(s.followAlong);
+    else if (t === "readAlong" && !s.busy)
+      section.append(notice("进入儿童工作区后可以录下本页跟读。"));
     const form = el("form"),
       label = el(
         "label",
