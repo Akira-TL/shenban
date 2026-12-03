@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from shenban.asr.personal.contracts import PersonalResult
 from shenban.product.adaptation import process, repository
+from shenban.product.adaptation.events import stage_ready_event
 from shenban.product.adaptation.models import Candidate, Phase
 from shenban.product.adaptation.repository import StoredJob
 from shenban.product.adaptation.service import Adaptation
@@ -191,9 +192,10 @@ def finish(
                     ),
                     now,
                 )
-                repository.transition(
+                completed = repository.transition(
                     connection, stored, "succeeded", now, phase="validating", result=profile, evaluation=evaluation
                 )
+                stage_ready_event(connection, completed.view)
                 return True
         repository.transition(
             connection,

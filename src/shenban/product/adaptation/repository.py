@@ -8,9 +8,12 @@ from shenban.product.adaptation.models import Action, AdaptationJob, Candidate, 
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.collections.models import CollectionView
 from shenban.product.errors import ProductError
+from shenban.product.outbox_schema import OUTBOX_SCHEMA
 from shenban.product.recognition_profiles import versions
 
-SCHEMA = """
+SCHEMA = (
+    OUTBOX_SCHEMA
+    + """
 CREATE TABLE IF NOT EXISTS product_adaptation_jobs (
     sequence INTEGER PRIMARY KEY,
     job_id TEXT NOT NULL UNIQUE,
@@ -56,7 +59,14 @@ CREATE TABLE IF NOT EXISTS product_recognition_candidates (
     evaluation_json TEXT NOT NULL,
     created_at REAL NOT NULL
 );
+CREATE TRIGGER IF NOT EXISTS product_candidate_erase_ready_event
+AFTER DELETE ON product_recognition_candidates
+BEGIN
+    DELETE FROM product_outbox WHERE event_type='profile.ready'
+    AND resource_id=OLD.profile_id AND child_id=OLD.child_id;
+END;
 """
+)
 
 
 @dataclass(frozen=True)
