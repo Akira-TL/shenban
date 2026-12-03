@@ -51,6 +51,7 @@ from shenban.product.scenes import mount_scenes
 from shenban.product.training_completion.routes import mount_training_completion
 from shenban.product.training_practice.routes import mount_training_practice
 from shenban.product.training_tasks import mount_training_tasks
+from shenban.product.trends.routes import mount_trends
 
 
 def mount_product(
@@ -149,6 +150,7 @@ def mount_product(
     mount_training_practice(router, access)
     mount_training_completion(router, access)
     mount_overview(router, access)
+    mount_trends(router, access)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)

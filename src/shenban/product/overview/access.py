@@ -31,13 +31,15 @@ class OverviewAccess:
         child_id: str,
         org_id: str | None,
         now: datetime,
+        *,
+        include_plan: bool = True,
     ) -> OverviewScope:
         identity = self.access.identities.current_identity(conn, session, now)
         if Role.CHILD in identity.roles or Role.CHILD in session.identity.roles:
             raise self.grants.denied()
         if org_id is None:
             scope = guardian_authority(conn, self.access.settings, identity, child_id, identity.user_id, now)
-            return OverviewScope(identity.user_id, None, scope.activity.timezone, True)
+            return OverviewScope(identity.user_id, None, scope.activity.timezone, include_plan)
 
         row = conn.execute(
             "SELECT c.data_origin, f.timezone FROM product_children c "
@@ -49,6 +51,8 @@ class OverviewAccess:
             raise self.grants.denied()
         resource = ChildResource(child_id, child_id, row["data_origin"], True)
         self.grants.for_identity(conn, identity, resource, "progress.read", "service", org_id, organization_only=True)
+        if not include_plan:
+            return OverviewScope(identity.user_id, org_id, row["timezone"], False)
         try:
             self.plans.organization(conn, identity, resource, org_id, write=False)
         except ProductError as error:
