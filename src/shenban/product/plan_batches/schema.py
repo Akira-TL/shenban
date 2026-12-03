@@ -24,6 +24,13 @@ WITHDRAWAL_FAILURE_EVENT = INSERT_FAILURE_EVENT.format(
     error_code="NEW.failure_code",
     predicate=WITHDRAWAL_MATCH,
 ).strip()
+WITHDRAWAL_REVISION_UPDATE = f"""
+UPDATE product_plan_batches SET revision=revision+1 WHERE batch_id=(
+    SELECT o.batch_id FROM product_plan_batch_attempts a
+    JOIN product_plan_batch_operations o USING(operation_id)
+    WHERE {WITHDRAWAL_MATCH}
+);
+""".strip()
 
 SCHEMA = (
     OUTBOX_SCHEMA
@@ -102,12 +109,16 @@ WHEN OLD.status='queued' AND NEW.status='failed' AND (
     SELECT count(*) FROM product_plan_batch_attempts WHERE withdrawal_id=NEW.withdrawal_id
 )=1
 BEGIN
-    UPDATE product_plan_batches SET revision=revision+1 WHERE batch_id=(
-        SELECT o.batch_id FROM product_plan_batch_attempts a
-        JOIN product_plan_batch_operations o USING(operation_id)
-        WHERE {WITHDRAWAL_MATCH}
-    );
+    {WITHDRAWAL_REVISION_UPDATE}
     {WITHDRAWAL_FAILURE_EVENT};
+END;
+CREATE TRIGGER IF NOT EXISTS product_plan_batch_withdrawal_success
+AFTER UPDATE OF status ON product_plan_withdrawals
+WHEN OLD.status='queued' AND NEW.status='succeeded' AND (
+    SELECT count(*) FROM product_plan_batch_attempts WHERE withdrawal_id=NEW.withdrawal_id
+)=1
+BEGIN
+    {WITHDRAWAL_REVISION_UPDATE}
 END;
 """
 )
