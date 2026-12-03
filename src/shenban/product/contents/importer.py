@@ -56,6 +56,11 @@ def conflict(message: str) -> ProductError:
     return ProductError(409, "STATE_TRANSITION_INVALID", message)
 
 
+def require_current_approval(approval: PublishApproval, now: datetime) -> None:
+    if now < approval.valid_from or (approval.expires_at is not None and now >= approval.expires_at):
+        raise ProductError(410, "RESOURCE_EXPIRED", "版权授权当前未生效或已经到期")
+
+
 class LocalContentImport:
     def __init__(self, settings: ProductSettings, clock: Clock = utc_now) -> None:
         self.settings, self.clock = settings, clock
@@ -139,12 +144,13 @@ class LocalContentImport:
             content = Snapshot.model_validate_json(row[0])
             if approval.reviewed_by == content.created_by or approval.reviewed_at > now:
                 raise ValueError("需要与作者独立且已经完成的专业审核")
-            if now < approval.valid_from or (approval.expires_at is not None and now >= approval.expires_at):
-                raise ProductError(410, "RESOURCE_EXPIRED", "版权授权当前未生效或已经到期")
+            require_current_approval(approval, now)
             if current.state == "withdrawn":
                 raise conflict("该版本已下架，不能覆盖原记录重新上架")
             if not all(available(self.root, a) for a in content.assets):
                 raise ValueError("已导入媒体缺失或已改变，请核对后再次提交")
+            now = self.clock()
+            require_current_approval(approval, now)
             if current.state == "published":
                 original = conn.execute(
                     "SELECT approval,license_document,review_document FROM content_publications WHERE version_id = ?",
