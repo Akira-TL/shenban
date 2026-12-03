@@ -34,6 +34,7 @@ class TrainingSession(ApiModel):
     task_instance_id: UUID | None
     content_version_id: UUID
     started_at: AwareDatetime
+    practice_deadline_at: AwareDatetime | None = None
     active_intervals: tuple[ActiveInterval, ...]
     ended_at: AwareDatetime | None
     effective_duration_ms: int

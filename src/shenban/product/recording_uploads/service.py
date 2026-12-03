@@ -176,7 +176,14 @@ class UploadService:
                 from shenban.product.training_practice.recordings import authorize_practice_recording
 
                 authorize_practice_recording(
-                    connection, self.access, session, body.child_id, body.practice, self.catalog
+                    connection,
+                    self.access,
+                    session,
+                    body.child_id,
+                    body.practice,
+                    self.catalog,
+                    new_upload=previous is None,
+                    duration_ms=body.expected_duration_ms,
                 )
             if previous is not None:
                 return reserve_view(previous)

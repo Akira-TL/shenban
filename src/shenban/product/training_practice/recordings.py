@@ -14,6 +14,8 @@ from shenban.product.recordings.access import RecordingMediaAccess, bound_consen
 from shenban.product.recordings.files import open_recording
 from shenban.product.recordings.repository import load_recording, require_ready
 from shenban.product.training_practice.access import approved_material, require_practice_child
+from shenban.product.training_practice.intervals import training_limit_reached
+from shenban.product.training_practice.limits import deadline_for
 from shenban.product.training_practice.store import stored_session
 
 
@@ -62,12 +64,21 @@ def authorize_practice_recording(
     child_id: UUID,
     reference: PracticeRecordingRef,
     catalog: ContentCatalog,
+    *,
+    new_upload: bool = True,
+    duration_ms: int | None = None,
 ) -> None:
-    target = exercise_target(
-        conn, access, catalog, session, reference.training_session_id, reference.item_id, access.clock()
-    )
+    now = access.clock()
+    target = exercise_target(conn, access, catalog, session, reference.training_session_id, reference.item_id, now)
     if target.child.child_id != str(child_id):
         raise denied()
+    if new_upload:
+        started_at = target.session["started_at"]
+        deadline = deadline_for(conn, target.child.child_id, started_at)
+        if deadline is not None:
+            limit_ms = round((deadline.timestamp() - started_at) * 1000)
+            if now >= deadline or (duration_ms is not None and duration_ms > limit_ms):
+                raise training_limit_reached()
 
 
 def require_practice_recording(

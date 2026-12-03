@@ -13,7 +13,8 @@ from shenban.product.identity.store import secret_digest
 from shenban.product.recording_uploads.models import PracticeRecordingRef
 from shenban.product.recordings.access import RecordingMediaAccess
 from shenban.product.training_practice.access import require_practice_child
-from shenban.product.training_practice.intervals import merge_intervals, validate_intervals
+from shenban.product.training_practice.intervals import enforce_deadline, merge_intervals, validate_intervals
+from shenban.product.training_practice.limits import deadline_for
 from shenban.product.training_practice.models import AttemptStatus, SubmitAttempt, TrainingAttempt
 from shenban.product.training_practice.recordings import (
     ExerciseTarget,
@@ -138,6 +139,12 @@ class TrainingAttempts:
                 return attempt_view(existing)
             target = exercise_target(conn, self.access, self.catalog, session, training_id, body.item_id, now)
             validate_intervals(body.active_intervals, training["started_at"], now)
+            deadline = deadline_for(conn, training["child_id"], training["started_at"])
+            if deadline is not None:
+                recorded = body.action == "record" and any(
+                    (body.recording_id, body.failed_recording_job_id, body.answer)
+                )
+                enforce_deadline(body.active_intervals, training["started_at"], now, deadline, recorded=recorded)
             status, reasons = self.evaluate(conn, session, training_id, target, body, now)
             keep_attempt(conn, training, body, status, reasons, digest, now)
             return attempt_view(conn.execute(query, (now.timestamp(), attempt_id)).fetchone())

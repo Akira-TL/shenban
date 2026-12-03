@@ -33,7 +33,7 @@ def stored_session(conn: sqlite3.Connection, training_session_id: UUID) -> sqlit
     return row
 
 
-def view(row: sqlite3.Row) -> TrainingSession:
+def view(row: sqlite3.Row, *, practice_deadline_at: datetime | None = None) -> TrainingSession:
     ended = row["ended_at"]
     return TrainingSession(
         training_session_id=row["training_session_id"],
@@ -41,6 +41,7 @@ def view(row: sqlite3.Row) -> TrainingSession:
         task_instance_id=row["task_instance_id"],
         content_version_id=row["content_version_id"],
         started_at=datetime.fromtimestamp(row["started_at"], UTC),
+        practice_deadline_at=practice_deadline_at,
         active_intervals=INTERVALS.validate_json(row["active_intervals"]),
         ended_at=datetime.fromtimestamp(ended, UTC) if ended is not None else None,
         effective_duration_ms=row["effective_duration_ms"],

@@ -10,8 +10,14 @@ from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.training_practice.access import approved_material, require_practice_child
+from shenban.product.training_practice.limits import deadline_for
 from shenban.product.training_practice.models import ScenarioSession, StartSession, TrainingSession
 from shenban.product.training_practice.store import stored_session, transaction, view
+
+
+def session_view(conn: sqlite3.Connection, row: sqlite3.Row) -> TrainingSession:
+    deadline = deadline_for(conn, row["child_id"], row["started_at"]) if row["status"] == "active" else None
+    return view(row, practice_deadline_at=deadline)
 
 
 def assigned_task(
@@ -55,7 +61,7 @@ class TrainingSessions:
             if replay is not None:
                 if replay["request_digest"] != digest:
                     raise ProductError(409, "IDEMPOTENCY_MISMATCH", "原开始请求已用于另一训练范围")
-                return view(stored_session(conn, UUID(replay["training_session_id"])))
+                return session_view(conn, stored_session(conn, UUID(replay["training_session_id"])))
 
             task = assigned_task(conn, child, body, now)
             content = approved_material(self.catalog, conn, session, child, body.content_version_id, now)
@@ -92,13 +98,13 @@ class TrainingSessions:
                 "(actor_id,operation_id,training_session_id,request_digest) VALUES (?,?,?,?)",
                 (actor, str(key), str(training_id), digest),
             )
-            return view(stored_session(conn, training_id))
+            return session_view(conn, stored_session(conn, training_id))
 
     def read(self, session: ActiveSession, training_id: UUID) -> TrainingSession:
         with transaction(self.access.settings) as conn:
             row = stored_session(conn, training_id)
             require_practice_child(conn, self.access, session, row["child_id"], self.access.clock())
-            return view(row)
+            return session_view(conn, row)
 
     def scenarios(
         self, session: ActiveSession, child_id: UUID, after: UUID | None, limit: int
@@ -126,7 +132,7 @@ class TrainingSessions:
             ).fetchall()
             result: list[ScenarioSession] = []
             for row in rows[:limit]:
-                training = view(row)
+                training = session_view(conn, row)
                 try:
                     material = approved_material(self.catalog, conn, session, child, training.content_version_id, now)
                 except ProductError as error:
