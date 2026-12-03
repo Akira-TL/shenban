@@ -18,6 +18,7 @@ from shenban.product.grants.access import ChildResource, GrantAccess
 from shenban.product.grants.models import DataOrigin, GrantScope, SubjectType
 from shenban.product.grants.store import load_record
 from shenban.product.identity.models import ActiveSession, IdentityView, MembershipView, Role
+from shenban.product.organization_groups.store import group_has_child, require_group
 from shenban.product.organizations.mutations.models import MemberRecord
 from shenban.product.organizations.mutations.policy import require_activation
 from shenban.product.organizations.mutations.store import read_member
@@ -52,18 +53,24 @@ class StaffChildCursor(ApiModel):
     query: str
     created_at: FiniteFloat
     child_id: UUID
+    group_id: UUID | None = None
 
     def encode(self) -> str:
         return base64.urlsafe_b64encode(self.model_dump_json(by_alias=True).encode()).decode().rstrip("=")
 
     @classmethod
-    def decode(cls, value: str | None, actor_id: str, org_id: str, query: str) -> Self | None:
+    def decode(cls, value: str | None, actor_id: str, org_id: str, query: str, group_id: UUID | None) -> Self | None:
         if value is None:
             return None
         try:
             raw = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
             position = cls.model_validate_json(raw)
-            if (str(position.actor_id), str(position.org_id), position.query) != (actor_id, org_id, query):
+            if (str(position.actor_id), str(position.org_id), position.query, position.group_id) != (
+                actor_id,
+                org_id,
+                query,
+                group_id,
+            ):
                 raise ValueError
             return position
         except (ValueError, binascii.Error):
@@ -79,6 +86,13 @@ class StaffChildCursor(ApiModel):
 class StaffChildPage:
     children: tuple[StaffChildView, ...]
     next_cursor: str | None
+
+
+@dataclass(frozen=True)
+class AuthorizedTrainingChild:
+    child_id: UUID
+    timezone: str
+    scopes: tuple[GrantScope, ...]
 
 
 class StaffChildDirectory:
@@ -112,7 +126,13 @@ class StaffChildDirectory:
         return identity, record
 
     def _scopes(
-        self, connection: sqlite3.Connection, identity: IdentityView, member: MembershipView, resource: ChildResource
+        self,
+        connection: sqlite3.Connection,
+        identity: IdentityView,
+        member: MembershipView,
+        resource: ChildResource,
+        *,
+        requested: tuple[GrantScope, ...] = (),
     ) -> tuple[GrantScope, ...]:
         subjects: tuple[tuple[SubjectType, str], ...] = (("person", identity.user_id), ("organization", member.org_id))
         scopes: set[GrantScope] = set()
@@ -123,7 +143,7 @@ class StaffChildDirectory:
             if record.authorization.org_id != member.org_id:
                 continue
             for scope in record.authorization.scopes:
-                if scope in scopes or scope not in member.actions:
+                if scope in scopes or scope not in member.actions or (requested and scope not in requested):
                     continue
                 try:
                     self.grants.for_identity(
@@ -164,13 +184,22 @@ class StaffChildDirectory:
         )
 
     def list(
-        self, session: ActiveSession, org_id: str, *, query: str, limit: int, cursor: str | None
+        self,
+        session: ActiveSession,
+        org_id: str,
+        *,
+        query: str,
+        limit: int,
+        cursor: str | None,
+        group_id: UUID | None = None,
     ) -> StaffChildPage:
         query = unicodedata.normalize("NFC", query.strip())
         with connect(self.settings) as connection:
             connection.execute("BEGIN")
             identity, member = self._member(connection, session, org_id)
-            position = StaffChildCursor.decode(cursor, identity.user_id, org_id, query)
+            if group_id is not None:
+                require_group(connection, member.view, group_id)
+            position = StaffChildCursor.decode(cursor, identity.user_id, org_id, query, group_id)
             timestamp = position.created_at if position is not None else None
             child_id = str(position.child_id) if position is not None else None
             candidates = connection.cursor()
@@ -183,6 +212,8 @@ class StaffChildDirectory:
             )
             children: list[tuple[StaffChildView, float]] = []
             for row in rows:
+                if group_id is not None and not group_has_child(connection, org_id, group_id, row["child_id"]):
+                    continue
                 child = self._project(connection, identity, member, row)
                 if child is not None:
                     children.append((child, row["created_at"]))
@@ -198,13 +229,47 @@ class StaffChildDirectory:
                 query=query,
                 created_at=created_at,
                 child_id=UUID(last.child_id),
+                group_id=group_id,
             ).encode()
         return StaffChildPage(tuple(child for child, _ in children[:limit]), next_cursor)
 
-    def get(self, session: ActiveSession, org_id: str, child_id: str) -> StaffChildView:
+    def training_children(
+        self, connection: sqlite3.Connection, session: ActiveSession, org_id: str, group_id: UUID | None
+    ) -> tuple[MembershipView, tuple[AuthorizedTrainingChild, ...]]:
+        identity, member = self._member(connection, session, org_id)
+        if group_id is not None:
+            require_group(connection, member.view, group_id)
+        candidates = connection.cursor()
+        candidates.row_factory = sqlite3.Row
+        rows = candidates.execute(CHILD_ROWS, (member.data_origin, org_id, identity.user_id))
+        children: list[AuthorizedTrainingChild] = []
+        for row in rows:
+            child_id = row["child_id"]
+            if group_id is not None and not group_has_child(connection, org_id, group_id, child_id):
+                continue
+            resource = ChildResource(child_id, child_id, member.data_origin, True)
+            scopes = self._scopes(
+                connection,
+                identity,
+                member.view,
+                resource,
+                requested=("progress.read", "plan.read", "plan.write"),
+            )
+            if scopes:
+                children.append(AuthorizedTrainingChild(UUID(child_id), row["timezone"], scopes))
+        self.identities.current_identity(connection, session, self.clock())
+        return member.view, tuple(children)
+
+    def get(
+        self, session: ActiveSession, org_id: str, child_id: str, *, group_id: UUID | None = None
+    ) -> StaffChildView:
         with connect(self.settings) as connection:
             connection.execute("BEGIN")
             identity, member = self._member(connection, session, org_id)
+            if group_id is not None:
+                require_group(connection, member.view, group_id)
+                if not group_has_child(connection, org_id, group_id, child_id):
+                    raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的儿童档案")
             cursor = connection.cursor()
             cursor.row_factory = sqlite3.Row
             row = cursor.execute(

@@ -48,14 +48,19 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         cursor: Annotated[str | None, Query(max_length=2048)] = None,
         x_organization_id: Annotated[UUID | None, Header()] = None,
+        group_id: Annotated[UUID | None, Query(alias="groupId")] = None,
     ) -> ApiReply[tuple[ChildView, ...] | tuple[StaffChildView, ...]]:
         org_id = organization_selection(request, x_organization_id)
+        if len(request.query_params.getlist("groupId")) > 1 or (group_id is not None and org_id is None):
+            raise ProductError(422, "VALIDATION_FAILED", "班组筛选须指定唯一班组和机构。")
         page: ChildPage | StaffChildPage
         if org_id is None:
             session = guardian(request)
             page = store.list(session.identity.user_id, query=q, limit=limit, cursor=cursor)
         else:
-            page = directory.list(access.session(request), org_id, query=q, limit=limit, cursor=cursor)
+            page = directory.list(
+                access.session(request), org_id, query=q, limit=limit, cursor=cursor, group_id=group_id
+            )
         meta = response_meta(response, access.clock)
         meta.next_cursor = page.next_cursor
         meta.has_more = page.next_cursor is not None
@@ -110,14 +115,17 @@ def mount_children(router: APIRouter, access: ProductAccess) -> None:
         request: Request,
         response: Response,
         x_organization_id: Annotated[UUID | None, Header()] = None,
+        group_id: Annotated[UUID | None, Query(alias="groupId")] = None,
     ) -> ApiReply[ChildView | StaffChildView]:
         org_id = organization_selection(request, x_organization_id)
+        if len(request.query_params.getlist("groupId")) > 1 or (group_id is not None and org_id is None):
+            raise ProductError(422, "VALIDATION_FAILED", "班组筛选须指定唯一班组和机构。")
         value: ChildView | StaffChildView
         if org_id is None:
             session = guardian(request)
             value = store.get(session.identity.user_id, str(child_id))
         else:
-            value = directory.get(access.session(request), org_id, str(child_id))
+            value = directory.get(access.session(request), org_id, str(child_id), group_id=group_id)
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
 
     @router.patch("/children/{child_id}")

@@ -1,0 +1,125 @@
+import sqlite3
+from datetime import date, datetime
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from shenban.product.access import ProductAccess
+from shenban.product.children.staff import AuthorizedTrainingChild, StaffChildDirectory
+from shenban.product.database import connect
+from shenban.product.errors import ProductError
+from shenban.product.identity.models import ActiveSession, MembershipView
+from shenban.product.organization_groups.store import organization_timezone
+from shenban.product.organization_metrics.models import OrganizationMetricBucket, OrganizationMetrics
+from shenban.product.overview.access import OverviewScope
+from shenban.product.overview.metrics import TrainingFacts, read_training_facts
+from shenban.product.overview.models import MetricPeriod
+from shenban.product.overview.service import active_plan, overview_metrics, window_error
+from shenban.product.recovery.ledger import RecoveryError, attach, binding, require_current
+from shenban.product.trends.models import Granularity
+from shenban.product.trends.windows import period_buckets
+
+
+def cohort_facts(
+    connection: sqlite3.Connection,
+    children: tuple[AuthorizedTrainingChild, ...],
+    period: MetricPeriod,
+    zone: ZoneInfo,
+    now: datetime,
+) -> tuple[TrainingFacts, int]:
+    child_facts = tuple(
+        read_training_facts(
+            connection,
+            str(child.child_id),
+            period.start,
+            period.end,
+            ZoneInfo(child.timezone),
+            now,
+            reporting_timezone=zone,
+        )
+        for child in children
+    )
+    durations = [item.duration_ms for item in child_facts if item.duration_ms is not None]
+    summary = TrainingFacts(
+        completed=sum(item.completed for item in child_facts),
+        scheduled=sum(item.scheduled for item in child_facts),
+        duration_ms=sum(durations) if durations else None,
+        duration_samples=sum(item.duration_samples for item in child_facts),
+    )
+    return summary, sum(item.scheduled > 0 for item in child_facts)
+
+
+def visible_plans(
+    connection: sqlite3.Connection, member: MembershipView, children: tuple[AuthorizedTrainingChild, ...], now: datetime
+) -> int | None:
+    if "plan.read" not in member.actions and "plan.write" not in member.actions:
+        return None
+    return sum(
+        active_plan(
+            connection,
+            child.child_id,
+            OverviewScope(member.user_id, member.org_id, child.timezone, True),
+            now.astimezone(ZoneInfo(child.timezone)).date(),
+        )
+        is not None
+        for child in children
+        if "plan.read" in child.scopes or "plan.write" in child.scopes
+    )
+
+
+class OrganizationMetricsService:
+    def __init__(self, access: ProductAccess) -> None:
+        self.access = access
+        self.directory = StaffChildDirectory(access)
+
+    def read(
+        self,
+        session: ActiveSession,
+        org_id: UUID,
+        group_id: UUID | None,
+        start: date,
+        end: date,
+        granularity: Granularity,
+    ) -> OrganizationMetrics:
+        if start > end:
+            raise window_error("end", "结束日期不得早于起始日期")
+        now = self.access.clock()
+        settings = self.access.settings
+        try:
+            with connect(settings) as connection:
+                if settings.erasure_ledger_path is not None:
+                    attach(connection, settings)
+                connection.execute("BEGIN")
+                if settings.erasure_ledger_path is not None:
+                    require_current(connection)
+                elif binding(connection) is not None:
+                    raise RecoveryError("须配置独立的删除清单")
+                member, children = self.directory.training_children(connection, session, str(org_id), group_id)
+                timezone = organization_timezone(connection, str(org_id))
+                zone = ZoneInfo(timezone)
+                period = MetricPeriod(start=start, end=end, timezone=timezone)
+                windows = tuple(period_buckets(period, granularity))
+                trainees = tuple(child for child in children if "progress.read" in child.scopes)
+                facts, in_training = cohort_facts(connection, trainees, period, zone, now)
+                series = []
+                for window in windows:
+                    bucket = facts if window == period else cohort_facts(connection, trainees, window, zone, now)[0]
+                    series.append(
+                        OrganizationMetricBucket(period=window, metrics=overview_metrics(bucket, window, now))
+                    )
+                plans = visible_plans(connection, member, children, now)
+                self.access.identities.current_identity(connection, session, self.access.clock())
+        except (sqlite3.Error, OSError, ValueError, ZoneInfoNotFoundError, RecoveryError):
+            raise ProductError(503, "SERVICE_UNAVAILABLE", "机构统计暂时无法核对，请重试", retryable=True) from None
+        except OverflowError:
+            raise window_error("start", "统计起止日期超出当前时区可计算的范围") from None
+        return OrganizationMetrics(
+            org_id=org_id,
+            group_id=group_id,
+            period=period,
+            granularity=granularity,
+            authorized_child_count=len(trainees),
+            in_training_child_count=in_training,
+            active_plan_count=plans,
+            metrics=overview_metrics(facts, period, now),
+            series=tuple(series),
+        )
