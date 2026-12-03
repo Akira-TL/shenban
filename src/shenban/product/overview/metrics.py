@@ -18,13 +18,39 @@ class TrainingFacts:
 
 
 def read_training_facts(
-    conn: sqlite3.Connection, child_id: str, start: date, end: date, timezone: ZoneInfo, now: datetime
+    conn: sqlite3.Connection,
+    child_id: str,
+    start: date,
+    end: date,
+    timezone: ZoneInfo,
+    now: datetime,
+    *,
+    reporting_timezone: ZoneInfo | None = None,
 ) -> TrainingFacts:
-    today = now.astimezone(timezone).date()
-    last_day = min(end, today)
+    reporting = reporting_timezone or timezone
+    last_day = min(end, now.astimezone(reporting).date())
     if last_day < start:
         return TrainingFacts(0, 0, None, 0)
 
+    first = datetime.combine(start, time.min, reporting)
+    following = datetime.combine(last_day + timedelta(days=1), time.min, reporting)
+    family_today = now.astimezone(timezone).date()
+    family_first = first.astimezone(timezone)
+    family_following = following.astimezone(timezone)
+    first_task_day = family_first.date() + timedelta(days=int(family_first.time() != time.min))
+    last_task_day = family_following.date() - timedelta(days=int(family_following.time() == time.min))
+    completed, scheduled = _scheduled_counts(
+        conn, child_id, first_task_day, min(last_task_day, family_today), family_today
+    )
+    duration_ms, samples = _training_duration(conn, child_id, first.timestamp(), min(following, now).timestamp())
+    return TrainingFacts(completed, scheduled, duration_ms, samples)
+
+
+def _scheduled_counts(
+    conn: sqlite3.Connection, child_id: str, first_day: date, last_day: date, today: date
+) -> tuple[int, int]:
+    if last_day < first_day:
+        return 0, 0
     counts = conn.execute(
         "SELECT COUNT(c.completion_event_id), COUNT(*) "
         "FROM product_training_task_instances i JOIN product_plan_versions p "
@@ -34,16 +60,9 @@ def read_training_facts(
         "AND c.child_id=i.child_id "
         "WHERE i.child_id=? AND i.scheduled_date BETWEEN ? AND ? AND i.effective_on<=? "
         "AND i.status<>'withdrawn' AND p.version>0 AND p.status<>'draft'",
-        (child_id, start.isoformat(), last_day.isoformat(), today.isoformat()),
+        (child_id, first_day.isoformat(), last_day.isoformat(), today.isoformat()),
     ).fetchone()
-
-    window_start = datetime.combine(start, time.min, timezone).timestamp()
-    window_end = now.timestamp()
-    if last_day < today:
-        next_midnight = datetime.combine(last_day + timedelta(days=1), time.min, timezone)
-        window_end = min(window_end, next_midnight.timestamp())
-    duration_ms, samples = _training_duration(conn, child_id, window_start, window_end)
-    return TrainingFacts(int(counts[0]), int(counts[1]), duration_ms, samples)
+    return int(counts[0]), int(counts[1])
 
 
 def _training_duration(

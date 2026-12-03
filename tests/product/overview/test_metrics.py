@@ -144,6 +144,39 @@ class TrainingFactsTests(unittest.TestCase):
 
         self.assertEqual(self.facts(DEC_3, DEC_3, datetime(2026, 12, 4, tzinfo=UTC)), TrainingFacts(0, 0, 7000, 4))
 
+    def test_assigns_family_schedule_and_elapsed_time_once_across_organization_days(self) -> None:
+        self.plan("current", "published")
+        self.task("prior", DEC_3, "completed", event="prior-completion")
+        self.completion("prior-completion", "prior")
+        self.task("current", DEC_4)
+        self.session(
+            "crosses-organization-day",
+            datetime(2026, 12, 3, 15, 59, 59, tzinfo=UTC),
+            '[{"startMs":0,"endMs":3000}]',
+        )
+        family_zone = ZoneInfo("America/Los_Angeles")
+        now = datetime(2026, 12, 5, 0, tzinfo=UTC)
+        first = read_training_facts(
+            self.conn,
+            "child",
+            DEC_3,
+            DEC_3,
+            family_zone,
+            now,
+            reporting_timezone=SHANGHAI,
+        )
+        second = read_training_facts(
+            self.conn,
+            "child",
+            DEC_4,
+            DEC_4,
+            family_zone,
+            now,
+            reporting_timezone=SHANGHAI,
+        )
+        self.assertEqual(first, TrainingFacts(1, 1, 1000, 1))
+        self.assertEqual(second, TrainingFacts(0, 1, 2000, 1))
+
     def test_duration_is_unknown_when_no_session_has_measurable_activity(self) -> None:
         before = datetime(2026, 12, 3, 15, tzinfo=UTC)
         now = datetime(2026, 12, 3, 15, 1, tzinfo=UTC)
