@@ -90,10 +90,15 @@ export function guardianControls(page: Page, voice: Voice): HTMLElement | null {
   const label = enabled ? "监护人启用此声线" : "监护人停用此声线";
   details.append(node("summary", label));
   const form = node("form", undefined, "voice-form");
-  const credential = field(form, "重新核验取得的一次性身份凭证", true);
+  const caption =
+    page.workspace.dataOrigin === "real" ? "受信监护渠道签发的短期核验凭证" : "本机一次性核验凭证";
+  const credential = field(form, caption, true);
   const submit = node("button", enabled ? "核验并启用" : "核验并停用", "voice-action");
   form.append(submit);
   details.append(form);
+  details.addEventListener("toggle", () => {
+    if (!details.open) credential.value = "";
+  });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     void page.run(async () => {

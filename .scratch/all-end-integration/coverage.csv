@@ -180,7 +180,7 @@
 接口,API-92,,"GET/POST /ops/members；POST inviteeContact,name,role,resourceIds,actions,expiresAt；Membership[]或201 invitation；新成员invited；不能直接设active绕过接受；M08",57,GET及POST与机构接受后多成员分页已验证；正式政策投递与M08未验收,docs/reviews/member-management-flow.md、docs/reviews/member-invitation-flow.md；bb28438、7db1934、95b6be5、3946c0d、6b104cc
 接口,API-93,,"PATCH /ops/members/{membershipId}；role?,resourceIds?,actions?,expiresAt?,status?,expectedRevision；Membership；禁止非法自授权/停用最后管理员；停用撤销会话；M08",57,成员权限变更、最后管理员和停用后的旧会话拒绝已有本机工程验证；正式渠道与策略待验,docs/product/member-page.md
 接口,API-94,,"GET /audit-events；query resourceId?,actorId?,start,end,cursor?；AuditEvent[]；按组织和权限过滤；敏感正文不进入通用审计列表；HME K05 M08",61,机构管理员查询、分页及详情已有本机验证；家庭审计已接入，协同范围与联调待验,docs/reviews/member-management-flow.md；6d82b3d；docs/product/guardian-home.md
-接口,API-95,,"PATCH /voice-profiles/{voiceId}；enabled,guardianProofRef,expectedRevision；VoiceProfile；仅本人监护人启停；启用须ready且合成同意有效；停用中断新合成、不删除源样本，删除走API-74；G01 G03 G04",20,个人声线启停、监护复验和版本已接入；真实本人样本与算法安全待验,docs/product/personal-voice.md
+接口,API-95,,"PATCH /voice-profiles/{voiceId}；enabled,guardianProofRef,expectedRevision；VoiceProfile；仅本人监护人启停；启用须ready且合成同意有效；停用中断新合成、不删除源样本，删除走API-74；G01 G03 G04",20,正式启停接入受信监护回执，按原会话、监护关系和确切声线版本验证。新增逻辑仅语法检查，实际渠道、启停和声线安全待验。,docs/product/personal-voice.md#个人声线启停的监护核验
 接口,API-96,,GET /report-versions/{reportVersionId}；无；ReportVersion完整快照；家长及协同角色仅可读授权已签发版本；查询历史版本不切换当前儿童上下文；H06 T07 K02 HMSG,46,精确版本读取已在浏览器由家长消息打开。受控用例确认家长只读，旧版本在另建新草稿后仍可读取，关联儿童和权限实时重验。K02已接入原签发版入口，协同撤权及编辑拒绝待联测,docs/product/assessment-reports.md；docs/product/collaboration.md
 接口,API-97,,"DELETE /samples/{sampleId}；expectedRevision,reason；204；解除该采集批次有效确认并重算数量；被已发布版本引用时保留历史快照；录音物理删除另走生命周期任务；B05 G03 H07",17,B05移除重算及重复已联动；已发布版本引用与其他入口待验,docs/product/collection-samples.md
 非功能,NFR-01,,敏感传输TLS；原音、照片、报告与声线密钥托管加密；最小权限服务账号；安全评审、权限用例、配置检查；不将秘密写入HTML或前端包,64,已接入受信 HTTPS 传输、私有密钥及专用账号配置，并提供加密备份。正式传输链、在盘加密与密钥托管、各服务最小权限待部署验收。,src/shenban/product/gateway.py、src/shenban/product/operations_recovery/config.py、src/shenban/product/operations_recovery/crypto.py、scripts/product/family-demo/access_server.py。提交 47f4553、04dc94f、e90629e
@@ -240,7 +240,7 @@
 真实条件,Q03,,适用年龄与档案统一；产品/专业；确认1至17岁、昵称12码点、5MiB转800KiB及归档最后儿童规则；按INT-01至03/14开发可配置校验；旧数据不截断；招募及档案验收前,67,未实现或未验收,
 真实条件,Q04,,采集质量与样本门槛；算法/专业；两类建档最小样本、音量/噪声/时长阈值及录音采样率；配置缺失不允许build，不以示例60/10条代表合格；B/G能力开放阻断,68,未实现或未验收,
 真实条件,Q05,,量表与发音评分；专业/算法/产品；正式量表授权、分值范围、计算、缺题策略、最小样本及解释文案；演示题隔离；评分缺依据返回unscored；专业评估上线阻断,69,版本、年龄、许可、独立审核、到期、未评分和空草稿已验证。程序已用固定输入核对算术汇总及缺项条件。正式获准量表、儿童有效性和真实计分解释待验,docs/product/assessment-tasks.md
-真实条件,Q06,,个人声线服务与安全；算法/隐私/安全；服务商、本人验证、合成范围、水印/溯源、安全评测、撤回衍生模型策略；预设TTS先用；个人声线关闭；个人声线开放阻断,70,未实现或未验收,
+真实条件,Q06,,个人声线服务与安全；算法/隐私/安全；服务商、本人验证、合成范围、水印/溯源、安全评测、撤回衍生模型策略；预设TTS先用；个人声线关闭；个人声线开放阻断,70,未实现或未验收,docs/product/personal-voice.md#个人声线启停的监护核验（工程契约，待真实验证）
 真实条件,Q07,,计划最终决策权与负担；产品/专业；家长改专业计划的审核边界、今日生效规则、每日建议负担、休息策略；采用草稿和版本来源可追溯，超量提示不宣称医学安全剂量；计划发布评审前,71,未实现或未验收,已接真实审批配置、专业派生修订授权与可选生效日，实际发布留存政策引用。本次只做语法检查，正式审批、建议负担及休息策略待验。docs/product/training-plans.md
 真实条件,Q08,,硬件协议与平台矩阵；硬件/客户端；蓝牙或网络协议、身份认证、停录ACK、音量范围、电量门槛、OTA恢复和目标OS版本；所有设备状态能力化；不假设现有旧固件兼容；硬件功能开放阻断,72,已获 Atom Echo 经典款旧协议及历史采播资料。当前板上固件和协议、鉴权适配、物理停录、设备参数和升级恢复仍待真实核对。,docs/materials/atom-echo-20261203.md；docs/product/device-integration-checklist.md
 真实条件,Q09,,模型发布门禁；算法/运维/安全；评测集、CER等指标阈值、分群、公平性、灰度步长/观察窗、基线恢复与紧急处置权限；不配置就不允发布；复选框不能代替证据；生产模型发布阻断,73,未实现或未验收,

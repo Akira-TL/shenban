@@ -12,8 +12,8 @@ from shenban.product.expression_sessions.playback.render import PresetRenderer, 
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.grants.ownership import GrantOwner, require_owner
 from shenban.product.identity.models import ActiveSession, Role
-from shenban.product.identity.store import consume_credential, secret_digest
-from shenban.product.personal_voice import store
+from shenban.product.identity.store import consume_credential
+from shenban.product.personal_voice import guardian_verification, store
 from shenban.product.personal_voice.authority import active_voice_consent, speaker_evidence
 from shenban.product.personal_voice.build import VoiceBuilds, conflict
 from shenban.product.personal_voice.gateway import RenderRequest, VoiceGateway, unavailable
@@ -287,21 +287,43 @@ class VoiceProfiles:
 
     def verify(self, session: ActiveSession, identifier: UUID, body: VerifyGuardian) -> GuardianProof:
         gateway = VoiceGateway.configured()
-        proof = uuid4()
-        with transaction(self.access.settings, write=True) as connection:
+        with transaction(self.access.settings) as connection:
             now = self.access.clock()
-            _, owner = self.guardian(
+            found, owner = self.guardian(
                 connection, session, identifier, body.expected_revision, body.enabled, gateway, now
             )
+            binding = guardian_verification.binding_for(self.access, session, owner, found.voice, body.enabled, now)
+
+        evidence = None
+        if binding is not None:
+            evidence = guardian_verification.verify(self.access, binding, body.credential)
+            gateway = VoiceGateway.configured()
+
+        with transaction(self.access.settings, write=True) as connection:
+            now = self.access.clock()
+            found, owner = self.guardian(
+                connection, session, identifier, body.expected_revision, body.enabled, gateway, now
+            )
+            current = guardian_verification.binding_for(self.access, session, owner, found.voice, body.enabled, now)
+            if current != binding:
+                raise guardian_verification.denied()
             actor = owner.identity.user_id
-            if consume_credential(connection, body.credential.get_secret_value(), now, user_id=actor) != actor:
+            ttl = timedelta(seconds=self.access.settings.credential_ttl_seconds)
+            expires = min(session.expires_at, now + ttl)
+            if evidence is not None:
+                expires = min(expires, evidence.expires_at, evidence.verified_at + ttl)
+                if not evidence.verified_at <= now < expires:
+                    raise guardian_verification.denied()
+                if not store.remember_guardian_evidence(connection, evidence.evidence_ref, evidence.expires_at, now):
+                    raise ProductError(403, "GUARDIAN_VERIFICATION_DENIED", "监护二次验证回执已使用，请重新核验。")
+            elif consume_credential(connection, body.credential.get_secret_value(), now, user_id=actor) != actor:
                 raise ProductError(403, "GUARDIAN_VERIFICATION_DENIED", "监护人身份凭证无效、已使用或已到期。")
-            expires = min(session.expires_at, now + timedelta(seconds=self.access.settings.credential_ttl_seconds))
+            proof = uuid4()
             connection.execute("DELETE FROM product_voice_guardian_proofs WHERE expires_at<=?", (now.timestamp(),))
             connection.execute(
                 "INSERT INTO product_voice_guardian_proofs VALUES (?,?,?,?,?,?,?,?,?)",
                 (
-                    secret_digest(str(proof)),
+                    guardian_verification.proof_digest(proof, current),
                     str(identifier),
                     actor,
                     session.session_id,
@@ -322,12 +344,13 @@ class VoiceProfiles:
                 connection, session, identifier, body.expected_revision, body.enabled, gateway, now
             )
             actor = owner.identity.user_id
+            binding = guardian_verification.binding_for(self.access, session, owner, found.voice, body.enabled, now)
             consumed = connection.execute(
                 "DELETE FROM product_voice_guardian_proofs WHERE proof_digest=? AND voice_id=? AND actor_id=? "
                 "AND session_id=? AND relationship_id=? AND relationship_revision=? AND revision=? AND enabled=? "
                 "AND expires_at>? RETURNING 1",
                 (
-                    secret_digest(str(body.guardian_proof_ref)),
+                    guardian_verification.proof_digest(body.guardian_proof_ref, binding),
                     str(identifier),
                     actor,
                     session.session_id,

@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.errors import ProductError
+from shenban.product.identity.store import secret_digest
 from shenban.product.outbox_schema import OUTBOX_SCHEMA
 from shenban.product.personal_voice.models import (
     JobInput,
@@ -89,8 +90,26 @@ CREATE TABLE IF NOT EXISTS product_voice_guardian_proofs (
     enabled INTEGER NOT NULL,
     expires_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS product_voice_guardian_gateway_evidence (
+    evidence_digest TEXT PRIMARY KEY NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS product_voice_guardian_gateway_evidence_expiry
+    ON product_voice_guardian_gateway_evidence(expires_at);
 """
 )
+
+
+def remember_guardian_evidence(
+    connection: sqlite3.Connection, evidence_ref: UUID, expires_at: datetime, now: datetime
+) -> bool:
+    connection.execute("DELETE FROM product_voice_guardian_gateway_evidence WHERE expires_at<=?", (now.timestamp(),))
+    inserted = connection.execute(
+        "INSERT INTO product_voice_guardian_gateway_evidence(evidence_digest,expires_at) VALUES (?,?) "
+        "ON CONFLICT(evidence_digest) DO NOTHING",
+        (secret_digest(str(evidence_ref)), expires_at.timestamp()),
+    )
+    return inserted.rowcount == 1
 
 
 def missing() -> ProductError:

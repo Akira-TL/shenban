@@ -411,26 +411,33 @@ export async function toggle(
   enabled: boolean,
   signal: AbortSignal,
 ) {
-  if (voice.revision === undefined || voice.childId !== workspace.childId) throw invalid();
+  const revision = voice.revision;
+  if (voice.kind !== "personal" || revision === undefined || voice.childId !== workspace.childId)
+    throw invalid();
   const path = `/voice-profiles/${voice.voiceId}`;
   const proof = await request(path + "/guardian-proof", isProof, signal, {
     method: "POST",
     workspace,
-    body: { enabled, credential, expectedRevision: voice.revision },
+    body: { enabled, credential, expectedRevision: revision },
   });
+  signal.throwIfAborted();
   const result = await request(path, isVoice, signal, {
     method: "PATCH",
     workspace,
     body: {
       enabled,
       guardianProofRef: proof.guardianProofRef,
-      expectedRevision: voice.revision,
+      expectedRevision: revision,
     },
   });
   if (
+    result.kind !== "personal" ||
     result.voiceId !== voice.voiceId ||
     result.childId !== workspace.childId ||
-    result.enabled !== enabled
+    result.versionId !== voice.versionId ||
+    result.revision !== revision + Number(voice.enabled !== enabled) ||
+    result.enabled !== enabled ||
+    (enabled && result.status !== "ready")
   )
     throw invalid();
 }
