@@ -135,10 +135,14 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
     def get_notifications(
         request: Request,
         response: Response,
-        cursor: Annotated[str | None, Query(min_length=1, max_length=1024)] = None,
-        unread_only: Annotated[bool, Query(alias="unreadOnly")] = False,
-        limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    ) -> NotificationPage:
+        cursor: NoticeCursor = None,
+        unread_only: Unread = False,
+        limit: PageLimit = 20,
+        org_id: Organization = None,
+    ) -> NotificationPage | CollaborationNotificationPage:
+        org = organization_selection(request, org_id)
+        if org is not None:
+            return staff_page(request, response, org, cursor, unread_only, limit)
         session = access.session(request)
         unique_query(request, "cursor", "unreadOnly", "limit")
         with request_transaction(access.settings) as conn:
@@ -198,14 +202,22 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
         response.headers["Cache-Control"] = "no-store"
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
-    @routes.patch("/notifications")
-    def read_notifications(body: MarkRead, request: Request, response: Response) -> ApiReply[MarkReadResult]:
+    def update_read(body: MarkRead, request: Request, response: Response, org: str | None) -> ApiReply[MarkReadResult]:
         session = access.write(request)
         with request_transaction(access.settings, write=True) as conn:
             now = access.clock()
             identity = access.identities.current_identity(conn, session, now)
-            data = MarkReadResult(updated_count=mark_read(conn, access, identity, now, body))
-        return ApiReply(data=data, meta=response_meta(response, access.clock))
+            if org is None:
+                count = mark_read(conn, access, identity, now, body)
+            else:
+                count = collaboration_inbox.mark_read(conn, access, identity, org, now, body)
+        return ApiReply(data=MarkReadResult(updated_count=count), meta=response_meta(response, access.clock))
+
+    @routes.patch("/notifications")
+    def read_notifications(
+        body: MarkRead, request: Request, response: Response, org_id: Organization = None
+    ) -> ApiReply[MarkReadResult]:
+        return update_read(body, request, response, organization_selection(request, org_id))
 
     @routes.post("/notifications/acknowledge")
     def acknowledge_notifications(
@@ -222,16 +234,9 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
             value = acknowledge_inbox(conn, access, identity, now, body)
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
-    @routes.get("/notifications/collaboration")
-    def staff_notifications(
-        request: Request,
-        response: Response,
-        org_id: Organization = None,
-        cursor: NoticeCursor = None,
-        unread: Unread = False,
-        limit: PageLimit = 20,
+    def staff_page(
+        request: Request, response: Response, org: str, cursor: str | None, unread: bool, limit: int
     ) -> CollaborationNotificationPage:
-        org = staff_organization(request, org_id)
         unique_query(request, "cursor", "unreadOnly", "limit")
         session = access.session(request)
         with request_transaction(access.settings) as conn:
@@ -272,6 +277,17 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
             ),
         )
 
+    @routes.get("/notifications/collaboration")
+    def staff_notifications(
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+        cursor: NoticeCursor = None,
+        unread: Unread = False,
+        limit: PageLimit = 20,
+    ) -> CollaborationNotificationPage:
+        return staff_page(request, response, staff_organization(request, org_id), cursor, unread, limit)
+
     @routes.get("/notifications/collaboration/checkpoint")
     def staff_checkpoint(
         request: Request, response: Response, org_id: Organization = None
@@ -311,13 +327,7 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
         response: Response,
         org_id: Organization = None,
     ) -> ApiReply[MarkReadResult]:
-        org = staff_organization(request, org_id)
-        session = access.write(request)
-        with request_transaction(access.settings, write=True) as conn:
-            now = access.clock()
-            identity = access.identities.current_identity(conn, session, now)
-            count = collaboration_inbox.mark_read(conn, access, identity, org, now, body)
-        return ApiReply(data=MarkReadResult(updated_count=count), meta=response_meta(response, access.clock))
+        return update_read(body, request, response, staff_organization(request, org_id))
 
     @routes.post("/notifications/collaboration/acknowledge")
     def staff_acknowledge(

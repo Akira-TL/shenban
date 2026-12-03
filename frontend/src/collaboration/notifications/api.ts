@@ -157,7 +157,7 @@ export async function inbox(scope: Scope, cursor: string | null, unread: boolean
   const query = new URLSearchParams();
   if (cursor) query.set("cursor", cursor);
   if (unread) query.set("unreadOnly", "true");
-  const result = await request(scope, "/notifications/collaboration?" + query);
+  const result = await request(scope, "/notifications?" + query);
   if (!Array.isArray(result.data) || !result.data.every(isNotice)) {
     throw new NotificationError("消息回执格式无效。", 0);
   }
@@ -183,7 +183,7 @@ export async function markRead(
   scope: Scope,
   selection: { ids: readonly string[] } | { allBefore: string },
 ): Promise<void> {
-  const { data } = await request(scope, "/notifications/collaboration", "PATCH", {
+  const { data } = await request(scope, "/notifications", "PATCH", {
     ...selection,
     read: true,
   });
