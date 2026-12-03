@@ -7,7 +7,7 @@ from shenban.product.errors import ProductError
 
 def reject_other_export_key(
     conn: sqlite3.Connection,
-    table: Literal["product_expression_exports", "product_report_exports"],
+    table: Literal["product_expression_exports", "product_report_exports", "product_organization_metric_exports"],
     requester: str,
     operation: UUID,
 ) -> None:

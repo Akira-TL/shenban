@@ -1,4 +1,7 @@
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -7,6 +10,7 @@ from shenban.product.access import ProductAccess
 from shenban.product.children.staff import AuthorizedTrainingChild, StaffChildDirectory
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
+from shenban.product.grants.models import DataOrigin
 from shenban.product.identity.models import ActiveSession, MembershipView
 from shenban.product.organization_groups.store import organization_timezone
 from shenban.product.organization_metrics.models import OrganizationMetricBucket, OrganizationMetrics
@@ -17,6 +21,16 @@ from shenban.product.overview.service import active_plan, overview_metrics, wind
 from shenban.product.recovery.ledger import RecoveryError, attach, binding, require_current
 from shenban.product.trends.models import Granularity
 from shenban.product.trends.windows import period_buckets
+
+
+@dataclass(frozen=True)
+class MetricsScope:
+    org_id: UUID
+    group_id: UUID | None
+    member: MembershipView
+    children: tuple[AuthorizedTrainingChild, ...]
+    zone: ZoneInfo
+    origin: DataOrigin
 
 
 def cohort_facts(
@@ -71,6 +85,64 @@ class OrganizationMetricsService:
         self.access = access
         self.directory = StaffChildDirectory(access)
 
+    @contextmanager
+    def transaction(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
+        settings = self.access.settings
+        try:
+            with connect(settings) as connection:
+                if settings.erasure_ledger_path is not None:
+                    attach(connection, settings)
+                connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                if settings.erasure_ledger_path is not None:
+                    require_current(connection)
+                elif binding(connection) is not None:
+                    raise RecoveryError("须配置独立的删除清单")
+                yield connection
+        except (sqlite3.Error, OSError, ValueError, ZoneInfoNotFoundError, RecoveryError):
+            raise ProductError(503, "SERVICE_UNAVAILABLE", "机构统计暂时无法核对，请重试", retryable=True) from None
+        except OverflowError:
+            raise window_error("start", "统计起止日期超出当前时区可计算的范围") from None
+
+    def scope(
+        self, connection: sqlite3.Connection, session: ActiveSession, org_id: UUID, group_id: UUID | None
+    ) -> MetricsScope:
+        member, children = self.directory.training_children(connection, session, str(org_id), group_id)
+        origin: DataOrigin = "synthetic" if session.identity.identity_provider == "local_research" else "real"
+        zone = ZoneInfo(organization_timezone(connection, str(org_id)))
+        return MetricsScope(org_id, group_id, member, children, zone, origin)
+
+    def project(
+        self,
+        connection: sqlite3.Connection,
+        scope: MetricsScope,
+        start: date,
+        end: date,
+        granularity: Granularity,
+        now: datetime,
+    ) -> OrganizationMetrics:
+        if start > end:
+            raise window_error("end", "结束日期不得早于起始日期")
+        period = MetricPeriod(start=start, end=end, timezone=scope.zone.key)
+        windows = tuple(period_buckets(period, granularity))
+        trainees = tuple(child for child in scope.children if "progress.read" in child.scopes)
+        facts, in_training = cohort_facts(connection, trainees, period, scope.zone, now)
+        series = []
+        for window in windows:
+            bucket = facts if window == period else cohort_facts(connection, trainees, window, scope.zone, now)[0]
+            series.append(OrganizationMetricBucket(period=window, metrics=overview_metrics(bucket, window, now)))
+        plans = visible_plans(connection, scope.member, scope.children, now)
+        return OrganizationMetrics(
+            org_id=scope.org_id,
+            group_id=scope.group_id,
+            period=period,
+            granularity=granularity,
+            authorized_child_count=len(trainees),
+            in_training_child_count=in_training,
+            active_plan_count=plans,
+            metrics=overview_metrics(facts, period, now),
+            series=tuple(series),
+        )
+
     def read(
         self,
         session: ActiveSession,
@@ -80,46 +152,8 @@ class OrganizationMetricsService:
         end: date,
         granularity: Granularity,
     ) -> OrganizationMetrics:
-        if start > end:
-            raise window_error("end", "结束日期不得早于起始日期")
-        now = self.access.clock()
-        settings = self.access.settings
-        try:
-            with connect(settings) as connection:
-                if settings.erasure_ledger_path is not None:
-                    attach(connection, settings)
-                connection.execute("BEGIN")
-                if settings.erasure_ledger_path is not None:
-                    require_current(connection)
-                elif binding(connection) is not None:
-                    raise RecoveryError("须配置独立的删除清单")
-                member, children = self.directory.training_children(connection, session, str(org_id), group_id)
-                timezone = organization_timezone(connection, str(org_id))
-                zone = ZoneInfo(timezone)
-                period = MetricPeriod(start=start, end=end, timezone=timezone)
-                windows = tuple(period_buckets(period, granularity))
-                trainees = tuple(child for child in children if "progress.read" in child.scopes)
-                facts, in_training = cohort_facts(connection, trainees, period, zone, now)
-                series = []
-                for window in windows:
-                    bucket = facts if window == period else cohort_facts(connection, trainees, window, zone, now)[0]
-                    series.append(
-                        OrganizationMetricBucket(period=window, metrics=overview_metrics(bucket, window, now))
-                    )
-                plans = visible_plans(connection, member, children, now)
-                self.access.identities.current_identity(connection, session, self.access.clock())
-        except (sqlite3.Error, OSError, ValueError, ZoneInfoNotFoundError, RecoveryError):
-            raise ProductError(503, "SERVICE_UNAVAILABLE", "机构统计暂时无法核对，请重试", retryable=True) from None
-        except OverflowError:
-            raise window_error("start", "统计起止日期超出当前时区可计算的范围") from None
-        return OrganizationMetrics(
-            org_id=org_id,
-            group_id=group_id,
-            period=period,
-            granularity=granularity,
-            authorized_child_count=len(trainees),
-            in_training_child_count=in_training,
-            active_plan_count=plans,
-            metrics=overview_metrics(facts, period, now),
-            series=tuple(series),
-        )
+        with self.transaction() as connection:
+            scope = self.scope(connection, session, org_id, group_id)
+            result = self.project(connection, scope, start, end, granularity, self.access.clock())
+            self.access.identities.current_identity(connection, session, self.access.clock())
+            return result

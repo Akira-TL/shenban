@@ -4,7 +4,7 @@ from threading import Event, Thread
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Body, FastAPI, Header, Request, Response
+from fastapi import APIRouter, Body, FastAPI, Header, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from shenban.product.access import ProductAccess
@@ -13,6 +13,13 @@ from shenban.product.expression_exports.models import CreateExport, ExportFile, 
 from shenban.product.expression_exports.service import ExpressionExports
 from shenban.product.expression_exports.worker import maintain
 from shenban.product.expression_records.service import ExpressionRecords
+from shenban.product.organization_metrics.exports import OrganizationExports
+from shenban.product.organization_metrics.exports_models import (
+    CreateOrganizationExport,
+    OrganizationExportFile,
+    OrganizationExportReceipt,
+)
+from shenban.product.organization_metrics.service import OrganizationMetricsService
 from shenban.product.organizations.access import organization_selection
 from shenban.product.report_exports.models import (
     CreateReportExport,
@@ -26,6 +33,9 @@ from shenban.product.reports.service import Reports
 from shenban.product.responses import ApiReply, response_meta
 
 Organization = Annotated[UUID | None, Header(alias="X-Organization-ID")]
+OrganizationQuery = Annotated[UUID | None, Query(alias="orgId")]
+NewExport = CreateExport | CreateReportExport | CreateOrganizationExport
+ExportReceipt = ExportRequest | ReportExportRequest | OrganizationExportReceipt
 
 
 def selected_org(request: Request, org: UUID | None) -> UUID | None:
@@ -33,11 +43,19 @@ def selected_org(request: Request, org: UUID | None) -> UUID | None:
     return UUID(selected) if selected is not None else None
 
 
+def file_organization(request: Request, org: UUID | None, query: UUID | None) -> UUID | None:
+    chosen = selected_org(request, org)
+    if len(request.query_params.getlist("orgId")) > 1 or (chosen is not None and query not in (None, chosen)):
+        raise ProductError(422, "VALIDATION_FAILED", "请为这份文件选择唯一的机构")
+    return chosen if chosen is not None else query
+
+
 def mount_expression_exports(
     router: APIRouter, access: ProductAccess, records: ExpressionRecords, reports: Reports
 ) -> None:
     service = ExpressionExports(access, records)
     report_service = ReportExports(reports)
+    organization_service = OrganizationExports(OrganizationMetricsService(access))
     wake = Event()
     wake_reports = Event()
 
@@ -66,35 +84,47 @@ def mount_expression_exports(
 
     @exports.post("/exports", status_code=202)
     def create(
-        body: Annotated[CreateExport | CreateReportExport, Body(discriminator="resource_type")],
+        body: Annotated[NewExport, Body(discriminator="resource_type")],
         request: Request,
         response: Response,
         idempotency_key: Annotated[UUID, Header()],
         org_id: Organization = None,
-    ) -> ApiReply[ExportRequest | ReportExportRequest]:
+    ) -> ApiReply[ExportReceipt]:
         if len(request.headers.getlist("idempotency-key")) != 1:
             raise ProductError(422, "VALIDATION_FAILED", "请提供唯一的操作编号。")
         session = access.write(request)
         meta = response_meta(response, access.clock)
-        data: ExportRequest | ReportExportRequest
+        data: ExportReceipt
+        pending: Event | None = None
         if isinstance(body, CreateReportExport):
             data = report_service.create(session, body, selected_org(request, org_id), idempotency_key, meta.request_id)
             pending = wake_reports
+        elif isinstance(body, CreateOrganizationExport):
+            data = organization_service.create(
+                session, body, selected_org(request, org_id), idempotency_key, meta.request_id
+            )
         else:
             data = service.create(session, body, idempotency_key, meta.request_id)
             pending = wake
         meta.revision, meta.operation_id, meta.server_time = data.revision, str(idempotency_key), access.clock()
-        if data.status in ("queued", "running"):
+        if pending is not None and data.status in ("queued", "running"):
             pending.set()
         return ApiReply(data=data, meta=meta)
 
     @exports.get("/exports/{export_id}")
     def status(
-        export_id: UUID, request: Request, response: Response, org_id: Organization = None
-    ) -> ApiReply[ExportRequest | ReportExportRequest]:
+        export_id: UUID,
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+        org_query: OrganizationQuery = None,
+    ) -> ApiReply[ExportReceipt]:
         session = access.session(request)
-        data = report_service.status(session, export_id, selected_org(request, org_id)) or service.status(
-            session, export_id
+        org = file_organization(request, org_id, org_query)
+        data = (
+            report_service.status(session, export_id, org)
+            or organization_service.status(session, export_id, org)
+            or service.status(session, export_id)
         )
         return ApiReply(data=data, meta=response_meta(response, access.clock, revision=data.revision))
 
@@ -110,7 +140,7 @@ def mount_expression_exports(
         response_class=Response,
         responses={
             200: {
-                "model": ExportFile | ReportExportFile,
+                "model": ExportFile | ReportExportFile | OrganizationExportFile,
                 "description": "经过当前授权核验的 JSON 或 PDF 附件",
                 "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}},
                 "headers": {"Content-Disposition": {"schema": {"type": "string"}}},
@@ -120,17 +150,30 @@ def mount_expression_exports(
             410: {"model": ErrorResponse, "description": "导出文件已到期"},
         },
     )
-    def download(export_id: UUID, request: Request, response: Response, org_id: Organization = None) -> Response:
+    def download(
+        export_id: UUID,
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+        org_query: OrganizationQuery = None,
+    ) -> Response:
         session = access.session(request)
         meta = response_meta(response, access.clock)
-        report_file = report_service.download(session, export_id, selected_org(request, org_id), meta.request_id)
-        if report_file is None:
-            payload = service.download(session, export_id, meta.request_id)
-            filename, media_type = f"expression-records-{export_id}.json", "application/json"
-        else:
+        org = file_organization(request, org_id, org_query)
+        report_file = report_service.download(session, export_id, org, meta.request_id)
+        media_type = "application/json"
+        if report_file is not None:
             payload = report_file.payload
             filename = f"assessment-report-{export_id}.{report_file.format}"
-            media_type = "application/pdf" if report_file.format == "pdf" else "application/json"
+            if report_file.format == "pdf":
+                media_type = "application/pdf"
+        else:
+            summary = organization_service.download(session, export_id, org, meta.request_id)
+            if summary is not None:
+                payload, filename = summary, f"organization-training-{export_id}.json"
+            else:
+                payload = service.download(session, export_id, meta.request_id)
+                filename = f"expression-records-{export_id}.json"
         response.headers["Content-Disposition"] = f'attachment; filename="{filename}"'
         response.headers["X-Content-Type-Options"] = "nosniff"
         return Response(payload, media_type=media_type, headers=response.headers)
