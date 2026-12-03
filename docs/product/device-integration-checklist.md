@@ -34,6 +34,8 @@ G04 声音选择可进入 `/device-search`，已保存绑定由 `/device-managem
 
 适配器网关使用 UTF-8 的 JSON 请求，外层包括一次性 `challenge` 和原始序列化 `payload`。响应回传同一挑战值、回执载荷和十六进制 HMAC-SHA-256 签名。签名输入由协议标识 `shenban-device-v1`、操作路径、挑战值、请求载荷的摘要和原样回执载荷组成，按换行连接。详见[实际接入代码](../../src/shenban/product/devices/adapter.py)和[型号与固件配置结构](../../src/shenban/product/devices/models.py)。
 
+外设播报使用当前已确认的表达版本，向获准设备适配器查询 `media/capabilities`，按设备传输限制提交 `media/playback/stage`，然后发送 `media/playback/command` 并通过 `media/playback/status` 查询实际结果。用户可按设备回执暂停、继续或停止。断连及结果未知时保留已确认文字，改用手机扬声器需要用户主动选择。外接设备采音和停录需要对应协议及收音回执继续接通和核对。[外设播报契约](../../src/shenban/product/devices/media/playback.py) · [演示实例配置](demo-access.md#外设台架接入)
+
 | 操作 | 通过证据 |
 | --- | --- |
 | 从目标手机扫描两台同名设备，确认其中一台，另测拒绝系统权限、无设备和停止扫描。 | 确切设备通过物理确认和认证握手，读取能力后进入已连接。拒绝、超时、失败或停止都记录实际状态。 |
