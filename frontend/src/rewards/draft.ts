@@ -7,6 +7,7 @@ import {
   isOutfit,
   type ExchangeInput,
   type Outfit,
+  type OutfitCategory,
   outfitCategories,
   sameSlots,
   type Slots,
@@ -15,14 +16,26 @@ import {
 
 const DRAFT = "shenban.outfit-draft";
 const EXCHANGE = "shenban.exchange-pending";
+type WardrobeCategory = "" | OutfitCategory;
+
+export interface CategorySelection {
+  readonly slotFilter?: string;
+  readonly browseItemId?: string;
+}
+
 export interface Draft {
   readonly base: Outfit;
   readonly slots: Slots;
-  readonly category: string;
-  readonly slotFilter?: string;
-  readonly browseItemId?: string;
+  readonly category: WardrobeCategory;
+  readonly selections: Readonly<Partial<Record<WardrobeCategory, CategorySelection>>>;
   readonly key?: string;
 }
+
+type StoredDraft = Omit<Draft, "selections"> &
+  CategorySelection & {
+    readonly selections?: Draft["selections"];
+  };
+
 export interface PendingExchange {
   readonly body: ExchangeInput;
   readonly key: string;
@@ -67,25 +80,46 @@ function remove(key: string): void {
   } catch {}
 }
 
-export function wardrobeDraft(scope: RewardScope, outfit: Outfit): Draft {
-  const initial = { base: outfit, slots: outfit.slots, category: "" };
-  if (scope.signal.aborted) return initial;
-  const previous = stored(
-    DRAFT,
-    scope,
-    (value): value is Draft =>
-      object(value) &&
-      isOutfit(value.base) &&
-      slots(value.slots) &&
-      typeof value.category === "string" &&
-      (value.category === "" || Object.hasOwn(outfitCategories, value.category)) &&
-      (value.slotFilter === undefined || code(value.slotFilter)) &&
-      (value.browseItemId === undefined || code(value.browseItemId)) &&
-      (value.key === undefined || isUuid(value.key)),
+export function isWardrobeCategory(value: unknown): value is WardrobeCategory {
+  return value === "" || (typeof value === "string" && Object.hasOwn(outfitCategories, value));
+}
+
+function isCategorySelection(value: unknown): value is CategorySelection {
+  return (
+    object(value) &&
+    (value.slotFilter === undefined || code(value.slotFilter)) &&
+    (value.browseItemId === undefined || code(value.browseItemId))
   );
+}
+
+function isStoredDraft(value: unknown): value is StoredDraft {
+  return (
+    object(value) &&
+    isOutfit(value.base) &&
+    slots(value.slots) &&
+    isWardrobeCategory(value.category) &&
+    (value.key === undefined || isUuid(value.key)) &&
+    isCategorySelection(value) &&
+    (value.selections === undefined ||
+      (object(value.selections) &&
+        Object.entries(value.selections).every(
+          ([category, selection]) => isWardrobeCategory(category) && isCategorySelection(selection),
+        )))
+  );
+}
+
+export function wardrobeDraft(scope: RewardScope, outfit: Outfit): Draft {
+  const initial: Draft = { base: outfit, slots: outfit.slots, category: "", selections: {} };
+  if (scope.signal.aborted) return initial;
+  const previous = stored(DRAFT, scope, isStoredDraft);
   if (!previous) return initial;
-  if (previous.key || !sameSlots(previous.slots, previous.base.slots)) return previous;
-  return { ...previous, base: outfit, slots: outfit.slots };
+  const { selections, slotFilter, browseItemId, ...draft } = previous;
+  const restored: Draft = {
+    ...draft,
+    selections: selections ?? { [draft.category]: { slotFilter, browseItemId } },
+  };
+  if (restored.key || !sameSlots(restored.slots, restored.base.slots)) return restored;
+  return { ...restored, base: outfit, slots: outfit.slots };
 }
 
 export function writeDraft(scope: RewardScope, draft: Draft): void {

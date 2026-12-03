@@ -453,8 +453,8 @@
 补充状态,F01-S1,F01,等级提升 · 示例；成长值达到阈值后触发。；Lv.6 → Lv.7（示意）；新装扮解锁按真实规则展示；只播放一次庆祝，不重复发奖；去装扮伙伴 → F02；稍后,34,真实升级回执关联实际解锁装扮，一次庆祝可核对原请求。第二版合成演示规则已装入独立库，实际结算、动画及转入装扮页面仍待验,docs/product/demo-rewards.md；提交 c15b5e6、5739b61
 补充状态,F01-S2,F01,今日任务与足迹；这里记录你的努力，不与别人比较。；完成一次发音练习；读一页绘本并说一说；用自己的方式表达一个需求；成长记录按日期查看；去训练 → D01；返回伙伴,34,实际完成任务、足迹、用时与去训练入口均来自真实接口，回执链接已实测,docs/product/training-practice.md
 页面,REQ-F02,F02,伙伴装扮,34,按真实拥有和槽位试穿、草稿及取消已接入；实际素材和数据联测待验,docs/product/child-practice-and-growth.md
-模块,CH-F02-01,F02,F02-M01 服饰饰品特效场景；点击顶部分组；内容交叉淡入，保留各类选择；目标 F02；未保存装扮只在本地预览,34,静态追溯。服饰、饰品、特效、场景按拥有清单筛选，换分类保留各部位试穿草稿。部位筛选切换分类时清空，分类网格尚无交叉淡入效果，正式四类资产及联动待验。,frontend/src/rewards/models.ts:5、frontend/src/rewards/wardrobe.ts:131、frontend/src/rewards/wardrobe.ts:159、frontend/src/rewards/draft.ts:66、frontend/src/rewards/style.css:229。提交 f1589bf
-模块,CH-F02-02,F02,F02-M02 伙伴与左右切换；切换已拥有服饰；伙伴保持位置，装备淡入；目标 F02-S1；未拥有物品引导商店，不直接扣星星,34,只在已拥有且素材可用的物品中按当前类别和部位循环，保留上一次浏览位置；同一会话恢复试穿草稿。真机待验。,frontend/src/rewards/wardrobe.ts；提交 5ad4086
+模块,CH-F02-01,F02,F02-M01 服饰饰品特效场景；点击顶部分组；内容交叉淡入，保留各类选择；目标 F02；未保存装扮只在本地预览,34,按拥有清单筛选。同一儿童会话保留各类别的部位筛选和浏览项，试穿仍共享一份草稿。动效及正式素材继续验收。,frontend/src/rewards/wardrobe.ts、frontend/src/rewards/draft.ts、docs/product/child-practice-and-growth.md
+模块,CH-F02-02,F02,F02-M02 伙伴与左右切换；切换已拥有服饰；伙伴保持位置，装备淡入；目标 F02-S1；未拥有物品引导商店，不直接扣星星,34,只在已拥有且素材可用的物品中按当前类别和部位循环，返回类别保留对应浏览位置。同一会话恢复试穿草稿，真机待验。,frontend/src/rewards/wardrobe.ts、frontend/src/rewards/draft.ts
 模块,CH-F02-03,F02,F02-M03 分类网格；点击上衣/帽子/眼镜等；过滤对应物品；目标 F02；无拥有物品展示空态和商店入口,34,静态追溯。网格可按实际拥有物品的类别和部位过滤，空类有提示及商店入口。演示仅头部、颈部和背景，正式上衣、眼镜等部位配置与素材待补，空类切换待验。,frontend/src/rewards/wardrobe.ts:159、frontend/src/rewards/wardrobe.ts:315、docs/content/demo/v1/rewards/policy.json:54。提交 f1589bf、227877b
 模块,CH-F02-04,F02,F02-M04 商店与预览；点击衣服图标或试穿；商店购买后到装扮预览；目标 F03；离开未保存状态前确认,34,可从装扮进入商店及全身预览。兑换返回相同儿童，原部位筛选和未保存搭配按当前会话恢复，离开仍需相应确认。跨页待验。,frontend/src/rewards/draft.ts、wardrobe.ts；提交 5ad4086
 补充状态,F02-S1,F02,试穿星空卫衣；这是未保存的本地预览。；上衣：星空卫衣；帽子：星星帽；可继续搭配或去预览保存；查看完整搭配 → F04；取消试穿,34,已拥有装扮的可回退试穿已接入；待联测,docs/product/child-practice-and-growth.md

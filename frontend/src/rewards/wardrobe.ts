@@ -1,6 +1,13 @@
 import { errorMessage, isForbidden, RewardError, saveOutfit, snapshot } from "./api.ts";
 import { rewardPath } from "./context.ts";
-import { type Draft, removeDraft, wardrobeDraft, writeDraft } from "./draft.ts";
+import {
+  type CategorySelection,
+  type Draft,
+  isWardrobeCategory,
+  removeDraft,
+  wardrobeDraft,
+  writeDraft,
+} from "./draft.ts";
 import {
   code,
   type Item,
@@ -52,19 +59,32 @@ export function wardrobe(view: PageView, preview: boolean): void {
     writeDraft(scope, draft);
   }
 
-  function update(next: Slots, browseItemId = draft.browseItemId): void {
+  function withSelection(selection: CategorySelection): Draft["selections"] {
+    return { ...draft.selections, [draft.category]: selection };
+  }
+
+  function update(next: Slots, selections = draft.selections): void {
     const key = sameSlots(next, draft.slots) ? draft.key : undefined;
-    setDraft({ ...draft, slots: next, browseItemId, key });
+    setDraft({ ...draft, slots: next, selections, key });
   }
 
   function equip(item: Item): void {
     if (!item.assetId || !data.ownedItemIds.includes(item.itemId)) {
       message = "这件装扮当前无法试穿。";
-    } else if (!compatible(item, draft.slots, data.items)) {
-      setDraft({ ...draft, browseItemId: item.itemId });
+      return;
+    }
+    const selection = draft.selections[draft.category];
+    const inView =
+      (!draft.category || item.category === draft.category) &&
+      (!selection?.slotFilter || item.slot === selection.slotFilter);
+    const selections = inView
+      ? withSelection({ ...selection, browseItemId: item.itemId })
+      : draft.selections;
+    if (!compatible(item, draft.slots, data.items)) {
+      setDraft({ ...draft, selections });
       message = "这件装扮与当前搭配有冲突。你可以先移除冲突部位。";
     } else {
-      update({ ...draft.slots, [item.slot]: item.itemId }, item.itemId);
+      update({ ...draft.slots, [item.slot]: item.itemId }, selections);
       message = `正在试穿${item.name}。`;
     }
   }
@@ -134,12 +154,6 @@ export function wardrobe(view: PageView, preview: boolean): void {
     { signal: listeners.signal },
   );
 
-  function chooseCategory(category: string): void {
-    if (category === draft.category) return;
-    setDraft({ ...draft, category, slotFilter: undefined });
-    render();
-  }
-
   function itemButton(item: Item): HTMLButtonElement {
     const selected = draft.slots[item.slot] === item.itemId;
     const itemButton = button(
@@ -153,7 +167,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
     );
     itemButton.dataset.itemId = item.itemId;
     itemButton.setAttribute("aria-pressed", String(selected));
-    if (item.assetId && draft.browseItemId === item.itemId) {
+    if (item.assetId && draft.selections[draft.category]?.browseItemId === item.itemId) {
       itemButton.setAttribute("aria-current", "true");
     }
     itemButton.disabled = !item.assetId || busy;
@@ -165,25 +179,50 @@ export function wardrobe(view: PageView, preview: boolean): void {
   }
 
   function controls(): HTMLElement {
-    const content = element("section", undefined, "rewards-panel");
-    content.append(
-      filters({ "": "全部", ...outfitCategories }, draft.category, chooseCategory, "装扮分类"),
+    const panel = element("section", undefined, "rewards-panel");
+    const viewport = element("div");
+
+    function chooseCategory(category: string): void {
+      if (scope.signal.aborted || !isWardrobeCategory(category) || category === draft.category)
+        return;
+      setDraft({ ...draft, category });
+      for (const tab of tabs.querySelectorAll("button"))
+        tab.setAttribute("aria-pressed", String(tab.value === category));
+      viewport.replaceChildren(outfitChoices());
+    }
+
+    const tabs = filters(
+      { "": "全部", ...outfitCategories },
+      draft.category,
+      chooseCategory,
+      "装扮分类",
     );
+    viewport.append(outfitChoices());
+    panel.append(tabs, viewport);
+    return panel;
+  }
+
+  function outfitChoices(): HTMLElement {
+    const content = element("div", undefined, "rewards-outfit-choices");
     const owned = data.items.filter(
       (item) =>
         data.ownedItemIds.includes(item.itemId) &&
         (!draft.category || item.category === draft.category),
     );
     const foundSlots = Object.fromEntries(owned.map((item) => [item.slot, item.slotName]));
-    const storedSlot = draft.slotFilter;
+    const selection: CategorySelection = draft.selections[draft.category] ?? {};
+    const storedSlot = selection.slotFilter;
     const slotFilter = storedSlot && Object.hasOwn(foundSlots, storedSlot) ? storedSlot : undefined;
+    const browseItemId = owned.some(
+      (item) => item.assetId && item.itemId === selection.browseItemId,
+    )
+      ? selection.browseItemId
+      : undefined;
+    if (storedSlot !== slotFilter || selection.browseItemId !== browseItemId)
+      setDraft({ ...draft, selections: withSelection({ slotFilter, browseItemId }) });
     const options = owned.filter((item) => !slotFilter || item.slot === slotFilter);
     const available = options.filter((item) => item.assetId);
-    const current = available.findIndex((item) => item.itemId === draft.browseItemId);
-    if (storedSlot !== slotFilter || (draft.browseItemId && current < 0)) {
-      const browseItemId = current < 0 ? undefined : draft.browseItemId;
-      setDraft({ ...draft, slotFilter, browseItemId });
-    }
+    const current = available.findIndex((item) => item.itemId === browseItemId);
     if (Object.keys(foundSlots).length > 1)
       content.append(
         filters(
@@ -192,7 +231,10 @@ export function wardrobe(view: PageView, preview: boolean): void {
           (slot) => {
             const selected = slot || undefined;
             if (selected === slotFilter) return;
-            setDraft({ ...draft, slotFilter: selected });
+            setDraft({
+              ...draft,
+              selections: withSelection({ slotFilter: selected, browseItemId }),
+            });
             render();
           },
           "装扮部位",

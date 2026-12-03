@@ -132,7 +132,8 @@
 }
 
 .rewards-panel > .rewards-filters,
-.rewards-panel > .rewards-actions {
+.rewards-panel > .rewards-actions,
+.rewards-outfit-choices > :is(.rewards-filters, .rewards-actions) {
   margin-block-end: 0.85rem;
 }
 
