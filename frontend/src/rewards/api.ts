@@ -8,6 +8,7 @@ import {
   isExchangeReceipt,
   isOutfit,
   isRewardData,
+  quantity,
   sameSlots,
   type ExchangeInput,
   type OutfitInput,
@@ -18,6 +19,30 @@ export interface RewardScope {
   readonly sessionId: string;
   readonly csrf: string;
   readonly signal: AbortSignal;
+}
+
+export interface TrainingReward {
+  readonly completionEventId: string;
+  readonly status: "credited" | "pending" | "ineligible" | "daily_limit" | "unavailable";
+  readonly ledgerEntryId: string | null;
+  readonly stars: number | null;
+  readonly growth: number | null;
+}
+
+function isTrainingReward(value: unknown): value is TrainingReward {
+  if (!object(value) || !isUuid(value.completionEventId)) return false;
+  if (value.status === "credited") {
+    return isUuid(value.ledgerEntryId) && quantity(value.stars) && quantity(value.growth);
+  }
+  return (
+    (value.status === "pending" ||
+      value.status === "ineligible" ||
+      value.status === "daily_limit" ||
+      value.status === "unavailable") &&
+    value.ledgerEntryId === null &&
+    value.stars === null &&
+    value.growth === null
+  );
 }
 
 export class RewardError extends Error {
@@ -103,6 +128,23 @@ export async function snapshot(scope: RewardScope, cursor?: string, settle = fal
   const updated = await request(scope, "/rewards/sync", 200, isRewardData, { method: "POST" });
   if (!sameId(updated.data.childId, scope.childId)) throw new RewardError("儿童模式已切换。", 403);
   return updated;
+}
+
+export async function trainingReward(scope: RewardScope, eventId: string): Promise<TrainingReward> {
+  if (!isUuid(eventId)) throw new RewardError("无法核对训练完成回执。", 0);
+  const path = `/rewards/training/${eventId}`;
+  async function read(): Promise<TrainingReward> {
+    const { data } = await request(scope, path, 200, isTrainingReward);
+    if (!sameId(data.completionEventId, eventId)) {
+      throw new RewardError("奖励回执与本次训练不一致。", 0);
+    }
+    return data;
+  }
+  const original = await read();
+  if (original.status !== "pending") return original;
+  await boundChild(scope.signal, scope);
+  await request(scope, "/rewards/sync", 200, isRewardData, { method: "POST" });
+  return read();
 }
 
 export async function exchange(scope: RewardScope, body: ExchangeInput, key: string) {

@@ -1,4 +1,5 @@
 import { companionPath } from "../../companion/routes.ts";
+import type { TrainingReward } from "../../rewards/api.ts";
 import { control } from "../../training-delivery/page.ts";
 import { ui } from "../view.ts";
 import type { CompletionReceipt } from "./api.ts";
@@ -99,11 +100,33 @@ export class CompletionView {
     this.date.textContent = this.date.dateTime = summary.completedOn;
     this.required.textContent = `${summary.requiredItemCount} 题`;
     this.skipped.textContent = `${summary.skippedItemCount} 题`;
-    this.reward.textContent = "暂未开放";
+    this.reward.textContent = "正在核对";
     this.companion.href = companionPath(receipt.childId);
     this.companion.hidden = false;
     if (celebrate) this.hero.dataset.celebrate = "true";
     this.hero.hidden = this.summary.hidden = false;
+  }
+
+  showReward(result?: TrainingReward): void {
+    switch (result?.status) {
+      case "credited":
+        this.reward.textContent = `已到账 ${result.stars} 颗星星`;
+        break;
+      case "pending":
+        this.reward.textContent = "待同步";
+        break;
+      case "daily_limit":
+        this.reward.textContent = "已达到今日奖励上限";
+        break;
+      case "ineligible":
+        this.reward.textContent = "本次练习没有奖励";
+        break;
+      case "unavailable":
+        this.reward.textContent = "奖励规则暂未开放";
+        break;
+      default:
+        this.reward.textContent = "暂时无法核对到账状态";
+    }
   }
 
   showRecap(lesson: string, practiced: readonly string[], review: readonly string[]): void {

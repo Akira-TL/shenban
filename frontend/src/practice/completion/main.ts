@@ -1,4 +1,5 @@
 import { isUuid, sameId } from "../../grants/api/primitives.ts";
+import { isForbidden, trainingReward } from "../../rewards/api.ts";
 import { reloadablePage, sessionLifetime } from "../../training-delivery/page.ts";
 import { readPracticeContent } from "../api/catalog.ts";
 import { matchesSession, readAttempts, readSession } from "../api/sessions.ts";
@@ -126,6 +127,21 @@ export function mountCompletion(): void {
     currentScope = null;
     refreshOnReconnect = false;
     view.showReceipt(receipt, celebrate);
+    void boundChild(signal, child)
+      .then((scope) =>
+        trainingReward({ ...scope, csrf: scope.meta.csrfToken, signal }, receipt.completionEventId),
+      )
+      .then((reward) => {
+        if (!signal.aborted) view.showReward(reward);
+      })
+      .catch((error: unknown) => {
+        if (signal.aborted) return;
+        if (accessDenied(error) || isForbidden(error)) {
+          fail(new PracticeError("当前儿童无法读取这次训练的奖励。", 403));
+          return;
+        }
+        view.showReward();
+      });
     void loadRecap(receipt, child, signal).catch((error: unknown) => {
       if (!signal.aborted && accessDenied(error)) fail(error);
     });
