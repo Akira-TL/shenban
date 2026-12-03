@@ -91,7 +91,8 @@ class ReadingApp {
     });
     window.addEventListener("offline", () => void this.load());
     window.addEventListener("online", () => void this.load());
-    watchOfflineInvalidation(() => {
+    watchOfflineInvalidation((childId) => {
+      if (childId && childId !== this.route?.child && !this.scope.endsWith(`/${childId}`)) return;
       this.suspend();
       this.clearPrivate();
       if (!document.hidden) void this.load();

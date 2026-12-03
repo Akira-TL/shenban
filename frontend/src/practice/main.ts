@@ -558,7 +558,8 @@ function mountScenarioNavigation(reload: () => void, cache: ScenarioOfflineCache
     reload();
   };
   linkScenarioPages(() => (cachedView ? reload() : retry()), reload);
-  watchOfflineInvalidation(() => {
+  watchOfflineInvalidation((childId) => {
+    if (childId !== null && (!expectedChild || !sameId(expectedChild.childId, childId))) return;
     invalidated = true;
     cache.clear();
     reload();

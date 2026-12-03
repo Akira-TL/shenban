@@ -32,23 +32,28 @@ export function remainingOfflineTime(deadline: AccessClock): number {
   return Math.min(deadline.wall - Date.now(), deadline.monotonic - performance.now());
 }
 
-export function publishOfflineInvalidation(): void {
+export function publishOfflineInvalidation(childId: string | null = null): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(changeEvent));
+  window.dispatchEvent(new CustomEvent(changeEvent, { detail: childId }));
   try {
     const channel = new BroadcastChannel(changeEvent);
-    channel.postMessage(changeEvent);
+    channel.postMessage(childId);
     channel.close();
   } catch {}
 }
 
-export function watchOfflineInvalidation(clear: () => void): void {
+export function watchOfflineInvalidation(clear: (childId: string | null) => void): void {
   if (typeof window === "undefined") return;
-  window.addEventListener(changeEvent, clear);
+  const accept = (value: unknown) => {
+    if (value === null || typeof value === "string") clear(value);
+  };
+  window.addEventListener(changeEvent, (event) => {
+    if (event instanceof CustomEvent) accept(event.detail);
+  });
   try {
     const channel = new BroadcastChannel(changeEvent);
     channel.addEventListener("message", (event: MessageEvent<unknown>) => {
-      if (event.origin === location.origin && event.data === changeEvent) clear();
+      if (event.origin === location.origin) accept(event.data);
     });
     window.addEventListener("pagehide", (event) => {
       if (!event.persisted) channel.close();
