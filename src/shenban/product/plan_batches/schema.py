@@ -1,4 +1,33 @@
-SCHEMA = """
+from shenban.product.outbox_schema import OUTBOX_SCHEMA
+
+ITEM_FAILED = "batch.item_failed"
+INSERT_FAILURE_EVENT = f"""
+INSERT INTO product_outbox (event_id,event_type,resource_id,child_id,resource_version,occurred_at,payload_json)
+SELECT {{event_id}},'{ITEM_FAILED}',b.batch_id,a.child_id,b.revision,{{occurred_at}},
+       json_object('orgId',p.org_id,'batchOperationId',a.operation_id,'itemId',a.item_id,
+                   'operationKind',o.kind,'errorCode',{{error_code}})
+FROM product_plan_batch_attempts a
+JOIN product_plan_batch_operations o USING(operation_id)
+JOIN product_plan_batches b USING(batch_id)
+JOIN product_plan_batch_previews p USING(preview_hash)
+WHERE {{predicate}}
+"""
+WITHDRAWAL_MATCH = """
+a.withdrawal_id=NEW.withdrawal_id AND a.state='withdrawal_requested' AND o.kind='withdraw'
+AND o.actor_id=NEW.actor_id AND a.child_id=(
+    SELECT child_id FROM product_plan_versions WHERE plan_version_id=NEW.plan_version_id
+)
+""".strip()
+WITHDRAWAL_FAILURE_EVENT = INSERT_FAILURE_EVENT.format(
+    event_id="NEW.withdrawal_id",
+    occurred_at="NEW.finished_at",
+    error_code="NEW.failure_code",
+    predicate=WITHDRAWAL_MATCH,
+).strip()
+
+SCHEMA = (
+    OUTBOX_SCHEMA
+    + """
 CREATE TABLE IF NOT EXISTS product_plan_batch_previews (
     preview_hash TEXT PRIMARY KEY,
     actor_id TEXT NOT NULL REFERENCES identity_users(user_id),
@@ -54,4 +83,22 @@ CREATE TABLE IF NOT EXISTS product_plan_batch_attempts (
     withdrawal_id TEXT,
     PRIMARY KEY(operation_id,child_id)
 );
+CREATE INDEX IF NOT EXISTS product_plan_batch_attempts_withdrawal
+ON product_plan_batch_attempts(withdrawal_id) WHERE withdrawal_id IS NOT NULL;
 """
+    + f"""
+CREATE TRIGGER IF NOT EXISTS product_plan_batch_withdrawal_failure
+AFTER UPDATE OF status ON product_plan_withdrawals
+WHEN OLD.status='queued' AND NEW.status='failed' AND (
+    SELECT count(*) FROM product_plan_batch_attempts WHERE withdrawal_id=NEW.withdrawal_id
+)=1
+BEGIN
+    UPDATE product_plan_batches SET revision=revision+1 WHERE batch_id=(
+        SELECT o.batch_id FROM product_plan_batch_attempts a
+        JOIN product_plan_batch_operations o USING(operation_id)
+        WHERE {WITHDRAWAL_MATCH}
+    );
+    {WITHDRAWAL_FAILURE_EVENT};
+END;
+"""
+)

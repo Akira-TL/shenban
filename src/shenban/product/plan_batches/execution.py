@@ -170,6 +170,6 @@ class Execution:
                     execute(session, accepted, batch, operation, child)
                 except ProductError as error:
                     with self.plans.transaction(write=True) as conn:
-                        store.save_outcome(conn, accepted.batch_id, op_id, child, "failed", error=error.code)
+                        store.save_failure(conn, accepted, child, error.code, self.plans.clock())
         except ProductError as error:
             LOG.warning("计划批次待恢复，错误代码 %s", error.code)

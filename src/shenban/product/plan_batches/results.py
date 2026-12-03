@@ -48,12 +48,16 @@ def attempt(conn: Connection, row: Row, nickname: str | None) -> Attempt:
             state = "withdrawal_failed"
     if row["publication_json"] is not None:
         publication = PublicationReceipt.model_validate_json(row["publication_json"])
+    failure_event_id = None
+    if nickname is not None and state in ("failed", "withdrawal_failed"):
+        failure_event_id = store.recorded_failure_event(conn, row, error)
     return Attempt(
         item_id=row["item_id"],
         child_id=row["child_id"] if nickname is not None else None,
         nickname=nickname,
         status=state,
         error_code=error,
+        failure_event_id=failure_event_id,
         plan_version_id=publication.plan_version_id if nickname is not None and publication else None,
         publication=publication if nickname is not None else None,
         withdrawal=removal if nickname is not None else None,

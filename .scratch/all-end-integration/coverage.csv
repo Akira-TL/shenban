@@ -151,7 +151,7 @@
 接口,API-63,,"POST /reports/{reportId}/sign；version,expectedRevision,snapshotHash；ReportVersion+notificationEventId；approved才可签；签发资格和独立复核校验；不可变快照；T07 H06",46,隔离流程实际签发并同事务生成通知事件，已验证无复核、错误哈希、资格变化拒绝以及原请求重试。正式签发资格和用途待验,docs/product/assessment-reports.md
 接口,API-64,,"GET/POST /children/{childId}/observations；POST date,text；GET start?,end?,cursor?；FamilyObservation[]或201 FamilyObservation；日期和内容校验，监护人不能修改专业结论；H06",39,已实测家庭日期、独立记录、本人修订、操作回执、分页、越权及必要授权撤销；正式共同监护按65号,docs/product/family-observations.md
 接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,已接入实际批次预览、提交以及逐人实际排程；真实目标权限与联测待验,docs/product/collaboration.md
-接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,已接入实际批次历史、逐人回执及精确状态；跨机构和版本联测待验,docs/product/collaboration.md
+接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,实际批次历史及逐人回执已接入。当前有权对象的失败事件匹配批次和原操作后返回标识，跨机构和运行联动待验。,docs/product/collaboration.md
 接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,已接入失败项专属重试及确切版本撤回；部分失败和实际调度待验,docs/product/collaboration.md
 接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,总览、单儿童进度和机构趋势共用实际授权、排程及统计口径；完整联测待验,docs/product/collaboration.md
 接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,已接入实际事项查询创建及可分配核验并产生收件事件；真实角色及联测待验,docs/product/collaboration.md
@@ -207,7 +207,7 @@
 跨端验收,AT-10,,P1；B01至B06 H07；无声/噪声/短音；重录后失败；不足样本提交；无效不计数；旧确认样本仍在；未达条件不可建模；无假进度,77,B03至B06和H07的短音、完整60秒、质量拒绝、保留样本和当前模型输入核验已联动；正式样本策略和硬件待验,docs/product/collection-samples.md；docs/product/personal-adaptation.md；docs/product/recognition-profiles.md
 跨端验收,AT-11,,P0；G01至G04；将B样本直接用于G；未ready或已撤回声线被选择；缺合成用途拒绝；ready前禁选；试听不改变默认声线,77,未实现或未验收,
 跨端验收,AT-12,,P0；H05 T08；两个角色同revision编辑同计划；发布重复提交；后一提交409保留草稿；旧发布快照不变；只生成一个新版本和通知事件,77,合成档案上通过两端浏览器与真实接口验证修订冲突、保留草稿、发布重试、旧快照不变并只写一条发布事件,docs/product/training-plans.md
-跨端验收,AT-13,,P0；K03；三儿童分发，其中一人失权一人版本冲突；逐人结果1成功2失败；只重试失败，不再次增加成功儿童版本,77,未实现或未验收,
+跨端验收,AT-13,,P0；K03；三儿童分发，其中一人失权一人版本冲突；逐人结果1成功2失败；只重试失败，不再次增加成功儿童版本,77,未实现或未验收,已接入真实失败回执及唯一失败事件。三儿童实机分发、版本冲突和失败项专属重试待验。docs/product/collaboration.md
 跨端验收,AT-14,,P0；H05 K03 D01；撤回计划，含未开始、进行中和已完成实例；只撤未开始；其余及统计证据保留；服务失败不能显示撤回完成,77,真实进行中任务、实际已完成任务和足迹在指定计划撤回后均可读取，只取消尚未开始实例；K03及完整统计待验,docs/product/training-practice.md
 跨端验收,AT-15,,P0；D02至D07；无有效音频、评分服务失败、跳题、重复完成提交；不可评分不是0分；跳题不算完成；奖励唯一入账,77,已通过未评分、无录音、处理失败、必练题跳过拒绝及并发重复完成。正式评分与实际奖励唯一入账待验,docs/product/training-practice.md
 跨端验收,AT-16,,P1；D07 F01；离线完成再补传，同一event重复到达；待同步与已到账分开；有效时长不翻倍，连续天数按家庭日期修复,77,真实浏览器断网保存原请求，恢复后只形成一个完成事件且用时不翻倍；跨日补传及实际奖励待验,docs/product/training-practice.md

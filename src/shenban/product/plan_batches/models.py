@@ -113,6 +113,7 @@ class Attempt(ApiModel):
     nickname: str | None
     status: AttemptState
     error_code: str | None
+    failure_event_id: UUID | None = None
     plan_version_id: UUID | None = None
     publication: PublicationReceipt | None = None
     withdrawal: WithdrawalResult | None = None
