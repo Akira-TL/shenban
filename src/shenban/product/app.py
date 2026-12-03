@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 
 from shenban.product.access import ProductAccess
 from shenban.product.adaptation.routes import mount_adaptation
+from shenban.product.analysis.routes import mount_analysis
 from shenban.product.audits.routes import mount_audits
 from shenban.product.avatars.routes import mount_avatars
 from shenban.product.child_workspace.routes import mount_child_workspace
@@ -151,6 +152,7 @@ def mount_product(
     mount_training_completion(router, access)
     mount_overview(router, access)
     mount_trends(router, access)
+    mount_analysis(router, access)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)

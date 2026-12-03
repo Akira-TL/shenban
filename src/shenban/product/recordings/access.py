@@ -95,20 +95,30 @@ class RecordingMediaAccess:
     ) -> RecordingAuthorization:
         with recording_connection(self.settings) as connection:
             connection.execute("BEGIN")
-            record = load_recording(connection, recording_id)
-            requested = purpose if purpose is not None else record.view.purpose
-            self.upload_source(connection, record)
-            if Role.CHILD in session.identity.roles:
-                permit = self.child_permit(connection, session, record, requested, org_id)
-            else:
-                permit = self.gate.require(
-                    connection, session, record.resource(self.clock()), "audio.read", requested, org_id
-                )
-            if requested != record.view.purpose:
-                raise self.gate.denied()
-            bound_consents(record, permit)
-            require_ready(record, self.clock())
-            return RecordingAuthorization(record, permit)
+            return self.authorize_in(connection, session, recording_id, purpose, org_id)
+
+    def authorize_in(
+        self,
+        connection: sqlite3.Connection,
+        session: ActiveSession,
+        recording_id: str,
+        purpose: ConsentPurpose | None,
+        org_id: str | None,
+    ) -> RecordingAuthorization:
+        record = load_recording(connection, recording_id)
+        requested = purpose if purpose is not None else record.view.purpose
+        self.upload_source(connection, record)
+        if Role.CHILD in session.identity.roles:
+            permit = self.child_permit(connection, session, record, requested, org_id)
+        else:
+            permit = self.gate.require(
+                connection, session, record.resource(self.clock()), "audio.read", requested, org_id
+            )
+        if requested != record.view.purpose:
+            raise self.gate.denied()
+        bound_consents(record, permit)
+        require_ready(record, self.clock())
+        return RecordingAuthorization(record, permit)
 
     def metadata(self, session: ActiveSession, recording_id: str, org_id: str | None) -> RecordingView:
         authorization = self.authorize(session, recording_id, None, org_id)
