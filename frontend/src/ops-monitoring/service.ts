@@ -148,7 +148,7 @@ function page(context: Context): void {
       )
         throw new OpsError("指标回执无法核对。");
       status.textContent = "";
-      figures.replaceChildren(...metricSections(data));
+      figures.replaceChildren(...metricSections(data, { modelVersionId: selectedModel || null }));
     } catch (error) {
       if (serial === selected && !context.recover(error)) status.textContent = message(error);
     }
