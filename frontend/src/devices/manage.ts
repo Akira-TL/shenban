@@ -374,7 +374,17 @@ class ManagementPage {
             ? "开启"
             : "关闭"
           : `${current.actualValue}%`;
-    const detail = value ? ` 当前设备值 ${value}。` : "";
+    const telemetry = this.snapshot?.telemetry;
+    const parameter = current.commandType === "set_volume" ? "volume" : current.commandType;
+    const matchesCurrent =
+      current.kind === "command" &&
+      (current.status === "acknowledged" || current.status === "read_back") &&
+      this.snapshot?.connection === "connected" &&
+      telemetry != null &&
+      parameter !== null &&
+      telemetry.deviceRevision === current.deviceRevision &&
+      telemetry[parameter] === current.actualValue;
+    const detail = value ? ` ${matchesCurrent ? "当前设备值" : "本次回执记录值"} ${value}。` : "";
     operationText.textContent = `${labels[current.kind]} · ${statuses[current.status]}${detail}`;
     progress.hidden = current.progress === null;
     if (current.progress !== null) progress.value = current.progress;
