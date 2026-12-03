@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from shenban.api.app import create_app
 from shenban.api.models import ModelChoice, Recognition
 from shenban.api.service import SpeechService
-from shenban.product.database import ProductSettings
+from shenban.product.database import ProductSettings, connect
 from shenban.product.identity import issue_credential, provision_identity
 from shenban.product.identity.models import Role
 
@@ -70,6 +70,33 @@ class IdentityTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["data"]["userId"], issued.user_id)
             self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_existing_identity_indexes_migrate_external_verification_time(self) -> None:
+        user_id = "521cee56-f054-406b-96b3-bfd4931023bd"
+        with connect(self.settings) as connection:
+            connection.executescript(
+                "CREATE TABLE identity_users (user_id TEXT PRIMARY KEY,display_name TEXT NOT NULL,status TEXT NOT NULL,"
+                "created_at REAL NOT NULL,identity_provider TEXT NOT NULL,identity_subject TEXT NOT NULL);"
+                "CREATE UNIQUE INDEX identity_provider_subject ON identity_users(identity_provider,identity_subject);"
+            )
+            connection.execute(
+                "INSERT INTO identity_users VALUES (?,?,'active',?,'controlled-provider','controlled-subject')",
+                (user_id, "外部核验测试账号", self.now.timestamp()),
+            )
+        credential = issue_credential(self.settings, user_id, clock=lambda: self.now)
+        with self.client() as client:
+            login = client.post("/api/v1/session/login", json={"credential": credential.credential})
+            self.assertEqual(login.status_code, 200, login.text)
+            self.assertIsNone(login.json()["data"]["verifiedAt"])
+            with connect(self.settings) as connection:
+                connection.execute(
+                    "UPDATE identity_users SET verified_at=? WHERE user_id=?",
+                    ((self.now - timedelta(hours=1)).timestamp(), user_id),
+                )
+            identity = client.get("/api/v1/me")
+            self.assertEqual(identity.status_code, 200, identity.text)
+            self.assertEqual(identity.json()["data"]["identitySubject"], "controlled-subject")
+            self.assertEqual(identity.json()["data"]["verifiedAt"], "2026-11-30T07:00:00Z")
 
     def test_login_cannot_assign_a_role_or_echo_the_credential(self) -> None:
         issued = provision_identity(self.settings, "权限测试", (Role.GUARDIAN,), clock=lambda: self.now)

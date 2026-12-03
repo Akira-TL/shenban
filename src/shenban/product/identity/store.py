@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS identity_users (
     user_id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,
     status TEXT NOT NULL CHECK(status IN ('active', 'suspended')),
-    created_at REAL NOT NULL
+    created_at REAL NOT NULL,
+    verified_at REAL
 );
 CREATE TABLE IF NOT EXISTS identity_roles (
     user_id TEXT NOT NULL REFERENCES identity_users(user_id),
@@ -97,8 +98,10 @@ class IdentityStore:
                 "SELECT 1 FROM sqlite_master WHERE type='index' AND tbl_name='identity_users' "
                 "AND name='identity_provider_subject'"
             ).fetchone()
+            columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(identity_users)")}
             if (
                 subject_index
+                and "verified_at" in columns
                 and not connection.execute("SELECT 1 FROM identity_users WHERE identity_subject='' LIMIT 1").fetchone()
             ):
                 return
@@ -110,6 +113,8 @@ class IdentityStore:
                 )
             if "identity_subject" not in columns:
                 connection.execute("ALTER TABLE identity_users ADD COLUMN identity_subject TEXT NOT NULL DEFAULT ''")
+            if "verified_at" not in columns:
+                connection.execute("ALTER TABLE identity_users ADD COLUMN verified_at REAL")
             connection.execute("UPDATE identity_users SET identity_subject = user_id WHERE identity_subject = ''")
             connection.execute(
                 "CREATE UNIQUE INDEX IF NOT EXISTS identity_provider_subject "
@@ -180,7 +185,8 @@ class IdentityStore:
 
     def identity(self, connection: sqlite3.Connection, user_id: str, *, now: datetime) -> IdentityView:
         row = connection.execute(
-            "SELECT display_name, status, identity_provider, identity_subject FROM identity_users WHERE user_id = ?",
+            "SELECT display_name, status, identity_provider, identity_subject, verified_at "
+            "FROM identity_users WHERE user_id = ?",
             (user_id,),
         ).fetchone()
         if row is None or row[1] != "active":
@@ -197,6 +203,7 @@ class IdentityStore:
             user_id=user_id,
             identity_provider=str(row[2]),
             identity_subject=str(row[3]),
+            verified_at=datetime.fromtimestamp(row[4], UTC) if row[4] is not None else None,
             display_name=row[0],
             roles=roles,
             memberships=member_views,
