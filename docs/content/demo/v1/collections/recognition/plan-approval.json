@@ -1,0 +1,61 @@
+{
+  "plan": {
+    "collectionPlanId": "333788ea-c653-4e5b-a59f-bc1049a75b37",
+    "collectionPlanVersionId": "fa2b3e8d-cd9a-4598-b70b-2a6839ef5576",
+    "version": 1,
+    "dataOrigin": "synthetic",
+    "kind": "recognition",
+    "locale": "zh-CN",
+    "ageRange": {
+      "minYears": 1,
+      "maxYears": 17
+    },
+    "title": "日常词语和短句跟读（合成演示）",
+    "estimatedMinutes": {
+      "min": 2,
+      "max": 4
+    },
+    "items": [
+      {
+        "itemId": "8ed5291f-c51c-5788-9b1c-90331dabead4",
+        "category": "word",
+        "contentVersionId": "e50bbe21-a9f2-5231-867f-51623873ad6a"
+      },
+      {
+        "itemId": "93cccebf-69e6-5f18-a69a-00e0bb4f796f",
+        "category": "word",
+        "contentVersionId": "e50bbe21-a9f2-5231-867f-51623873ad6a"
+      },
+      {
+        "itemId": "e7012b33-5bcb-5843-9109-480d969255d8",
+        "category": "word",
+        "contentVersionId": "e50bbe21-a9f2-5231-867f-51623873ad6a"
+      },
+      {
+        "itemId": "74ff3208-1d66-55c0-aba9-5e48cbe0f1bf",
+        "category": "sentence",
+        "contentVersionId": "be99d856-57d3-5469-9366-abe91ec18d6f"
+      },
+      {
+        "itemId": "6341efc2-6683-55ba-b78b-742d08303790",
+        "category": "sentence",
+        "contentVersionId": "be99d856-57d3-5469-9366-abe91ec18d6f"
+      },
+      {
+        "itemId": "a99826d9-e4ed-5ba8-a322-7b242f7d46f9",
+        "category": "sentence",
+        "contentVersionId": "be99d856-57d3-5469-9366-abe91ec18d6f"
+      }
+    ],
+    "qualityPolicyRef": "bf6194f5-802a-42c0-a27c-21f530429e4e",
+    "qualityPolicyVersion": "synthetic-demo-recognition-quality-v1",
+    "deviceNotes": "使用浏览器的单声道 16 kHz 录音，在安静处先听示范，再自然地读完题目。可以分次采集，已确认的样本会保存。",
+    "createdBy": "3c3acee8-7239-5a1a-bfc0-06e0425b1863"
+  },
+  "reviewRef": "76f5c040-39ac-4316-a293-8be0fd05e4e3",
+  "reviewVersion": "synthetic-demo-collection-structure-v1",
+  "reviewedBy": "0bb671aa-f4db-567d-b5c5-dc17c65eb138",
+  "reviewStatus": "approved",
+  "reviewedAt": "2026-12-03T10:12:14Z",
+  "expiresAt": "2026-12-10T09:00:00Z"
+}

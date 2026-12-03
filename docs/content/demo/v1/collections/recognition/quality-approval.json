@@ -1,0 +1,25 @@
+{
+  "policy": {
+    "policyRef": "bf6194f5-802a-42c0-a27c-21f530429e4e",
+    "version": "synthetic-demo-recognition-quality-v1",
+    "kind": "recognition",
+    "dataOrigin": "synthetic",
+    "locale": "zh-CN",
+    "sampleRate": 16000,
+    "createdBy": "3c3acee8-7239-5a1a-bfc0-06e0425b1863",
+    "algorithmVersion": "pcm16-window-rms-v1",
+    "minDurationMs": 350,
+    "maxDurationMs": 6000,
+    "minRmsDbfs": -45.0,
+    "maxPeakDbfs": -1.0,
+    "maxNoiseFloorDbfs": -34.0,
+    "maxClippedFraction": 0.005
+  },
+  "sourceRef": "docs/product/demo-collections.md#合成授权与质量规则",
+  "reviewRef": "9d9c291a-0f89-4efb-b8d5-0bb5fe14acbe",
+  "reviewVersion": "synthetic-demo-quality-structure-v1",
+  "reviewedBy": "0bb671aa-f4db-567d-b5c5-dc17c65eb138",
+  "reviewStatus": "approved",
+  "reviewedAt": "2026-12-03T10:12:14Z",
+  "expiresAt": "2026-12-10T09:00:00Z"
+}

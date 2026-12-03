@@ -1,0 +1,46 @@
+{
+  "plan": {
+    "collectionPlanId": "ba15984c-728c-45a1-b342-1dc46a77acb5",
+    "collectionPlanVersionId": "ebd9d26f-c8ac-4b7b-9439-f2ad42eb0a80",
+    "version": 1,
+    "dataOrigin": "synthetic",
+    "kind": "voice",
+    "locale": "zh-CN",
+    "ageRange": {
+      "minYears": 1,
+      "maxYears": 17
+    },
+    "title": "本人声线短句采集（合成演示）",
+    "estimatedMinutes": {
+      "min": 2,
+      "max": 4
+    },
+    "items": [
+      {
+        "itemId": "74ff3208-1d66-55c0-aba9-5e48cbe0f1bf",
+        "category": "sentence",
+        "contentVersionId": "be99d856-57d3-5469-9366-abe91ec18d6f"
+      },
+      {
+        "itemId": "6341efc2-6683-55ba-b78b-742d08303790",
+        "category": "sentence",
+        "contentVersionId": "be99d856-57d3-5469-9366-abe91ec18d6f"
+      },
+      {
+        "itemId": "a99826d9-e4ed-5ba8-a322-7b242f7d46f9",
+        "category": "sentence",
+        "contentVersionId": "be99d856-57d3-5469-9366-abe91ec18d6f"
+      }
+    ],
+    "qualityPolicyRef": "d96571d6-2868-49d2-a736-4e6177c10255",
+    "qualityPolicyVersion": "synthetic-demo-voice-quality-v1",
+    "deviceNotes": "使用浏览器的单声道 16 kHz 录音。请在独立合成用途授权下逐句录制，自然说完后再停止。",
+    "createdBy": "3c3acee8-7239-5a1a-bfc0-06e0425b1863"
+  },
+  "reviewRef": "ccecd9b4-0115-4085-a888-24d057d36473",
+  "reviewVersion": "synthetic-demo-collection-structure-v1",
+  "reviewedBy": "0bb671aa-f4db-567d-b5c5-dc17c65eb138",
+  "reviewStatus": "approved",
+  "reviewedAt": "2026-12-03T10:12:14Z",
+  "expiresAt": "2026-12-10T09:00:00Z"
+}

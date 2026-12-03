@@ -1,0 +1,16 @@
+{
+  "policyRef": "bf6194f5-802a-42c0-a27c-21f530429e4e",
+  "version": "synthetic-demo-recognition-quality-v1",
+  "kind": "recognition",
+  "dataOrigin": "synthetic",
+  "locale": "zh-CN",
+  "sampleRate": 16000,
+  "createdBy": "3c3acee8-7239-5a1a-bfc0-06e0425b1863",
+  "algorithmVersion": "pcm16-window-rms-v1",
+  "minDurationMs": 350,
+  "maxDurationMs": 6000,
+  "minRmsDbfs": -45.0,
+  "maxPeakDbfs": -1.0,
+  "maxNoiseFloorDbfs": -34.0,
+  "maxClippedFraction": 0.005
+}

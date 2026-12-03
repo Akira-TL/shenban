@@ -1,0 +1,25 @@
+{
+  "policy": {
+    "policyRef": "d96571d6-2868-49d2-a736-4e6177c10255",
+    "version": "synthetic-demo-voice-quality-v1",
+    "kind": "voice",
+    "dataOrigin": "synthetic",
+    "locale": "zh-CN",
+    "sampleRate": 16000,
+    "createdBy": "3c3acee8-7239-5a1a-bfc0-06e0425b1863",
+    "algorithmVersion": "pcm16-window-rms-v1",
+    "minDurationMs": 700,
+    "maxDurationMs": 10000,
+    "minRmsDbfs": -40.0,
+    "maxPeakDbfs": -2.0,
+    "maxNoiseFloorDbfs": -40.0,
+    "maxClippedFraction": 0.002
+  },
+  "sourceRef": "docs/product/demo-collections.md#合成授权与质量规则",
+  "reviewRef": "b65f44d5-f281-437f-b449-19a04507ee00",
+  "reviewVersion": "synthetic-demo-quality-structure-v1",
+  "reviewedBy": "0bb671aa-f4db-567d-b5c5-dc17c65eb138",
+  "reviewStatus": "approved",
+  "reviewedAt": "2026-12-03T10:12:14Z",
+  "expiresAt": "2026-12-10T09:00:00Z"
+}
