@@ -30,4 +30,4 @@ G01 为当前主监护人提供启停、撤回合成用途和删除入口。个�
 
 正式资料使用 `SHENBAN_GUARDIAN_GATEWAY_URL` 和 `SHENBAN_GUARDIAN_GATEWAY_TOKEN` 调用受信的 HTTPS `POST /voices/verify`。请求包含 `binding`、`challenge` 和 `credential`。`binding` 包含 `guardianId`、`identityProvider`、`identitySubject`、`sessionId`、`relationshipId`、`relationshipRevision`、`childId`、`voiceId`、`versionId`、`version`、`voiceRevision` 和 `enabled`。回执须带回原 `binding` 与 `challenge`、真实来源 `dataOrigin`、监护确认 `guardianConfirmed`、核验与到期时间和 `evidenceRef`。服务端仅保存回执引用的摘要，用于拒绝重放。明确启用的本机合成资料仍使用本机一次性凭证。正式渠道目前待联调。
 
-受信部署使用 `SHENBAN_PERSONAL_VOICE_APPROVAL` 配置实际服务及批准材料，并用 `SHENBAN_PERSONAL_VOICE_GATEWAY_TOKEN` 安全接入。任务、试听、结果文件和撤销使用实际网关回执。API-74 可以立即使已选声线版本失效，并记录外部模型撤销是否确认。正式本人样本、采集质量门槛、儿童录音处理与声线安全仍待相应议题核对。现有上传为 16 kHz。[声线与衍生物处置](personal-voice-erasure.md)
+受信部署使用 `SHENBAN_PERSONAL_VOICE_APPROVAL` 配置实际服务及批准材料，并用 `SHENBAN_PERSONAL_VOICE_GATEWAY_TOKEN` 安全接入。审批文件须为服务账号或系统管理员持有的普通文件，允许所有者或所属组读取，禁止组写入及其他用户访问。服务核对文件来源、读取期间的一致性以及重复字段，沿用 16 KiB 大小上限。任务、试听、结果文件和撤销使用实际网关回执。API-74 可以立即使已选声线版本失效，并记录外部模型撤销是否确认。正式本人样本、采集质量门槛、儿童录音处理与声线安全仍待相应议题核对。现有上传为 16 kHz。[声线与衍生物处置](personal-voice-erasure.md)

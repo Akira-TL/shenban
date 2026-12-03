@@ -27,8 +27,10 @@ from shenban.product.personal_voice.models import (
     SourceSample,
     VoiceApproval,
 )
+from shenban.product.report_authority.policy import load_approval_document
 
 CHUNK_BYTES = 192 * 1024
+MAX_VOICE_APPROVAL_BYTES = 16 * 1024
 
 
 def unavailable() -> ProductError:
@@ -117,11 +119,7 @@ class VoiceGateway:
         if not path or not token or not token.isascii() or not token.isprintable() or any(c.isspace() for c in token):
             return None
         try:
-            with Path(path).open("rb") as stream:
-                content = stream.read(16_385)
-            if len(content) > 16_384:
-                return None
-            approval = VoiceApproval.model_validate_json(content)
+            approval = load_approval_document(Path(path), VoiceApproval, max_bytes=MAX_VOICE_APPROVAL_BYTES)
             address = urlsplit(approval.gateway_url)
             if (
                 address.scheme != "https"

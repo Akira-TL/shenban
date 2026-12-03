@@ -6,12 +6,13 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
+from pydantic import BaseModel
+
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import IdentityView
 from shenban.product.report_authority.models import (
     SYNTHETIC_PROVIDER,
-    ApprovalModel,
     OrganizationApproval,
     ReportAction,
     ReportApprovals,
@@ -33,18 +34,20 @@ def _reject_duplicate_fields(pairs: list[tuple[str, object]]) -> None:
         raise ValueError("审批材料的 JSON 对象不能包含重复字段")
 
 
-def load_approval_document[Document: ApprovalModel](path: Path, model: type[Document]) -> Document:
+def load_approval_document[Document: BaseModel](
+    path: Path, model: type[Document], *, max_bytes: int = MAX_APPROVALS_BYTES
+) -> Document:
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
     try:
         info = os.fstat(descriptor)
-        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_APPROVALS_BYTES:
-            raise ValueError("审批材料须为非空普通文件，且大小不超过 1 MiB")
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= max_bytes:
+            raise ValueError("审批材料须为非空普通文件，且大小不超过已配置的上限")
         if info.st_uid not in (0, os.geteuid()):
             raise ValueError("审批文件须由服务账户或系统管理员持有")
         if info.st_mode & (stat.S_IWGRP | stat.S_IRWXO) or not info.st_mode & (stat.S_IRUSR | stat.S_IRGRP):
             raise ValueError("审批文件须允许所有者或所属组读取，禁止组写入及其他用户访问")
         with os.fdopen(descriptor, "rb", closefd=False) as stream:
-            payload = stream.read(MAX_APPROVALS_BYTES + 1)
+            payload = stream.read(max_bytes + 1)
         if len(payload) != info.st_size or os.fstat(descriptor).st_ctime_ns != info.st_ctime_ns:
             raise ValueError("审批文件在读取过程中发生变化")
     finally:
