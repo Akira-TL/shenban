@@ -105,7 +105,7 @@
 接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,C02及H07浏览器合成输入已实测，识别适配60秒限额和授权有效。T04已通过当前机构、儿童、原题绑定及60秒上传验证。G02与正式采集待验,docs/product/recording-uploads.md；docs/product/recognition-profiles.md；docs/product/assessment-tasks.md
 接口,API-18,,POST /recordings/uploads/{uploadId}/complete；sha256；202 jobId；校验实际文件、解码、时长、病毒/格式安全；处理完成产生Recording；B04 C03 G03 H07 T04,08,解码、处理、拒绝和H07浏览器登记已验。T04实际处理回执、暂停使处理中旧录音失效及获准后回听已验。生产扫描部署待验,docs/product/recording-uploads.md；docs/product/recognition-profiles.md；docs/product/assessment-tasks.md
 接口,API-19,,"GET/DELETE /recordings/{recordingId}；GET无；DELETE reason,expectedRevision；Recording元数据或202 deletionJobId；原音访问另走media；删除关联关系与用途影响检查；B05 H07 T05",08,实际元数据与普通删除通过；已发布、待发布和已受理失败的旧快照可重放并核对原回执；各引用页面及正式处置待验,docs/product/recording-uploads.md
-接口,API-20,,GET /recordings/{recordingId}/media；query purpose；Range可选；音频流；每次取流实时验权；不返回不可撤销的长期直链；B05 H08 T05 T06,08,未实现或未验收,
+接口,API-20,,GET /recordings/{recordingId}/media；query purpose；Range可选；音频流；每次取流实时验权；不返回不可撤销的长期直链；B05 H08 T05 T06,08,实际原音流已实现逐次授权和字节范围；跨角色和目标设备完整联测待验,docs/product/recording-media-access.md
 接口,API-21,,"POST /children/{childId}/expression-sessions；source,sceneId,recordingId?或text?或phraseId?；201 ExpressionSession；source条件校验；audio引用只能为当前孩子且处理完成；C01 C03",09,后端三种来源通过；C01短语浏览器联动通过；识别和确认继续,docs/product/expression-sessions.md；docs/product/expression-scenes-page.md
 接口,API-22,,POST /expression-sessions/{sessionId}/recognize；expectedRevision；202 inferenceJobId；仅submitted音频；jobId可查询，取消后拒迟到结果；C03,09,接口和隔离浏览器已贯通真实权重；正式识别效果待验,docs/product/expression-recognition.md
 接口,API-23,,"POST /expression-sessions/{sessionId}/confirm；confirmedText,selectedCandidateId?,expectedRevision；confirmedRevision,recordId,textHash；trim后1至500字；原识别不覆盖；不在此接口自动播放；C04 C05 H08",10,接口通过三种来源和版本回滚；浏览器通过手动与短语的重试和冲突；完整音频和播报待验,docs/product/expression-confirmation.md
@@ -154,8 +154,8 @@
 接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,已接入实际批次历史、逐人回执及精确状态；跨机构和版本联测待验,docs/product/collaboration.md
 接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,已接入失败项专属重试及确切版本撤回；部分失败和实际调度待验,docs/product/collaboration.md
 接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,总览、单儿童进度和机构趋势共用实际授权、排程及统计口径；完整联测待验,docs/product/collaboration.md
-接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,未实现或未验收,
-接口,API-70,,"PATCH /collaborations/{collaborationId}；ownerId?,deadline?,status?,result?,changeReason?,expectedRevision；Collaboration+history；关闭结果必填，重开原因必填，审计追加；K05",50,未实现或未验收,
+接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,实际事项查询、创建和可分配对象核验已接入；跨角色联测待验,docs/product/collaboration.md
+接口,API-70,,"PATCH /collaborations/{collaborationId}；ownerId?,deadline?,status?,result?,changeReason?,expectedRevision；Collaboration+history；关闭结果必填，重开原因必填，审计追加；K05",50,分派、关闭、重开及追加修订已接入；失权、冲突和独立历史待验,docs/product/collaboration.md
 接口,API-71,,"GET/PATCH /notifications；GET cursor?,unreadOnly?；PATCH ids或allBefore,read=true；Notification[]或updatedCount；仅当前收件人；全已读限定查询快照时刻；HMSG T01",40,已实测计划和签发报告的收件隔离、分页、快照已读、撤权隐藏及跨类型顺序。真实浏览器打开确切签发版本，康复师收件待验,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md
 接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 已验证当前儿童所有类别和同键重试。H06、T07 已按获准测试配置申请确切签发版本的 JSON 和 PDF，核对申请用途、留存条件和跨类型编号冲突。K04、M07 与真实审批待验。K04汇总导出已接入并待接口、页面及留存验收,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
 接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 已验证实际下载和撤权拒绝。报告的 JSON 和 PDF 已实际下载，撤回和到期拒绝并清空附件，整档及旧备份重放已验证。K04、M07 与正式环境待验。K04汇总导出已接入并待接口、页面及留存验收,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
@@ -164,19 +164,19 @@
 接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,设备权限、实际遥测和二次验证解绑任务已接入；真实设备待验,docs/product/device-integration-checklist.md
 接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,设备声明能力及有签名的参数回执已接入，超时保持未知；实机待验,docs/product/device-integration-checklist.md
 接口,API-78,,"POST /devices/{deviceId}/firmware-upgrades；firmwareVersionId,guardianProofRef；202 upgradeJobId；签名、电量、型号、恢复方案检查；OTA期间禁止解绑；G06",60,型号、签名、电量、固件回执与恢复互锁已接入；正式固件与恢复待实测,docs/product/device-integration-checklist.md
-接口,API-79,,"GET/POST /ops/datasets；GET q?,split?,cursor?；POST name,split,sampleIds,consentSnapshotId；DatasetVersion[]或201 draft；样本数服务计算，不能只登记数量作为真数据集；M04",51,未实现或未验收,
-接口,API-80,,"POST /ops/datasets/{datasetVersionId}/review 或 /freeze；expectedRevision,decision?,reason?,isolationReportId?；DatasetVersion；frozen必须approved、授权有效、分组隔离证据通过；冻结版本只读；M04",51,未实现或未验收,
-接口,API-81,,"POST /ops/training-runs；name,modelFamily,trainDatasetVersionId,validationDatasetVersionId?,seed,codeCommit,parameters；202 TrainingRun；只用frozen且可用train；validation不可作为训练输入；M03",52,未实现或未验收,
-接口,API-82,,"GET /ops/training-runs；query q?,status?,cursor?；TrainingRun[]；返回真实调度状态、日志摘要和进度；M01 M03",52,未实现或未验收,
-接口,API-83,,"POST /ops/training-runs/{runId}/cancel 或 /retry；reason?,expectedRevision；202 TrainingRun；取消等回执，重试新runId且重验授权；M03",52,未实现或未验收,
-接口,API-84,,"GET /ops/model-versions；query family,compareIds?,cursor?；ModelVersion[]+comparableReason；compareIds恰好2个，同家族评测口径；不同口径标不可直接对比；M02",53,未实现或未验收,
-接口,API-85,,"POST /ops/releases；modelVersionId,baselineDeploymentId,evidenceSnapshotId,environment；201 Release；校验产物hash和基线可用；申请流量0；M02 M06",54,未实现或未验收,
-接口,API-86,,"POST /ops/releases/{releaseId}/review；decision,reason?,gateEvidenceIds,expectedRevision；Release；真实userId独立审核；reject必填原因，证据必须通过非复选框；M06",54,未实现或未验收,
-接口,API-87,,"POST /ops/releases/{releaseId}/promote；targetRatio,healthEvidenceId,expectedRevision；202 deploymentOperationId；首轮不可100，后续严格大于现值；观察窗和授权重新验证；M06",55,未实现或未验收,
-接口,API-88,,"POST /ops/releases/{releaseId}/rollback；baselineDeploymentId,reason,expectedRevision；202 deploymentOperationId；真实发布服务回执后rolled_back；失败产生告警；M06",55,未实现或未验收,
-接口,API-89,,"GET /ops/metrics；query service?,modelVersionId?,environment,start,end,granularity；Metric[]+resourceUsage；质量/成功率/时延使用不同口径；不复用儿童图表说明；M01 M05",56,未实现或未验收,
-接口,API-90,,"GET/PATCH /ops/alerts；GET status?,cursor?；PATCH alertId,ownerId,action=ack\|transfer,expectedRevision；Alert[]或Alert；ack不是resolved，恢复由监控事件；处理人需有效成员；M05",56,未实现或未验收,
-接口,API-91,,"GET /ops/logs；query requestId?,service?,status?,start,end,cursor?；脱敏日志页；后端白名单字段，禁止先返回明文再前端隐藏；M07",56,未实现或未验收,
+接口,API-79,,"GET/POST /ops/datasets；GET q?,split?,cursor?；POST name,split,sampleIds,consentSnapshotId；DatasetVersion[]或201 draft；样本数服务计算，不能只登记数量作为真数据集；M04",51,可用样本清单、用途审核和实际数量已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-80,,"POST /ops/datasets/{datasetVersionId}/review 或 /freeze；expectedRevision,decision?,reason?,isolationReportId?；DatasetVersion；frozen必须approved、授权有效、分组隔离证据通过；冻结版本只读；M04",51,独立审核、跨划分隔离和不可变冻结已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-81,,"POST /ops/training-runs；name,modelFamily,trainDatasetVersionId,validationDatasetVersionId?,seed,codeCommit,parameters；202 TrainingRun；只用frozen且可用train；validation不可作为训练输入；M03",52,训练及验证的独立输入和实际提交契约已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-82,,"GET /ops/training-runs；query q?,status?,cursor?；TrainingRun[]；返回真实调度状态、日志摘要和进度；M01 M03",52,实际调度查询与经过范围核对的运行记录已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-83,,"POST /ops/training-runs/{runId}/cancel 或 /retry；reason?,expectedRevision；202 TrainingRun；取消等回执，重试新runId且重验授权；M03",52,取消回执与生成新运行的重试已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-84,,"GET /ops/model-versions；query family,compareIds?,cursor?；ModelVersion[]+comparableReason；compareIds恰好2个，同家族评测口径；不同口径标不可直接对比；M02",53,实际成人评测版本和同口径比较已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-85,,"POST /ops/releases；modelVersionId,baselineDeploymentId,evidenceSnapshotId,environment；201 Release；校验产物hash和基线可用；申请流量0；M02 M06",54,确切版本与批准证据绑定的发布请求已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-86,,"POST /ops/releases/{releaseId}/review；decision,reason?,gateEvidenceIds,expectedRevision；Release；真实userId独立审核；reject必填原因，证据必须通过非复选框；M06",54,独立审核、签名证据与退回已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-87,,"POST /ops/releases/{releaseId}/promote；targetRatio,healthEvidenceId,expectedRevision；202 deploymentOperationId；首轮不可100，后续严格大于现值；观察窗和授权重新验证；M06",55,分段灰度、观察门限与部署回执已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-88,,"POST /ops/releases/{releaseId}/rollback；baselineDeploymentId,reason,expectedRevision；202 deploymentOperationId；真实发布服务回执后rolled_back；失败产生告警；M06",55,确切基线回滚及实际操作状态已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-89,,"GET /ops/metrics；query service?,modelVersionId?,environment,start,end,granularity；Metric[]+resourceUsage；质量/成功率/时延使用不同口径；不复用儿童图表说明；M01 M05",56,服务和模型的真实监控读取已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-90,,"GET/PATCH /ops/alerts；GET status?,cursor?；PATCH alertId,ownerId,action=ack\|transfer,expectedRevision；Alert[]或Alert；ack不是resolved，恢复由监控事件；处理人需有效成员；M05",56,有权告警接单与转派已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-91,,"GET /ops/logs；query requestId?,service?,status?,start,end,cursor?；脱敏日志页；后端白名单字段，禁止先返回明文再前端隐藏；M07",56,白名单脱敏日志查询及分页已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
 接口,API-92,,"GET/POST /ops/members；POST inviteeContact,name,role,resourceIds,actions,expiresAt；Membership[]或201 invitation；新成员invited；不能直接设active绕过接受；M08",57,GET及POST与机构接受后多成员分页已验证；正式政策投递与M08未验收,docs/reviews/member-management-flow.md、docs/reviews/member-invitation-flow.md；bb28438、7db1934、95b6be5、3946c0d、6b104cc
 接口,API-93,,"PATCH /ops/members/{membershipId}；role?,resourceIds?,actions?,expiresAt?,status?,expectedRevision；Membership；禁止非法自授权/停用最后管理员；停用撤销会话；M08",57,成员权限变更、最后管理员和停用后的旧会话拒绝已有本机工程验证；正式渠道与策略待验,docs/product/member-page.md
 接口,API-94,,"GET /audit-events；query resourceId?,actorId?,start,end,cursor?；AuditEvent[]；按组织和权限过滤；敏感正文不进入通用审计列表；HME K05 M08",61,机构管理员查询、分页及详情已有本机验证；家庭审计已接入，协同范围与联调待验,docs/reviews/member-management-flow.md；6d82b3d；docs/product/guardian-home.md
@@ -256,57 +256,57 @@
 模块,CH-A02-02,A02,A02-M02 儿童角色卡；点击我是小朋友；蓝色描边与勾选出现，保持单选；目标 A02-S1；默认角色需用户主动确认,02,未实现或未验收,
 模块,CH-A02-03,A02,A02-M03 家长与康复师身份；选择家长或康复师并继续；分别进入家长首页H01或康复师工作台T01；目标 A02-S2；组织权限由服务端校验，选择身份不等于获得权限,02,未实现或未验收,
 模块,CH-A02-04,A02,A02-M04 下一步与返回；选择儿童后下一步；进入儿童档案；返回保留选择；目标 A03；未选角色按钮禁用,02,未实现或未验收,
-补充状态,A02-S1,A02,儿童身份已选；这份档案由监护人协助创建。；✓ 我是小朋友；○ 我是家长；○ 我是老师 / 康复师；下一步 → A03；重新选择,02,未实现或未验收,
-补充状态,A02-S2,A02,选择使用端；家长陪伴管理，康复师专业指导。；家长端：儿童管理、训练与成长报告；康复师端：评估、标注与康复计划；协同管理与运营后台：桌面工作台；进入家长端 → H01；返回身份选择,02,未实现或未验收,
+补充状态,A02-S1,A02,儿童身份已选；这份档案由监护人协助创建。；✓ 我是小朋友；○ 我是家长；○ 我是老师 / 康复师；下一步 → A03；重新选择,02,真实身份选择和去建档入口已接入；成人、儿童分支待联测,docs/product/onboarding.md
+补充状态,A02-S2,A02,选择使用端；家长陪伴管理，康复师专业指导。；家长端：儿童管理、训练与成长报告；康复师端：评估、标注与康复计划；协同管理与运营后台：桌面工作台；进入家长端 → H01；返回身份选择,02,选择家长、康复、协同及成员权限入口并核对实际资格；待联测,docs/product/onboarding.md
 页面,REQ-A03,A03,创建儿童档案,02,虚拟与相册新建已验证；实拍及完整适配未通过,docs/reviews/avatars-flow.md；56b1f06、67eb0e9、8147764、f2c1a2b、c933d72
 模块,CH-A03-01,A03,A03-M01 虚拟头像 相册 摄像头；点击头像编辑；打开三个来源；虚拟头像有3组9款；相册与拍摄均先预览再确认；目标 A03-S1；拒绝相册权限仍可用默认头像,03,虚拟与相册联动已验证；实拍及权限拒绝未通过,docs/reviews/avatars-flow.md；56b1f06、67eb0e9、8147764、f2c1a2b、c933d72
 模块,CH-A03-02,A03,A03-M02 昵称年龄性别；编辑字段/点下拉；仅编辑昵称、年龄、性别；不收集主要表达情况；目标 A03-S2；昵称空值提示；不使用医疗诊断标签,02,合成资料字段验证；正式规则待67,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A03-03,A03,A03-M04 下一步校验；提交档案；昵称与年龄通过后进入授权；目标 A04；保留已填内容并定位错误字段,02,未实现或未验收,
 补充状态,A03-S1,A03,设置头像；选择一个喜欢的形象，也可以使用自己的照片。；选择虚拟头像；从相册上传；选择摄像头；选择虚拟头像 → A03-S3；取消,03,三来源选择与取消已验证；完整真机未通过,docs/reviews/avatars-flow.md；56b1f06、67eb0e9、8147764、f2c1a2b、c933d72
-补充状态,A03-S2,A03,完善基本资料；请监护人协助填写，可稍后修改非必填项。；昵称：萌萌；年龄：6岁；性别：可选择不透露；保存资料 → A04；取消,02,未实现或未验收,
+补充状态,A03-S2,A03,完善基本资料；请监护人协助填写，可稍后修改非必填项。；昵称：萌萌；年龄：6岁；性别：可选择不透露；保存资料 → A04；取消,02,填写必要档案、确认和取消可回到上一已确认资料；待联测,docs/product/onboarding.md
 补充状态,A03-S3,A03,选择虚拟头像；3组9款统一风格形象，选择后可随时更换。；探索伙伴：小朗 / 小悠 / 小森；软萌动物：软软 / 暖暖 / 喵喵；幻想伙伴：星星 / 小蓝 / 云朵；使用此头像 → A03；返回头像来源,03,九款虚拟头像确认取消已验证；正式参数待67,docs/reviews/avatars-flow.md；56b1f06、67eb0e9、8147764、f2c1a2b、c933d72
 页面,REQ-A04,A04,监护人授权,02,合成资料用途验证；正式渠道及协议待65、66,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A04-01,A04,A04-M01 协议与隐私入口；点击协议/隐私政策；打开全文并提供返回；目标 A04-S1；查看文本不等同于同意,02,测试说明阅读与返回已验证；正式协议未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A04-02,A04,A04-M02 数据授权说明；点击数据使用说明；说明采集用途、保留期限、撤回方式；目标 A04-S1；模型改进授权独立可选且默认关闭,02,未实现或未验收,
 模块,CH-A04-03,A04,A04-M03 监护人确认；监护人主动勾选；仅必要服务同意被记录；目标 A04-S2；初始不勾选；儿童误触不视为监护人验证,02,合成资料必要同意已验证；真实监护验证未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A04-04,A04,A04-M04 同意并继续；监护人验证及同意后提交；完成初始化；目标 A05；未同意不可提交；可返回或退出,02,合成事务与响应丢失恢复已验证；正式条件未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
-补充状态,A04-S1,A04,授权内容详情；正式上线必须替换为经审阅的完整法律文本。；必要：创建儿童档案与提供表达服务；可选：用于模型改进 · 默认关闭；访问与撤回：监护人设置；数据保留期限：上线前确认；已了解，返回 → A04；关闭,02,未实现或未验收,
-补充状态,A04-S2,A04,监护人确认 · 默认未同意；必须由监护人完成身份验证和主动同意。；□ 我已阅读必要服务条款；□ 我同意语音用于模型改进（可选）；监护人验证方式：待产品/法务确定；验证并同意（演示） → A05；暂不同意,02,未实现或未验收,
+补充状态,A04-S1,A04,授权内容详情；正式上线必须替换为经审阅的完整法律文本。；必要：创建儿童档案与提供表达服务；可选：用于模型改进 · 默认关闭；访问与撤回：监护人设置；数据保留期限：上线前确认；已了解，返回 → A04；关闭,02,已展示服务端提供的条款说明及用途；正式文件待登记,docs/product/onboarding.md
+补充状态,A04-S2,A04,监护人确认 · 默认未同意；必须由监护人完成身份验证和主动同意。；□ 我已阅读必要服务条款；□ 我同意语音用于模型改进（可选）；监护人验证方式：待产品/法务确定；验证并同意（演示） → A05；暂不同意,02,必要和可选用途默认关闭，真实监护事务保持独立；正式身份渠道待验,docs/product/onboarding.md
 页面,REQ-A05,A05,初始化完成,02,实际合成建档与表达入口已验证；完整矩阵未验收,docs/reviews/onboarding-flow.md；361f4e7、876a6d3、14d764c、e106597
 模块,CH-A05-01,A05,A05-M01 完成反馈；创建成功返回；对勾缩放进入，彩纸一次性播放；目标 A05；仅服务端成功后显示完成,02,未实现或未验收,
 模块,CH-A05-02,A05,A05-M02 功能快捷介绍；点表达/训练/故事；预览对应核心功能；目标 A05-S1；介绍不触发录音或自动播放,02,未实现或未验收,
 模块,CH-A05-03,A05,A05-M03 开始使用；点击开始使用；进入实时表达首页；目标 C01；保存初始化完成标记,02,未实现或未验收,
 模块,CH-A05-04,A05,A05-M04 首次语音权限（补充）；首次使用需要录音的功能；说明用途后再请求系统授权；目标 A05-S2；拒绝后仍可用文字与快捷短语,02,未实现或未验收,
-补充状态,A05-S1,A05,选择第一个体验；可以从最轻松的功能开始。；随时表达 → 对话首页；趣味训练 → 训练中心；互动故事 → 绘本书架；先试试表达 → C01；稍后选择,02,未实现或未验收,
-补充状态,A05-S2,A05,麦克风用途说明；只在你主动开始录音时采集声音。；用于语音识别与跟读练习；拒绝后仍能使用文字与快捷短语；系统授权弹窗由操作系统提供；继续申请（演示） → C01；暂不录音,02,未实现或未验收,
+补充状态,A05-S1,A05,选择第一个体验；可以从最轻松的功能开始。；随时表达 → 对话首页；趣味训练 → 训练中心；互动故事 → 绘本书架；先试试表达 → C01；稍后选择,02,真实建档后的体验选择使用本次儿童会话；联测待验,docs/product/onboarding.md
+补充状态,A05-S2,A05,麦克风用途说明；只在你主动开始录音时采集声音。；用于语音识别与跟读练习；拒绝后仍能使用文字与快捷短语；系统授权弹窗由操作系统提供；继续申请（演示） → C01；暂不录音,02,首次体验的权限用途说明已接入，启动由主动录音触发；实机待验,docs/product/onboarding.md
 页面,REQ-B01,B01,语音档案入口,15,C01和B06入口、启用、停用及无档案经浏览器核对；F01及正式条件待验,docs/product/recognition-collections.md；docs/product/recognition-profiles.md
 模块,CH-B01-01,B01,B01-M01 档案价值介绍；进入建档；说明个性化识别及训练用途；目标 B01；不承诺医疗疗效或准确率,15,未实现或未验收,
 模块,CH-B01-02,B01,B01-M02 个性化能力列表；点击能力说明；解释识别、训练、持续优化；目标 B01-S1；未完成适配仍保留通用功能,15,未实现或未验收,
 模块,CH-B01-03,B01,B01-M03 开始建档；点击开始建档；进入采集计划；目标 B02；网络不可用可暂缓建档,15,未实现或未验收,
 模块,CH-B01-04,B01,B01-M04 已有档案续采（补充）；检测到未完成草稿；选择继续或清除后重建；目标 B01-S2；清除前再次确认,15,未实现或未验收,
-补充状态,B01-S1,B01,专属识别档案；帮助系统更好地理解你的发音特点。；录音会经过质量检查；可分多次采集，不必一次完成；这不是医学诊断或疗效保证；开始建档 → B02；稍后,15,未实现或未验收,
-补充状态,B01-S2,B01,发现未完成草稿；上次的进度还在。；合格样本：12 / 60（示例）；下一项：常用词语；清除草稿需再次确认；继续采集 → B03；保留稍后,15,未实现或未验收,
+补充状态,B01-S1,B01,专属识别档案；帮助系统更好地理解你的发音特点。；录音会经过质量检查；可分多次采集，不必一次完成；这不是医学诊断或疗效保证；开始建档 → B02；稍后,15,识别适配同意和来源入口已接入；正式授权及实机待验,docs/product/recognition-collections.md
+补充状态,B01-S2,B01,发现未完成草稿；上次的进度还在。；合格样本：12 / 60（示例）；下一项：常用词语；清除草稿需再次确认；继续采集 → B03；保留稍后,15,按原版本续采并可明确清除草稿；待联测,docs/product/recognition-collections.md
 页面,REQ-B02,B02,语音采集计划,15,隔离浏览器读取已发布合成计划与真实题目时长；麦克风和正式计划待验,docs/product/recognition-collections.md
 模块,CH-B02-01,B02,B02-M01 三步采集进度；进入采集计划；高亮采集录音步骤；目标 B02；步骤状态来自真实采集记录,15,未实现或未验收,
 模块,CH-B02-02,B02,B02-M02 采集类别清单；点击单音节/词语/短句；查看20/30/10条任务与说明；目标 B02-S1；原图勾选不代表已采集；开发需分开状态,15,未实现或未验收,
 模块,CH-B02-03,B02,B02-M03 时长提示；查看预计时长；提示约5–8分钟，可随时暂停；目标 B02；耗时仅预估，不强制连续完成,15,未实现或未验收,
 模块,CH-B02-04,B02,B02-M04 开始采集；点击并授予录音权限；进入跟读采集；目标 B03；拒绝权限显示去设置或稍后,15,未实现或未验收,
-补充状态,B02-S1,B02,采集任务详情；每次完成一小组，也很棒。；单音节：20个，例 ba / ma；常用词语：30个，例妈妈 / 喝水；短句：10句，例我想喝水；可随时暂停，已确认样本会保存；从第一题开始 → B03；返回计划,15,未实现或未验收,
-补充状态,B02-S2,B02,未开启麦克风；无法开始采集，但其他功能仍可用。；到系统设置允许麦克风；也可以稍后再来建档；不会自动更改系统权限；查看设置指引 → B02；稍后采集,15,未实现或未验收,
+补充状态,B02-S1,B02,采集任务详情；每次完成一小组，也很棒。；单音节：20个，例 ba / ma；常用词语：30个，例妈妈 / 喝水；短句：10句，例我想喝水；可随时暂停，已确认样本会保存；从第一题开始 → B03；返回计划,15,按已审核计划显示题目、预计用时及进度；正式内容及联测待验,docs/product/recognition-collections.md
+补充状态,B02-S2,B02,未开启麦克风；无法开始采集，但其他功能仍可用。；到系统设置允许麦克风；也可以稍后再来建档；不会自动更改系统权限；查看设置指引 → B02；稍后采集,15,主动采集后核对实际权限并显示处理帮助；各平台权限待验,docs/product/recognition-collections.md
 页面,REQ-B03,B03,跟读采集,16,在隔离浏览器通过示范互斥及点按和长按实测；真机与系统中断待验,docs/product/collection-samples.md
 模块,CH-B03-01,B03,B03-M01 示范词与播放；点击扬声器；播放标准词音；播放期间不收音；目标 B03；播放失败可重试，不丢当前题,16,未实现或未验收,
 模块,CH-B03-02,B03,B03-M02 录音按钮与波形；按住录音，松开结束；显示时长与随输入变化的波形；目标 B03-S1；来电/切后台终止录音，不上传未确认片段,16,隔离浏览器实际波形长按松开和上滑取消通过；目标设备系统中断待验,docs/product/collection-samples.md
 模块,CH-B03-03,B03,B03-M03 题目进度；本题合格后；题号递增，保留此前样本；目标 B04；不合格不会计入完成数,16,未实现或未验收,
 模块,CH-B03-04,B03,B03-M04 噪声与无声提示（补充）；输入过低或无音频；提示靠近麦克风后重录；目标 B03-S2；不靠动画推断录音质量,16,未实现或未验收,
-补充状态,B03-S1,B03,正在采集 · 妈妈；按住录音，松开完成。；00:03 · 示例时长；请自然地说，不必用力；上滑可取消本次录音；松开并检查 → B04；取消录音,16,未实现或未验收,
-补充状态,B03-S2,B03,这次声音有点轻；没有足够清晰的声音，请再试一次。；靠近麦克风一点；选择安静环境；此前合格样本仍保留；重新录音 → B03；稍后继续,16,未实现或未验收,
+补充状态,B03-S1,B03,正在采集 · 妈妈；按住录音，松开完成。；00:03 · 示例时长；请自然地说，不必用力；上滑可取消本次录音；松开并检查 → B04；取消录音,16,实际计时与波形已接入；目标手机采音及中断待验,docs/product/recognition-collections.md
+补充状态,B03-S2,B03,这次声音有点轻；没有足够清晰的声音，请再试一次。；靠近麦克风一点；选择安静环境；此前合格样本仍保留；重新录音 → B03；稍后继续,16,停止后试听，再主动提交或重录；待联测,docs/product/recognition-collections.md
 页面,REQ-B04,B04,录音质量检查,16,真实检查结果确认及最后一题进入B05已联动；正式门槛待验,docs/product/collection-samples.md
 模块,CH-B04-01,B04,B04-M01 录音完成反馈；录音质量检查返回；只在真实检查通过时显示对勾；目标 B04；上传失败不显示检查成功,16,未实现或未验收,
 模块,CH-B04-02,B04,B04-M02 质量三项；音量/噪声/时长检查；逐项展示结果，不合格指出原因；目标 B04-S1；阈值需算法验证，不能把2.4秒写死,16,未实现或未验收,
 模块,CH-B04-03,B04,B04-M03 下一题；通过后点击；继续B03；达到采集阶段则进入样本确认；目标 B03；样本计数决定下一路由,16,未实现或未验收,
 模块,CH-B04-04,B04,B04-M04 重录；点击重录；回到同题录音并替换前确认；目标 B04-S2；保留旧样本直到新样本确认,16,未实现或未验收,
-补充状态,B04-S1,B04,质量未通过；这次环境声音有点大。；✓ 音量适中；! 背景噪声偏高；✓ 时长可用；本条暂不计入合格样本；重录本题 → B03；稍后继续,16,隔离浏览器读取实际噪声拒绝和重录入口,docs/product/collection-samples.md
-补充状态,B04-S2,B04,替换当前录音？；新录音确认前，仍保留原样本。；只重录本题，不清除整份档案；返回后可继续试听原样本；开始重录 → B03；保留原样本,16,未实现或未验收,
+补充状态,B04-S1,B04,质量未通过；这次环境声音有点大。；✓ 音量适中；! 背景噪声偏高；✓ 时长可用；本条暂不计入合格样本；重录本题 → B03；稍后继续,16,实际质量摘要与逐项原因已接入；正式儿童样本质量条件待验,docs/product/collection-samples.md；docs/product/recognition-collections.md
+补充状态,B04-S2,B04,替换当前录音？；新录音确认前，仍保留原样本。；只重录本题，不清除整份档案；返回后可继续试听原样本；开始重录 → B03；保留原样本,16,原题重录、保留旧样本及合格确认替换已接入；完整联测待验,docs/product/recognition-collections.md
 页面,REQ-B05,B05,样本确认,17,实际清单试听、移除、续采和确认提交适配已联动；正式儿童门槛待验,docs/product/collection-samples.md；docs/product/personal-adaptation.md
 模块,CH-B05-01,B05,B05-M01 完成数与样本列表；进入页面；显示实际合格样本数/目标60；目标 B05；原图12/60为示例，不能当已完成,17,未实现或未验收,
 模块,CH-B05-02,B05,B05-M02 样本播放与检查；点击一条样本；逐条试听；同一时刻只播一个；目标 B05-S1；可删除或重录，计数同步更新,17,未实现或未验收,
@@ -335,8 +335,8 @@
 模块,CH-C02-02,C02,C02-M02 实时音量波形；收到音频帧；波形高度随幅值变化；目标 C02；静音显示低幅并提示,08,未实现或未验收,
 模块,CH-C02-03,C02,C02-M03 松开结束；松开指针/结束按钮；停止收音并提交识别；目标 C03；触摸与键盘均有开始/结束替代,08,未实现或未验收,
 模块,CH-C02-04,C02,C02-M04 取消与中断（补充）；上滑取消或系统中断；丢弃未提交片段，回待录音；目标 C02-S2；录音时导航切换需先确认丢弃,08,未实现或未验收,
-补充状态,C02-S1,C02,录音进行中；示意动效，不访问麦克风。；00:03；波形跟随真实音量的实现待接入；松开结束 / 上滑取消；结束并识别 → C03；取消录音,08,未实现或未验收,
-补充状态,C02-S2,C02,录音已中断；可能有来电或应用切到后台。；未提交的片段不会上传；已完成记录不受影响；请准备好后重新开始；重新录音 → C01；回到首页,08,未实现或未验收,
+补充状态,C02-S1,C02,录音进行中；示意动效，不访问麦克风。；00:03；波形跟随真实音量的实现待接入；松开结束 / 上滑取消；结束并识别 → C03；取消录音,08,真实采音计时、波形和手势已接入；目标手机和实机中断待验,docs/product/child-recording-page.md
+补充状态,C02-S2,C02,录音已中断；可能有来电或应用切到后台。；未提交的片段不会上传；已完成记录不受影响；请准备好后重新开始；重新录音 → C01；回到首页,08,中断会提供重录和返回，未提交片段保持未上传；实机行为待验,docs/product/child-recording-page.md
 页面,REQ-C03,C03,AI识别处理中,09,隔离浏览器通过录音到真实模型再到待确认及取消转文字；实际长时等待和正式模型效果待验,docs/product/expression-recognition.md
 模块,CH-C03-01,C03,C03-M01 伙伴等待动画；录音提交成功；星星轻浮动，处理中明确可见；目标 C03；减少动态时显示静态图标与文字,09,隔离浏览器真实显示伙伴和任务状态；运行时动效按用户系统偏好生效,docs/design/child-recognition/reference.md；docs/product/expression-recognition.md
 模块,CH-C03-02,C03,C03-M02 增强/识别/理解进度；收到各阶段结果；依次勾选，不制造虚假完成；目标 C03；低置信度不能自动转播报,09,真实排队和运行回执驱动页面；模型未提供增强理解阶段或校准置信度,docs/product/expression-recognition.md
@@ -349,8 +349,8 @@
 模块,CH-C04-02,C04,C04-M02 对就是这个；点击确认；以选定声线播报确认文本；目标 C06；朗读前检查媒体音量与设备状态,10,未实现或未验收,
 模块,CH-C04-03,C04,C04-M03 不是我要修改；点击修改；进入修改与重试；目标 C05；低置信度默认停留此页,10,未实现或未验收,
 模块,CH-C04-04,C04,C04-M04 歧义候选（补充）；存在多条近似结果；展示2–3个候选及重新说；目标 C04-S1；不根据情绪推断用户未说的内容,10,未实现或未验收,
-补充状态,C04-S1,C04,请选择表达内容；没有自动替你决定答案。；○ 我想喝水；○ 我想喝果汁；○ 都不是；确认选择 → C04；重新说,10,未实现或未验收,
-补充状态,C04-S2,C04,先不要播报；不确定时可以重新说或改文字。；原始文字仍保留；确认后才开始语音合成；修改文字 → C05；返回确认,10,未实现或未验收,
+补充状态,C04-S1,C04,请选择表达内容；没有自动替你决定答案。；○ 我想喝水；○ 我想喝果汁；○ 都不是；确认选择 → C04；重新说,10,实际多候选要求明确选择或编辑；原始识别及确切标识保留，待联测,docs/product/expression-confirmation.md
+补充状态,C04-S2,C04,先不要播报；不确定时可以重新说或改文字。；原始文字仍保留；确认后才开始语音合成；修改文字 → C05；返回确认,10,核对页允许返回或独立修改，已有明确确认才进入播报的门禁；联测待验,docs/product/expression-confirmation.md
 页面,REQ-C05,C05,修改表达内容,10,浏览器通过独立修改、取消、清空撤销和重录返回；真机输入法待验,docs/product/expression-confirmation.md#c05-独立编辑
 模块,CH-C05-01,C05,C05-M01 可编辑文本框；点击文本；唤起键盘并定位光标；目标 C05-S1；滚动保持输入框不被键盘遮挡,10,浏览器键盘焦点及缩小视口通过；真机软键盘待验,docs/product/expression-confirmation.md#c05-独立编辑
 模块,CH-C05-02,C05,C05-M02 重新说一遍；点击重新说；保留原文草稿后重录；目标 C02；取消重录可恢复原文,10,进入实际重录视图后返回恢复未保存文字；真机重录待验,docs/product/expression-confirmation.md#c05-独立编辑
@@ -650,43 +650,43 @@
 模块,CO-K04-02,K04,能力趋势；发音清晰度、词语表达、句子表达；点击数据点弹出示例分值；能力评分不等于训练完成率，不作为诊断或疗效保证。,49,未实现或未验收,
 模块,CO-K04-03,K04,覆盖指标；计划任务58、完成任务32、完成率55.2%；完成率=32÷58，四舍五入到1位小数；这些是当前固定设计示例，不与 K01 的76%互相替代。,49,未实现或未验收,
 模块,CO-K04-04,K04,导出当前汇总；JSON 文件下载；下载声伴群组汇总.json，包含 group、period、completed=32、total=58、completion=32/58 与 source=本机示例。,49,未实现或未验收,
-页面,REQ-K05,K05,团队协同,50,未实现或未验收,
+页面,REQ-K05,K05,团队协同,50,事项、分派、关闭重开和审计已接入；正式成员动作及收件联动待验,docs/product/collaboration.md
 模块,CO-K05-01,K05,搜索与筛选；事项标题或负责人；全部、待处理、处理中、已关闭；输入即过滤，搜索与状态组合生效；无结果展示空态。搜索词不会自动保存到本机业务数据。,50,未实现或未验收,
 模块,CO-K05-02,K05,新增协同事项；新增弹窗；标题、负责人、截止日期必填；说明可选；以当前儿童姓名关联，新建为待处理。,50,未实现或未验收,
 模块,CO-K05-03,K05,处理事项；负责人、日期、状态、处理结果；可在三个状态之间选择；选择已关闭时处理结果 trim 后非空才能保存，错误保留输入。,50,未实现或未验收,
 模块,CO-K05-04,K05,变更记录；保存前记录旧值；每次更新将原负责人、截止日期、状态和时间写入 history；当前事项列表没有独立 history 查看器，完整记录可在本机导出数据中查看。,50,未实现或未验收,
-页面,REQ-M01,M01,模型总览,53,未实现或未验收,
+页面,REQ-M01,M01,模型总览,53,实际研究模型和监控概览已接入；生产来源和运行联测待验,docs/product/model-operations.md
 模块,OP-M01-01,M01,侧栏与标题；模型总览；使用清晰原生文字“模型总览”，替换原图错字；侧栏选中态随路由变化。,53,未实现或未验收,
 模块,OP-M01-02,M01,四张指标卡；在线模型4、训练任务、累计样本126.8万、日调用量32.4万；分别进入 M02、M03、M04、M07；仅任务数随本机 runs.length 变化，其余是固定示例。,53,未实现或未验收,
 模块,OP-M01-03,M01,识别质量；86%平均识别率、+3.2%示例评测；趋势图与圆环直接播放绘制动效；点击质量监控进入 M05，数据点显示示例值。,53,未实现或未验收,
 模块,OP-M01-04,M01,运行状态与资源；模型列表、GPU62%、CPU48%、存储57%；状态和资源为静态示例；查看任务到 M03，不代表当前设备或真实线上监控。,53,未实现或未验收,
-页面,REQ-M02,M02,模型版本管理,53,未实现或未验收,
+页面,REQ-M02,M02,模型版本管理,53,真实成人研究版本及恰好两版本同口径比较已接入；完整评测和模型授权待验,docs/product/model-operations.md
 模块,OP-M02-01,M02,模型家族切换；通用ASR、个性化ASR、发音分析、语音合成；当前切换高亮和详情文案，所有tab复用同一 models 数组；没有按家族真实筛选。,53,未实现或未验收,
 模块,OP-M02-02,M02,版本列表与详情；版本、识别率、延迟、状态；详情弹窗展示当前家族与示例冻结集v1；不同家族的指标定义生产需分别设计。,53,未实现或未验收,
 模块,OP-M02-03,M02,双版本对比；勾选且仅勾选两个版本；非2个时toast提示；满足后并列展示识别率与延迟，说明需同一评估口径。,53,未实现或未验收,
 模块,OP-M02-04,M02,提交审核；模型名称、回滚基线、评估证据；保存进入 releases 待审核、流量0；提交人取当前原型身份。不得自动上线。进入发布审核跳到M06。,53,未实现或未验收,
-页面,REQ-M03,M03,训练任务,52,未实现或未验收,
+页面,REQ-M03,M03,训练任务,52,冻结训练集、独立验证输入、调度及重试已接入；正式调度器与运行回执待验,docs/product/model-operations.md
 模块,OP-M03-01,M03,搜索与状态；任务名称或runId；全部、排队中、运行中、已完成、已取消；组合过滤；新请求“待连接调度器”仅在全部可见，当前没有专用筛选tab。,52,未实现或未验收,
 模块,OP-M03-02,M03,新建训练请求；名称、冻结数据集、随机种子；可选数据集要求已冻结、consent=true且不是测试集；无可用数据集时阻止提交。原型允许已冻结的验证集进入选项。,52,未实现或未验收,
 模块,OP-M03-03,M03,任务状态与日志；进度条、详情弹窗；初始任务进度为示例；新增固定为待连接调度器、0%，没有计时器伪造训练完成。详情解释未连接训练服务。,52,未实现或未验收,
 模块,OP-M03-04,M03,取消及重试；二次确认；排队、运行、待连接任务可取消，改为已取消；其他状态展示重试。重试创建新runId、parentRunId、0%进度，不覆盖原记录。,52,未实现或未验收,
-页面,REQ-M04,M04,数据集管理,51,未实现或未验收,
+页面,REQ-M04,M04,数据集管理,51,合格样本清单、独立审核、说话者隔离及冻结已接入；正式模型用途及样本分派待验,docs/product/model-operations.md
 模块,OP-M04-01,M04,数据清单；搜索名称；全部、训练集、验证集、测试集；显示名称、登记样本量、划分、审核状态、授权有效性；筛选组合生效。,51,未实现或未验收,
 模块,OP-M04-02,M04,新建数据集；元数据登记；必填名称、非负样本数、用途划分和授权确认；不上传音频、不去重、不验证实际文件数。保存为待审核。,51,未实现或未验收,
 模块,OP-M04-03,M04,数据集治理；修改划分和审核状态；可选待审核、已审核、已冻结；冻结必须授权有效并勾选说话人隔离。已冻结时不允许直接改变划分。,51,未实现或未验收,
 模块,OP-M04-04,M04,撤回用途授权；二次确认；将consent=false、状态改为授权已撤回；阻止被新建训练选中。历史任务与已训练模型不自动删除。,51,未实现或未验收,
-页面,REQ-M05,M05,服务与识别监控,56,未实现或未验收,
+页面,REQ-M05,M05,服务与识别监控,56,真实指标请求和告警处理入口已接入；监控源、策略和故障恢复待验,docs/product/model-operations.md
 模块,OP-M05-01,M05,监控周期；近7天、近30天、自定义；当前均为tab切换并重绘示例，监控自定义尚未提供日期选择弹窗。,56,未实现或未验收,
 模块,OP-M05-02,M05,服务指标；86.7%识别率、312ms p95、99.4%成功率、12480有标签样本；固定示例值；卡片复用通用口径弹窗，尚不是各指标专属下钻。,56,未实现或未验收,
 模块,OP-M05-03,M05,告警规则；ASR p95>300ms持续5分钟；界面示例阈值，不是本次观测到的线上故障，也不是已确认生产SLO。,56,未实现或未验收,
 模块,OP-M05-04,M05,接单与转派；负责人必填；保存alertOwner和alertAcknowledged；显示已接单，但不显示恢复。受控发布与回滚进入M06。,56,未实现或未验收,
-页面,REQ-M06,M06,模型发布与审核,54,未实现或未验收,
+页面,REQ-M06,M06,模型发布与审核,54,确切发布证据、独立审核、灰度和回滚已接入；真实环境及基线恢复待验,docs/product/model-operations.md
 模块,OP-M06-01,M06,申请清单；按待审核、已批准、灰度中、已全量、已驳回、已回滚筛选；显示申请、提交人、状态、流量比例。证据随时可看；不同状态只呈现可用下一步按钮。,54,未实现或未验收,
 模块,OP-M06-02,M06,独立审核；通过或驳回、审核意见、发布门禁；提交人不得自审；仅审核员或管理员通过该处理器校验。驳回必填理由，通过必勾质量、安全、授权及回滚基线门禁。,54,未实现或未验收,
 模块,OP-M06-03,M06,灰度和放量；目标比例1至100；必须大于当前比例；从0不能直接到100。进入100前必须勾健康门禁，保存后更新比例和状态。,54,未实现或未验收,
 模块,OP-M06-04,M06,回滚；回滚基线与必填原因；灰度中或已全量可回滚；保存已回滚、比例0、原因。不是将真实流量切回基线服务。,54,未实现或未验收,
 模块,OP-M06-05,M06,身份与环境；只读展示；已按批注移除体验设置与身份切换入口；原型初始审核身份为审核员。不允许靠隐藏按钮替代生产权限认证。,54,未实现或未验收,
-页面,REQ-M07,M07,运行日志,56,未实现或未验收,
+页面,REQ-M07,M07,运行日志,56,服务端脱敏日志和受控导出已接入；正式域过滤、下载与留存待验,docs/product/model-operations.md
 模块,OP-M07-01,M07,日志检索；requestId或服务关键词；全部、成功、失败；对固定示例日志组合过滤；没有后端分页、实时订阅或全文日志查询。,56,未实现或未验收,
 模块,OP-M07-02,M07,链路详情；接收请求、服务版本、结果和耗时；弹窗展示示例环境、服务及错误码；失败样本为ERR_TIMEOUT；不展示完整儿童表达文本和原音频。,56,未实现或未验收,
 模块,OP-M07-03,M07,受控导出；用途必填；导出当前过滤结果的请求ID、服务、耗时、状态，文件名声伴日志.json；用途写入本机审计。,56,未实现或未验收,
