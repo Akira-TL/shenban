@@ -9,6 +9,7 @@ import { archiveSource, childrenPath } from "../collaboration/children/routes.ts
 import { readContext as readCollaborationContext } from "../collaboration/tasks/api.ts";
 import { tasksPath } from "../collaboration/tasks/routes.ts";
 import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
+import { showChildTrainingSummary } from "./therapist/child-training-summary.ts";
 import { showRecognitionProfile } from "./therapist/profile.ts";
 import { clearTrainingHistory, showTrainingHistory } from "./therapist/training-history.ts";
 import { clearWorkspaceMetrics, showWorkspaceMetrics } from "./therapist/workspace-metrics.ts";
@@ -52,6 +53,8 @@ const childCollaboration = control("therapist-child-collaboration", HTMLAnchorEl
 const childTransfer = control("therapist-child-transfer", HTMLAnchorElement);
 const childProfile = control("therapist-profile", HTMLElement);
 const childProfileStatus = control("therapist-profile-status", HTMLDivElement);
+const childTrainingLabel = control("therapist-child-training-label", HTMLElement);
+const childTraining = control("therapist-child-training", HTMLElement);
 const reports = control("therapist-reports", HTMLAnchorElement);
 const overviewReports = control("therapist-overview-reports", HTMLAnchorElement);
 const overviewCollaboration = control("therapist-overview-collaboration", HTMLAnchorElement);
@@ -153,6 +156,8 @@ function clearDetails(text = "选择一名有权查看的儿童。", keepSelecti
   childRead = null;
   if (!keepSelection) selected = null;
   clearTrainingHistory();
+  childTrainingLabel.hidden = childTraining.hidden = true;
+  childTraining.textContent = "";
   childProfile.hidden = true;
   details.hidden = true;
   message.hidden = false;
@@ -265,8 +270,11 @@ async function select(childId: string, linked = false): Promise<void> {
       childProfile.hidden = false;
       void showRecognitionProfile(childProfileStatus, org.value, child.childId, signal);
       void linkChildCollaboration(org.value, child.childId, signal);
-      if (child.scopes?.includes("progress.read"))
+      if (child.scopes?.includes("progress.read")) {
+        childTrainingLabel.hidden = childTraining.hidden = false;
+        void showChildTrainingSummary(childTraining, org.value, child.childId, signal);
         showTrainingHistory(org.value, child.childId, signal);
+      }
     }
   } catch (error) {
     if (childRead === request) {

@@ -593,7 +593,7 @@
 模块,TH-T01-04,T01,T01-F04 当前儿童与通知；顶部孩子按钮切换本机上下文；通知打开本机工作台提示和变更记录，不是在线推送。；已实现本机状态,41,工作台按当前机构授权切换儿童，重新核对会话和可见档案。具备协同收件权限时打开当前机构真实分派消息。跨机构和实际分派待联测,docs/product/therapist-workspace.md、frontend/src/plans/therapist.ts、frontend/src/collaboration/notifications/main.ts
 页面,REQ-T02,T02,儿童档案管理,41,机构儿童搜索、空态和概览已验；有明确评估权限的档案可进入T03并返回；能力、流水和协同待验,docs/product/assessment-tasks.md
 模块,TH-T02-01,T02,T02-F01 儿童检索与选择；按姓名和编号做本机包含匹配；点击儿童更新当前 child。搜索无匹配时列表为空，右侧仍保留当前档案。；已实现本机筛选,41,实际搜索姓名和编号、按许可筛选、无匹配清旧详情；浏览器与接口实测,docs/product/therapist-workspace.md
-模块,TH-T02-02,T02,T02-F02 概览和能力画像；显示姓名、年龄、编号、示例趋势、训练完成率。最近训练文案改为清晰原生文字。概览与能力画像目前共用同一布局。；已实现展示,41,姓名、年龄和编号来自实时授权投影；能力画像和完成情况待验,docs/product/therapist-workspace.md
+模块,TH-T02-02,T02,T02-F02 概览和能力画像；显示姓名、年龄、编号、示例趋势、训练完成率。最近训练文案改为清晰原生文字。概览与能力画像目前共用同一布局。；已实现展示,41,儿童资料来自实时授权投影。概览按机构权限显示近 7 天训练完成率、实际分子分母和空任务状态。能力画像与联测待验。,docs/product/therapist-workspace.md、frontend/src/plans/therapist/child-training-summary.ts
 模块,TH-T02-03,T02,T02-F03 训练记录；当前展示选中儿童的计划任务、天数和分钟数；它不是逐次训练完成流水。；已实现计划视图,41,T02 按当前机构儿童授权展示真实训练完成流水，可逐页查看实际时间、有效时长及完成题数。代码仅做语法检查，权限撤销和跨端结果待联测。,docs/product/therapist-workspace.md、src/shenban/product/training_completion/routes.py、frontend/src/plans/therapist/training-history.ts
 模块,TH-T02-04,T02,T02-F04 语音档案和协同；语音档案显示个人模型版本，按钮→T05；家庭协同按钮→K05。个人模型目前为全局示例。；已实现跳转,41,按当前用途授权读取实际个人识别档案，展示启用版次、无档案、停用及失权状态。语音样本和协同分别进入当前儿童范围，正式儿童档案启停及联测待验。,docs/product/therapist-workspace.md、frontend/src/plans/therapist/profile.ts
 模块,TH-T02-05,T02,T02-F05 转交当前儿童；填写负责人和原因后创建本机协同事项；不改变儿童归属、不自动授予访问权。；已实现事项创建,41,从已核对写权限的儿童进入转交表单。明确选择有权负责人、填写截止日期与非空原因后通过实际接口保存。实际保存、取消与越权待联测。,docs/product/therapist-workspace.md、docs/product/collaboration.md

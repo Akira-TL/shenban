@@ -22,9 +22,12 @@ async function readOverview(
   childId: string,
   signal: AbortSignal,
   period?: Period,
+  organizationId?: string,
 ): Promise<Overview> {
   const query = period ? `?${new URLSearchParams({ ...period })}` : "";
   const request = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+  const headers = new Headers({ Accept: "application/json" });
+  if (organizationId) headers.set("X-Organization-ID", organizationId);
   let response: Response;
   try {
     response = await fetch(`/api/v1/children/${encodeURIComponent(childId)}/overview${query}`, {
@@ -33,7 +36,7 @@ async function readOverview(
       mode: "same-origin",
       cache: "no-store",
       redirect: "error",
-      headers: { Accept: "application/json" },
+      headers,
     });
     request.throwIfAborted();
   } catch {
@@ -69,6 +72,14 @@ async function readOverview(
     throw new OverviewError();
   }
   return data;
+}
+
+export function readOrganizationOverview(
+  organizationId: string,
+  childId: string,
+  signal: AbortSignal,
+): Promise<Overview> {
+  return readOverview(childId, signal, undefined, organizationId);
 }
 
 async function readRelativePeriod(
