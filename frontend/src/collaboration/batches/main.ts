@@ -10,6 +10,7 @@ import { listPlans, PlanError } from "../../plans/api.ts";
 import type { ChildSummary } from "../../plans/contracts.ts";
 import { control, statusText } from "../../plans/navigation.ts";
 import {
+  accessDenied,
   readArchive,
   readChildren,
   readOrganization,
@@ -31,7 +32,7 @@ import {
   type OperationBody,
   type Summary,
 } from "./api.ts";
-import { BatchReader, hasAutomaticWork, matchesScope } from "./batch-reader.ts";
+import { BatchReader, hasAutomaticWork, matchesScope, retainTargets } from "./batch-reader.ts";
 import { TemplateEditor } from "./template-editor.ts";
 import { BatchView, type Dialogue } from "./view.ts";
 
@@ -301,20 +302,18 @@ function viewingBatch(context: Context, batchId: string): boolean {
 function applyBatch(context: Context, value: Detail): void {
   if (JSON.stringify(batch) === JSON.stringify(value)) return;
   batch = value;
-  for (const childId of retryTargets) {
-    if (!value.results.some((item) => item.childId === childId && item.status === "failed"))
-      retryTargets.delete(childId);
-  }
-  for (const childId of withdrawTargets) {
+  retainTargets(retryTargets, value, "retry");
+  retainTargets(withdrawTargets, value, "withdraw");
+  const action = dialogue;
+  if (action && action.kind !== "publish" && sameId(action.batch.batchId, value.batchId)) {
+    const selected = action.kind === "withdraw" ? withdrawTargets : retryTargets;
     if (
-      !value.results.some(
-        (item) =>
-          item.childId === childId &&
-          item.publication &&
-          (item.status === "published" || item.status === "withdrawal_failed"),
-      )
-    )
-      withdrawTargets.delete(childId);
+      action.ids.some((id) => !selected.has(id)) ||
+      (action.kind !== "withdraw" && value.templateSnapshot === null)
+    ) {
+      closeDialogue();
+      view.message.textContent = "当前可操作的对象或模板已变化，请核对最新回执后重新选择。";
+    }
   }
   view.showBatch(
     value,
@@ -332,6 +331,11 @@ function failedBatchRead(error: unknown, retrying: boolean): void {
   refreshButtons();
   const status = responseStatus(error);
   if (status === 401) return failure(error);
+  if (accessDenied(error)) {
+    retryTargets.clear();
+    withdrawTargets.clear();
+    if (dialogue && dialogue.kind !== "publish") closeDialogue();
+  }
   const message = retrying
     ? checkingBatch
     : status === 0 || status >= 500
@@ -549,11 +553,22 @@ async function confirm(): Promise<void> {
   const context = active;
   const action = dialogue;
   if (!context?.write || !action || working || submission || view.dialogConfirm.disabled) return;
-  if (
-    action.kind !== "publish" &&
-    (!viewingBatch(context, action.batch.batchId) || !matchesScope(context, action.batch))
-  )
-    return;
+  if (action.kind !== "publish") {
+    const batchId = action.batch.batchId;
+    if (!viewingBatch(context, batchId) || !matchesScope(context, action.batch)) return;
+    working = true;
+    refreshButtons();
+    try {
+      await batchReader.read(context, batchId, hasAutomaticWork(action.batch));
+    } finally {
+      if (active === context) {
+        working = false;
+        refreshButtons();
+      }
+    }
+    if (dialogue !== action || !viewingBatch(context, batchId) || view.dialogConfirm.disabled)
+      return;
+  }
   if (action.kind === "retry-date") {
     const effectiveAt = instant(view.dialogDate);
     if (!effectiveAt) return;

@@ -27,6 +27,20 @@ export function hasAutomaticWork(value: Detail): boolean {
   );
 }
 
+export function retainTargets(
+  selected: Set<string>,
+  batch: Detail,
+  action: "retry" | "withdraw",
+): void {
+  const eligible = batch.results.filter((item) =>
+    action === "retry"
+      ? item.status === "failed"
+      : item.publication && (item.status === "published" || item.status === "withdrawal_failed"),
+  );
+  const ids = new Set(eligible.map((item) => item.childId));
+  for (const childId of selected) if (!ids.has(childId)) selected.delete(childId);
+}
+
 export class BatchReader<Context extends BatchScope> {
   private reading: AbortController | null = null;
   private polling: ReturnType<typeof setTimeout> | undefined;
