@@ -5,7 +5,7 @@ from pydantic import AwareDatetime, Field, StrictInt
 
 from shenban.asr.personal.contracts import PersonalAudio, PersonalResult, PersonalRun
 from shenban.product.adaptation.policy import AdaptationPolicy
-from shenban.product.contents.models import Reason
+from shenban.product.contents.models import Positive, Reason
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.recording_uploads.models import UploadBinding
 from shenban.product.scenes.models import Revision
@@ -41,6 +41,12 @@ class InputSummary(FrozenModel):
     test_samples: Count
 
 
+class ProfileReadyReceipt(FrozenModel):
+    event_id: UUID
+    profile_id: UUID
+    version: Positive
+
+
 class AdaptationJob(FrozenModel):
     kind: Literal["recognition_adaptation"] = "recognition_adaptation"
     job_id: UUID
@@ -58,6 +64,7 @@ class AdaptationJob(FrozenModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     created_by: UUID
+    ready_event: ProfileReadyReceipt | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class BuildPreview(FrozenModel):

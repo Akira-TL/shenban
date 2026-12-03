@@ -1,7 +1,9 @@
 import sqlite3
 from uuid import UUID, uuid5
 
-from shenban.product.adaptation.models import AdaptationJob
+from pydantic import ValidationError
+
+from shenban.product.adaptation.models import AdaptationJob, ProfileReadyReceipt
 from shenban.product.errors import ApiModel
 
 PROFILE_READY = "profile.ready"
@@ -23,16 +25,23 @@ def ready_event_id(profile_id: UUID) -> UUID:
     return uuid5(profile_id, PROFILE_READY)
 
 
+def recorded_version(connection: sqlite3.Connection, job: AdaptationJob, profile: UUID) -> int | None:
+    row = connection.execute(
+        "SELECT v.version, c.created_at, j.updated_at " + READY_PROFILE,
+        (str(job.job_id), str(profile), str(job.child_id), str(job.consent_id)),
+    ).fetchone()
+    occurred_at = job.updated_at.timestamp()
+    if row is None or (row[1], row[2]) != (occurred_at, occurred_at):
+        return None
+    return row[0]
+
+
 def stage_ready_event(connection: sqlite3.Connection, completed: AdaptationJob) -> None:
     profile = completed.result_ref
     if not connection.in_transaction or completed.status != "succeeded" or profile is None:
         raise ValueError("就绪事件必须与已验证档案及真实任务结果同事务写入")
-    row = connection.execute(
-        "SELECT v.version, c.created_at, j.updated_at " + READY_PROFILE,
-        (str(completed.job_id), str(profile), str(completed.child_id), str(completed.consent_id)),
-    ).fetchone()
-    occurred_at = completed.updated_at.timestamp()
-    if row is None or (row[1], row[2]) != (occurred_at, occurred_at):
+    version = recorded_version(connection, completed, profile)
+    if version is None:
         raise ValueError("档案版本与适配完成回执不一致")
     payload = ProfileReadyEvent(job_id=completed.job_id)
     connection.execute(
@@ -44,8 +53,33 @@ def stage_ready_event(connection: sqlite3.Connection, completed: AdaptationJob) 
             PROFILE_READY,
             str(profile),
             str(completed.child_id),
-            row[0],
-            occurred_at,
+            version,
+            completed.updated_at.timestamp(),
             payload.model_dump_json(by_alias=True),
         ),
     )
+
+
+def with_ready_event(connection: sqlite3.Connection, job: AdaptationJob) -> AdaptationJob:
+    profile = job.result_ref
+    if job.status != "succeeded" or profile is None:
+        return job
+    version = recorded_version(connection, job, profile)
+    if version is None:
+        return job
+    event_id = ready_event_id(profile)
+    row = connection.execute(
+        "SELECT payload_json FROM product_outbox WHERE event_id=? AND event_type=? AND resource_id=? "
+        "AND child_id=? AND resource_version=? AND occurred_at=?",
+        (str(event_id), PROFILE_READY, str(profile), str(job.child_id), version, job.updated_at.timestamp()),
+    ).fetchone()
+    if row is None:
+        return job
+    try:
+        payload = ProfileReadyEvent.model_validate_json(row[0])
+    except ValidationError:
+        return job
+    if payload.job_id != job.job_id:
+        return job
+    receipt = ProfileReadyReceipt(event_id=event_id, profile_id=profile, version=version)
+    return job.model_copy(update={"ready_event": receipt})

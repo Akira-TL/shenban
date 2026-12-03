@@ -5,6 +5,7 @@ from threading import Event
 from uuid import UUID
 
 from shenban.product.adaptation import inputs, repository
+from shenban.product.adaptation.events import with_ready_event
 from shenban.product.adaptation.models import (
     Action,
     AdaptationCommand,
@@ -100,12 +101,18 @@ class Adaptation:
             now = self.access.clock()
             scope, collection = authorized_collection(connection, self.access, session, identifier, now)
             last = repository.latest(connection, identifier, active=True) or repository.latest(connection, identifier)
+            latest = None
+            if last is not None and (last.view.child_id, last.view.consent_id) == (
+                collection.child_id,
+                collection.consent_id,
+            ):
+                latest = with_ready_event(connection, last.view)
             preview = BuildPreview(
                 collection_id=identifier,
                 child_id=collection.child_id,
                 consent_id=collection.consent_id,
                 collection_revision=collection.revision,
-                latest_job=last.view if last is not None else None,
+                latest_job=latest,
             )
             try:
                 frozen, excluded_long_recording = self.eligible(connection, session, scope, collection, now)
@@ -151,7 +158,7 @@ class Adaptation:
             stored = repository.lookup(connection, job_id)
             if stored is not None:
                 self.owned(connection, session, stored, self.access.clock())
-                return stored.view
+                return with_ready_event(connection, stored.view)
             return None
 
     def repeated(
