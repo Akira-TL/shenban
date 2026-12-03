@@ -113,6 +113,9 @@ function release(value: unknown): value is Release {
     typeof value.state === "string" &&
     Object.hasOwn(states, value.state) &&
     typeof value.ratio === "number" &&
+    Number.isSafeInteger(value.ratio) &&
+    value.ratio >= 0 &&
+    value.ratio <= 100 &&
     isPositiveInteger(value.revision) &&
     isTimestamp(value.updatedAt) &&
     typeof value.trafficKnown === "boolean" &&
@@ -169,6 +172,12 @@ function input(placeholder = ""): HTMLInputElement {
   field.placeholder = placeholder;
   field.required = true;
   return field;
+}
+
+function trafficDescription(value: Release): string {
+  return value.trafficKnown
+    ? `已确认流量 ${value.ratio}%`
+    : `当前流量未知 · 最近一次确认 ${value.ratio}%`;
 }
 
 function page(context: Context): void {
@@ -264,13 +273,7 @@ function page(context: Context): void {
     const base = `/ops/releases/${value.releaseId}`;
     const actor = context.identity.data.userId;
     record.append(
-      element(
-        "p",
-        value.trafficKnown
-          ? `已确认流量 ${value.ratio}%`
-          : `流量未知 · 最近一次确认 ${value.ratio}%`,
-        value.trafficKnown ? "ops-metric" : "ops-note",
-      ),
+      element("p", trafficDescription(value), value.trafficKnown ? "ops-metric" : "ops-note"),
       element(
         "p",
         `环境 ${source.environment} · 修订 ${value.revision} · 申请 ${value.releaseId}`,
@@ -467,11 +470,14 @@ function page(context: Context): void {
       const items = result.data.map((value) => {
         const entry = card(states[value.state]);
         entry.append(
+          element("p", `申请编号 ${value.releaseId}`, "ops-note"),
+          element("p", `提交人 ${value.submitterId}`, "ops-note"),
           element(
             "p",
             `${value.evidence.environment} · 模型 ${value.evidence.modelVersionId}`,
             "ops-note",
           ),
+          element("p", trafficDescription(value), "ops-note"),
           row(
             button("查看申请", () => {
               if (!busy) void loadDetail(value.releaseId);
