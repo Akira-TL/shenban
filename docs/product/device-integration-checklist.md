@@ -20,6 +20,8 @@
 
 外接声伴设备联测需要确切型号和固件版本、目标手机系统、已批准通信协议、配对及鉴权流程、指令和实际确认帧格式，以及签名固件和恢复操作说明。分别准备两台同名设备，并确认可区分它们的实际标识。来源为 Q08、AT-29 和 [第 72 号议题](../../.scratch/all-end-integration/issues/72-hardware-evidence.md)。
 
+G04 声音选择可进入 `/device-search`，已保存绑定由 `/device-management` 查看。后端通过 `SHENBAN_DEVICE_ADAPTER_URL`、`SHENBAN_DEVICE_ADAPTER_TOKEN`、`SHENBAN_DEVICE_RECEIPT_KEY` 和 `SHENBAN_DEVICE_POLICY_PATH` 接入受信设备适配器及获准型号配置。接入后以签名回执确认扫描、物理配对、能力、指令及固件恢复。未配置时保留手机播报，设备端无虚构连接或升级状态。当前环境尚无型号、协议和实机回执记录。
+
 | 操作 | 通过证据 |
 | --- | --- |
 | 从目标手机扫描两台同名设备，确认其中一台，另测拒绝系统权限、无设备和停止扫描。 | 确切设备通过物理确认和认证握手，读取能力后进入已连接。拒绝、超时、失败或停止都记录实际状态。 |

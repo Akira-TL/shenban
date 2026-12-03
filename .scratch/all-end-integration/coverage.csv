@@ -150,20 +150,20 @@
 接口,API-62,,"POST /reports/{reportId}/review；version,expectedRevision,action=submit\|approve\|return,reason?；ReportVersion；提交与审核权限分离；退回理由必填；T07",46,已实测作者提交、自审拒绝、退回必填原因、独立批准、旧修订冲突和修改后批准失效。正式资格待76号,docs/product/assessment-reports.md
 接口,API-63,,"POST /reports/{reportId}/sign；version,expectedRevision,snapshotHash；ReportVersion+notificationEventId；approved才可签；签发资格和独立复核校验；不可变快照；T07 H06",46,隔离流程实际签发并同事务生成通知事件，已验证无复核、错误哈希、资格变化拒绝以及原请求重试。正式签发资格和用途待验,docs/product/assessment-reports.md
 接口,API-64,,"GET/POST /children/{childId}/observations；POST date,text；GET start?,end?,cursor?；FamilyObservation[]或201 FamilyObservation；日期和内容校验，监护人不能修改专业结论；H06",39,已实测家庭日期、独立记录、本人修订、操作回执、分页、越权及必要授权撤销；正式共同监护按65号,docs/product/family-observations.md
-接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,未实现或未验收,
-接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,未实现或未验收,
-接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,未实现或未验收,
-接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,实际班组、机构日期、排程及训练指标已接入K01；接口和浏览器完整联动待验,docs/product/collaboration.md
+接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,已接入实际批次预览、提交以及逐人实际排程；真实目标权限与联测待验,docs/product/collaboration.md
+接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,已接入实际批次历史、逐人回执及精确状态；跨机构和版本联测待验,docs/product/collaboration.md
+接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,已接入失败项专属重试及确切版本撤回；部分失败和实际调度待验,docs/product/collaboration.md
+接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,总览、单儿童进度和机构趋势共用实际授权、排程及统计口径；完整联测待验,docs/product/collaboration.md
 接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,未实现或未验收,
 接口,API-70,,"PATCH /collaborations/{collaborationId}；ownerId?,deadline?,status?,result?,changeReason?,expectedRevision；Collaboration+history；关闭结果必填，重开原因必填，审计追加；K05",50,未实现或未验收,
 接口,API-71,,"GET/PATCH /notifications；GET cursor?,unreadOnly?；PATCH ids或allBefore,read=true；Notification[]或updatedCount；仅当前收件人；全已读限定查询快照时刻；HMSG T01",40,已实测计划和签发报告的收件隔离、分页、快照已读、撤权隐藏及跨类型顺序。真实浏览器打开确切签发版本，康复师收件待验,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md
 接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 已验证当前儿童所有类别和同键重试。H06、T07 已按获准测试配置申请确切签发版本的 JSON 和 PDF，核对申请用途、留存条件和跨类型编号冲突。K04、M07 与真实审批待验。K04汇总导出已接入并待接口、页面及留存验收,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
 接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 已验证实际下载和撤权拒绝。报告的 JSON 和 PDF 已实际下载，撤回和到期拒绝并清空附件，整档及旧备份重放已验证。K04、M07 与正式环境待验。K04汇总导出已接入并待接口、页面及留存验收,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
 接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,本机整档及表达、原音、个人识别档案已验证实际受理、清理及回执，并重放了含真实适配权重的旧备份。声线及正式条件待验；整档观察和提交回执的处置及恢复已验证；评估任务和回执已通过整档与旧副本处置。评估逐题答案和完成证据经现行库及旧备份实际清除。报告版本、草稿回执、签发事件和相关消息的整档清除及影响预览在隔离库通过。异步报告导出任务数已计入整档影响，隔离验证清除任务及附件且保留其他儿童文件。,docs/product/deletion-requests.md；docs/product/personal-adaptation.md；docs/product/family-observations.md；docs/product/assessment-tasks.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
-接口,API-75,,"POST /device-bindings；childId,deviceId,pairingProof,protocolVersion；201 DeviceBinding；物理配对凭据由协议确定；不接收客户端自报connected；G05",58,未实现或未验收,
-接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,未实现或未验收,
-接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,未实现或未验收,
-接口,API-78,,"POST /devices/{deviceId}/firmware-upgrades；firmwareVersionId,guardianProofRef；202 upgradeJobId；签名、电量、型号、恢复方案检查；OTA期间禁止解绑；G06",60,未实现或未验收,
+接口,API-75,,"POST /device-bindings；childId,deviceId,pairingProof,protocolVersion；201 DeviceBinding；物理配对凭据由协议确定；不接收客户端自报connected；G05",58,已接入物理确认、协议认证及真实绑定；协议资料和实际设备待验,docs/product/device-integration-checklist.md
+接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,设备权限、实际遥测和二次验证解绑任务已接入；真实设备待验,docs/product/device-integration-checklist.md
+接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,设备声明能力及有签名的参数回执已接入，超时保持未知；实机待验,docs/product/device-integration-checklist.md
+接口,API-78,,"POST /devices/{deviceId}/firmware-upgrades；firmwareVersionId,guardianProofRef；202 upgradeJobId；签名、电量、型号、恢复方案检查；OTA期间禁止解绑；G06",60,型号、签名、电量、固件回执与恢复互锁已接入；正式固件与恢复待实测,docs/product/device-integration-checklist.md
 接口,API-79,,"GET/POST /ops/datasets；GET q?,split?,cursor?；POST name,split,sampleIds,consentSnapshotId；DatasetVersion[]或201 draft；样本数服务计算，不能只登记数量作为真数据集；M04",51,未实现或未验收,
 接口,API-80,,"POST /ops/datasets/{datasetVersionId}/review 或 /freeze；expectedRevision,decision?,reason?,isolationReportId?；DatasetVersion；frozen必须approved、授权有效、分组隔离证据通过；冻结版本只读；M04",51,未实现或未验收,
 接口,API-81,,"POST /ops/training-runs；name,modelFamily,trainDatasetVersionId,validationDatasetVersionId?,seed,codeCommit,parameters；202 TrainingRun；只用frozen且可用train；validation不可作为训练输入；M03",52,未实现或未验收,
@@ -515,22 +515,22 @@
 模块,CH-G04-04,G04,G04-M04 确定使用；点击确定；保存默认声线，再选择连接设备或稍后；目标 G05；无需设备也能使用手机播放,23,未实现或未验收,
 补充状态,G04-S1,G04,试听预设声音；同一句示例文本用于公平比较。；示例：你好，我是声伴。；当前：阳光男孩；一次只播放一个声线；选择这个声音 → G04；停止试听,23,试听及独立保存选择已接入；实际合成和恢复待验,docs/product/personal-voice.md
 补充状态,G04-S2,G04,专属声线暂不可用；尚未生成或已被监护人停用。；可以继续使用预设声音；不影响文字表达与训练；使用标准播报 → G04；返回选择,23,失权后保留文字并允许手动选择标准音色；实际撤回待验,docs/product/personal-voice.md
-页面,REQ-G05,G05,搜索与连接设备,58,未实现或未验收,
+页面,REQ-G05,G05,搜索与连接设备,58,设备搜索、扫描状态、物理配对与签名绑定已接入；获准型号与回执实测待验,docs/product/device-integration-checklist.md
 模块,CH-G05-01,G05,G05-M01 统一设备搜索；点击开始搜索；扫描附近声伴设备，不再按领夹/颈环/吊坠形态分类；目标 G05-S1；Android附近设备与iOS蓝牙权限分别适配,58,未实现或未验收,
 模块,CH-G05-02,G05,G05-M02 单栏声伴设备列表；点声伴领夹V2等；只保留一个声伴设备列表；按名称、标识尾号与信号区分设备，不展示形态分组；目标 G05-S2；同名设备仍须标识尾号与物理确认，不能误连,58,未实现或未验收,
 模块,CH-G05-03,G05,G05-M03 搜索状态按钮；扫描中/重新搜索；扫描有超时和停止入口；目标 G05；未发现设备提示电量、距离与蓝牙,58,未实现或未验收,
 模块,CH-G05-04,G05,G05-M04 连接成功路由（补充）；设备握手及能力读取成功；进入设备管理；目标 G06；原图步骤标题和六屏对应有偏差，以实际界面为准,58,未实现或未验收,
-补充状态,G05-S1,G05,未发现附近设备；保持设备有电，并靠近手机。；检查系统蓝牙是否打开；Android检查附近设备权限；iOS检查蓝牙访问授权；扫描可停止，不无限加载；重新搜索 → G05；暂不连接,58,未实现或未验收,
-补充状态,G05-S2,G05,确认要连接的设备；请在对应硬件上确认配对。；声伴设备；设备标识尾号：A2F8；收到物理配对确认后才显示已连接；模拟配对成功 → G06；取消配对,58,未实现或未验收,
-页面,REQ-G06,G06,设备管理,59,未实现或未验收,
+补充状态,G05-S1,G05,未发现附近设备；保持设备有电，并靠近手机。；检查系统蓝牙是否打开；Android检查附近设备权限；iOS检查蓝牙访问授权；扫描可停止，不无限加载；重新搜索 → G05；暂不连接,58,扫描状态、搜索取消及实际候选已接入；同名、系统权限和真机待验,docs/product/device-integration-checklist.md
+补充状态,G05-S2,G05,确认要连接的设备；请在对应硬件上确认配对。；声伴设备；设备标识尾号：A2F8；收到物理配对确认后才显示已连接；模拟配对成功 → G06；取消配对,58,等待物理确认、超时及重新配对已接入；实际握手和真机待验,docs/product/device-integration-checklist.md
+页面,REQ-G06,G06,设备管理,59,连接详情、真实参数、解绑和固件恢复已接入；媒体通道、正式固件与真机待验,docs/product/device-integration-checklist.md
 模块,CH-G06-01,G06,G06-M01 连接电量信号；连接状态更新；显示真实设备名、电量和信号；目标 G06-S1；信号强弱按硬件值，不写死强,59,未实现或未验收,
 模块,CH-G06-02,G06,G06-M02 音量滑杆；拖动音量；跟随手势更新UI，节流同步设备；目标 G06；音量提升前保护儿童听力，范围由硬件协议定义,59,未实现或未验收,
 模块,CH-G06-03,G06,G06-M03 降噪与低延迟开关；点击开关；等待设备ACK后稳定新状态；目标 G06；失败回滚并解释，不能只改变开关颜色,59,未实现或未验收,
 模块,CH-G06-04,G06,G06-M04 固件更新与设备信息；点击入口；检查版本、电量并说明升级过程；目标 G06-S2；升级中禁止解绑/断电，失败提供恢复指导,59,未实现或未验收,
 模块,CH-G06-05,G06,G06-M05 解绑设备；点击解绑；监护人确认后断开并清除绑定；目标 G06-S3；解绑不默认删除语音档案,59,未实现或未验收,
-补充状态,G06-S1,G06,设备已断开；已停止向该设备发送语音。；上次连接：声伴设备；保留音量和偏好设置；不自动切到手机外放；重新连接 → G05；保持断开,59,未实现或未验收,
-补充状态,G06-S2,G06,固件更新准备；本次仅为交互方案，不执行真实升级。；当前版本：v1.2.0（原图）；检查电量与升级包签名；升级中保持连接，不允许解绑；失败时提供恢复指导；查看升级进度（演示） → G06；暂不更新,59,未实现或未验收,
-补充状态,G06-S3,G06,确认解绑设备？；此操作不会自动删除儿童语音档案。；停止向当前设备传输；清除本账号与此硬件的绑定；需要重新配对才能再次使用；监护人确认解绑（演示） → G05；取消,59,未实现或未验收,
+补充状态,G06-S1,G06,设备已断开；已停止向该设备发送语音。；上次连接：声伴设备；保留音量和偏好设置；不自动切到手机外放；重新连接 → G05；保持断开,59,实际设备提示、重新读取及重新连接已接入；外接播放切换和断连待验,docs/product/device-integration-checklist.md
+补充状态,G06-S2,G06,固件更新准备；本次仅为交互方案，不执行真实升级。；当前版本：v1.2.0（原图）；检查电量与升级包签名；升级中保持连接，不允许解绑；失败时提供恢复指导；查看升级进度（演示） → G06；暂不更新,59,重新核验和真实解绑任务已接入；目标设备动作和衍生影响待验,docs/product/device-integration-checklist.md
+补充状态,G06-S3,G06,确认解绑设备？；此操作不会自动删除儿童语音档案。；停止向当前设备传输；清除本账号与此硬件的绑定；需要重新配对才能再次使用；监护人确认解绑（演示） → G05；取消,59,固件预检、实际回执及失败恢复已接入；获准固件与实机待验,docs/product/device-integration-checklist.md
 页面,REQ-H01,H01,家长首页,37,已验证当前儿童、实际训练指标、陈旧状态、家长导航及专业反馈至同一儿童当前周期原签发版本。能力评分和完整真机矩阵继续验收,docs/product/family-observations.md；docs/product/parent-overview.md
 来源追溯,REQ-H01/rules,H01,当前儿童 ID 是训练、授权、表达记录的筛选上下文。选择孩子后不新建档案；再次进入保留本机选择。完成率与发音评分必须分别展示，不能当作临床诊断。,37,真实可见档案范围及当前监护会话标签页选择通过浏览器验收，训练完成与能力数据分开,docs/product/parent-overview.md
 来源追溯,REQ-H01/states,H01,默认、选择孩子弹层、已切换提示。完成率环形图进入时播放 650ms 揭示动画；页面进入 280ms。,37,浏览器验证了默认页、选择孩子弹层、今日和近期周期、无安排与陈旧数据,docs/product/parent-overview.md
@@ -634,18 +634,18 @@
 模块,CO-K01-02,K01,统计周期；筛选日期；弹出开始与结束日期表单；结束早于开始时阻止提交。成功关闭并提示日期范围，示例图表不据此重算。,47,实际日期范围和粒度已接入；非法日期和日期计算边界待联测,docs/product/collaboration.md
 模块,CO-K01-03,K01,指标导航；在训学生／完成率／待处理事项／计划；分别直达 K02／K04／K05／K03。在训人数和计划数按 children.length，待办数排除已关闭事项；76% 为固定示例值。,47,授权儿童、训练完成率、活动计划已接入；K03、K04、K05联动待交付,docs/product/collaboration.md
 模块,CO-K01-04,K01,趋势及预警；三条趋势线、数据点、待办快捷入口；点数据点查看系列、周次、示例分值和样本数；计划确认进入 K03，团队事项进入 K05。,47,键盘可操作的真实训练图已接入；专业能力与跟进预警待对应来源,docs/product/collaboration.md
-页面,REQ-K02,K02,用户详情与个体模型,47,授权目录、模型、训练摘要和确切签发报告已接入；各角色和撤权直链待联测,docs/product/assessment-reports.md；docs/product/collaboration.md
+页面,REQ-K02,K02,用户详情与个体模型,47,授权目录、模型和签发报告已接入；训练进度与总览同口径，报告返回保留来源；角色和撤权待验,docs/product/assessment-reports.md；docs/product/collaboration.md
 模块,CO-K02-01,K02,授权儿童列表；姓名、编号、计划状态、模型状态、打开详情；列表目前来自本机 children，未按真实服务端授权过滤；打开详情设置当前 child 并跳转康复师 T02。,47,机构班组和监护授权交集目录已接入；搜索和直链待联测,docs/product/collaboration.md
 模块,CO-K02-02,K02,切换儿童；页头当前儿童按钮；打开孩子选择弹窗；选择后保存 child 并刷新本页摘要。取消不改变当前儿童。,47,切换儿童清空旧资料及在途请求；切换和迟到响应待联测,docs/product/collaboration.md
 模块,CO-K02-03,K02,当前儿童摘要；头像、姓名、授权范围与模型状态；显示固定“训练进度与计划摘要”及共享 profile 版本和启停状态；仅为设计展示，尚非真实逐人模型映射。,47,已验机构模型摘要权限；协同页面已接入并待联测,docs/product/recognition-profiles.md；docs/product/collaboration.md
 模块,CO-K02-04,K02,报告计划关联；查看报告、查看计划、新建跟进事项；报告入口到 T07，计划到 K03；新建事项关联当前儿童姓名并进入统一协同事项逻辑。,47,只读档案和精确签发报告已接入；计划管理、协同事项和页间返回待完成,docs/product/assessment-reports.md；docs/product/collaboration.md
-页面,REQ-K03,K03,训练计划管理,48,已有指定版本撤回服务。K03须完成机构范围、实际批次与逐人回执才进入页面验收,docs/product/training-plans.md
+页面,REQ-K03,K03,训练计划管理,48,实际模板与儿童冻结预览、逐人分发、重试和撤回已接入；内联模板编辑及联测待补,docs/product/training-plans.md；docs/product/collaboration.md
 模块,CO-K03-01,K03,任务安排；添加、编辑、移除训练任务；修改名称、周天数、每日分钟；保存后设为草稿和自定义计划，不自动发布。移除即时修改本机计划，现无二次确认。,48,未实现或未验收,
 模块,CO-K03-02,K03,预计负担；每周预计训练时长；按每项 days × minutes 展示，单位分钟／周；不是已完成训练时长。,48,未实现或未验收,
 模块,CO-K03-03,K03,批量分发；预览并批量分发；默认勾选全部儿童；至少选择一位。复制任务快照到选中儿童，逐人版本号 +1，状态设为本机已发布。,48,未实现或未验收,
 模块,CO-K03-04,K03,批次结果；批次 ID、对象、状态；保存一份最新 batch，显示本机成功；没有远程回执、部分失败或批次历史界面。,48,未实现或未验收,
 模块,CO-K03-05,K03,撤回未来任务；确认弹窗；仅将当前 batch.results 状态改为未来安排已撤回；不修改已有 plans 状态或完成记录。没有批次时不会产生有效撤回。,48,精确版本撤回及失败回执接口已实测。K03批次选取与逐人执行尚待联动,docs/product/training-plans.md
-页面,REQ-K04,K04,趋势分析,49,未实现或未验收,
+页面,REQ-K04,K04,趋势分析,49,实际机构周期对照和受控汇总导出已接入；正式留存、能力分项及联测待验,docs/product/collaboration.md
 模块,CO-K04-01,K04,周期切换；近4周、近3个月、同长周期对比；切换 tab 并重绘示例图；当前曲线仍展示第1至第6周，没有真实时间序列查询。,49,未实现或未验收,
 模块,CO-K04-02,K04,能力趋势；发音清晰度、词语表达、句子表达；点击数据点弹出示例分值；能力评分不等于训练完成率，不作为诊断或疗效保证。,49,未实现或未验收,
 模块,CO-K04-03,K04,覆盖指标；计划任务58、完成任务32、完成率55.2%；完成率=32÷58，四舍五入到1位小数；这些是当前固定设计示例，不与 K01 的76%互相替代。,49,未实现或未验收,
