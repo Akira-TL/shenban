@@ -137,6 +137,9 @@ export function renderGrantRow(
     toggle.setAttribute("aria-describedby", hint.id);
     information.append(hint);
   }
+  if (grant.status === "revoked" && grant.revocationEventId) {
+    information.append(detail("撤回事件编号", grant.revocationEventId, "file-text"));
+  }
   row.append(information);
   return row;
 }
