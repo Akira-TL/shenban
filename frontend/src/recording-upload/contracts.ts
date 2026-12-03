@@ -37,10 +37,18 @@ export interface PracticeRecordingRef {
   readonly attemptId: string;
 }
 
+export interface AssessmentRecordingRef {
+  readonly orgId: string;
+  readonly assessmentId: string;
+  readonly questionId: string;
+}
+
 export const uploadCeilings = {
   service: { maxDurationMs: 30_000, maxBytes: 960_044 },
   recognition_adaptation: { maxDurationMs: 60_000, maxBytes: 1_920_044 },
 } as const;
+
+export const assessmentUploadCeiling = { maxDurationMs: 60_000, maxBytes: 1_920_044 } as const;
 
 function isRecordingPurpose(value: unknown): value is RecordingPurpose {
   return value === "service" || value === "recognition_adaptation";
@@ -69,6 +77,15 @@ export interface RecordingScope {
   readonly origin: "synthetic" | "real";
   readonly context: UploadContext;
 }
+
+export interface AssessmentRecordingScope extends Pick<
+  RecordingScope,
+  "childId" | "csrf" | "context" | "sessionId"
+> {
+  readonly assessment: AssessmentRecordingRef;
+}
+
+export type UploadScope = RecordingScope | AssessmentRecordingScope;
 
 export interface Reservation {
   readonly uploadId: string;
@@ -102,7 +119,10 @@ function fields<const K extends readonly string[]>(
   return isObject(value) && onlyKeys(value, keys) && keys.every((key) => Object.hasOwn(value, key));
 }
 
-export function isContext(value: unknown): value is UploadContext {
+function isUploadContext(
+  value: unknown,
+  ceiling?: Pick<UploadContext, "maxDurationMs" | "maxBytes">,
+): value is UploadContext {
   if (
     !fields(value, [
       "childId",
@@ -121,7 +141,7 @@ export function isContext(value: unknown): value is UploadContext {
     !isRecordingPurpose(value.purpose)
   )
     return false;
-  const ceiling = uploadCeilings[value.purpose];
+  const limits = ceiling ?? uploadCeilings[value.purpose];
   return (
     isUuid(value.childId) &&
     isUuid(value.consentId) &&
@@ -133,14 +153,22 @@ export function isContext(value: unknown): value is UploadContext {
     value.sampleRate === 16000 &&
     value.channels === 1 &&
     isPositiveInteger(value.maxBytes) &&
-    value.maxBytes <= ceiling.maxBytes &&
+    value.maxBytes <= limits.maxBytes &&
     value.maxBytes >= 3244 &&
     isPositiveInteger(value.minDurationMs) &&
     value.minDurationMs >= 100 &&
     isPositiveInteger(value.maxDurationMs) &&
     value.maxDurationMs >= value.minDurationMs &&
-    value.maxDurationMs <= ceiling.maxDurationMs
+    value.maxDurationMs <= limits.maxDurationMs
   );
+}
+
+export function isContext(value: unknown): value is UploadContext {
+  return isUploadContext(value);
+}
+
+export function isAssessmentContext(value: unknown): value is UploadContext {
+  return isUploadContext(value, assessmentUploadCeiling) && value.purpose === "service";
 }
 
 export function isReservation(value: unknown): value is Reservation {

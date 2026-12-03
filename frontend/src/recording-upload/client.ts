@@ -5,6 +5,7 @@ import { isUuid, noLaterThan, sameId } from "../grants/api/primitives.ts";
 import type { ApiMeta } from "../member-invitations/contracts.ts";
 import {
   isAccepted,
+  isAssessmentContext,
   isContext,
   isJob,
   isReservation,
@@ -12,11 +13,13 @@ import {
   uploadCeilings,
 } from "./contracts.ts";
 import type {
+  AssessmentRecordingRef,
   PracticeRecordingRef,
   RecordingPurpose,
   RecordingScope,
   Reservation,
   UploadContext,
+  UploadScope,
 } from "./contracts.ts";
 
 const base = "/api/v1/recordings/uploads";
@@ -25,17 +28,27 @@ const wavHeaderBytes = 44;
 const bytesPerFrame = 2;
 const framesPerMs = 16;
 
+interface ExchangeOptions {
+  readonly method?: "GET" | "POST" | "PUT" | "DELETE";
+  readonly csrf?: string;
+  readonly body?: Blob | string;
+  readonly key?: string;
+  readonly timeoutMs?: number;
+  readonly orgId?: string;
+}
+
 async function exchange(
   url: string,
   status: number,
   signal: AbortSignal,
-  method = "GET",
-  csrf?: string,
-  body?: Blob | string,
-  key?: string,
-  timeoutMs = 15_000,
+  { method = "GET", csrf, body, key, timeoutMs = 15_000, orgId }: ExchangeOptions = {},
 ): Promise<Response> {
+  signal.throwIfAborted();
   const headers = new Headers({ Accept: "application/json" });
+  if (orgId !== undefined) {
+    if (!isUuid(orgId)) throw invalid();
+    headers.set("X-Organization-ID", orgId);
+  }
   if (method !== "GET") {
     if (!csrf || !/^[\x21-\x7e]{1,4096}$/.test(csrf)) throw invalid();
     headers.set("X-CSRF-Token", csrf);
@@ -74,6 +87,10 @@ async function exchange(
     );
   }
   return response;
+}
+
+function organization(scope: UploadScope): string | undefined {
+  return "assessment" in scope ? scope.assessment.orgId : undefined;
 }
 
 async function envelope<T, M extends ApiMeta>(
@@ -143,6 +160,23 @@ export async function recordingScope(
   };
 }
 
+export async function readAssessmentRecordingContext(
+  assessment: AssessmentRecordingRef,
+  childId: string,
+  signal: AbortSignal,
+) {
+  const { orgId, assessmentId, questionId } = assessment;
+  if (![orgId, assessmentId, questionId, childId].every(isUuid)) throw invalid();
+  const path = `/api/v1/assessments/${assessmentId}/questions/${questionId}/recording-context`;
+  const reply = await envelope(
+    await exchange(path, 200, signal, { orgId }),
+    isAssessmentContext,
+    isEmptyGrantMeta,
+  );
+  if (!sameId(reply.data.childId, childId)) throw invalid();
+  return reply;
+}
+
 export interface UploadPayload {
   readonly wav: Blob;
   readonly durationMs: number;
@@ -165,7 +199,7 @@ export function fitsUploadLimits(wav: Blob, context: UploadContext): boolean {
   );
 }
 
-export async function prepareUpload(wav: Blob, scope: RecordingScope): Promise<UploadPayload> {
+export async function prepareUpload(wav: Blob, scope: UploadScope): Promise<UploadPayload> {
   if (!fitsUploadLimits(wav, scope.context))
     throw new RecordingError("录音不符合当前服务的时长或大小要求，请重新录制。");
   const bytes = await wav.arrayBuffer();
@@ -199,12 +233,14 @@ export async function prepareUpload(wav: Blob, scope: RecordingScope): Promise<U
 }
 
 export async function reserveUpload(
-  scope: RecordingScope,
+  scope: UploadScope,
   clip: UploadPayload,
   key: string,
   signal: AbortSignal,
   practice?: PracticeRecordingRef,
 ) {
+  const assessment = "assessment" in scope ? scope.assessment : undefined;
+  if (assessment && (practice || scope.context.purpose !== "service")) throw invalid();
   const body = {
     childId: scope.childId,
     purpose: scope.context.purpose,
@@ -214,9 +250,16 @@ export async function reserveUpload(
     expectedDurationMs: clip.durationMs,
     sha256: clip.sha256,
     practice,
+    assessment,
   };
   const reply = await envelope(
-    await exchange(base, 201, signal, "POST", scope.csrf, JSON.stringify(body), key),
+    await exchange(base, 201, signal, {
+      method: "POST",
+      csrf: scope.csrf,
+      body: JSON.stringify(body),
+      key,
+      orgId: organization(scope),
+    }),
     isReservation,
     isEmptyGrantMeta,
   );
@@ -226,21 +269,28 @@ export async function reserveUpload(
 }
 
 export async function putUpload(
-  scope: RecordingScope,
+  scope: UploadScope,
   item: Reservation,
   wav: Blob,
   signal: AbortSignal,
 ) {
   if (!isReservation(item)) throw invalid();
-  const timeoutMs =
-    scope.context.purpose === "recognition_adaptation" && wav.size > uploadCeilings.service.maxBytes
-      ? 30_000
-      : undefined;
-  await exchange(item.uploadUrl, 204, signal, "PUT", scope.csrf, wav, undefined, timeoutMs);
+  let timeoutMs: number | undefined;
+  if (wav.size > uploadCeilings.service.maxBytes) {
+    if ("assessment" in scope) timeoutMs = 60_000;
+    else if (scope.context.purpose === "recognition_adaptation") timeoutMs = 30_000;
+  }
+  await exchange(item.uploadUrl, 204, signal, {
+    method: "PUT",
+    csrf: scope.csrf,
+    body: wav,
+    timeoutMs,
+    orgId: organization(scope),
+  });
 }
 
 export async function completeUpload(
-  scope: RecordingScope,
+  scope: UploadScope,
   id: string,
   sha256: string,
   key: string,
@@ -248,15 +298,13 @@ export async function completeUpload(
 ) {
   if (!isUuid(id)) throw invalid();
   const reply = await envelope(
-    await exchange(
-      `${base}/${id}/complete`,
-      202,
-      signal,
-      "POST",
-      scope.csrf,
-      JSON.stringify({ sha256 }),
+    await exchange(`${base}/${id}/complete`, 202, signal, {
+      method: "POST",
+      csrf: scope.csrf,
+      body: JSON.stringify({ sha256 }),
       key,
-    ),
+      orgId: organization(scope),
+    }),
     isAccepted,
     isEmptyGrantMeta,
   );
@@ -264,14 +312,14 @@ export async function completeUpload(
 }
 
 export async function readProcessingJob(
-  scope: RecordingScope,
+  scope: UploadScope,
   upload: string,
   id: string,
   signal: AbortSignal,
 ) {
   if (!isUuid(id) || !isUuid(upload)) throw invalid();
   const reply = await envelope(
-    await exchange(`/api/v1/jobs/${id}`, 200, signal),
+    await exchange(`/api/v1/jobs/${id}`, 200, signal, { orgId: organization(scope) }),
     isJob,
     isGrantReadMeta,
   );
@@ -281,7 +329,7 @@ export async function readProcessingJob(
     !sameId(job.childId, scope.childId) ||
     !sameId(job.inputSnapshot.uploadId, upload) ||
     job.inputSnapshot.purpose !== scope.context.purpose ||
-    job.dataOrigin !== scope.origin ||
+    ("origin" in scope && job.dataOrigin !== scope.origin) ||
     reply.meta.revision !== job.revision ||
     !noLaterThan(job.updatedAt, reply.meta.serverTime)
   )
@@ -289,7 +337,11 @@ export async function readProcessingJob(
   return job;
 }
 
-export async function cancelUpload(scope: RecordingScope, upload: string, signal: AbortSignal) {
+export async function cancelUpload(scope: UploadScope, upload: string, signal: AbortSignal) {
   if (!isUuid(upload)) throw invalid();
-  await exchange(`${base}/${upload}`, 204, signal, "DELETE", scope.csrf);
+  await exchange(`${base}/${upload}`, 204, signal, {
+    method: "DELETE",
+    csrf: scope.csrf,
+    orgId: organization(scope),
+  });
 }

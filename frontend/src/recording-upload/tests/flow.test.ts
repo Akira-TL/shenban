@@ -2,6 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
+  completeUpload,
+  prepareUpload,
+  putUpload,
+  readAssessmentRecordingContext,
+  readProcessingJob,
+  reserveUpload,
+} from "../client.ts";
+import {
   base,
   child,
   clip,
@@ -507,6 +515,85 @@ for (const { label, path, purpose, response } of [
     await record(flow);
     assert.equal(flow.phase, "unavailable");
     assert.equal(capture.starts, 0);
+    assert.deepEqual(writes(), []);
+  });
+}
+
+test("60 秒评估录音按机构和题目预留，复用上传地址与作业接口", async (t) => {
+  const assessment = { orgId: id(20), assessmentId: id(21), questionId: id(22) };
+  const path = `/api/v1/assessments/${assessment.assessmentId}/questions/${assessment.questionId}/recording-context`;
+  const csrf = "assessment-csrf";
+  const reserveKey = id(23);
+  const completeKey = id(24);
+  const assessmentContext = { ...context, maxDurationMs: 60_000, maxBytes: 1_920_044 };
+  const { calls } = setup(t, ({ url }) => (url === path ? reply(assessmentContext) : undefined));
+  const signal = new AbortController().signal;
+  const policy = await readAssessmentRecordingContext(assessment, child, signal);
+  const scope = { assessment, childId: child, sessionId: session, csrf, context: policy.data };
+  const payload = await prepareUpload(clip(0.5, 960_000), scope);
+  assert.equal(payload.durationMs, 60_000);
+  assert.equal(payload.wav.size, 1_920_044);
+  const item = await reserveUpload(scope, payload, reserveKey, signal);
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  const timeouts: number[] = [];
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    timeouts.push(ms);
+    return timeout(ms);
+  });
+  await putUpload(scope, item, payload.wav, signal);
+  assert.deepEqual(timeouts, [60_000]);
+  const accepted = await completeUpload(scope, item.uploadId, payload.sha256, completeKey, signal);
+  const result = await readProcessingJob(scope, item.uploadId, accepted, signal);
+  assert.equal(result.resultRef, id(7));
+  assert.deepEqual(
+    calls.map(({ url }) => url),
+    [path, base, reservation.uploadUrl, `${base}/${upload}/complete`, `/api/v1/jobs/${jobId}`],
+  );
+  assert.deepEqual(
+    calls.map(({ init }) => init.method),
+    ["GET", "POST", "PUT", "POST", "GET"],
+  );
+  const headers = calls.map(({ init }) => new Headers(init.headers));
+  assert.deepEqual(
+    headers.map((header) => header.get("X-Organization-ID")),
+    Array(5).fill(assessment.orgId),
+  );
+  assert.deepEqual(
+    headers.map((header) => header.get("X-CSRF-Token")),
+    [null, csrf, csrf, csrf, null],
+  );
+  assert.deepEqual(
+    headers.map((header) => header.get("Idempotency-Key")),
+    [null, reserveKey, null, completeKey, null],
+  );
+  assert.deepEqual(JSON.parse(String(calls[1]?.init.body)), {
+    assessment,
+    childId: child,
+    purpose: "service",
+    consentId: consent,
+    mime: "audio/wav",
+    byteSize: payload.wav.size,
+    expectedDurationMs: payload.durationMs,
+    sha256: payload.sha256,
+  });
+  assert.equal(calls[2]?.init.body, payload.wav);
+  assert.deepEqual(JSON.parse(String(calls[3]?.init.body)), { sha256: payload.sha256 });
+});
+
+for (const [label, invalidContext] of [
+  ["其他儿童", { ...context, childId: id(25) }],
+  ["其他录音用途", adaptationContext],
+  ["超过 60 秒", { ...context, maxDurationMs: 60_001 }],
+  ["超过字节上限", { ...context, maxBytes: 1_920_045 }],
+] as const) {
+  test(`评估录音拒绝无效上下文（${label}）`, async (t) => {
+    const assessment = { orgId: id(20), assessmentId: id(21), questionId: id(22) };
+    const path = `/api/v1/assessments/${assessment.assessmentId}/questions/${assessment.questionId}/recording-context`;
+    const { writes } = setup(t, ({ url }) => (url === path ? reply(invalidContext) : undefined));
+    await assert.rejects(
+      readAssessmentRecordingContext(assessment, child, new AbortController().signal),
+      /对象、版本或内容不完整/,
+    );
     assert.deepEqual(writes(), []);
   });
 }
