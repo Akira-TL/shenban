@@ -18,7 +18,7 @@
 
 整档删除的影响清单含评估任务数量。核验后若任务新增或修订，需要重新核对；实际处置删除任务、作答及提交回执，旧备份重放也执行相同范围。
 
-接口测试使用独立的合成授权与量表，通过实际应用验证了新任务隔离、精确版本与范围、授权撤回、过期量表、并发修订检查、取消历史、原回执恢复及整档备份处置。证据见 `logs/assessment-task-interface-dec03.log`、`logs/assessment-task-erasure-final-dec03.log` 和 `logs/assessment-and-observation-final-dec03.log`。
+接口测试使用独立的合成授权与量表，通过实际应用验证了新任务隔离、精确版本与范围、授权撤回、过期量表、并发修订检查、取消历史、原回执恢复及整档备份处置。原家庭观察的整档及备份兼容性另外复验。证据见 `logs/assessment-task-interface-dec03.log`、`logs/assessment-task-erasure-final-dec03.log` 和 `logs/assessment-observation-regression-dec03.log`。
 
 ## 页面联动
 
