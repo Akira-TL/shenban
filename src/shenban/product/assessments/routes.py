@@ -5,6 +5,12 @@ from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
 from shenban.product.assessment_scales.models import ScaleOption
+from shenban.product.assessments.completion import (
+    COMPLETION_SCHEMA,
+    AssessmentCompletionReceipt,
+    CompleteAssessment,
+    complete_assessment,
+)
 from shenban.product.assessments.models import (
     AnswerInput,
     AnswerSaved,
@@ -16,6 +22,7 @@ from shenban.product.assessments.models import (
     invalid,
 )
 from shenban.product.assessments.service import Assessments
+from shenban.product.database import connect
 from shenban.product.organizations.access import organization_selection
 from shenban.product.responses import ApiReply, response_meta
 
@@ -44,6 +51,8 @@ def unique_operation(request: Request) -> None:
 
 def mount_assessments(router: APIRouter, access: ProductAccess) -> None:
     service = Assessments(access)
+    with connect(access.settings) as connection:
+        connection.executescript(COMPLETION_SCHEMA)
     routes = APIRouter(prefix="/assessments")
 
     @routes.get("")
@@ -133,6 +142,26 @@ def mount_assessments(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         result = service.save_answer(
             session, organization(request, org_id), assessment_id, question_id, body, idempotency_key, meta.request_id
+        )
+        meta.operation_id = str(idempotency_key)
+        meta.revision = result.assessment_revision
+        meta.server_time = access.clock()
+        return ApiReply(data=result, meta=meta)
+
+    @routes.post("/{assessment_id}/complete")
+    def complete(
+        assessment_id: UUID,
+        body: CompleteAssessment,
+        request: Request,
+        response: Response,
+        idempotency_key: Operation,
+        org_id: Organization = None,
+    ) -> ApiReply[AssessmentCompletionReceipt]:
+        session = access.write(request)
+        unique_operation(request)
+        meta = response_meta(response, access.clock)
+        result = complete_assessment(
+            service, session, organization(request, org_id), assessment_id, body, idempotency_key, meta.request_id
         )
         meta.operation_id = str(idempotency_key)
         meta.revision = result.assessment_revision

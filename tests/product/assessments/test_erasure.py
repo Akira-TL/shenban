@@ -47,8 +47,12 @@ class AssessmentErasureTests(AssessmentCase):
         with connect(settings) as connection:
             records = connection.execute("SELECT child_id,assessment_id FROM product_assessments").fetchall()
             receipts = connection.execute("SELECT child_id,assessment_id FROM product_assessment_operations").fetchall()
+            answers = connection.execute("SELECT assessment_id FROM product_assessment_answers").fetchall()
+            finished = connection.execute("SELECT assessment_id FROM product_assessment_completions").fetchall()
         self.assertEqual(records, [(child_id, assessment_id)])
         self.assertEqual(receipts, [(child_id, assessment_id)])
+        self.assertEqual(answers, [])
+        self.assertEqual(finished, [])
 
     def test_deletion_rejects_an_old_confirmation_and_cleans_assessment_tasks_from_the_old_backup(self) -> None:
         sibling = self.sibling(self.family)
@@ -76,11 +80,28 @@ class AssessmentErasureTests(AssessmentCase):
         denied = self.delete(scope, outdated)
         self.assertEqual(denied.status_code, 403, denied.text)
         self.assertEqual(denied.json()["error"]["code"], "DELETION_PROOF_INVALID")
+        for revision, question in enumerate(scale.questions, start=2):
+            answer = self.staff.client.put(
+                f"{ASSESSMENTS}/{target}/answers/{question.question_id}",
+                json={"observation": "验证处置范围的合成观察", "expectedRevision": revision, "advance": True},
+                headers=self.staff.headers(self.org_id),
+            )
+            self.assertEqual(answer.status_code, 200, answer.text)
+        completed = self.staff.client.post(
+            f"{ASSESSMENTS}/{target}/complete",
+            json={"expectedRevision": len(scale.questions) + 2},
+            headers=self.staff.headers(self.org_id),
+        )
+        self.assertEqual(completed.status_code, 200, completed.text)
         directory = self.root / "backup"
         directory.mkdir(mode=0o700)
         staged = replace(self.settings, database_path=directory / "state.sqlite3")
         with connect(self.settings) as source, connect(staged) as destination:
             source.backup(destination)
+        with connect(staged) as connection:
+            self.assertEqual(
+                connection.execute("SELECT assessment_id FROM product_assessment_completions").fetchall(), [(target,)]
+            )
 
         result = self.delete(scope, self.proof(scope))
         self.assertEqual(result.status_code, 202, result.text)

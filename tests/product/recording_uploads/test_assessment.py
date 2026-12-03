@@ -177,6 +177,17 @@ class AssessmentRecordingTests(AssessmentCase):
             headers=self.staff.headers(self.org_id),
         )
         self.assertEqual(repeated.status_code, 404, repeated.text)
+        second_answer = self.staff.client.put(
+            f"{detail}/answers/{second}",
+            json={"observation": "可独立记录文字观察", "advance": True, "expectedRevision": 3},
+            headers=self.staff.headers(self.org_id),
+        )
+        self.assertEqual(second_answer.status_code, 200, second_answer.text)
+        completed = self.staff.client.post(
+            f"{detail}/complete", json={"expectedRevision": 4}, headers=self.staff.headers(self.org_id)
+        )
+        self.assertEqual(completed.status_code, 200, completed.text)
+        self.assertEqual(completed.json()["data"]["assessmentStatus"], "completed")
 
         audio = self.grant.model_copy(
             update={"scopes": ("assessment.write", "audio.read"), "status": "configured", "expected_revision": 2}

@@ -64,6 +64,11 @@ class ScaleLicense(FrozenScaleModel):
     expires_at: Instant | None = None
 
 
+class ScaleAggregation(FrozenScaleModel):
+    method: Literal["sum", "mean"]
+    missing_optional: Literal["exclude", "reject"]
+
+
 class ScaleScoring(FrozenScaleModel):
     min_score: StrictInt
     max_score: StrictInt
@@ -71,6 +76,7 @@ class ScaleScoring(FrozenScaleModel):
     missing_answer_policy: Text
     minimum_sample_count: Positive
     interpretation_limits: Text
+    aggregation: ScaleAggregation | None = None
 
     @model_validator(mode="after")
     def ordered_scores(self) -> Self:
