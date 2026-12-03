@@ -121,14 +121,17 @@ class LogExports:
             stored = self.previous(conn, actor, key, digest)
         rules = policy(actor, body.filters.environment, self.access.clock())
         if stored is not None:
+            with transaction(self.access.settings) as conn:
+                require(conn, self.access, session, str(actor.org_id), "ops.logs.export", production=True)
+                require(conn, self.access, session, str(actor.org_id), "ops.logs.read", production=True)
             return stored
         query = LogsQuery(org_id=actor.org_id, actor_id=actor.actor_id, filters=body.filters, limit=rules.max_rows)
         result = telemetry.logs(actor, query)
-        if result.next_cursor is not None:
-            raise ProductError(422, "VALIDATION_FAILED", "日志超过获准导出数量，请缩短时间窗口或缩小筛选范围")
         with transaction(self.access.settings, write=True) as conn:
             require(conn, self.access, session, str(actor.org_id), "ops.logs.export", production=True)
             require(conn, self.access, session, str(actor.org_id), "ops.logs.read", production=True)
+            if result.next_cursor is not None:
+                raise ProductError(422, "VALIDATION_FAILED", "日志超过获准导出数量，请缩短时间窗口或缩小筛选范围")
             self.check_other_exports(conn, actor, key)
             stored = self.previous(conn, actor, key, digest)
             if stored is not None:
@@ -228,6 +231,9 @@ class LogExports:
         view = self.receipt(identifier, expires, row["row_count"])
         if view.status == "completed":
             rules = policy(actor, row["environment"], self.access.clock())
+            with transaction(self.access.settings) as conn:
+                require(conn, self.access, session, str(actor.org_id), "ops.logs.export", production=True)
+                require(conn, self.access, session, str(actor.org_id), "ops.logs.read", production=True)
             if rules.policy_id != UUID(row["policy_id"]):
                 raise ProductError(403, "GRANT_DENIED", "原导出授权已变更，请重新生成")
         return view
