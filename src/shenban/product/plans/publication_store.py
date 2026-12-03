@@ -36,6 +36,11 @@ CREATE TABLE IF NOT EXISTS product_plan_publish_operations (
 );
 CREATE INDEX IF NOT EXISTS product_plan_publish_operations_version
 ON product_plan_publish_operations(plan_version_id);
+CREATE TABLE IF NOT EXISTS product_plan_publication_approvals (
+    plan_version_id TEXT PRIMARY KEY REFERENCES product_plan_publications(plan_version_id) ON DELETE CASCADE,
+    approval_ref TEXT NOT NULL,
+    policy_revision INTEGER NOT NULL CHECK(policy_revision>=1)
+);
 CREATE TRIGGER IF NOT EXISTS product_plan_published_no_snapshot_update
 BEFORE UPDATE OF plan_id,child_id,version,revision,snapshot_json ON product_plan_versions
 WHEN OLD.version>0
@@ -60,6 +65,15 @@ def next_version(connection: sqlite3.Connection, child_id: UUID) -> int:
         "SELECT COALESCE(MAX(version),0)+1 FROM product_plan_versions WHERE child_id=?", (str(child_id),)
     ).fetchone()
     return int(row[0])
+
+
+def record_publication_approval(
+    connection: sqlite3.Connection, version_id: UUID, approval_ref: UUID, policy_revision: int
+) -> None:
+    connection.execute(
+        "INSERT INTO product_plan_publication_approvals (plan_version_id,approval_ref,policy_revision) VALUES (?,?,?)",
+        (str(version_id), str(approval_ref), policy_revision),
+    )
 
 
 def operation_receipt(

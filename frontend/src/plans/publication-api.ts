@@ -13,6 +13,7 @@ export interface ServerPreview {
   readonly timezone: string;
   readonly today: string;
   readonly effectiveDate: string;
+  readonly allowedEffectiveDates?: readonly string[];
   readonly effectiveAt: string;
   readonly coverageStart: string;
   readonly coverageEnd: string;
@@ -43,6 +44,24 @@ export interface PublishOperation {
   readonly preview: ServerPreview;
 }
 
+export function nextPlanDay(today: string): string {
+  return new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+}
+
+function matchesDates(value: unknown, today: string, selected: string): boolean {
+  const allowed = [today, nextPlanDay(today)];
+  if (!allowed.includes(selected)) return false;
+  if (value === undefined) return true;
+  return (
+    Array.isArray(value) &&
+    value.length >= 1 &&
+    value.length <= allowed.length &&
+    value.every((day) => typeof day === "string" && allowed.includes(day)) &&
+    new Set(value).size === value.length &&
+    value.includes(selected)
+  );
+}
+
 function isPreview(value: unknown): value is ServerPreview {
   return (
     object(value) &&
@@ -55,6 +74,7 @@ function isPreview(value: unknown): value is ServerPreview {
     isRevision(value.nextVersion) &&
     isDay(value.today) &&
     isDay(value.effectiveDate) &&
+    matchesDates(value.allowedEffectiveDates, value.today, value.effectiveDate) &&
     isTimestamp(value.effectiveAt) &&
     isDay(value.coverageStart) &&
     isDay(value.coverageEnd) &&
@@ -113,7 +133,8 @@ export async function previewPublication(
     result.data.planId !== plan.planId ||
     result.data.childId !== scope.childId ||
     result.data.draftVersionId !== plan.planVersionId ||
-    result.data.revision !== plan.revision
+    result.data.revision !== plan.revision ||
+    (day !== undefined && result.data.effectiveDate !== day)
   ) {
     throw new PlanError("草稿已更新，请重新读取后再核对发布预览。", 409);
   }

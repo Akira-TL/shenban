@@ -36,7 +36,7 @@ class Previews:
         try:
             allowed = self.permissions.target(conn, session, org, group, child, write=True)
             draft = batch_draft(plan, child, item, allowed)
-            view = schedule(calculate(self.publications, conn, session, draft, allowed, effective, self.plans.clock()))
+            preview = calculate(self.publications, conn, session, draft, allowed, effective, self.plans.clock())
         except ProductError as error:
             return FrozenTarget(
                 child_id=child,
@@ -52,7 +52,8 @@ class Previews:
             expected_revision=revision,
             requested_at=effective,
             guard=guard,
-            schedule=view,
+            publication_policy_binding=preview.policy_binding,
+            schedule=schedule(preview),
         )
 
     def read(self, conn: Connection, session: ActiveSession, row: Row) -> BatchPreview:

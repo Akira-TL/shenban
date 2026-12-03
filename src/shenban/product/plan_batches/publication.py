@@ -10,7 +10,7 @@ from shenban.product.identity.store import secret_digest
 from shenban.product.plan_batches.models import FrozenTarget, TargetSchedule
 from shenban.product.plans.models import PlanVersion, PublishPreview
 from shenban.product.plans.permissions import PlanAccess
-from shenban.product.plans.publication import Publications
+from shenban.product.plans.publication import PolicyBoundPreview, Publications
 
 
 def batch_draft(template: PlanVersion, child_id: UUID, item_id: UUID, access: PlanAccess) -> PlanVersion:
@@ -68,7 +68,7 @@ def calculate(
     access: PlanAccess,
     instant: datetime,
     now: datetime,
-) -> PublishPreview:
+) -> PolicyBoundPreview:
     return publications.calculate(
         conn, session, draft, access, instant.astimezone(ZoneInfo(access.timezone)).date(), now
     )

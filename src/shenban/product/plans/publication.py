@@ -1,21 +1,32 @@
 import json
-import os
 import sqlite3
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
+
+from pydantic import Field
 
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.children.age import age_in_timezone
 from shenban.product.errors import FieldError, ProductError
-from shenban.product.grants.access import ChildResource
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.notifications import stage_plan_delivery
 from shenban.product.plans.content import resolve_tasks
 from shenban.product.plans.models import PlanVersion, PublicationReceipt, PublishPlan, PublishPreview, TaskInput
 from shenban.product.plans.permissions import PlanAccess
-from shenban.product.plans.publication_store import insert_publication, next_version, operation_receipt
+from shenban.product.plans.publication_policy import (
+    PublicationApproval,
+    publication_approval,
+    publication_dates,
+    verify_professional_boundary,
+)
+from shenban.product.plans.publication_store import (
+    insert_publication,
+    next_version,
+    operation_receipt,
+    record_publication_approval,
+)
 from shenban.product.plans.service import Plans
 from shenban.product.plans.store import insert_draft, plan_for_update, revision_conflict, stored_version
 from shenban.product.training_tasks import schedule_plan, unstarted_plan_tasks
@@ -27,9 +38,12 @@ def invalid(field: str, message: str) -> ProductError:
     )
 
 
-def require_release(child: ChildResource) -> None:
-    if child.data_origin != "synthetic" or os.environ.get("SHENBAN_SYNTHETIC_PLAN_PUBLISH") != "1":
-        raise ProductError(503, "SERVICE_UNAVAILABLE", "当前没有启用或获准的训练计划发布条件")
+class PolicyBoundPreview(PublishPreview):
+    approval: PublicationApproval | None = Field(default=None, exclude=True, repr=False)
+
+    @property
+    def policy_binding(self) -> str | None:
+        return secret_digest(self.approval.model_dump_json(by_alias=True)) if self.approval is not None else None
 
 
 def require_draft(plan: PlanVersion) -> None:
@@ -76,17 +90,14 @@ class Publications:
         access: PlanAccess,
         selected: date | None,
         now: datetime,
-    ) -> PublishPreview:
-        require_release(access.child)
+    ) -> PolicyBoundPreview:
+        approval = publication_approval(draft, access, now)
         require_draft(draft)
         zone = ZoneInfo(access.timezone)
         if draft.timezone != zone.key:
             raise invalid("timezone", "草稿时区已变化，请先按当前家庭时区保存")
         today = now.astimezone(zone).date()
-        tomorrow = today + timedelta(days=1)
-        effective = selected if selected is not None else tomorrow
-        if effective not in (today, tomorrow):
-            raise invalid("effectiveAt", "请选择家庭当地的今天或下一日生效")
+        effective, allowed_dates = publication_dates(approval, today, selected)
         instant = datetime.combine(effective, time.min, zone).astimezone(UTC)
         if instant.astimezone(zone).date() != effective:
             raise invalid("effectiveAt", "无法核对选定生效日的家庭时区起点")
@@ -96,6 +107,8 @@ class Publications:
             raise invalid("tasks", "请至少添加一项训练任务后再发布")
         if start > end:
             raise invalid("effectiveAt", "所选生效区间内没有匹配星期的训练任务")
+        if approval is not None:
+            verify_professional_boundary(connection, draft, approval, effective)
         instructions = tuple(TaskInput.model_validate(task.model_dump()) for task in draft.tasks)
         checked = resolve_tasks(
             self.plans.catalog,
@@ -116,6 +129,7 @@ class Publications:
             "ORDER BY task_instance_id",
             (access.child.child_id, effective.isoformat()),
         ).fetchall()
+        approval_binding = (approval.model_dump_json(by_alias=True),) if approval is not None else ()
         preview_hash = secret_digest(
             json.dumps(
                 (
@@ -126,10 +140,11 @@ class Publications:
                     instant.isoformat(),
                     today.isoformat(),
                     [tuple(row) for row in relevant],
+                    *approval_binding,
                 )
             )
         )
-        return PublishPreview(
+        return PolicyBoundPreview(
             plan_id=draft.plan_id,
             draft_version_id=draft.plan_version_id,
             child_id=draft.child_id,
@@ -139,12 +154,14 @@ class Publications:
             timezone=zone.key,
             today=today,
             effective_date=effective,
+            allowed_effective_dates=allowed_dates,
             effective_at=instant,
             coverage_start=start,
             coverage_end=end,
             weekly_minutes=sum(task.days * task.minutes_per_day for task in checked),
             tasks=checked,
             preview_hash=preview_hash,
+            approval=approval,
         )
 
     def publish(
@@ -155,7 +172,6 @@ class Publications:
             access = self.plans.permissions.authorize(connection, session, draft.child_id, org_id, write=True)
             if (original := operation_receipt(connection, plan_id, access.permit, key, body)) is not None:
                 return original
-            require_release(access.child)
             require_draft(draft)
             if draft.revision != body.expected_revision:
                 raise revision_conflict(draft.revision)
@@ -178,6 +194,15 @@ class Publications:
         preview: PublishPreview,
         now: datetime,
     ) -> PublicationReceipt:
+        commit_time = self.plans.clock()
+        approval = publication_approval(draft, access, commit_time)
+        preview_approval = preview.approval if isinstance(preview, PolicyBoundPreview) else None
+        if approval != preview_approval or (
+            approval is not None and preview.today != commit_time.astimezone(ZoneInfo(access.timezone)).date()
+        ):
+            raise ProductError(409, "PLAN_PREVIEW_CHANGED", "发布审批或家庭当地日期已变化，请重新核对预览")
+        if approval is not None:
+            verify_professional_boundary(connection, draft, approval, preview.effective_date)
         published = draft.model_copy(
             update={
                 "plan_version_id": uuid4(),
@@ -205,6 +230,10 @@ class Publications:
             key=key,
             body=body,
         )
+        if approval is not None:
+            record_publication_approval(
+                connection, result.plan_version_id, approval.approval_ref, approval.policy_revision
+            )
         consumed = draft.model_copy(update={"status": "superseded"})
         connection.execute(
             "UPDATE product_plan_versions SET status='superseded',snapshot_json=?,updated_at=? WHERE plan_version_id=?",

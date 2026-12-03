@@ -146,6 +146,9 @@ class PublishPreview(ApiModel):
     timezone: str
     today: date
     effective_date: date
+    allowed_effective_dates: Annotated[tuple[DateField, ...], Field(min_length=1, max_length=2)] | None = Field(
+        default=None, exclude_if=lambda dates: dates is None
+    )
     effective_at: Instant
     coverage_start: date
     coverage_end: date

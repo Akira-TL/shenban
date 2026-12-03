@@ -148,7 +148,7 @@ class Execution:
             recheck(conn, target, allowed, effective)
             now = self.plans.clock()
             preview = calculate(self.publications, conn, session, draft, allowed, effective, now)
-            if target.schedule != schedule(preview):
+            if target.schedule != schedule(preview) or target.publication_policy_binding != preview.policy_binding:
                 raise store.changed()
             self.permissions.recheck(conn, session, allowed)
             body = PublishPlan(

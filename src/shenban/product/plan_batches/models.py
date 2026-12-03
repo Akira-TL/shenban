@@ -72,6 +72,7 @@ class FrozenTarget(ApiModel):
     expected_revision: Revision
     requested_at: Instant
     guard: Digest
+    publication_policy_binding: Digest | None = Field(default=None, exclude_if=lambda value: value is None)
     schedule: TargetSchedule | None = None
     error_code: str | None = None
 

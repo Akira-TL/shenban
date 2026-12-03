@@ -125,7 +125,7 @@
 接口,API-37,,"PUT /children/{childId}/selected-voice；voiceId,voiceVersion,expectedRevision；voiceId,voiceVersion,revision；试听不触发此接口；拒绝不可用/失权声线；G04",23,默认声线保存、独立试听及版本核对已接入；正式声线和完整联动待验,docs/product/personal-voice.md
 接口,API-38,,"GET/POST /children/{childId}/plans；GET status?,cursor?；POST goal,tasks,startDate,endDate,timezone,derivedFrom?；PlanVersion[]或201 draft；所有端共用同一计划服务；创建不发布；H05 T08 K03",25,两端浏览器通过真实接口共用草稿、读取不可变发布版本和保存派生来源。K03联动待验,docs/product/training-plans.md
 接口,API-39,,"PUT /plans/{planId}/draft；goal,tasks,startDate,endDate,timezone,expectedRevision；PlanVersion+weeklyMinutes；全量草稿替换；任务名/整数/资源和days一致性校验；H05 T08 K03",25,两端实际修订的过期冲突、幂等恢复及周分钟已有验证。派生来源可在同儿童授权下重新打开，新增入口语法检查，跨端联动待验。,docs/product/training-plans.md
-接口,API-40,,"POST /plans/{planId}/publish；expectedRevision,effectiveAt,previewHash；201 planVersionId,version,deliveryId；服务端重算预览hash；新版本/排程/Outbox同事务；H05 T08",26,已在明确配置的合成档案上验证服务端重算、版本排程事件同事务、失败回滚和同键重试。真实儿童开放留71号,docs/product/training-plans.md
+接口,API-40,,"POST /plans/{planId}/publish；expectedRevision,effectiveAt,previewHash；201 planVersionId,version,deliveryId；服务端重算预览hash；新版本/排程/Outbox同事务；H05 T08",26,合成档案已有重新计算、原子排程、回滚及同键重试实证。正式发布使用受权的身份与审批绑定，预览列出生效日并保存实际使用的政策版本。新增规则仅做语法检查，正式审批与联动待验。,docs/product/training-plans.md
 接口,API-41,,"POST /plan-versions/{planVersionId}/withdraw；effectiveAt,reason,expectedRevision；202 withdrawalId；只取消未来scheduled，异步回执前withdrawing；H05 K03",27,隔离环境已有H05撤回、失败回退和撤权实证。申请及后台按确切发布记录与当前写权限执行，新增核对只做语法检查，正式计划及批次联动待验。,docs/product/training-plans.md
 接口,API-42,,"GET /children/{childId}/task-instances；query date,status?；TaskInstance[]；儿童只见自己的已生效任务；撤回结果同步；D01 F01 H01",26,D01、F01与H01已通过家庭日及实际任务读取，撤回后保留进行中和已完成；H01今日任务与周期指标分别显示,docs/product/training-plans.md；docs/product/parent-overview.md
 接口,API-43,,"POST /training-sessions；childId,taskInstanceId?,contentVersionId；201 TrainingSession；任务归属及资源版本一致；自由练习明确区分；D01 D02 D08 E04",28,真实接口已有儿童和任务绑定、恢复原会话与自由练习证据。开始和读取会话新增监护时限截止字段，限时联动和 D08、E04 仍待验,docs/product/training-practice.md；提交 b9d5d1b
@@ -150,7 +150,7 @@
 接口,API-62,,"POST /reports/{reportId}/review；version,expectedRevision,action=submit\|approve\|return,reason?；ReportVersion；提交与审核权限分离；退回理由必填；T07",46,已实测作者提交、自审拒绝、退回必填原因、独立批准、旧修订冲突和修改后批准失效。正式资格待76号,docs/product/assessment-reports.md
 接口,API-63,,"POST /reports/{reportId}/sign；version,expectedRevision,snapshotHash；ReportVersion+notificationEventId；approved才可签；签发资格和独立复核校验；不可变快照；T07 H06",46,隔离流程实际签发并同事务生成通知事件，已验证无复核、错误哈希、资格变化拒绝以及原请求重试。正式签发资格和用途待验,docs/product/assessment-reports.md
 接口,API-64,,"GET/POST /children/{childId}/observations；POST date,text；GET start?,end?,cursor?；FamilyObservation[]或201 FamilyObservation；日期和内容校验，监护人不能修改专业结论；H06",39,已实测家庭日期、独立记录、本人修订、操作回执、分页、越权及必要授权撤销；正式共同监护按65号,docs/product/family-observations.md
-接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,实际预览、批次受理、逐人待办和会话绑定已接入，执行时重验原机构及儿童权限。本次只做语法检查，实际重启和逐人联动待验。,docs/product/collaboration.md
+接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,批次受理及会话已绑定逐人待办。实际执行重验原机构、儿童权限、排程与预览冻结的发布政策。本次只做语法检查，正式审批、重启和逐人联动待验。,docs/product/collaboration.md
 接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,实际批次历史及逐人回执已接入。按当前权限、原操作和既有发布版本核对失败事件与撤回回执。此次语法检查，跨机构和运行联动待验。,docs/product/collaboration.md
 接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,失败项重试与确切版本撤回共用持久待办，授权续跑继续实际未处理对象。此次语法检查，部分失败、重启和实际调度待验。,docs/product/collaboration.md
 接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,总览、单儿童进度和机构趋势共用实际授权、排程及统计口径；完整联测待验,docs/product/collaboration.md
@@ -241,7 +241,7 @@
 真实条件,Q04,,采集质量与样本门槛；算法/专业；两类建档最小样本、音量/噪声/时长阈值及录音采样率；配置缺失不允许build，不以示例60/10条代表合格；B/G能力开放阻断,68,未实现或未验收,
 真实条件,Q05,,量表与发音评分；专业/算法/产品；正式量表授权、分值范围、计算、缺题策略、最小样本及解释文案；演示题隔离；评分缺依据返回unscored；专业评估上线阻断,69,版本、年龄、许可、独立审核、到期、未评分和空草稿已验证。程序已用固定输入核对算术汇总及缺项条件。正式获准量表、儿童有效性和真实计分解释待验,docs/product/assessment-tasks.md
 真实条件,Q06,,个人声线服务与安全；算法/隐私/安全；服务商、本人验证、合成范围、水印/溯源、安全评测、撤回衍生模型策略；预设TTS先用；个人声线关闭；个人声线开放阻断,70,未实现或未验收,
-真实条件,Q07,,计划最终决策权与负担；产品/专业；家长改专业计划的审核边界、今日生效规则、每日建议负担、休息策略；采用草稿和版本来源可追溯，超量提示不宣称医学安全剂量；计划发布评审前,71,未实现或未验收,
+真实条件,Q07,,计划最终决策权与负担；产品/专业；家长改专业计划的审核边界、今日生效规则、每日建议负担、休息策略；采用草稿和版本来源可追溯，超量提示不宣称医学安全剂量；计划发布评审前,71,未实现或未验收,已接真实审批配置、专业派生修订授权与可选生效日，实际发布留存政策引用。本次只做语法检查，正式审批、建议负担及休息策略待验。docs/product/training-plans.md
 真实条件,Q08,,硬件协议与平台矩阵；硬件/客户端；蓝牙或网络协议、身份认证、停录ACK、音量范围、电量门槛、OTA恢复和目标OS版本；所有设备状态能力化；不假设现有旧固件兼容；硬件功能开放阻断,72,已获 Atom Echo 经典款旧协议及历史采播资料。当前板上固件和协议、鉴权适配、物理停录、设备参数和升级恢复仍待真实核对。,docs/materials/atom-echo-20261203.md；docs/product/device-integration-checklist.md
 真实条件,Q09,,模型发布门禁；算法/运维/安全；评测集、CER等指标阈值、分群、公平性、灰度步长/观察窗、基线恢复与紧急处置权限；不配置就不允发布；复选框不能代替证据；生产模型发布阻断,73,未实现或未验收,
 真实条件,Q10,,内容与激励规则；内容/专业/产品；完整题库、绘本版权、五场景、奖励次数、等级阈值、商店价格、勋章条件；缺素材不显示假完整课程；无规则不发虚拟余额；对应模块开放前,74,三本稿件和24段逐页配音审阅稿可复核；正式内容、版权、专业审阅和激励规则未验,docs/content/books/配音审阅.md；docs/product/content-catalog.md

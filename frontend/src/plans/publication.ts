@@ -4,7 +4,7 @@ import { PlanError } from "./api.ts";
 import { weekdays } from "./contracts.ts";
 import type { Plan, Scope } from "./contracts.ts";
 import { control, sameSession, statusText } from "./navigation.ts";
-import { planDelivery, previewPublication, publishPlan } from "./publication-api.ts";
+import { nextPlanDay, planDelivery, previewPublication, publishPlan } from "./publication-api.ts";
 import type {
   DeliveryReceipt,
   PublicationReceipt,
@@ -137,7 +137,8 @@ export class PublicationPanel {
     this.dialog.showModal();
     if (this.pending) this.draw(this.pending.preview, "发布结果待核对，请重试原提交。");
     else {
-      this.selectDate(view.today);
+      this.day.replaceChildren();
+      this.dates.hidden = true;
       void this.load();
     }
   }
@@ -151,7 +152,7 @@ export class PublicationPanel {
     this.ready = null;
     this.review.hidden = true;
     this.message.textContent = "正在核对将要发布的版本与任务…";
-    this.confirm.disabled = true;
+    this.confirm.disabled = this.day.disabled = true;
     try {
       const valid = await previewPublication(
         view.scope,
@@ -164,15 +165,23 @@ export class PublicationPanel {
       this.draw(valid);
     } catch (error) {
       if (this.reading !== request || !this.current(view)) return;
-      if (losesAccess(error)) this.inaccessible(error);
-      else this.message.textContent = statusText(error);
+      if (losesAccess(error)) {
+        this.inaccessible(error);
+        return;
+      }
+      this.message.textContent = statusText(error);
+      if (error instanceof PlanError && error.status === 422 && !this.day.options.length) {
+        this.selectDate(view.today, nextPlanDay(view.today));
+      } else {
+        this.day.disabled = this.day.options.length < 2;
+      }
     }
   }
 
   private draw(preview: ServerPreview, note = ""): void {
     control("plan-publish-subject", HTMLElement).textContent =
       `${preview.nickname} · 第 ${preview.nextVersion} 版`;
-    this.selectDate(preview.today, preview.effectiveDate);
+    this.selectDate(preview.today, preview.effectiveDate, preview.allowedEffectiveDates);
     control("plan-publish-range", HTMLElement).textContent =
       `${preview.coverageStart} 至 ${preview.coverageEnd} · ${preview.timezone}`;
     control("plan-publish-load", HTMLElement).textContent =
@@ -191,16 +200,13 @@ export class PublicationPanel {
     this.confirm.disabled = false;
   }
 
-  private selectDate(today: string, chosen?: string): void {
-    const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000)
-      .toISOString()
-      .slice(0, 10);
+  private selectDate(today: string, chosen: string, approved?: readonly string[]): void {
+    const dates = approved ?? [today, nextPlanDay(today)];
     this.day.replaceChildren(
-      new Option(`今天 · ${today}`, today),
-      new Option(`下一日 · ${tomorrow}`, tomorrow),
+      ...dates.map((day) => new Option(`${day === today ? "今天" : "下一日"} · ${day}`, day)),
     );
-    this.day.value = chosen ?? tomorrow;
-    this.day.disabled = this.pending !== null;
+    this.day.value = chosen;
+    this.day.disabled = this.pending !== null || dates.length < 2;
     this.dates.hidden = false;
   }
 
@@ -216,6 +222,7 @@ export class PublicationPanel {
     this.controls();
     this.confirm.disabled = this.day.disabled = true;
     this.message.textContent = "正在发布经确认的版本…";
+    let refreshPreview = false;
     try {
       const session = await restoreSession(view.signal);
       if (!sameSession(view.session, session))
@@ -236,14 +243,20 @@ export class PublicationPanel {
       const status = error instanceof PlanError ? error.status : 0;
       if (status >= 400 && status < 500 && status !== 429) {
         this.pending = this.ready = null;
-        this.day.disabled = false;
+        this.day.disabled = this.day.options.length < 2;
         this.message.textContent = statusText(error);
         if (this.dialog.open && status === 409) this.review.hidden = true;
+        refreshPreview = error instanceof PlanError && error.code === "PLAN_PREVIEW_CHANGED";
       } else this.draw(operation.preview, `${statusText(error)} 可使用原提交重试。`);
     } finally {
       if (!view.signal.aborted) {
         this.sending = false;
         this.controls();
+        if (refreshPreview && this.dialog.open && this.current(view)) {
+          this.day.replaceChildren();
+          this.dates.hidden = true;
+          void this.load();
+        }
       }
     }
   }
