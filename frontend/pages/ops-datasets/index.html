@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f6f7fb" />
+    <title>数据集管理 · 声伴</title>
+  </head>
+  <body class="ops-body">
+    <a class="ops-skip" href="#ops-main">跳到主要内容</a>
+    <div class="ops-shell">
+      <aside class="ops-nav">
+        <a class="ops-brand" href="/ops">声伴</a>
+        <nav aria-label="运营管理">
+          <a href="/ops/models">模型版本</a>
+          <a href="/ops/training" data-ops-link="/ops/training">训练任务</a>
+          <a href="/ops/datasets" data-ops-link="/ops/datasets" aria-current="page">数据集管理</a>
+        </nav>
+      </aside>
+      <main id="ops-main" class="ops-main">
+        <header class="ops-head">
+          <h1>数据集管理</h1>
+          <div class="ops-actions">
+            <label class="ops-field">
+              项目
+              <select id="ops-project" disabled></select>
+            </label>
+            <button type="button" id="ops-reload" class="ops-button">重新读取</button>
+            <a class="ops-button" href="/account">账号</a>
+          </div>
+        </header>
+        <p class="ops-message" id="ops-message" role="status">正在核对项目权限…</p>
+        <div id="ops-content" class="ops-content"></div>
+      </main>
+    </div>
+    <script type="module" src="/src/ops-datasets/main.ts"></script>
+  </body>
+</html>

@@ -134,6 +134,18 @@ function showIdentity(session: IdentityResponse, enabled: boolean): void {
         Date.parse(member.expiresAt) > now,
     )
   );
+  const operations = required("account-operations-home", HTMLAnchorElement);
+  operations.hidden = !(
+    enabled &&
+    identity.status === "active" &&
+    !identity.roles.includes("child") &&
+    identity.memberships.some(
+      (member) =>
+        member.status === "active" &&
+        Date.parse(member.expiresAt) > now &&
+        member.actions.includes("ops.datasets.read"),
+    )
+  );
 
   const roles = required("identity-roles", HTMLUListElement);
   roles.replaceChildren(...identity.roles.map((role) => listItem(roleNames[role])));

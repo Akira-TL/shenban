@@ -216,6 +216,24 @@ function collaborationReturn(value: string): string | null {
   return isCalendarDate(start) && isCalendarDate(end) && start <= end ? value : null;
 }
 
+function operationsReturn(value: string): string | null {
+  const origin = "https://return.invalid";
+  const url = new URL(value, origin);
+  if (
+    url.origin !== origin ||
+    value !== url.pathname + url.search ||
+    url.pathname !== "/ops/datasets"
+  )
+    return null;
+  const keys = [...url.searchParams.keys()];
+  if (
+    new Set(keys).size !== keys.length ||
+    keys.some((key) => key !== "projectId" || !isUuid(url.searchParams.get(key)))
+  )
+    return null;
+  return value;
+}
+
 export function onboardingReturnPath(search: string): string | null {
   const parameters = new URLSearchParams(search);
   if (parameters.getAll("next").length !== 1) {
@@ -241,6 +259,8 @@ export function onboardingReturnPath(search: string): string | null {
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
   if (destination?.startsWith("/collaboration"))
     return parameters.size === 1 ? collaborationReturn(destination) : null;
+  if (destination?.startsWith("/ops/"))
+    return parameters.size === 1 ? operationsReturn(destination) : null;
   if (
     destination?.startsWith("/therapist/samples") ||
     destination?.startsWith("/therapist/annotations")

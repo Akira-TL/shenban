@@ -79,6 +79,7 @@ export default defineConfig({
         collaborationTasks: fileURLToPath(
           new URL("./pages/collaboration-tasks/index.html", import.meta.url),
         ),
+        opsDatasets: fileURLToPath(new URL("./pages/ops-datasets/index.html", import.meta.url)),
         onboarding: fileURLToPath(new URL("./onboarding.html", import.meta.url)),
         children: fileURLToPath(new URL("./children.html", import.meta.url)),
         records: fileURLToPath(new URL("./expression-records.html", import.meta.url)),
