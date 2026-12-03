@@ -86,6 +86,35 @@ def record(
     )
 
 
+def ingest_monitoring(
+    conn: sqlite3.Connection, org_id: UUID, items: tuple[AlertObservation, ...] | None
+) -> frozenset[UUID] | None:
+    if items is None:
+        return None
+    conn.execute("SAVEPOINT ops_monitoring_alert_feed")
+    try:
+        for item in items:
+            record(conn, org_id, item, "monitoring")
+    except ProductError as error:
+        conn.execute("ROLLBACK TO ops_monitoring_alert_feed")
+        if error.status != 503:
+            raise
+        return None
+    finally:
+        conn.execute("RELEASE ops_monitoring_alert_feed")
+    return frozenset(item.alert_id for item in items)
+
+
+def is_deployment_alert(conn: sqlite3.Connection, org_id: UUID, alert_id: UUID, environment: str) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM product_ops_alerts WHERE org_id=? AND alert_id=? AND environment=? AND source='deployment'",
+            (str(org_id), str(alert_id), environment),
+        ).fetchone()
+        is not None
+    )
+
+
 def deployment_alert(
     conn: sqlite3.Connection,
     org_id: UUID,

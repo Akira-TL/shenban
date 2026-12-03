@@ -88,14 +88,16 @@ def mount_ops_monitoring(router: APIRouter, access: ProductAccess) -> None:
         with transaction(access.settings) as conn:
             principal = require(conn, access, session, organization_selection(request, org_id), action)
         query = AlertQuery(org_id=principal.org_id, actor_id=principal.actor_id, environment=environment)
-        source = telemetry.alerts(principal, query)
+        try:
+            source = telemetry.alerts(principal, query)
+        except ProductError as error:
+            if error.status != 403:
+                raise
+            source = None
         with transaction(access.settings, write=True) as conn:
             require(conn, access, session, str(principal.org_id), action)
-            for item in source or ():
-                alerts.record(conn, principal.org_id, item, "monitoring")
-            visible = alerts.list_alerts(
-                conn, principal.org_id, environment, frozenset(item.alert_id for item in source or ())
-            )
+            published = alerts.ingest_monitoring(conn, principal.org_id, source)
+            visible = alerts.list_alerts(conn, principal.org_id, environment, published or frozenset())
         values = tuple(item for item in visible if status is None or item.state == status)
         start = 0
         if cursor is not None:
@@ -109,7 +111,7 @@ def mount_ops_monitoring(router: APIRouter, access: ProductAccess) -> None:
         return ApiReply(
             meta=meta,
             data=AlertList(
-                source_status="available" if source is not None else "unavailable",
+                source_status="available" if published is not None else "unavailable",
                 alerts=page,
             ),
         )
@@ -128,20 +130,20 @@ def mount_ops_monitoring(router: APIRouter, access: ProductAccess) -> None:
         org = organization_selection(request, org_id)
         with transaction(access.settings) as conn:
             principal = require(conn, access, session, org, "ops.alerts.manage")
+            local = alerts.is_deployment_alert(conn, principal.org_id, body.alert_id, environment)
         query = AlertQuery(org_id=principal.org_id, actor_id=principal.actor_id, environment=environment)
-        source = telemetry.alerts(principal, query)
+        source = None if local else telemetry.alerts(principal, query)
         meta = response_meta(response, access.clock)
         with transaction(access.settings, write=True) as conn:
             require(conn, access, session, str(principal.org_id), "ops.alerts.manage")
-            for item in source or ():
-                alerts.record(conn, principal.org_id, item, "monitoring")
+            published = alerts.ingest_monitoring(conn, principal.org_id, source)
             item = alerts.change(
                 conn,
                 principal,
                 body,
                 idempotency_key,
                 environment,
-                frozenset(item.alert_id for item in source or ()),
+                published or frozenset(),
                 meta.request_id,
                 access.clock(),
             )
