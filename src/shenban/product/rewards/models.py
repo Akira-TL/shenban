@@ -11,6 +11,7 @@ Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 Quantity = Annotated[StrictInt, Field(ge=0, le=2**53 - 1)]
 BadgeCategory = Literal["expression", "persistence", "progress", "special"]
 ShopGroup = Literal["recommended", "popular", "limited"]
+TrainingRewardStatus = Literal["credited", "pending", "ineligible", "daily_limit", "unavailable"]
 OutfitCategory = Literal["clothing", "accessory", "effect", "scene"]
 BadgeMetric = Literal[
     "training_completions",
@@ -129,7 +130,7 @@ class Rewards(ApiModel):
 
 class TrainingReward(ApiModel):
     completion_event_id: UUID
-    status: Literal["credited", "pending", "ineligible", "daily_limit", "unavailable"]
+    status: TrainingRewardStatus
     ledger_entry_id: UUID | None = None
     stars: Quantity | None = None
     growth: Quantity | None = None

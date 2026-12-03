@@ -8,6 +8,7 @@ from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.organizations.access import organization_selection
 from shenban.product.responses import ApiReply, response_meta
+from shenban.product.rewards.service import Rewards
 from shenban.product.training_completion.models import (
     CompleteTraining,
     CompletionReceipt,
@@ -18,10 +19,10 @@ from shenban.product.training_completion.schema import SCHEMA
 from shenban.product.training_completion.service import TrainingCompletion
 
 
-def mount_training_completion(router: APIRouter, access: ProductAccess) -> None:
+def mount_training_completion(router: APIRouter, access: ProductAccess, rewards: Rewards | None = None) -> None:
     with connect(access.settings) as conn:
         conn.executescript(SCHEMA)
-    service = TrainingCompletion(access)
+    service = TrainingCompletion(access, rewards)
 
     @router.post("/training-sessions/{training_session_id}/complete")
     def complete_training(

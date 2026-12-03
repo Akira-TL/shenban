@@ -6,6 +6,7 @@ from pydantic import Field, StrictInt
 
 from shenban.product.contents.models import Instant
 from shenban.product.errors import ApiModel
+from shenban.product.rewards.models import TrainingRewardStatus
 
 Revision = Annotated[StrictInt, Field(ge=1, le=2**63 - 1)]
 
@@ -32,7 +33,7 @@ class CompletionReceipt(ApiModel):
     task_instance_id: UUID | None
     content_version_id: UUID
     task_status: Literal["completed"] | None
-    reward_status: Literal["unavailable"]
+    reward_status: TrainingRewardStatus
     ended_at: Instant
     summary: TrainingSummary
 

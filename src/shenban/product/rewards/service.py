@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from shenban.product.access import ProductAccess
 from shenban.product.audit_schema import AuditDiff
-from shenban.product.child_workspace.access import ActivityAuthority, bound_authority
+from shenban.product.child_workspace.access import ActivityAuthority, ChildActivity, bound_authority
 from shenban.product.deletion_requests.whole_child import require_open
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
@@ -86,8 +86,10 @@ class Rewards:
         identity = self.access.identities.current_identity(conn, session, now)
         authority = bound_authority(conn, self.access.settings, self.access.identities, session, identity, child, now)
         require_open(conn, child)
-        policy = current_policy(self.approvals, authority.activity.data_origin, now)
-        return authority, store.available_policy(conn, policy)
+        return authority, self.approved_policy(conn, authority.activity, now)
+
+    def approved_policy(self, conn: sqlite3.Connection, child: ChildActivity, now: datetime) -> RewardPolicy | None:
+        return store.available_policy(conn, current_policy(self.approvals, child.data_origin, now))
 
     def read(
         self, session: ActiveSession, child: UUID, cursor: UUID | None, limit: int
@@ -160,7 +162,10 @@ class Rewards:
         with store.transaction(self.access.settings) as conn:
             now = self.access.clock()
             _, policy = self.context(conn, session, str(child), now)
-            return training_reward(conn, str(child), event, policy, now)
+            result = training_reward(conn, str(child), event, policy, now)
+            if result is None:
+                raise ProductError(404, "RESOURCE_NOT_FOUND", "没有这次训练的完成事件")
+            return result
 
     def settle(self, session: ActiveSession, child: UUID) -> tuple[RewardView, str | None]:
         with store.transaction(self.access.settings, write=True) as conn:

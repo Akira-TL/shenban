@@ -9,6 +9,7 @@ import {
 } from "../grants/api/primitives.ts";
 import { isDay, object } from "../plans/contracts.ts";
 import { request } from "../practice/api/transport.ts";
+import { isTrainingRewardStatus, type TrainingRewardStatus } from "../rewards/models.ts";
 
 interface CompletionSummary {
   readonly effectiveDurationMs: number;
@@ -26,7 +27,7 @@ export interface TrainingCompletion {
   readonly taskInstanceId: string | null;
   readonly contentVersionId: string;
   readonly taskStatus: "completed" | null;
-  readonly rewardStatus: "unavailable";
+  readonly rewardStatus: TrainingRewardStatus;
   readonly endedAt: string;
   readonly summary: CompletionSummary;
 }
@@ -60,7 +61,7 @@ function isCompletion(value: unknown): value is TrainingCompletion {
     nullable(value.taskInstanceId, isUuid) &&
     isUuid(value.contentVersionId) &&
     (value.taskStatus === "completed" || value.taskStatus === null) &&
-    value.rewardStatus === "unavailable" &&
+    isTrainingRewardStatus(value.rewardStatus) &&
     isTimestamp(value.endedAt) &&
     isSummary(value.summary)
   );

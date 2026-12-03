@@ -7,6 +7,7 @@ import {
   sameId,
 } from "../../grants/api/primitives.ts";
 import { object } from "../../plans/contracts.ts";
+import { isTrainingRewardStatus, type TrainingRewardStatus } from "../../rewards/models.ts";
 import { matchesSession } from "../api/sessions.ts";
 import type { readSession, TrainingBinding } from "../api/sessions.ts";
 import { boundChild, PracticeError, request } from "../api/transport.ts";
@@ -30,7 +31,7 @@ interface CompletionSummary {
 export interface CompletionReceipt extends TrainingBinding {
   readonly completionEventId: string;
   readonly taskStatus: "completed" | null;
-  readonly rewardStatus: "unavailable";
+  readonly rewardStatus: TrainingRewardStatus;
   readonly endedAt: string;
   readonly summary: CompletionSummary;
 }
@@ -61,7 +62,7 @@ function receipt(value: unknown): value is CompletionReceipt {
     nullable(value.taskInstanceId, isUuid) &&
     isUuid(value.contentVersionId) &&
     value.taskStatus === (value.taskInstanceId === null ? null : "completed") &&
-    value.rewardStatus === "unavailable" &&
+    isTrainingRewardStatus(value.rewardStatus) &&
     isTimestamp(value.endedAt) &&
     summary(value.summary)
   );

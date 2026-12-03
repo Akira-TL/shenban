@@ -4,8 +4,15 @@ from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from shenban.product.child_workspace.access import ActivityAuthority
-from shenban.product.errors import ProductError
-from shenban.product.rewards.models import Badge, BadgeMetric, BadgeProgress, CelebrationEvent, Level, TrainingReward
+from shenban.product.rewards.models import (
+    Badge,
+    BadgeMetric,
+    BadgeProgress,
+    CelebrationEvent,
+    Level,
+    TrainingReward,
+    TrainingRewardStatus,
+)
 from shenban.product.rewards.policy import BadgeRule, LevelRule, RewardPolicy
 from shenban.product.rewards.store import Posting, Totals, outbox, owned_items, post, totals
 
@@ -51,15 +58,21 @@ def pending_training(
     ).fetchall()
 
 
+def training_availability(policy: RewardPolicy | None, ended_at: datetime) -> TrainingRewardStatus:
+    if policy is None or policy.training is None or not policy.valid_at(ended_at):
+        return "unavailable"
+    return "pending"
+
+
 def training_reward(
     conn: sqlite3.Connection, child: str, event: UUID, policy: RewardPolicy | None, now: datetime
-) -> TrainingReward:
+) -> TrainingReward | None:
     source = conn.execute(
-        "SELECT c.ended_at,c.task_instance_id,s.content_version_id " + COMPLETIONS + " AND c.completion_event_id=?",
+        "SELECT c.ended_at " + COMPLETIONS + " AND c.completion_event_id=?",
         (child, -1e20, now.timestamp(), str(event)),
     ).fetchone()
     if source is None:
-        raise ProductError(404, "RESOURCE_NOT_FOUND", "没有这次训练的完成事件")
+        return None
     entry = conn.execute(
         "SELECT entry_id,delta,growth_delta FROM product_reward_ledger "
         "WHERE child_id=? AND source_event_id=? AND kind='training'",
@@ -79,9 +92,9 @@ def training_reward(
     ).fetchone()
     if processed is not None:
         return TrainingReward(completion_event_id=event, status=processed["outcome"])
-    if policy is None or policy.training is None or source["ended_at"] < policy.valid_from.timestamp():
-        return TrainingReward(completion_event_id=event, status="unavailable")
-    return TrainingReward(completion_event_id=event, status="pending")
+    return TrainingReward(
+        completion_event_id=event, status=training_availability(policy, datetime.fromtimestamp(source["ended_at"], UTC))
+    )
 
 
 def settle_training(conn: sqlite3.Connection, child: str, policy: RewardPolicy, now: datetime) -> None:

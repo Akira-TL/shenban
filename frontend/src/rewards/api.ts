@@ -8,10 +8,12 @@ import {
   isExchangeReceipt,
   isOutfit,
   isRewardData,
+  isTrainingRewardStatus,
   quantity,
   sameSlots,
   type ExchangeInput,
   type OutfitInput,
+  type TrainingRewardStatus,
 } from "./models.ts";
 
 export interface RewardScope {
@@ -23,26 +25,19 @@ export interface RewardScope {
 
 export interface TrainingReward {
   readonly completionEventId: string;
-  readonly status: "credited" | "pending" | "ineligible" | "daily_limit" | "unavailable";
+  readonly status: TrainingRewardStatus;
   readonly ledgerEntryId: string | null;
   readonly stars: number | null;
   readonly growth: number | null;
 }
 
 function isTrainingReward(value: unknown): value is TrainingReward {
-  if (!object(value) || !isUuid(value.completionEventId)) return false;
+  if (!object(value) || !isUuid(value.completionEventId) || !isTrainingRewardStatus(value.status))
+    return false;
   if (value.status === "credited") {
     return isUuid(value.ledgerEntryId) && quantity(value.stars) && quantity(value.growth);
   }
-  return (
-    (value.status === "pending" ||
-      value.status === "ineligible" ||
-      value.status === "daily_limit" ||
-      value.status === "unavailable") &&
-    value.ledgerEntryId === null &&
-    value.stars === null &&
-    value.growth === null
-  );
+  return value.ledgerEntryId === null && value.stars === null && value.growth === null;
 }
 
 export class RewardError extends Error {

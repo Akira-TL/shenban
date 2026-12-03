@@ -44,7 +44,7 @@ def environment_path(name: str) -> Path | None:
 
 def mount_rewards(
     router: APIRouter, access: ProductAccess, *, approvals: Path | None = None, assets: Path | None = None
-) -> None:
+) -> Rewards:
     with connect(access.settings) as conn:
         conn.executescript(SCHEMA)
     service = Rewards(
@@ -127,3 +127,5 @@ def mount_rewards(
                 "X-Content-Type-Options": "nosniff",
             },
         )
+
+    return service

@@ -2,6 +2,19 @@ import { isTimestamp, isUuid } from "../grants/api/primitives.ts";
 import { object } from "../plans/contracts.ts";
 
 export type Slots = Readonly<Record<string, string>>;
+export type TrainingRewardStatus =
+  "credited" | "pending" | "ineligible" | "daily_limit" | "unavailable";
+
+export function isTrainingRewardStatus(value: unknown): value is TrainingRewardStatus {
+  return (
+    value === "credited" ||
+    value === "pending" ||
+    value === "ineligible" ||
+    value === "daily_limit" ||
+    value === "unavailable"
+  );
+}
+
 export const outfitCategories = {
   clothing: "服饰",
   accessory: "饰品",
