@@ -1,0 +1,35 @@
+[
+  {
+    "file": "rewards/companion.png",
+    "source": "ImageGen",
+    "reference": "frontend/public/assets/brand/companion.png",
+    "prompt": "Use case: identity-preserve. Asset type: centered square alpha-isolated companion sprite for a dress-up preview. Image 1 is the character identity reference. Make a new single front-facing golden star mascot derived from its round five soft points, glossy black wide-set eyes, soft coral cheeks and simple friendly mouth. The star stands in a straight neutral pose with small rounded hands angled down on either side, full body visible. Clean gentle clay-gel shining material. Centered, occupying about 72 percent of square width, crown tip at y=19%, eye line at y=48%, lower points end at y=82%. No props, clouds, lettering, symbols, external shadows or frame. Background genuinely transparent with clean alpha."
+  },
+  {
+    "file": "rewards/hat.png",
+    "source": "ImageGen",
+    "reference": "docs/content/demo/v1/rewards/companion.png",
+    "prompt": "Use case: compositing. Position-locked accessory layer for the golden star in image 1. In the exact same square canvas, create just a plush dusty-lavender night cap with a tapered top, small golden pom-pom and slightly curved brim. Place it exactly where the cap would sit on the existing tall top point of the star: about x=30 to 70 percent of canvas, top y=4 percent, brim y=30 to 34 percent, all well above the face. Final must contain only the hat layer at that position; remove the entire yellow character. True transparent alpha elsewhere, no shadows beyond cap, no other shapes or text. Keep full square canvas, do not crop to the hat."
+  },
+  {
+    "file": "rewards/scarf.png",
+    "source": "ImageGen",
+    "reference": "docs/content/demo/v1/rewards/companion.png",
+    "prompt": "Use case: compositing. Position-locked accessory layer for the golden star in image 1. Generate just a beautiful but simple peppermint-blue knit scarf with a subtle ivory hem, sized to sit across the star's lower body just below the mouth. Same square canvas, main loop roughly x=24 to 76 percent, y=61 to 74 percent, with a short tidy tail on the right no lower than y=85 percent. The character and all other pixels MUST be fully removed, delivering just the scarf in its on-character coordinate position on true transparent alpha. No text or out-of-garment shadow; match soft material light."
+  },
+  {
+    "file": "rewards/background.png",
+    "source": "ImageGen",
+    "prompt": "Use case: stylized-concept. Asset type: perfectly square dress-up environment plate behind a small mellow gold star character in a child's app, no character in the artwork. A calm twilight cloud garden in pale periwinkle, soft lavender and blue-violet. Minimal soft airy cloud shapes around lower corners and a little stardust near the far outer edges. Keep center visually clear, understated ambient light, polished clay-and-gel brand material; no text, props, carousels, frame or UI."
+  },
+  {
+    "file": "rewards/badge-first.png",
+    "source": "ImageGen",
+    "prompt": "Use case: stylized-concept. Asset type: alpha-isolated award icon for first completed exercise in a friendly accessible child app. One compact centered circular polished enamel medallion with a tiny golden star in relief, pastel indigo center and slightly rounded scalloped pale-gold rim. Calm, warm, simple silhouette readable at small size. Decorative but respectful. No numerals, writing, watermark, external shadow, ribbons, confetti or background. Full centered object on genuine transparent alpha, square."
+  },
+  {
+    "file": "rewards/badge-days.png",
+    "source": "ImageGen",
+    "prompt": "Use case: stylized-concept. Asset type: alpha-isolated award icon for returning to practice on multiple days in a friendly accessible child app. One compact centered polished enamel medallion with two small leaf-green shoots rising from a lavender oval and a pale-gold rim, visual family matching a simple golden star first-try medallion. Calm, encouraging silhouette. No digits, text, watermark, external shadow or background. Full centered object on genuine transparent alpha, square."
+  }
+]
