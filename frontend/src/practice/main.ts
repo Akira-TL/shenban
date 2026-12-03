@@ -46,6 +46,7 @@ import {
   type ScenarioTarget,
 } from "./scenarios/offline-view.ts";
 import { attemptLabel, clearQuestion, ui, versionCard } from "./view.ts";
+import type { ScenarioIllustrationLoader } from "./view.ts";
 import "./style.css";
 
 type BoundChild = Awaited<ReturnType<typeof boundChild>>;
@@ -300,6 +301,25 @@ function rememberScenario(
   offlineScenarios?.remember(child, reply.content, deadline);
 }
 
+function illustrationLoader(
+  cache: ScenarioOfflineCache,
+  child: ChildBinding,
+  versionId: string,
+  signal: AbortSignal,
+): ScenarioIllustrationLoader {
+  return async (assetId, onlineUrl) => {
+    const { status, url } = await cache.loadIllustration(child, versionId, assetId, signal);
+    if (signal.aborted) return null;
+    if (status === 401 || status === 403)
+      showFailure(new PracticeError("当前账号或儿童模式无法读取情景插画。", status));
+    else if (status === 410) {
+      cache.forget(versionId);
+      showFailure(new PracticeError("这次情景的内容授权已失效，请重新选择情景。", status));
+    } else if (status === 404) cache.clearIllustrations(child, versionId);
+    return status === 0 ? onlineUrl : url;
+  };
+}
+
 async function showExercise(
   kind: PracticeKind,
   query: URLSearchParams,
@@ -407,6 +427,8 @@ async function showExercise(
       pending,
       scenarioDrafts: offlineScenarios?.drafts(current, session, true),
       recoverScenario: offlineScenarios ? recoverScenario : undefined,
+      loadIllustration:
+        offlineScenarios && illustrationLoader(offlineScenarios, current, contentVersionId, signal),
     },
     item,
   );

@@ -59,6 +59,13 @@ interface Asset {
   readonly versionId: string;
   readonly mime: "audio/wav" | "image/jpeg" | "image/png" | "image/webp";
   readonly url: string;
+  readonly byteSize?: unknown;
+}
+
+export interface ScenarioIllustrationSource {
+  readonly url: string;
+  readonly mime: Exclude<Asset["mime"], "audio/wav">;
+  readonly byteSize: number;
 }
 
 interface ContentDetail extends ContentVersion {
@@ -78,6 +85,7 @@ type PreparedScenarioStep = ScenarioStep & {
   readonly pinyin: string;
   readonly mouthHint: string;
   readonly mouthImageAssetId: null;
+  readonly illustration?: ScenarioIllustrationSource;
 };
 export type PracticeItem = (Item | PreparedScenarioStep) & Media;
 
@@ -223,6 +231,11 @@ export async function readPracticeContentReply(versionId: string, signal: AbortS
       const audioUrl = media(entry.audioAssetId, true);
       const imageUrl = media(entry.imageAssetId, false);
       if (entry.kind === "scenario") {
+        const image = entry.imageAssetId ? assets.get(entry.imageAssetId.toLowerCase()) : undefined;
+        const illustration =
+          image && image.mime !== "audio/wav" && isPositiveInteger(image.byteSize)
+            ? { url: image.url, mime: image.mime, byteSize: image.byteSize }
+            : undefined;
         return {
           ...entry,
           text: entry.prompt,
@@ -232,6 +245,7 @@ export async function readPracticeContentReply(versionId: string, signal: AbortS
           audioUrl,
           imageUrl,
           mouthImageUrl: null,
+          illustration,
         };
       }
       return { ...entry, audioUrl, imageUrl, mouthImageUrl: media(entry.mouthImageAssetId, false) };

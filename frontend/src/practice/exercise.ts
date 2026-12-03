@@ -24,7 +24,7 @@ import { ScenarioEditor, type ScenarioRecording } from "./scenario-editor.ts";
 import type { ScenarioDrafts } from "./scenarios/offline-cache.ts";
 import { SentenceEditor } from "./sentence-editor.ts";
 import { audioVolume, currentPreferences, type TrainingPreferences } from "./settings.ts";
-import { showAttempt, showQuestion, ui } from "./view.ts";
+import { showAttempt, showQuestion, ui, type ScenarioIllustrationLoader } from "./view.ts";
 
 interface ExerciseContext {
   readonly child: ChildBinding;
@@ -38,6 +38,7 @@ interface ExerciseContext {
   readonly pending?: PendingAttempt;
   readonly scenarioDrafts?: ScenarioDrafts;
   readonly recoverScenario?: (error?: unknown) => boolean;
+  readonly loadIllustration?: ScenarioIllustrationLoader;
 }
 
 export interface PendingAttempt {
@@ -214,11 +215,8 @@ export class Exercise {
   private showItem(): void {
     const { content, session } = this.context;
     const index = content.items.indexOf(this.item);
-    history.replaceState(
-      history.state,
-      "",
-      practiceHref(content.kind, { ...session, itemId: this.item.itemId }),
-    );
+    const href = practiceHref(content.kind, { ...session, itemId: this.item.itemId });
+    history.replaceState(history.state, "", href);
     showQuestion(
       content,
       this.item,
@@ -226,6 +224,7 @@ export class Exercise {
       session.taskInstanceId !== null,
       (item) => this.choose(item),
       () => this.openWords(),
+      this.context.loadIllustration,
     );
     this.sentence.show(this.item);
     this.scenario.show(this.item);

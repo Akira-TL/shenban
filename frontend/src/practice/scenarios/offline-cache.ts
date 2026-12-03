@@ -2,6 +2,7 @@ import { remainingOfflineTime, type AccessClock } from "../../child-context/offl
 import { sameId } from "../../grants/api/primitives.ts";
 import type { PracticeContent, PracticeItem } from "../api/catalog.ts";
 import type { ChildBinding } from "../api/transport.ts";
+import { ScenarioIllustrations, uncachedIllustration } from "./illustrations.ts";
 
 type ScenarioScope = ChildBinding & Pick<PracticeContent, "dataOrigin">;
 type ScenarioItem = Extract<PracticeItem, { readonly kind: "scenario" }>;
@@ -11,6 +12,7 @@ interface Entry {
   readonly content: PracticeContent;
   readonly deadline: AccessClock;
   readonly drafts: Map<string, Map<string, string>>;
+  readonly illustrations: ScenarioIllustrations;
 }
 
 interface TrainingRef {
@@ -57,7 +59,7 @@ function snapshot(content: PracticeContent): PracticeContent {
       acceptedResponseRule: item.acceptedResponseRule,
       allowSkip: item.allowSkip,
       audioAssetId: item.audioAssetId,
-      imageAssetId: null,
+      imageAssetId: item.imageAssetId,
       text: item.prompt,
       pinyin: "",
       mouthHint: item.acceptedResponseRule,
@@ -111,21 +113,41 @@ export class ScenarioOfflineCache {
     }
     const key = content.versionId.toLowerCase();
     const previous = this.entry(child, content.versionId);
-    const drafts =
+    const reusable =
       previous &&
       previous.content.version === content.version &&
       previous.content.dataOrigin === child.dataOrigin
-        ? previous.drafts
+        ? previous
         : undefined;
-    if (!drafts) this.remove(key);
+    if (!reusable) this.remove(key);
     this.entries.set(key, {
       child: { childId: child.childId, sessionId: child.sessionId },
       content: snapshot(content),
       deadline,
-      drafts: drafts ?? new Map(),
+      drafts: reusable?.drafts ?? new Map(),
+      illustrations: new ScenarioIllustrations(content.items, reusable?.illustrations),
     });
     this.watchForLeaving();
     this.schedule();
+  }
+
+  cover(child: ChildBinding | undefined, versionId: string): string | null {
+    return child ? (this.entry(child, versionId)?.illustrations.cover() ?? null) : null;
+  }
+
+  illustration(child: ChildBinding, versionId: string, assetId: string | null): string | null {
+    return this.entry(child, versionId)?.illustrations.url(assetId) ?? null;
+  }
+
+  loadIllustration(child: ChildBinding, versionId: string, assetId: string, signal: AbortSignal) {
+    const entry = this.entry(child, versionId);
+    return entry
+      ? entry.illustrations.load(assetId, signal, () => this.entry(child, versionId) === entry)
+      : Promise.resolve(uncachedIllustration);
+  }
+
+  clearIllustrations(child: ChildBinding, versionId: string): void {
+    this.entry(child, versionId)?.illustrations.dispose();
   }
 
   drafts(child: ChildBinding, training: TrainingRef, verified = false): ScenarioDrafts | undefined {
@@ -152,6 +174,7 @@ export class ScenarioOfflineCache {
 
   private remove(key: string): void {
     const entry = this.entries.get(key);
+    entry?.illustrations.dispose();
     for (const group of entry?.drafts.values() ?? []) group.clear();
     entry?.drafts.clear();
     this.entries.delete(key);

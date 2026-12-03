@@ -81,12 +81,18 @@ export function showCachedScenarios(
       ui.catalogTitle.textContent = "本次已加载的情景";
       ui.catalog.hidden = false;
       ui.modes.hidden = true;
-      ui.versions.replaceChildren(...versions.map((entry) => versionCard("scenarios", entry)));
+      ui.versions.replaceChildren(
+        ...versions.map((entry) => {
+          const hasIllustration = entry.items.some((step) => step.imageAssetId !== null);
+          const cover = hasIllustration ? cache.cover(child, entry.versionId) : undefined;
+          return versionCard("scenarios", entry, cover);
+        }),
+      );
     }
     return;
   }
 
-  ui.root.dataset.scenarioOffline = "";
+  ui.root.dataset.scenarioOffline = reconnected ? "reconnected" : "";
   ui.exercise.hidden = false;
   const drafts = cache.drafts(child, { ...target, contentVersionId });
   if (drafts) ui.message.textContent = "离线文字只暂留在当前页面。联网核对后可确认提交。";
@@ -98,7 +104,8 @@ export function showCachedScenarios(
     const question = content.items[step];
     if (!question) return;
     index = step;
-    showQuestion(content, question, index, false, () => {});
+    const imageUrl = cache.illustration(child, content.versionId, question.imageAssetId);
+    showQuestion(content, { ...question, imageUrl }, index, false, () => {});
     ui.course.textContent = `${content.title} · ${reconnected ? "情景预览" : "离线预览"}`;
     ui.previous.disabled = index === 0;
     ui.next.disabled = index + 1 === content.items.length;

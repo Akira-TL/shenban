@@ -67,7 +67,11 @@ export const ui = {
   feedbackFinish: control("practice-feedback-finish", HTMLAnchorElement),
 };
 
-export function versionCard(kind: PracticeKind, version: ContentVersion): HTMLLIElement {
+export function versionCard(
+  kind: PracticeKind,
+  version: ContentVersion,
+  offlineCover?: string | null,
+): HTMLLIElement {
   const card = document.createElement("li");
   card.className = "delivery-card";
   const caption = document.createElement("div");
@@ -76,6 +80,16 @@ export function versionCard(kind: PracticeKind, version: ContentVersion): HTMLLI
   name.textContent = version.title;
   details.textContent = `第 ${version.version} 版 · ${version.itemCount} 题`;
   caption.append(name, details);
+  if (offlineCover) {
+    const cover = document.createElement("div");
+    cover.className = "practice-scenario-cover";
+    showImage(cover, offlineCover, `${version.title}的情景插画`);
+    caption.prepend(cover);
+  } else if (offlineCover === null) {
+    const notice = document.createElement("p");
+    notice.textContent = "暂无已缓存的插画。";
+    caption.append(notice);
+  }
   if (!version.available || !version.itemCount) {
     const unavailable = document.createElement("span");
     unavailable.className = "delivery-tag";
@@ -90,10 +104,15 @@ export function versionCard(kind: PracticeKind, version: ContentVersion): HTMLLI
   return card;
 }
 
-function showImage(container: HTMLDivElement, url: string | null, label: string): void {
+function showImage(
+  container: HTMLDivElement,
+  url: string | null,
+  label: string,
+  message = `${label}暂不可用。`,
+): void {
   const unavailable = document.createElement("p");
   unavailable.className = "practice-message";
-  unavailable.textContent = `${label}暂不可用。`;
+  unavailable.textContent = message;
   if (!url) {
     container.replaceChildren(unavailable);
     return;
@@ -112,6 +131,41 @@ function showImage(container: HTMLDivElement, url: string | null, label: string)
   image.src = url;
 }
 
+export type ScenarioIllustrationLoader = (
+  assetId: string,
+  onlineUrl: string,
+) => Promise<string | null>;
+
+function showScenarioIllustration(
+  item: Extract<PracticeItem, { readonly kind: "scenario" }>,
+  load?: ScenarioIllustrationLoader,
+): void {
+  const { illustration } = ui;
+  const label = "本题插画";
+  if (!load || !item.imageUrl || !item.imageAssetId) {
+    const preview = ui.root.dataset.scenarioOffline;
+    const message =
+      preview === "reconnected"
+        ? "本题插画未缓存，可开始练习后重试。"
+        : "本题插画未缓存，联网后可重试。";
+    showImage(
+      illustration,
+      item.imageUrl,
+      label,
+      !item.imageUrl && preview !== undefined ? message : undefined,
+    );
+    return;
+  }
+  const loading = document.createElement("p");
+  loading.className = "practice-message";
+  loading.textContent = "正在读取本题插画…";
+  illustration.replaceChildren(loading);
+  const show = (url: string | null) => {
+    if (loading.parentNode === illustration) showImage(illustration, url, label);
+  };
+  void load(item.imageAssetId, item.imageUrl).then(show, () => show(null));
+}
+
 export function showQuestion(
   content: PracticeContent,
   item: PracticeItem,
@@ -119,6 +173,7 @@ export function showQuestion(
   hasTask: boolean,
   choose: (item: PracticeItem) => void,
   chooseWords?: () => void,
+  loadIllustration?: ScenarioIllustrationLoader,
 ): void {
   ui.course.textContent = `${hasTask ? "计划任务" : "自由练习"} · ${content.title}`;
   ui.position.textContent = `第 ${index + 1} / ${content.items.length} 题`;
@@ -135,9 +190,10 @@ export function showQuestion(
   const words = content.kind === "words";
   const picture = words ? ui.wordImage : ui.illustration;
   ui.wordImage.hidden = !words;
-  ui.illustration.hidden = words || (item.kind === "scenario" && !item.imageUrl);
-  if (!picture.hidden) showImage(picture, item.imageUrl, "本题图片");
-  else picture.replaceChildren();
+  ui.illustration.hidden = words || (item.kind === "scenario" && !item.imageAssetId);
+  if (picture.hidden) picture.replaceChildren();
+  else if (item.kind === "scenario") showScenarioIllustration(item, loadIllustration);
+  else showImage(picture, item.imageUrl, "本题图片");
   ui.mouth.hidden = item.mouthImageAssetId === null;
   if (ui.mouth.hidden) ui.mouth.replaceChildren();
   else showImage(ui.mouth, item.mouthImageUrl, "本题口型图");

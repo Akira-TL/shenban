@@ -69,6 +69,18 @@
   text-decoration: none;
 }
 
+.practice-scenario-cover {
+  margin-block-end: 0.45rem;
+}
+
+.practice-scenario-cover img {
+  display: block;
+  width: min(100%, 6rem);
+  height: 3.5rem;
+  object-fit: contain;
+  border-radius: 0.55rem;
+}
+
 .practice-position div {
   display: flex;
   flex-wrap: wrap;
