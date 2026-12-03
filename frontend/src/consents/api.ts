@@ -1,3 +1,4 @@
+import { publishOfflineInvalidation } from "../child-context/offline-access.ts";
 import type {
   ApiResponse,
   Consent,
@@ -150,6 +151,8 @@ export async function readConsentOperation(
   );
   if (reply.data.operationId !== operationId || reply.data.childId !== childId)
     throw invalidConsentResponse(reply);
+  if (reply.data.result.purpose === "service" && reply.data.result.revokedAt !== null)
+    publishOfflineInvalidation();
   return reply;
 }
 
@@ -200,6 +203,7 @@ export async function revokeConsent(
     reply.meta.revision !== reply.data.revision
   )
     throw invalidConsentResponse(reply, true);
+  if (reply.data.purpose === "service") publishOfflineInvalidation();
   return reply;
 }
 
