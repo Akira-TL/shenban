@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import sqlite3
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID
@@ -44,6 +45,12 @@ def unconfirmed() -> ProductError:
 
 def state_error(message: str) -> ProductError:
     return ProductError(409, "STATE_TRANSITION_INVALID", message)
+
+
+@dataclass(frozen=True)
+class PlaybackDeviceState:
+    target: PlaybackTarget
+    firmware_version_id: str | None
 
 
 class DevicePlayback:
@@ -243,15 +250,29 @@ class DevicePlayback:
         session: ActiveSession,
         identifier: UUID,
         item: store.Command,
-    ) -> tuple[PlaybackAttempt, PlaybackTarget]:
+        *,
+        expected: PlaybackDeviceState | None = None,
+    ) -> PlaybackDeviceState:
         with transaction(self.access.settings) as connection:
-            attempt, run, _ = self.checked(connection, session, identifier, item)
+            attempt, run, record = self.checked(connection, session, identifier, item)
+            if expected is not None and self.device_state(record, identifier) != expected:
+                raise unconfirmed()
         confirmed = self.bindings.require_media(session, attempt.child_id, run.device_id, "playback")
         with transaction(self.access.settings) as connection:
-            attempt, _, record = self.checked(connection, session, identifier, item)
-            if record.target() != confirmed or record.telemetry is None:
+            _, _, record = self.checked(connection, session, identifier, item)
+            if record.target() != confirmed:
                 raise not_configured()
-            return attempt, self.target(record, identifier)
+            current = self.device_state(record, identifier)
+            if expected is not None and current != expected:
+                raise unconfirmed()
+            return current
+
+    @classmethod
+    def device_state(cls, record: BindingRecord, identifier: UUID) -> PlaybackDeviceState:
+        telemetry = record.telemetry
+        if telemetry is None or telemetry.connection != "connected":
+            raise unconfirmed()
+        return PlaybackDeviceState(cls.target(record, identifier), telemetry.firmware_version_id)
 
     @staticmethod
     def target(record: BindingRecord, identifier: UUID) -> PlaybackTarget:
@@ -269,21 +290,20 @@ class DevicePlayback:
         session: ActiveSession,
         identifier: UUID,
         item: store.Command,
-    ) -> tuple[str, int, PlaybackTarget]:
-        _, initial = self.live_target(session, identifier, item)
-        contract = self.adapter.call("media/capabilities", initial, PlaybackContract, self.access.clock())
-        if not contract.matches(initial):
+    ) -> tuple[str, int, PlaybackDeviceState]:
+        initial = self.live_target(session, identifier, item)
+        target = initial.target
+        contract = self.adapter.call("media/capabilities", target, PlaybackContract, self.access.clock())
+        if not contract.matches(target):
             raise not_configured()
         rendered = self.playback.render(session, identifier, "device")
         payload = rendered.payload
         digest = hashlib.sha256(payload).hexdigest()
-        _, target = self.live_target(session, identifier, item)
-        if target.binding_id != initial.binding_id or target.binding_revision != initial.binding_revision:
-            raise unconfirmed()
+        self.live_target(session, identifier, item, expected=initial)
         for offset in range(0, len(payload), contract.max_chunk_bytes):
             with transaction(self.access.settings) as connection:
                 _, run, record = self.checked(connection, session, identifier, item)
-                if record.view.revision != target.binding_revision or record.telemetry is None:
+                if record.telemetry is None or self.device_state(record, identifier) != initial:
                     raise unconfirmed()
                 renew = self.adapter.live(record.telemetry, self.access.clock()) != "connected"
                 valid_until = min(
@@ -291,10 +311,7 @@ class DevicePlayback:
                     self.adapter.require_policy(self.access.clock()).valid_until,
                 )
             if renew:
-                _, fresh = self.live_target(session, identifier, item)
-                if fresh.binding_revision != target.binding_revision:
-                    raise unconfirmed()
-                target = fresh
+                self.live_target(session, identifier, item, expected=initial)
             chunk = payload[offset : offset + contract.max_chunk_bytes]
             body = StageAudio(
                 **target.model_dump(),
@@ -317,7 +334,7 @@ class DevicePlayback:
                 )
             ):
                 raise unconfirmed()
-        return digest, len(payload), target
+        return digest, len(payload), initial
 
     def dispatch(self, session: ActiveSession, identifier: UUID, command_id: UUID) -> None:
         try:
@@ -329,14 +346,17 @@ class DevicePlayback:
         sent = False
         try:
             staged = self.stage(session, identifier, item) if item.action == "start" else None
-            _, target = self.live_target(session, identifier, item)
-            if staged is not None and target.binding_revision != staged[2].binding_revision:
-                raise unconfirmed()
+            observed = self.live_target(session, identifier, item, expected=staged[2] if staged is not None else None)
+            target = observed.target
             with transaction(self.access.settings, write=True) as connection:
                 attempt, run, record = self.checked(connection, session, identifier, item)
-                if self.target(record, identifier) != target:
-                    raise unconfirmed()
                 now = self.access.clock()
+                if (
+                    record.telemetry is None
+                    or self.adapter.live(record.telemetry, now) != "connected"
+                    or self.device_state(record, identifier) != observed
+                ):
+                    raise unconfirmed()
                 valid_until = min(
                     now + CONTROL_VALIDITY, session.expires_at, self.adapter.require_policy(now).valid_until
                 )
