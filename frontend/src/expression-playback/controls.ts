@@ -1,5 +1,6 @@
 import type { ConfirmationContext } from "../expression-confirmation/workspace.ts";
 import type { Confirmed } from "../state.ts";
+import { readPlaybackChoice } from "../personal-voice/api.ts";
 import { elements } from "../view.ts";
 import {
   playbackIdentity,
@@ -10,7 +11,7 @@ import {
   type PlaybackEvent,
   type PlaybackEventType,
   type PlaybackStatus,
-  type Preset,
+  type PlaybackVoice,
 } from "./api.ts";
 import "./style.css";
 import { readPlaybackWaveform, type PlaybackWaveform } from "./waveform.ts";
@@ -24,7 +25,7 @@ interface Run {
   readonly controller: AbortController;
   readonly events: PlaybackEvent[];
   stage: Stage;
-  preset: Preset | null;
+  preset: PlaybackVoice | null;
   binding: PlaybackBinding | null;
   csrf: string | null;
   playbackId: string | null;
@@ -40,7 +41,7 @@ interface Run {
 
 const statusText: Record<Stage, string> = {
   loading: "正在读取可用的播报声线…",
-  unavailable: "当前普通话预设不可用。已确认文字仍可展示。",
+  unavailable: "当前所选声线不可用。可以保留文字，或改用标准音色。",
   ready: "",
   requesting: "正在申请播报…",
   changing: "正在核对音频状态…",
@@ -73,6 +74,9 @@ export class PlaybackControls {
   private readonly status = document.querySelector<HTMLElement>("#product-playback-status")!;
   private readonly duration = document.querySelector<HTMLElement>("#product-playback-time")!;
   private readonly stopButton = document.querySelector<HTMLButtonElement>("#stop-playback")!;
+  private readonly standard = document.querySelector<HTMLButtonElement>(
+    "#product-playback-standard",
+  )!;
   private readonly meter = document.querySelector<HTMLElement>("#product-playback-waveform")!;
   private readonly bars = Array.from({ length: 15 }, () => document.createElement("span"));
   private readonly reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -97,6 +101,12 @@ export class PlaybackControls {
       }
     });
     this.stopButton.addEventListener("click", () => this.stop("stopped"));
+    this.standard.addEventListener("click", () => {
+      const run = this.run;
+      if (!this.live(run) || this.standard.hidden) return;
+      run.requestKey = null;
+      void this.load(run, true);
+    });
     this.audio.addEventListener("playing", () => {
       const run = this.run;
       if (!this.live(run) || run.closing || !run.expectedStart) return;
@@ -159,6 +169,7 @@ export class PlaybackControls {
     const position = run ? this.position(run) : 0;
     this.release();
     this.panel.hidden = true;
+    this.standard.hidden = true;
     this.showCardControl(false);
     if (!run) return;
     run.controller.abort();
@@ -217,18 +228,25 @@ export class PlaybackControls {
     return current?.childId === run.context.childId && current.sessionId === run.context.sessionId;
   }
 
-  private async load(run: Run): Promise<void> {
+  private async load(run: Run, useStandard = false): Promise<void> {
     run.stage = "loading";
     run.note = "";
     this.paint();
     try {
-      const preset = await playbackPreset(run.context, run.controller.signal);
+      const signal = run.controller.signal;
+      const preset = useStandard
+        ? await playbackPreset(run.context, signal)
+        : await readPlaybackChoice(run.context.childId, signal);
       if (!this.live(run)) return;
       run.preset = preset;
       run.stage = preset ? "ready" : "unavailable";
+      if (useStandard) {
+        run.note = preset ? "已选本次使用标准音色。点播报后开始播放。" : "当前没有可用的标准音色。";
+      }
       this.paint();
     } catch {
       if (!this.live(run)) return;
+      run.preset = null;
       run.stage = "unavailable";
       this.paint();
     }
@@ -417,9 +435,11 @@ export class PlaybackControls {
           : run.stage === "uncertain"
             ? "核对播放回执"
             : run.stage === "unavailable"
-              ? "重新检查预设"
+              ? "重新检查声线"
               : "通过手机播报";
     this.stopButton.hidden = !(run.stage === "playing" || run.stage === "paused");
+    this.standard.hidden =
+      run.stage !== "unavailable" && !(run.stage === "ready" && run.preset?.kind === "personal");
     this.showCardControl(run.stage === "playing" || run.stage === "paused", run);
     this.draw(run.stage === "playing");
   }

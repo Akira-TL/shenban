@@ -123,6 +123,17 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             raise HTTPException(status_code=503, detail="成长页面尚未构建，请先运行前端构建")
         return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
 
+    @app.get("/personal-voice", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/personal-voice/capture", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/personal-voice/review", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/personal-voice/selection", response_class=HTMLResponse, include_in_schema=False)
+    def personal_voice_page(request: Request) -> Response:
+        mode = request.url.path.removeprefix("/personal-voice").lstrip("/") or "intro"
+        document = directory / "pages" / f"personal-voice-{mode}" / "index.html"
+        if not document.is_file():
+            raise HTTPException(status_code=503, detail="个人声线页面尚未构建，请先运行前端构建")
+        return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
+
     @app.get("/parent/messages", response_class=HTMLResponse, include_in_schema=False)
     def parent_messages() -> Response:
         document = directory / "pages" / "parent-messages" / "index.html"

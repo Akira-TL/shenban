@@ -17,6 +17,10 @@ export interface Preset {
   readonly enabled: boolean;
 }
 
+export type PlaybackVoice = Pick<Preset, "voiceId" | "versionId" | "label"> & {
+  readonly kind: "preset" | "personal";
+};
+
 interface Directory {
   readonly voices: readonly Preset[];
   readonly selectedVoiceId: string | null;
@@ -146,7 +150,7 @@ export interface PlaybackBinding {
   readonly childId: string;
   readonly expressionId: string;
   readonly confirmedRevision: number;
-  readonly preset: Preset;
+  readonly preset: PlaybackVoice;
 }
 
 export async function requestPlayback(

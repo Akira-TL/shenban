@@ -1,0 +1,314 @@
+import {
+  command,
+  confirmSample,
+  readBuild,
+  readCapture,
+  readDirectory,
+  readDraft,
+  removeSample,
+  submitBuild,
+} from "./api.ts";
+import type { BuildPreview, Capture, Sample, VoiceJob } from "./contracts.ts";
+import { action, anchor, audioState, field, message, node, panel } from "./ui.ts";
+import type { Page } from "./ui.ts";
+
+const jobLabel: Record<VoiceJob["status"], string> = {
+  queued: "等待执行",
+  running: "正在生成声线",
+  validating: "正在验证声线安全",
+  cancel_requested: "已请求取消，等待执行结果",
+  cancelled: "已取消",
+  failed: "声线生成失败",
+  succeeded: "已生成声线并完成安全验证",
+};
+
+const sampleLabel: Record<Sample["status"], string> = {
+  quality_pending: "等待录音质量检查",
+  quality_failed: "录音质量检查未能完成",
+  accepted: "录音符合采集质量要求",
+  rejected: "录音需要重新采集",
+};
+
+export async function renderReview(page: Page): Promise<void> {
+  const { workspace, signal } = page;
+  const directory = await readDirectory(workspace, signal);
+  const draft = directory.consentId ? await readDraft(workspace, signal) : undefined;
+  if (!draft || (page.collectionId && page.collectionId !== draft.collectionId)) {
+    const noDraft = panel("当前没有可查看的采集批次");
+    noDraft.append(
+      anchor("返回个人声线", page.link("intro")),
+      anchor("选择预设声音", page.link("selection")),
+    );
+    page.data.append(noDraft);
+    return;
+  }
+  const records = panel("录音与质量");
+  const generation = panel("生成个人声线");
+  page.data.append(
+    records,
+    audioState(page),
+    generation,
+    anchor("继续录制", page.link("capture", { collectionId: draft.collectionId }), true),
+    anchor("选择播报声音", page.link("selection")),
+  );
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let output: Capture | null = null;
+  let build: BuildPreview | null = null;
+  let recordsState = "";
+  let generationState = "";
+  let editing = false;
+  const keys = new Map<string, string>();
+  const operation = (identity: string) => {
+    const key = keys.get(identity) ?? crypto.randomUUID();
+    keys.set(identity, key);
+    return key;
+  };
+  signal.addEventListener("abort", () => clearTimeout(refreshTimer), { once: true });
+
+  function inspect(sample: Sample, capture: Capture): HTMLElement {
+    const section = node("article", undefined, "voice-sample");
+    const word = capture.plan.items.find((item) => item.itemId === sample.itemId);
+    const label = word?.text ?? "采集录音";
+    section.append(
+      node("h3", label),
+      node("p", sample.confirmed ? "已确认采集样本" : sampleLabel[sample.status]),
+    );
+    if (sample.quality) {
+      const ms = sample.quality.metrics.durationMs;
+      section.append(
+        node("p", `录音 ${(ms / 1000).toFixed(1)} 秒 · ${sample.quality.metrics.sampleRate} Hz`),
+      );
+      if (sample.quality.reasons.length) {
+        const reasons = node("ul");
+        for (const issue of sample.quality.reasons) reasons.append(node("li", issue));
+        section.append(reasons);
+      }
+    }
+    const row = node("div", undefined, "voice-actions");
+    const playable = `/api/v1/recordings/${sample.recordingId}/media?purpose=voice_synthesis`;
+    row.append(
+      action("试听采集原音", () => page.audio.play(playable, "采集原音")),
+      anchor(
+        "重录这条",
+        page.link("capture", {
+          collectionId: capture.collection.collectionId,
+          itemId: sample.itemId,
+        }),
+      ),
+    );
+    if (sample.status === "accepted" && !sample.confirmed) {
+      const replaced = capture.samples.find(
+        (item) => item.itemId === sample.itemId && item.confirmed,
+      );
+      row.append(
+        action(
+          replaced ? "确认替换原样本" : "确认这条录音",
+          (control) => {
+            void mutate(async () => {
+              await confirmSample(
+                workspace,
+                sample,
+                replaced,
+                operation(`confirm:${sample.sampleId}:${sample.revision}`),
+                signal,
+              );
+              page.status.textContent = "采集样本已确认。";
+            }, control);
+          },
+          true,
+        ),
+      );
+    }
+    section.append(row);
+    const removal = node("details");
+    removal.append(node("summary", "从批次移除样本"));
+    const form = node("form", undefined, "voice-form");
+    const reason = field(form, "移除原因", false, 2000);
+    const submit = node("button", "确认移除", "voice-action");
+    form.append(
+      node("p", "移除后，这条录音不再计入当前采集的有效样本。原始音频依资料删除流程处理。"),
+      submit,
+    );
+    removal.append(form);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void mutate(async () => {
+        const text = reason.value.trim().normalize("NFC");
+        if (!text) return;
+        await removeSample(
+          workspace,
+          sample,
+          text,
+          operation(`remove:${sample.sampleId}:${sample.revision}:${text}`),
+          signal,
+        );
+        page.status.textContent = "样本已从本次采集移除。";
+      }, submit);
+    });
+    section.append(removal);
+    return section;
+  }
+
+  function show(capture: Capture, summary: BuildPreview | null, warning: string | null): void {
+    const states = capture.samples.map(
+      (sample) => `${sample.sampleId}:${sample.revision}:${sample.confirmed}`,
+    );
+    const sampleMarker = JSON.stringify([capture.collection.revision, states]);
+    const focused = Array.from(records.querySelectorAll("details")).find((details) =>
+      details.contains(document.activeElement),
+    );
+    if (sampleMarker !== recordsState && !focused?.open) {
+      recordsState = sampleMarker;
+      const confirmed = capture.collection.confirmedItemIds.length;
+      records.replaceChildren(node("h2", "录音与质量"), node("p", `已确认 ${confirmed} 条录音。`));
+      const samples = [...capture.samples].sort(
+        (first, second) =>
+          Number(second.sampleId === page.sampleId) - Number(first.sampleId === page.sampleId),
+      );
+      if (!samples.length) records.append(node("p", "当前尚无已提交录音。"));
+      for (const sample of samples) records.append(inspect(sample, capture));
+    }
+    const summaryMarker = JSON.stringify([summary, warning]);
+    if (summaryMarker === generationState) return;
+    generationState = summaryMarker;
+    generation.replaceChildren(node("h2", "生成个人声线"));
+    if (warning) generation.append(node("p", warning));
+    if (!summary) return;
+    const latest = summary.latestJob;
+    if (latest) {
+      const status = node("p", jobLabel[latest.status], "voice-job-state");
+      status.setAttribute("role", "status");
+      generation.append(status);
+      if (latest.errorCode === "VOICE_SERVICE_STATUS_UNKNOWN")
+        generation.append(node("p", "当前无法核对执行状态，请稍后刷新。"));
+      else if (latest.status === "failed")
+        generation.append(node("p", "可以保留已确认样本并重试生成。"));
+      else if (latest.errorCode === "VOICE_SAFETY_UNVERIFIED")
+        generation.append(node("p", "这次未取得与样本和本人对应的安全验证回执。"));
+      else if (latest.errorCode === "VOICE_INPUT_UNAVAILABLE")
+        generation.append(node("p", "任务关联的样本、授权或批准条件已变化。"));
+      if (latest.progress !== null) {
+        const progress = node("progress");
+        progress.max = 100;
+        progress.value = latest.progress;
+        progress.setAttribute("aria-label", "服务返回的声线生成进度");
+        generation.append(progress);
+      }
+      if (latest.status === "succeeded")
+        generation.append(anchor("查看声线与启用状态", page.link("selection"), true));
+      else if (latest.status === "failed" && summary.available)
+        generation.append(commandButton(capture, latest, "retry"));
+      else if (["queued", "running", "validating"].includes(latest.status))
+        generation.append(commandButton(capture, latest, "cancel"));
+    } else {
+      generation.append(node("p", "提交后可离开本页，稍后返回查看实际任务状态。"));
+    }
+    if (summary.reason) generation.append(node("p", summary.reason));
+    if (summary.sampleCount !== null && summary.minimumSamples !== null)
+      generation.append(
+        node(
+          "p",
+          `可用于生成的确认样本 ${summary.sampleCount} 条，获准最低数量 ${summary.minimumSamples} 条。`,
+        ),
+      );
+    if (summary.available && latest?.status !== "failed") {
+      generation.append(
+        action(
+          "提交生成",
+          (control) => {
+            void mutate(async () => {
+              const job = await submitBuild(
+                workspace,
+                capture,
+                summary,
+                operation(`build:${summary.collectionRevision}`),
+                signal,
+              );
+              page.status.textContent = `已登记任务，${jobLabel[job.status]}。`;
+            }, control);
+          },
+          true,
+        ),
+      );
+    }
+  }
+
+  function commandButton(capture: Capture, job: VoiceJob, requested: "cancel" | "retry") {
+    return action(requested === "retry" ? "重试生成" : "请求取消", (control) => {
+      void mutate(async () => {
+        const result = await command(
+          workspace,
+          capture,
+          job,
+          requested,
+          operation(`${requested}:${job.jobId}:${job.revision}`),
+          signal,
+        );
+        page.status.textContent = `${jobLabel[result.status]}。`;
+      }, control);
+    });
+  }
+
+  async function refresh(repeating: boolean): Promise<void> {
+    if (signal.aborted || !draft) return;
+    const capture = await readCapture(workspace, draft.collectionId, signal);
+    let summary: BuildPreview | null = null;
+    let warning: string | null = null;
+    try {
+      summary = await readBuild(workspace, capture, signal);
+    } catch (error) {
+      if (signal.aborted) return;
+      warning = message(error);
+    }
+    if (editing || signal.aborted) return;
+    output = capture;
+    build = summary;
+    show(capture, summary, warning);
+    if (repeating) schedule();
+  }
+
+  function schedule(): void {
+    clearTimeout(refreshTimer);
+    const pending = output?.samples.some((sample) => sample.status === "quality_pending");
+    const status = build?.latestJob?.status;
+    if (
+      !pending &&
+      !["queued", "running", "validating", "cancel_requested"].some((item) => item === status)
+    )
+      return;
+    refreshTimer = setTimeout(() => {
+      if (document.hidden) {
+        schedule();
+      } else {
+        void refresh(true).catch((error: unknown) => {
+          if (!signal.aborted) {
+            page.audio.stop();
+            page.status.textContent = message(error);
+            page.data.replaceChildren(
+              anchor(
+                "重新核对当前录音",
+                page.link("review", { collectionId: draft!.collectionId }),
+              ),
+            );
+          }
+        });
+      }
+    }, 3_000);
+  }
+
+  async function mutate(write: () => Promise<void>, control: HTMLButtonElement): Promise<void> {
+    if (editing) return;
+    editing = true;
+    clearTimeout(refreshTimer);
+    page.audio.stop();
+    await page.run(async () => {
+      await write();
+      editing = false;
+      await refresh(false);
+    }, control);
+    editing = false;
+    schedule();
+  }
+
+  await refresh(true);
+}

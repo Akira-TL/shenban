@@ -29,6 +29,18 @@ export default defineConfig({
         ),
         rewardsBadges: fileURLToPath(new URL("./pages/rewards-badges/index.html", import.meta.url)),
         rewardsBadge: fileURLToPath(new URL("./pages/rewards-badge/index.html", import.meta.url)),
+        personalVoiceIntro: fileURLToPath(
+          new URL("./pages/personal-voice-intro/index.html", import.meta.url),
+        ),
+        personalVoiceCapture: fileURLToPath(
+          new URL("./pages/personal-voice-capture/index.html", import.meta.url),
+        ),
+        personalVoiceReview: fileURLToPath(
+          new URL("./pages/personal-voice-review/index.html", import.meta.url),
+        ),
+        personalVoiceSelection: fileURLToPath(
+          new URL("./pages/personal-voice-selection/index.html", import.meta.url),
+        ),
         parentMessages: fileURLToPath(
           new URL("./pages/parent-messages/index.html", import.meta.url),
         ),

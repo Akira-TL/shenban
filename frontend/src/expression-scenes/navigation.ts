@@ -30,6 +30,10 @@ export function mountSceneNavigation(
     value?.childId ? companionPath(value.childId) : null;
   const growthDestination = (value: SceneScope | null) =>
     value?.childId ? `/companion/badges?${new URLSearchParams({ childId: value.childId })}` : null;
+  const voiceDestination = (value: SceneScope | null, source = "C01") =>
+    value?.childId
+      ? `/personal-voice?${new URLSearchParams({ childId: value.childId, source })}`
+      : null;
 
   function setEntry(entry: HTMLAnchorElement, path: string | null): void {
     entry.setAttribute("aria-disabled", String(!path));
@@ -51,7 +55,7 @@ export function mountSceneNavigation(
     back.href = companionOrigin ? companionPath(companionOrigin) : home();
     back.textContent = companionOrigin ? "返回伙伴" : "返回对话";
     setEntry(recognition, collection);
-    setEntry(voice, available ? home() + "#G01" : null);
+    setEntry(voice, available ? voiceDestination(target) : null);
     setEntry(training, available ? trainingPath(target) : null);
     setEntry(companion, available ? companionDestination(target) : null);
     setEntry(growth, available ? growthDestination(target) : null);
@@ -60,10 +64,8 @@ export function mountSceneNavigation(
     else book.removeAttribute("href");
     book.setAttribute("aria-disabled", String(!book.hasAttribute("href")));
     if (showing) {
-      byId("scene-profile-title").textContent = "声线建档";
-      byId("scene-profile-status").textContent = companionOrigin
-        ? "个人声线采集和合成暂未开放。你可以在对话中使用设备支持的标准音色。"
-        : "个人声线采集和合成暂未开放。你可以返回对话，使用设备支持的标准音色。";
+      const next = voiceDestination(target, companionOrigin ? "F01" : "C01");
+      if (next) location.replace(next);
     }
     if (collection && location.pathname === "/" && id === "B01") {
       history.replaceState(null, "", home());
@@ -110,12 +112,10 @@ export function mountSceneNavigation(
     }
   });
   voice.addEventListener("click", (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (idle() && voice.getAttribute("href") === voiceDestination(scope())) return;
     event.preventDefault();
-    if (!scope() || !idle() || !voice.hasAttribute("href")) return;
-    history.pushState({ sceneSource: home() }, "", voice.href);
     render();
-    byId("scene-profile-title").focus();
+    notice("请先核对当前儿童，再打开个人声线。");
   });
   back.addEventListener("click", (event) => {
     const childId = scope()?.childId;

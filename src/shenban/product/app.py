@@ -23,7 +23,6 @@ from shenban.product.errors import ErrorResponse, ProductError, handle_product_e
 from shenban.product.expression_exports.routes import mount_expression_exports
 from shenban.product.expression_records.routes import mount_expression_record_removals, mount_expression_records
 from shenban.product.expression_sessions import mount_expression_sessions
-from shenban.product.expression_sessions.playback.routes import mount_playback
 from shenban.product.expression_sessions.recognition.models import InferenceEngine, PersonalEngine
 from shenban.product.expression_sessions.recognition.routes import mount_recognition
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
@@ -42,6 +41,8 @@ from shenban.product.organization_metrics.routes import mount_organization_metri
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
+from shenban.product.personal_voice.playback import mount_voice_playback
+from shenban.product.personal_voice.routes import mount_personal_voice
 from shenban.product.overview.routes import mount_overview
 from shenban.product.plans.routes import mount_plans
 from shenban.product.reading.routes import mount_reading
@@ -150,6 +151,7 @@ def mount_product(
     mount_plans(router, access)
     collections = mount_collections(router, access)
     samples = mount_collection_samples(router, access, collections.plans, uploads)
+    voice_profiles = mount_personal_voice(router, samples)
     adaptation = mount_adaptation(router, samples)
     profiles = Profiles(samples, inference_enabled=engine is not None and personal_engine is not None)
     mount_profiles(router, profiles)
@@ -180,7 +182,7 @@ def mount_product(
     mount_deletion_requests(router, access)
     mount_sample_annotations(router, access, expressions.media)
     mount_rewards(router, access)
-    mount_playback(router, access, expressions)
+    mount_voice_playback(router, expressions, voice_profiles)
     mount_recognition(router, access, recognition)
     initialize(settings)
     app.include_router(router)

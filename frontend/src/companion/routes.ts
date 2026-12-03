@@ -14,7 +14,7 @@ export function companionCollectionPath(childId: string): string | null {
 }
 
 export function companionVoicePath(childId: string): string {
-  return `/?${new URLSearchParams({ childId, source: "F01" })}#G01`;
+  return `/personal-voice?${new URLSearchParams({ childId, source: "F01" })}`;
 }
 
 export function fromCompanion(search: string): boolean {
