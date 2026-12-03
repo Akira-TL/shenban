@@ -258,6 +258,23 @@ export function readAssignees(
   return readPage(`${base}/assignees?${values}`, scope, isAssignee, signal);
 }
 
+export async function readAssignee(
+  scope: Scope,
+  child: string,
+  owner: string,
+  signal: AbortSignal,
+) {
+  if (!isUuid(child) || !isUuid(owner)) throw badReply();
+  const values = params(scope);
+  values.set("childId", child);
+  values.set("ownerId", owner);
+  const { data, cursor } = await readPage(`${base}/assignees?${values}`, scope, isAssignee, signal);
+  const [person] = data;
+  if (cursor !== null || data.length > 1 || (person && !sameId(person.userId, owner)))
+    throw badReply();
+  return person ?? null;
+}
+
 export async function readTask(scope: Scope, id: string, signal: AbortSignal) {
   const { data, meta } = await request(`${base}/${id}?${params(scope)}`, scope.orgId, signal);
   if (

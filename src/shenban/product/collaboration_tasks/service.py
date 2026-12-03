@@ -155,6 +155,8 @@ class CollaborationTasks:
         listing: Listing,
         limit: int,
         cursor: str | None,
+        *,
+        owner_id: UUID | None = None,
     ) -> Page[Assignee]:
         child = listing.child_id
         if child is None:
@@ -162,6 +164,11 @@ class CollaborationTasks:
         with transaction(self.access) as connection:
             scope = self.authority.scope(connection, session, organization, listing.group_id, write=True)
             self.authority.require_child(connection, scope, child)
+            if owner_id is not None:
+                if cursor is not None:
+                    raise field_error("cursor", "核对指定负责人时请重新发起查询。")
+                person = self.authority.assignee(connection, scope, child, owner_id)
+                return Page((person,) if person is not None else (), None)
             position = store.decode_cursor(cursor, scope, listing, "assignees")
             rows = connection.execute(
                 "SELECT m.user_id,m.created_at FROM product_memberships m JOIN identity_users u USING(user_id) "

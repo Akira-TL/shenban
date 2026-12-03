@@ -24,13 +24,14 @@ OrganizationHeader = Annotated[UUID | None, Header(alias="X-Organization-ID")]
 Organization = Annotated[UUID | None, Query(alias="orgId")]
 Group = Annotated[UUID | None, Query(alias="groupId")]
 Child = Annotated[UUID | None, Query(alias="childId")]
+Owner = Annotated[UUID | None, Query(alias="ownerId")]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Cursor = Annotated[str | None, Query(max_length=4096)]
 Search = Annotated[str, Query(max_length=100)]
 
 
 def selected_org(request: Request, query: UUID | None, header: UUID | None) -> UUID | None:
-    for name in ("orgId", "groupId", "childId", "status", "q", "cursor", "limit", "beforeRevision"):
+    for name in ("orgId", "groupId", "childId", "ownerId", "status", "q", "cursor", "limit", "beforeRevision"):
         if len(request.query_params.getlist(name)) > 1:
             raise field_error(name, "同一查询字段只能提供一次。")
     header_scope = organization_selection(request, header)
@@ -84,6 +85,7 @@ def mount_collaboration_tasks(router: APIRouter, access: ProductAccess) -> None:
         request: Request,
         response: Response,
         child_id: Annotated[UUID, Query(alias="childId")],
+        owner_id: Owner = None,
         org_id: Organization = None,
         group_id: Group = None,
         q: Search = "",
@@ -93,7 +95,7 @@ def mount_collaboration_tasks(router: APIRouter, access: ProductAccess) -> None:
     ) -> ApiReply[tuple[Assignee, ...]]:
         selected = selected_org(request, org_id, organization)
         listing = filters(child_id=child_id, group_id=group_id, query=q)
-        page = service.assignees(access.session(request), selected, listing, limit, cursor)
+        page = service.assignees(access.session(request), selected, listing, limit, cursor, owner_id=owner_id)
         meta = response_meta(response, access.clock)
         meta.next_cursor, meta.has_more = page.next_cursor, page.next_cursor is not None
         return ApiReply(data=page.items, meta=meta)

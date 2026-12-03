@@ -6,6 +6,7 @@ import { control, statusText } from "../../plans/navigation.ts";
 import {
   createTask,
   isStatus,
+  readAssignee,
   readAssignees,
   readChildren,
   readContext,
@@ -164,7 +165,6 @@ export function openEditor(
   let pending: PendingWrite | null = null;
   let needsReview = false;
   let ownerChoice: string | undefined;
-  let rejectedOwner = "";
   let dirty = false;
   const newTask = id === null;
   ui.form.reset();
@@ -365,22 +365,21 @@ export function openEditor(
     try {
       const page = await readAssignees(scope, child, append ? ownerCursor : null, requestSignal);
       requestSignal.throwIfAborted();
+      const lookUpRetained =
+        !append && isUuid(retained) && !page.data.some((person) => sameId(person.userId, retained));
+      const verified = lookUpRetained
+        ? await readAssignee(scope, child, retained, requestSignal)
+        : null;
+      requestSignal.throwIfAborted();
       const hasOwner = (value: string) =>
         Array.from(ui.owner.options).some((option) => sameId(option.value, value));
-      for (const person of page.data) {
+      for (const person of verified ? [verified, ...page.data] : page.data) {
         if (!hasOwner(person.userId)) {
           ui.owner.add(
             new Option(`${person.displayName} · ${roleNames[person.role]}`, person.userId),
           );
         }
       }
-      if (
-        !append &&
-        task?.ownerStatus === "eligible" &&
-        !sameId(task.ownerId, rejectedOwner) &&
-        !hasOwner(task.ownerId)
-      )
-        ui.owner.add(new Option(task.ownerName, task.ownerId));
       const selection = Array.from(ui.owner.options).find((option) =>
         sameId(option.value, retained),
       );
@@ -388,11 +387,17 @@ export function openEditor(
       ownerCursor = page.cursor;
       ui.moreOwners.hidden = ownerCursor === null;
       if (ownerChoice && !selection)
-        ui.ownerNotice.textContent = ownerCursor
-          ? "上次选择尚未核实，可加载更多成员或重新选择。"
-          : "上次选择已不在可分配清单，请重新选择。";
-      else if (task?.ownerStatus === "unavailable")
-        ui.ownerNotice.textContent = "原负责人已失权，请重新分配。";
+        ui.ownerNotice.textContent =
+          ownerCursor && !lookUpRetained
+            ? "上次选择尚未核实，可加载更多成员或重新选择。"
+            : "上次选择已不在可分配清单，请重新选择。";
+      else if (task && !hasOwner(task.ownerId))
+        ui.ownerNotice.textContent =
+          task.ownerStatus === "unavailable"
+            ? "原负责人已失权，请重新分配。"
+            : ownerCursor && !(lookUpRetained && sameId(task.ownerId, retained))
+              ? "原负责人尚未核实，可加载更多成员或重新分配。"
+              : "原负责人不在当前可分配清单，请重新分配。";
       else
         ui.ownerNotice.textContent =
           ui.owner.options.length < 2 && !ownerCursor
@@ -555,7 +560,7 @@ export function openEditor(
         if (error.code === "COLLABORATION_OWNER_UNAVAILABLE") {
           pending = null;
           needsReview = true;
-          rejectedOwner = body.ownerId ?? current?.ownerId ?? "";
+          const rejectedOwner = body.ownerId ?? current?.ownerId ?? "";
           const choice = ownerChoice ?? current?.ownerId ?? "";
           if (sameId(choice, rejectedOwner)) ownerChoice = "";
           for (const option of Array.from(ui.owner.options)) {
@@ -689,7 +694,6 @@ export function openEditor(
     "change",
     () => {
       ownerChoice = undefined;
-      rejectedOwner = "";
       needsReview = false;
       void loadOwners(false);
     },
