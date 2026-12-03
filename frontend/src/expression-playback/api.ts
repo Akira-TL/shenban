@@ -4,6 +4,7 @@ import { writeHeaders } from "../grants/api/input.ts";
 import { isEmptyGrantMeta, isGrantWriteMeta } from "../grants/api/metadata.ts";
 import { memberInvitationRequest } from "../member-invitations/http.ts";
 import { isObject, isPositiveInteger, isUuid } from "../member-invitations/primitives.ts";
+import { findStandardPreset, isPresetKey, type PresetKey } from "../personal-voice/presets.ts";
 
 export type PlaybackEventType = "started" | "paused" | "resumed" | "ended" | "stopped" | "failed";
 export type PlaybackStatus = "playing" | "paused" | "ended" | "stopped" | "failed";
@@ -13,11 +14,12 @@ export interface Preset {
   readonly versionId: string;
   readonly label: string;
   readonly kind: "preset";
+  readonly presetKey?: PresetKey;
   readonly status: "ready" | "unavailable";
   readonly enabled: boolean;
 }
 
-export type PlaybackVoice = Pick<Preset, "voiceId" | "versionId" | "label"> & {
+export type PlaybackVoice = Pick<Preset, "voiceId" | "versionId" | "label" | "presetKey"> & {
   readonly kind: "preset" | "personal";
 };
 
@@ -72,6 +74,7 @@ function preset(value: unknown): value is Preset {
     isUuid(value.voiceId) &&
     isUuid(value.versionId) &&
     value.kind === "preset" &&
+    (value.presetKey === undefined || isPresetKey(value.presetKey)) &&
     typeof value.label === "string" &&
     value.label.length > 0 &&
     ((value.status === "ready" && value.enabled === true) ||
@@ -126,7 +129,7 @@ export async function playbackIdentity(context: ConfirmationContext, signal: Abo
   return account.meta;
 }
 
-export async function playbackPreset(
+export async function playbackStandard(
   context: ConfirmationContext,
   signal: AbortSignal,
 ): Promise<Preset | null> {
@@ -140,10 +143,8 @@ export async function playbackPreset(
     undefined,
     { metaGuard: isEmptyGrantMeta },
   );
-  return (
-    reply.data.voices.find((item) => item.enabled && item.voiceId === reply.data.selectedVoiceId) ??
-    null
-  );
+  const standard = findStandardPreset(reply.data.voices);
+  return standard?.enabled ? standard : null;
 }
 
 export interface PlaybackBinding {

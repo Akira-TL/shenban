@@ -16,9 +16,12 @@ import {
   isSampleReceipt,
   isSelection,
   isVoice,
+  isVoiceAvailable,
   purpose,
+  savedVoice,
 } from "./contracts.ts";
 import type { BuildPreview, Capture, Collection, Sample, Voice, VoiceJob } from "./contracts.ts";
+import { findStandardPreset } from "./presets.ts";
 
 export class VoiceError extends Error {
   constructor(
@@ -150,22 +153,10 @@ export async function readPlaybackChoice(
   signal: AbortSignal,
 ): Promise<Voice | null> {
   const directory = await directoryForChild(childId, signal);
-  if (!directory.selectedVoiceId) {
-    return (
-      directory.voices.find(
-        (voice) => voice.kind === "preset" && voice.status === "ready" && voice.enabled,
-      ) ?? null
-    );
-  }
-  return (
-    directory.voices.find(
-      (voice) =>
-        voice.voiceId === directory.selectedVoiceId &&
-        voice.versionId === directory.selectedVoiceVersion &&
-        voice.status === "ready" &&
-        voice.enabled,
-    ) ?? null
-  );
+  const selected = directory.selectedVoiceId
+    ? savedVoice(directory)
+    : findStandardPreset(directory.voices.filter((voice) => voice.kind === "preset"));
+  return isVoiceAvailable(selected) ? selected : null;
 }
 
 export async function readPlans(workspace: Workspace, signal: AbortSignal) {
@@ -394,7 +385,13 @@ export async function select(
       expectedRevision: revision,
     },
   });
-  if (result.voiceId !== voice.voiceId || result.voiceVersion !== voice.versionId) throw invalid();
+  if (
+    result.voiceId !== voice.voiceId ||
+    result.voiceVersion !== voice.versionId ||
+    result.revision < revision ||
+    result.revision > revision + 1
+  )
+    throw invalid();
   return result;
 }
 

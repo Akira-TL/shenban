@@ -1,10 +1,12 @@
 import type { ConfirmationContext } from "../expression-confirmation/workspace.ts";
 import type { Confirmed } from "../state.ts";
+import { MemberInvitationError } from "../member-invitations/http.ts";
 import { readPlaybackChoice } from "../personal-voice/api.ts";
+import { isStandardPreset } from "../personal-voice/presets.ts";
 import { elements } from "../view.ts";
 import {
   playbackIdentity,
-  playbackPreset,
+  playbackStandard,
   reportPlayback,
   requestPlayback,
   type PlaybackBinding,
@@ -47,6 +49,7 @@ interface Run {
   readonly events: PlaybackEvent[];
   stage: Stage;
   preset: PlaybackVoice | null;
+  useStandard: boolean;
   binding: PlaybackBinding | null;
   csrf: string | null;
   playbackId: string | null;
@@ -167,8 +170,9 @@ export class PlaybackControls {
     this.standard.addEventListener("click", () => {
       const run = this.run;
       if (!this.live(run) || this.standard.hidden) return;
-      run.requestKey = null;
-      void this.load(run, true);
+      run.useStandard = true;
+      this.selectOutput(run, run.deviceId);
+      void this.load(run);
     });
     this.audio.addEventListener("playing", () => {
       const run = this.run;
@@ -223,6 +227,7 @@ export class PlaybackControls {
       events: [],
       stage: "loading",
       preset: null,
+      useStandard: false,
       binding: null,
       csrf: null,
       playbackId: null,
@@ -343,26 +348,27 @@ export class PlaybackControls {
     return current?.childId === run.context.childId && current.sessionId === run.context.sessionId;
   }
 
-  private async load(run: Run, useStandard = false): Promise<void> {
+  private async load(run: Run): Promise<void> {
     run.stage = "loading";
+    run.preset = null;
     run.note = "";
     this.paint();
     try {
       const signal = run.controller.signal;
-      const preset = useStandard
-        ? await playbackPreset(run.context, signal)
+      const preset = run.useStandard
+        ? await playbackStandard(run.context, signal)
         : await readPlaybackChoice(run.context.childId, signal);
       if (!this.live(run)) return;
       run.preset = preset;
       run.stage = preset ? "ready" : "unavailable";
-      if (useStandard) {
+      if (run.useStandard) {
         run.note = preset ? "已选本次使用标准音色。点播报后开始播放。" : "当前没有可用的标准音色。";
       }
       this.paint();
     } catch {
       if (!this.live(run)) return;
-      run.preset = null;
       run.stage = "unavailable";
+      if (run.useStandard) run.note = "暂时无法核对标准音色，可以重新检查。";
       this.paint();
     }
   }
@@ -455,8 +461,20 @@ export class PlaybackControls {
       this.url = URL.createObjectURL(samples.blob);
       this.audio.src = this.url;
       await this.playAudio(run, "started");
-    } catch {
+    } catch (error) {
       if (!this.live(run)) return;
+      if (
+        !run.playbackId &&
+        error instanceof MemberInvitationError &&
+        (error.details?.code === "VOICE_NOT_READY" || error.details?.code === "CONSENT_REVOKED")
+      ) {
+        run.preset = null;
+        run.requestKey = null;
+        run.stage = "unavailable";
+        run.note = error.message;
+        this.paint();
+        return;
+      }
       if (run.deviceId) {
         run.stage = run.device ? "device_unknown" : "device_unavailable";
         this.paint();
@@ -681,7 +699,14 @@ export class PlaybackControls {
     const run = this.run;
     if (!this.live(run)) return;
     this.panel.hidden = false;
-    this.status.textContent = run.note || statusText[run.stage];
+    const voice = run.preset;
+    const voiceLabel =
+      voice && ["ready", "playing", "paused"].includes(run.stage)
+        ? `${voice.kind === "preset" ? "普通话预设" : "专属声线"}「${voice.label}」`
+        : "";
+    this.status.textContent = [run.note || statusText[run.stage], voiceLabel]
+      .filter(Boolean)
+      .join(" · ");
     this.status.hidden = !this.status.textContent;
     const device = run.device;
     const length = device ? (device.durationMs ?? 0) / 1000 : this.audio.duration;
@@ -717,13 +742,23 @@ export class PlaybackControls {
       ? deviceSettled(device)
       : !(run.stage === "playing" || run.stage === "paused");
     this.phone.hidden =
-      !run.deviceId || ["playing", "paused", "requesting", "device_pending"].includes(run.stage);
+      !run.deviceId ||
+      ["loading", "playing", "paused", "requesting", "device_pending"].includes(run.stage);
     this.output.disabled =
-      ["playing", "paused", "requesting", "changing", "uncertain", "device_pending"].includes(
-        run.stage,
-      ) || Boolean(device && !deviceSettled(device));
+      [
+        "loading",
+        "playing",
+        "paused",
+        "requesting",
+        "changing",
+        "uncertain",
+        "device_pending",
+      ].includes(run.stage) || Boolean(device && !deviceSettled(device));
     this.standard.hidden =
-      run.stage !== "unavailable" && !(run.stage === "ready" && run.preset?.kind === "personal");
+      run.useStandard ||
+      (voice?.kind === "preset" && isStandardPreset(voice)) ||
+      !["unavailable", "ready", "failed", "device_unavailable"].includes(run.stage) ||
+      Boolean(run.deviceId && (run.requestKey || (device && !deviceSettled(device))));
     this.showCardControl(run.stage === "playing" || run.stage === "paused", run);
     this.draw(run.stage === "playing" && !run.deviceId);
   }

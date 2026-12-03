@@ -9,6 +9,7 @@ import {
 } from "../grants/api/primitives.ts";
 import { isPlan } from "../recognition-collection/contracts.ts";
 import type { CollectionPlanVersion } from "../recognition-collection/contracts.ts";
+import { isPresetKey, type PresetKey } from "./presets.ts";
 
 export const purpose = "voice_synthesis";
 
@@ -22,6 +23,7 @@ export interface Voice {
   readonly versionId: string;
   readonly version: number;
   readonly kind: "preset" | "personal";
+  readonly presetKey?: PresetKey;
   readonly label: string;
   readonly status: "ready" | "unavailable" | "revoked";
   readonly enabled: boolean;
@@ -43,6 +45,22 @@ export interface VoiceDirectory {
   readonly revision: number;
 }
 
+export function isVoiceAvailable(
+  voice: Voice | undefined,
+): voice is Voice & { readonly status: "ready"; readonly enabled: true } {
+  return voice?.status === "ready" && voice.enabled;
+}
+
+export function savedVoice(directory: VoiceDirectory): Voice | undefined {
+  if (!directory.selectionAvailable) return undefined;
+  return directory.voices.find(
+    (voice) =>
+      voice.voiceId === directory.selectedVoiceId &&
+      voice.versionId === directory.selectedVoiceVersion &&
+      isVoiceAvailable(voice),
+  );
+}
+
 export function isVoice(value: unknown): value is Voice {
   return (
     isObject(value) &&
@@ -50,8 +68,13 @@ export function isVoice(value: unknown): value is Voice {
     isUuid(value.versionId) &&
     isPositiveInteger(value.version) &&
     (value.kind === "preset"
-      ? value.childId === null && value.revision === undefined
-      : value.kind === "personal" && isUuid(value.childId) && isPositiveInteger(value.revision)) &&
+      ? value.childId === null &&
+        value.revision === undefined &&
+        (value.presetKey === undefined || isPresetKey(value.presetKey))
+      : value.kind === "personal" &&
+        isUuid(value.childId) &&
+        isPositiveInteger(value.revision) &&
+        value.presetKey === undefined) &&
     typeof value.label === "string" &&
     (value.status === "ready" || value.status === "unavailable" || value.status === "revoked") &&
     typeof value.enabled === "boolean" &&
