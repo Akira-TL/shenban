@@ -30,6 +30,13 @@ CREATE TABLE IF NOT EXISTS product_notifications (
 );
 CREATE INDEX IF NOT EXISTS product_notifications_recipient ON product_notifications(recipient_id,created_at_us DESC);
 CREATE INDEX IF NOT EXISTS product_notifications_event ON product_notifications(event_id);
+CREATE TABLE IF NOT EXISTS product_report_notification_retries (
+    event_id TEXT PRIMARY KEY REFERENCES product_outbox(event_id) ON DELETE CASCADE,
+    attempts INTEGER NOT NULL CHECK(attempts>=1),
+    next_attempt_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS product_report_outbox_pending ON product_outbox(occurred_at,event_id)
+WHERE event_type='report.signed' AND delivered_at IS NULL;
 CREATE TRIGGER IF NOT EXISTS product_plan_delivery_erase_event
 AFTER DELETE ON product_plan_deliveries
 BEGIN

@@ -11,18 +11,25 @@ from shenban.product.notifications.models import DeliveryReceipt
 from shenban.product.plans.store import stored_version
 from shenban.product.recovery.ledger import RecoveryError, attach, binding, require_current
 
-DELIVERY_JOINS = """
-JOIN product_outbox o ON o.event_id=d.event_id AND o.event_type='plan.published'
+PLAN_EVENT_MATCH = """
+o.event_id=d.event_id AND o.event_type='plan.published'
     AND o.resource_id=d.plan_version_id AND o.child_id=d.child_id AND o.resource_version=d.version
+"""
+PLAN_VERSION_JOIN = """
 JOIN product_plan_versions v ON v.plan_version_id=d.plan_version_id AND v.child_id=d.child_id AND v.version=d.version
-JOIN product_children c ON c.child_id=d.child_id
+"""
+FAMILY_JOINS = """
+JOIN product_children c ON c.child_id=o.child_id
 JOIN product_families f ON f.family_id=c.owner_family_id
 """
-OPEN_DELIVERY = """
-c.status='active' AND v.status<>'draft' AND v.version>=1
-  AND NOT EXISTS (SELECT 1 FROM product_data_deletion_children x WHERE x.child_id=d.child_id)
+OPEN_CHILD = """
+c.status='active' AND NOT EXISTS (SELECT 1 FROM product_data_deletion_children x WHERE x.child_id=c.child_id)
 """
-DELIVERIES = "FROM product_plan_deliveries d " + DELIVERY_JOINS + " WHERE " + OPEN_DELIVERY
+OPEN_PLAN = "v.status<>'draft' AND v.version>=1"
+DELIVERIES = f"""
+FROM product_plan_deliveries d JOIN product_outbox o ON {PLAN_EVENT_MATCH}
+{PLAN_VERSION_JOIN} {FAMILY_JOINS} WHERE {OPEN_CHILD} AND {OPEN_PLAN}
+"""
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 MICROSECOND = timedelta(microseconds=1)
 

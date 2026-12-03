@@ -28,7 +28,7 @@ class Notification(ApiModel):
     event_type: str
     child_id: UUID
     resource_id: UUID
-    resource_version: int
+    resource_version: int = Field(ge=1)
     read_at: AwareDatetime | None
     created_at: AwareDatetime
 

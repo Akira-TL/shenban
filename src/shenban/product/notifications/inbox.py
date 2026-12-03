@@ -12,17 +12,31 @@ from shenban.product.child_workspace.access import guardian_authority
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.models import IdentityView
 from shenban.product.notifications.models import MarkRead, Notification
-from shenban.product.notifications.store import DELIVERY_JOINS, EPOCH, OPEN_DELIVERY, instant_us, timestamp_us
-
-INBOX = (
-    "SELECT n.notification_id,n.recipient_id,n.created_at_us,n.read_at_us,"
-    "o.event_id,o.event_type,o.child_id,o.resource_id,o.resource_version FROM product_plan_deliveries d "
-    + DELIVERY_JOINS
-    + " JOIN product_notifications n ON n.event_id=d.event_id WHERE "
-    + OPEN_DELIVERY
-    + " AND n.recipient_id=? AND f.primary_guardian_id=n.recipient_id "
-    "AND d.state IN ('delivered','acknowledged') AND d.delivered_at=o.delivered_at"
+from shenban.product.notifications.report_events import SIGNED_REPORT_EVENT, report_source_exists
+from shenban.product.notifications.store import (
+    EPOCH,
+    FAMILY_JOINS,
+    OPEN_CHILD,
+    OPEN_PLAN,
+    PLAN_EVENT_MATCH,
+    PLAN_VERSION_JOIN,
+    instant_us,
+    timestamp_us,
 )
+
+INBOX = f"""
+SELECT n.notification_id,n.recipient_id,n.created_at_us,n.read_at_us,
+    o.event_id,o.event_type,o.child_id,o.resource_id,o.resource_version
+FROM product_notifications n JOIN product_outbox o ON o.event_id=n.event_id
+{FAMILY_JOINS}
+WHERE {OPEN_CHILD}
+    AND n.recipient_id=? AND f.primary_guardian_id=n.recipient_id AND o.delivered_at IS NOT NULL
+"""
+PLAN_INBOX_EVENT = f"""
+EXISTS (SELECT 1 FROM product_plan_deliveries d {PLAN_VERSION_JOIN}
+    WHERE {PLAN_EVENT_MATCH} AND {OPEN_PLAN}
+    AND d.state IN ('delivered','acknowledged') AND d.delivered_at=o.delivered_at)
+"""
 
 
 class InboxCursor(ApiModel):
@@ -47,6 +61,13 @@ class InboxCursor(ApiModel):
         except ValueError:
             raise ProductError(422, "VALIDATION_FAILED", "消息分页游标已失效，请重新打开列表") from None
         return cursor
+
+
+def inbox_query(conn: sqlite3.Connection) -> str:
+    events = PLAN_INBOX_EVENT
+    if report_source_exists(conn):
+        events = f"{events} OR ({SIGNED_REPORT_EVENT})"
+    return f"{INBOX} AND ({events})"
 
 
 def authorized_rows(
@@ -102,7 +123,8 @@ def page(
     position = InboxCursor.parse(cursor, identity, unread_only) if cursor is not None else None
     before = timestamp_us(position.before) if position is not None else None
     rows = conn.execute(
-        INBOX + " AND (? IS NULL OR n.created_at_us<?) AND (?=0 OR n.read_at_us IS NULL) ORDER BY n.created_at_us DESC",
+        inbox_query(conn) + " AND (? IS NULL OR n.created_at_us<?) AND (?=0 OR n.read_at_us IS NULL) "
+        "ORDER BY n.created_at_us DESC",
         (identity.user_id, before, before, unread_only),
     )
     visible = tuple(islice(authorized_rows(conn, access, identity, now, rows), limit + 1))
@@ -124,7 +146,7 @@ def page(
 def mark_read(
     conn: sqlite3.Connection, access: ProductAccess, identity: IdentityView, now: datetime, body: MarkRead
 ) -> int:
-    query = INBOX + " AND n.read_at_us IS NULL"
+    query = inbox_query(conn) + " AND n.read_at_us IS NULL"
     if body.ids is not None:
         slots = ",".join("?" for _ in body.ids)
         rows = conn.execute(query + f" AND n.notification_id IN ({slots})", (identity.user_id, *map(str, body.ids)))
