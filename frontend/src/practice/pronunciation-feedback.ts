@@ -38,6 +38,7 @@ interface Segment {
   readonly label: string;
   readonly result: "practised" | "needs_practice";
   readonly suggestion: string | null;
+  readonly syllableDemoAssetId?: string | null;
 }
 
 interface Evaluation {
@@ -101,7 +102,8 @@ function segment(value: unknown): value is Segment {
     value.startMs < value.endMs &&
     text(value.label) &&
     (value.result === "practised" || value.result === "needs_practice") &&
-    nullable(value.suggestion, text)
+    nullable(value.suggestion, text) &&
+    (value.syllableDemoAssetId === undefined || nullable(value.syllableDemoAssetId, isUuid))
   );
 }
 
@@ -176,6 +178,15 @@ function wording(value: string): HTMLParagraphElement {
   return node;
 }
 
+function audioButton(label: string, play: () => void, signal: AbortSignal): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "delivery-button";
+  button.textContent = label;
+  button.addEventListener("click", play, { signal });
+  return button;
+}
+
 function scoreDetails(evaluation: Evaluation): HTMLElement {
   const output = document.createElement("section");
   output.className = "practice-score";
@@ -224,15 +235,32 @@ export function mountPronunciationFeedback(
   denied: (error: unknown) => void,
 ): void {
   const modal = new PracticeDialog(signal);
+  const dialog = control("practice-dialog", HTMLDialogElement);
+  const path = `/training-sessions/${attempt.trainingSessionId}/attempts/${attempt.attemptId}/pronunciation`;
   let recordingId = item ? attempt.recordingId : null;
   let current: Feedback | null = null;
   let key: string | null = null;
   let pending = false;
+  let comparisonStatus: HTMLParagraphElement | null = null;
   const audio = new FeedbackAudio(child, signal, (text, kind) => {
-    panel.media.textContent = text;
-    panel.demo.textContent = kind === "demo" ? "停止示范" : "听本题示范";
+    if (comparisonStatus) comparisonStatus.textContent = text;
+    else panel.media.textContent = text;
+    panel.demo.textContent = kind === "demo" ? "停止整题示范" : "听本题示范";
     panel.own.textContent = kind === "own" ? "停止录音试听" : "听本次录音";
   });
+  function stopComparison(): void {
+    if (!comparisonStatus) return;
+    comparisonStatus = null;
+    audio.stop();
+  }
+  dialog.addEventListener("cancel", stopComparison, { signal });
+  dialog.addEventListener(
+    "close",
+    () => {
+      if (!dialog.open) stopComparison();
+    },
+    { signal },
+  );
   panel.root.hidden = false;
   panel.demo.hidden = !item?.audioUrl;
   panel.own.hidden = !recordingId;
@@ -251,7 +279,37 @@ export function mountPronunciationFeedback(
     { signal },
   );
 
+  function compare(part: Segment, evaluationId: string): void {
+    if (pending || signal.aborted || current?.evaluation?.evaluationId !== evaluationId) return;
+    audio.stop();
+    const choices: HTMLElement[] = [];
+    if (part.syllableDemoAssetId) {
+      const source = `/api/v1${path}/${evaluationId}/syllables/${part.targetId}/${part.syllableDemoAssetId}`;
+      choices.push(audioButton("听音节标准示范", () => audio.syllable(source), signal));
+    } else {
+      choices.push(wording("这个音节暂时没有可播放的已审核示范。"));
+    }
+    const recording = recordingId;
+    if (recording)
+      choices.push(audioButton("听这段录音", () => audio.own(recording, part), signal));
+    const wholeDemo = item?.audioUrl;
+    if (wholeDemo) choices.push(audioButton("听本题示范", () => audio.demo(wholeDemo), signal));
+    comparisonStatus = wording("");
+    comparisonStatus.setAttribute("role", "status");
+    choices.push(comparisonStatus);
+    modal.show(
+      `${part.label} · 发音片段`,
+      part.suggestion ?? "可以听一听，再慢慢跟读。",
+      [{ label: "返回反馈", run: stopComparison }],
+      choices,
+    );
+  }
+
   function render(value: Feedback): void {
+    if (comparisonStatus) {
+      stopComparison();
+      modal.close();
+    }
     current = value;
     if (recordingId && value.recordingId === null) audio.stop();
     recordingId = value.recordingId;
@@ -271,54 +329,22 @@ export function mountPronunciationFeedback(
     panel.evaluate.hidden = !value.canRequestEvaluation && !canReload;
     panel.evaluate.textContent = value.canRequestEvaluation ? "重新评估" : "重新读取评估";
     panel.score.hidden = !value.evaluation;
-    if (!value.evaluation) {
+    const result = value.evaluation;
+    if (!result) {
       panel.score.replaceChildren();
       panel.parts.replaceChildren();
       return;
     }
     ui.feedbackStatus.textContent = "本次发音评估";
-    panel.score.replaceChildren(scoreDetails(value.evaluation));
+    panel.score.replaceChildren(scoreDetails(result));
     panel.parts.replaceChildren(
-      ...value.evaluation.segments.map((part) => {
+      ...result.segments.map((part) => {
         const button = document.createElement("button");
         button.className = "delivery-button";
         button.type = "button";
         button.textContent = `${part.label} · ${part.result === "needs_practice" ? "可以再练" : "查看片段"}`;
         button.setAttribute("aria-haspopup", "dialog");
-        button.addEventListener(
-          "click",
-          () => {
-            const actions = [
-              { label: "返回反馈", run: () => {} },
-              ...(recordingId
-                ? [
-                    {
-                      label: "听这段录音",
-                      run: () => {
-                        if (recordingId) audio.own(recordingId, part);
-                      },
-                    },
-                  ]
-                : []),
-              ...(item?.audioUrl
-                ? [
-                    {
-                      label: "听本题示范",
-                      run: () => {
-                        if (item.audioUrl) audio.demo(item.audioUrl);
-                      },
-                    },
-                  ]
-                : []),
-            ];
-            modal.show(
-              `${part.label} · 发音片段`,
-              part.suggestion ?? "可以听本题示范，再对照这段录音。",
-              actions,
-            );
-          },
-          { signal },
-        );
+        button.addEventListener("click", () => compare(part, result.evaluationId), { signal });
         return button;
       }),
     );
@@ -331,7 +357,6 @@ export function mountPronunciationFeedback(
     panel.status.hidden = false;
     panel.status.textContent = evaluate ? "正在核对评估结果…" : "正在读取本次评估…";
     try {
-      const path = `/training-sessions/${attempt.trainingSessionId}/attempts/${attempt.attemptId}/pronunciation`;
       const scope = await boundChild(signal, child);
       const write = evaluate
         ? { body: {}, csrf: scope.meta.csrfToken, key: (key ??= crypto.randomUUID()) }
