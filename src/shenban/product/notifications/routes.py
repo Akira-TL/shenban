@@ -16,7 +16,7 @@ from shenban.product.identity.models import Role
 from shenban.product.notifications import collaboration_inbox
 from shenban.product.notifications.dead_letters import dead_letters, operator, queue_replay
 from shenban.product.notifications.inbox import acknowledge as acknowledge_inbox
-from shenban.product.notifications.inbox import inbox_checkpoint, mark_read, page
+from shenban.product.notifications.inbox import inbox_checkpoint, mark_read, notification_target, page
 from shenban.product.notifications.models import (
     AcknowledgeNotifications,
     ClientReceipt,
@@ -27,6 +27,7 @@ from shenban.product.notifications.models import (
     InboxCheckpoint,
     MarkRead,
     MarkReadResult,
+    Notification,
     NotificationMeta,
     NotificationPage,
     ReplayDelivery,
@@ -178,6 +179,24 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
             data=InboxCheckpoint(session_id=UUID(session.session_id), checkpoint=value),
             meta=response_meta(response, access.clock),
         )
+
+    @routes.get("/notifications/{notification_id}/target")
+    def guardian_target(
+        notification_id: UUID,
+        event_id: Annotated[UUID, Query(alias="eventId")],
+        request: Request,
+        response: Response,
+    ) -> ApiReply[Notification]:
+        unique_query(request, "eventId")
+        session = access.session(request)
+        with request_transaction(access.settings) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            if Role.GUARDIAN not in identity.roles or Role.CHILD in identity.roles:
+                raise permissions.grants.denied()
+            value = notification_target(conn, access, identity, now, notification_id, event_id)
+        response.headers["Cache-Control"] = "no-store"
+        return ApiReply(data=value, meta=response_meta(response, access.clock))
 
     @routes.patch("/notifications")
     def read_notifications(body: MarkRead, request: Request, response: Response) -> ApiReply[MarkReadResult]:

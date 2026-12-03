@@ -207,3 +207,21 @@ def acknowledge(
         (identity.user_id, *(str(entry.notification_id) for entry in body.entries)),
     )
     return record_receipts(conn, authorized_rows(conn, access, identity, now, rows), body, now)
+
+
+def notification_target(
+    conn: sqlite3.Connection,
+    access: ProductAccess,
+    identity: IdentityView,
+    now: datetime,
+    notification_id: UUID,
+    event_id: UUID,
+) -> Notification:
+    rows = conn.execute(
+        inbox_query(conn) + " AND n.notification_id=? AND o.event_id=? AND o.delivered_at<=?",
+        (identity.user_id, str(notification_id), str(event_id), now.timestamp()),
+    )
+    visible = next(authorized_rows(conn, access, identity, now, rows), None)
+    if visible is None:
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "当前消息或关联内容无法访问")
+    return notification(visible)
