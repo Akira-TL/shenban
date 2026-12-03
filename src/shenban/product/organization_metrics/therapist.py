@@ -7,7 +7,7 @@ from pydantic import AwareDatetime
 
 from shenban.product.access import ProductAccess
 from shenban.product.assessments.repository import count_pending
-from shenban.product.children.staff import AuthorizedTrainingChild
+from shenban.product.children.staff import AuthorizedTrainingChild, StaffChildDirectory
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.organization_groups.store import organization_timezone
@@ -44,6 +44,21 @@ class TherapistSummary(ApiModel):
 
 def queue(values: list[int]) -> QueueCount | None:
     return QueueCount(child_count=len(values), pending_count=sum(values)) if values else None
+
+
+def therapist_children(
+    directory: StaffChildDirectory,
+    conn: sqlite3.Connection,
+    session: ActiveSession,
+    org_id: UUID,
+    child_id: UUID | None,
+) -> tuple[AuthorizedTrainingChild, ...]:
+    member, children = directory.authorized_children(conn, session, str(org_id), child_id=child_id)
+    if member.role != Role.THERAPIST:
+        raise ProductError(403, "GRANT_DENIED", "当前成员没有康复师工作台权限")
+    if child_id is not None and not children:
+        raise ProductError(404, "RESOURCE_NOT_FOUND", "当前机构没有可读取的儿童档案")
+    return children
 
 
 class TherapistWorkspace:
@@ -130,11 +145,7 @@ class TherapistWorkspace:
     def read(self, session: ActiveSession, org_id: UUID, child_id: UUID | None, days: int) -> TherapistSummary:
         with self.metrics.transaction() as conn:
             conn.row_factory = sqlite3.Row
-            member, children = self.metrics.directory.authorized_children(conn, session, str(org_id), child_id=child_id)
-            if member.role != Role.THERAPIST:
-                raise ProductError(403, "GRANT_DENIED", "当前成员没有康复师工作台权限")
-            if child_id is not None and not children:
-                raise ProductError(404, "RESOURCE_NOT_FOUND", "当前机构没有可读取的儿童档案")
+            children = therapist_children(self.metrics.directory, conn, session, org_id, child_id)
             now = self.access.clock()
             assessments, reviews = self.worklists(conn, session, org_id, children, now)
             training = self.training(conn, session, org_id, child_id, children, now, days)

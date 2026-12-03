@@ -6,6 +6,7 @@ from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
 from shenban.product.errors import ProductError
+from shenban.product.organization_metrics.capabilities import CapabilityTrends, TherapistCapabilityTrends
 from shenban.product.organization_metrics.models import OrganizationMetrics
 from shenban.product.organization_metrics.service import OrganizationMetricsService
 from shenban.product.organization_metrics.therapist import TherapistSummary, TherapistWorkspace
@@ -44,8 +45,17 @@ def mount_organization_metrics(router: APIRouter, access: ProductAccess) -> None
         return ApiReply(data=result, meta=response_meta(response, access.clock))
 
 
+def therapist_scope(request: Request, org_id: UUID, selected: UUID | None) -> None:
+    if organization_selection(request, selected) not in (None, str(org_id)):
+        raise ProductError(403, "GRANT_DENIED", "所选机构与工作台请求不一致")
+    for field in ("childId", "period"):
+        if len(request.query_params.getlist(field)) > 1:
+            raise window_error(field, "同一查询字段只能提供一次")
+
+
 def mount_therapist_workspace(router: APIRouter, access: ProductAccess, media: RecordingMediaAccess) -> None:
     workspace = TherapistWorkspace(access, media)
+    capabilities = TherapistCapabilityTrends(access)
 
     @router.get("/organizations/{org_id}/therapist-overview")
     def therapist_overview(
@@ -56,11 +66,21 @@ def mount_therapist_workspace(router: APIRouter, access: ProductAccess, media: R
         period: Literal["7d", "30d"] = "7d",
         x_organization_id: Annotated[UUID | None, Header()] = None,
     ) -> ApiReply[TherapistSummary]:
-        if organization_selection(request, x_organization_id) not in (None, str(org_id)):
-            raise ProductError(403, "GRANT_DENIED", "所选机构与工作台请求不一致")
-        for field in ("childId", "period"):
-            if len(request.query_params.getlist(field)) > 1:
-                raise window_error(field, "同一查询字段只能提供一次")
+        therapist_scope(request, org_id, x_organization_id)
         result = workspace.read(access.session(request), org_id, child_id, 7 if period == "7d" else 30)
+        response.headers["Cache-Control"] = "no-store"
+        return ApiReply(data=result, meta=response_meta(response, access.clock))
+
+    @router.get("/organizations/{org_id}/therapist-capability-trends")
+    def therapist_capability_trends(
+        org_id: UUID,
+        request: Request,
+        response: Response,
+        child_id: Annotated[UUID | None, Query(alias="childId")] = None,
+        period: Literal["30d", "90d"] = "30d",
+        x_organization_id: Annotated[UUID | None, Header()] = None,
+    ) -> ApiReply[CapabilityTrends]:
+        therapist_scope(request, org_id, x_organization_id)
+        result = capabilities.read(access.session(request), org_id, child_id, 30 if period == "30d" else 90)
         response.headers["Cache-Control"] = "no-store"
         return ApiReply(data=result, meta=response_meta(response, access.clock))
