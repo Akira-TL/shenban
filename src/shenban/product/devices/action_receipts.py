@@ -8,7 +8,7 @@ from shenban.product.devices.models import DeviceCapabilities, OperationView, Se
 def setting_allowed(capabilities: DeviceCapabilities, kind: Setting, value: int | bool) -> bool:
     if kind == "set_volume":
         limits = capabilities.volume
-        return type(value) is int and limits is not None and limits.minimum <= value <= limits.maximum
+        return type(value) is int and limits is not None and limits.contains(value)
     return type(value) is bool and (capabilities.noise if kind == "noise" else capabilities.latency)
 
 

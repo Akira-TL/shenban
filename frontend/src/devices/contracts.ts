@@ -6,7 +6,7 @@ export type Setting = "set_volume" | "noise" | "latency";
 export type PhysicalAction = "unbind" | "upgrade" | "recover";
 
 export interface Capabilities {
-  volume: { minimum: number; maximum: number } | null;
+  volume: { minimum: number; maximum: number; step?: number } | null;
   noise: boolean;
   latency: boolean;
   playback: boolean;
@@ -180,7 +180,8 @@ function capabilities(value: unknown): value is Capabilities {
       (object(volume) &&
         percent(volume.minimum) &&
         percent(volume.maximum) &&
-        volume.minimum <= volume.maximum)) &&
+        volume.minimum <= volume.maximum &&
+        (volume.step === undefined || integer(volume.step, 1, 100)))) &&
     boolean(value.noise) &&
     boolean(value.latency) &&
     boolean(value.playback) &&

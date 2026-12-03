@@ -20,12 +20,23 @@ SensitiveAction = Literal["unbind", "upgrade", "recover"]
 class VolumeRange(ApiModel):
     minimum: Percent
     maximum: Percent
+    step: Annotated[StrictInt, Field(ge=1, le=100)] = Field(default=1, exclude_if=lambda value: value == 1)
 
     @model_validator(mode="after")
     def ordered(self) -> Self:
         if self.minimum > self.maximum:
             raise ValueError("设备音量范围无效")
         return self
+
+    def contains(self, value: int) -> bool:
+        return self.minimum <= value <= self.maximum and (value - self.minimum) % self.step == 0
+
+    def intersection(self, actual: Self) -> Self | None:
+        shared = tuple(value for value in range(self.minimum, self.maximum + 1, self.step) if actual.contains(value))
+        if not shared:
+            return None
+        step = shared[1] - shared[0] if len(shared) > 1 else 1
+        return type(self)(minimum=shared[0], maximum=shared[-1], step=step)
 
 
 class DeviceCapabilities(ApiModel):

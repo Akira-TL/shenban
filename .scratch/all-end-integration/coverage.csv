@@ -162,7 +162,7 @@
 接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,实际删除原有资料流程已验证过；已接个人声线即时失效、复用关联及外部撤销，正式处置待验,docs/product/deletion-requests.md；docs/product/personal-adaptation.md；docs/product/family-observations.md；docs/product/assessment-tasks.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/personal-voice-erasure.md
 接口,API-75,,"POST /device-bindings；childId,deviceId,pairingProof,protocolVersion；201 DeviceBinding；物理配对凭据由协议确定；不接收客户端自报connected；G05",58,已接入物理确认、协议认证及真实绑定；协议资料和实际设备待验,docs/product/device-integration-checklist.md
 接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,设备权限、实际遥测和二次验证解绑任务已接入；真实设备待验,docs/product/device-integration-checklist.md
-接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,设备声明能力及有签名的参数回执已接入，超时保持未知；实机待验,docs/product/device-integration-checklist.md
+接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,指令与签名参数回执共用设备声明及批准的能力校验，音量含共同档位。超时保留未知。此次只做语法检查，实机待验。,docs/product/device-integration-checklist.md
 接口,API-78,,"POST /devices/{deviceId}/firmware-upgrades；firmwareVersionId,guardianProofRef；202 upgradeJobId；签名、电量、型号、恢复方案检查；OTA期间禁止解绑；G06",60,型号、签名、电量、固件回执与恢复互锁已接入；正式固件与恢复待实测,docs/product/device-integration-checklist.md
 接口,API-79,,"GET/POST /ops/datasets；GET q?,split?,cursor?；POST name,split,sampleIds,consentSnapshotId；DatasetVersion[]或201 draft；样本数服务计算，不能只登记数量作为真数据集；M04",51,可用样本清单、用途审核和实际数量已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
 接口,API-80,,"POST /ops/datasets/{datasetVersionId}/review 或 /freeze；expectedRevision,decision?,reason?,isolationReportId?；DatasetVersion；frozen必须approved、授权有效、分组隔离证据通过；冻结版本只读；M04",51,独立审核、跨划分隔离和不可变冻结已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
@@ -524,7 +524,7 @@
 补充状态,G05-S2,G05,确认要连接的设备；请在对应硬件上确认配对。；声伴设备；设备标识尾号：A2F8；收到物理配对确认后才显示已连接；模拟配对成功 → G06；取消配对,58,等待物理确认、超时及重新配对已接入；实际握手和真机待验,docs/product/device-integration-checklist.md
 页面,REQ-G06,G06,设备管理,59,连接详情、真实参数、解绑和固件恢复已接入；媒体通道、正式固件与真机待验,docs/product/device-integration-checklist.md
 模块,CH-G06-01,G06,G06-M01 连接电量信号；连接状态更新；显示真实设备名、电量和信号；目标 G06-S1；信号强弱按硬件值，不写死强,59,未实现或未验收,
-模块,CH-G06-02,G06,G06-M02 音量滑杆；拖动音量；跟随手势更新UI，节流同步设备；目标 G06；音量提升前保护儿童听力，范围由硬件协议定义,59,未实现或未验收,
+模块,CH-G06-02,G06,G06-M02 音量滑杆；拖动音量；跟随手势更新UI，节流同步设备；目标 G06；音量提升前保护儿童听力，范围由硬件协议定义,59,滑杆按批准的设备档位和范围提交，等待设备回执。此次只做语法检查，实际上限及出声待验。,docs/product/device-integration-checklist.md
 模块,CH-G06-03,G06,G06-M03 降噪与低延迟开关；点击开关；等待设备ACK后稳定新状态；目标 G06；失败回滚并解释，不能只改变开关颜色,59,未实现或未验收,
 模块,CH-G06-04,G06,G06-M04 固件更新与设备信息；点击入口；检查版本、电量并说明升级过程；目标 G06-S2；升级中禁止解绑/断电，失败提供恢复指导,59,未实现或未验收,
 模块,CH-G06-05,G06,G06-M05 解绑设备；点击解绑；监护人确认后断开并清除绑定；目标 G06-S3；解绑不默认删除语音档案,59,未实现或未验收,

@@ -305,6 +305,7 @@ class ManagementPage {
     if (limits) {
       volume.min = String(limits.minimum);
       volume.max = String(limits.maximum);
+      volume.step = String(limits.step ?? 1);
       if (telemetry?.volume !== null && telemetry?.volume !== undefined)
         volume.value = String(telemetry.volume);
     }

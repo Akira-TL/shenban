@@ -22,7 +22,6 @@ from shenban.product.devices.models import (
     ProtocolApproval,
     Revision,
     Telemetry,
-    VolumeRange,
 )
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.gateway import GatewayTransport
@@ -261,14 +260,11 @@ class DeviceAdapter:
     ) -> DeviceCapabilities:
         policy = self.protocol(device, now, platform).capabilities
         actual = device.capabilities
-        volume = None
-        if policy.volume is not None and actual.volume is not None:
-            low, high = (
-                max(policy.volume.minimum, actual.volume.minimum),
-                min(policy.volume.maximum, actual.volume.maximum),
-            )
-            if low <= high:
-                volume = VolumeRange(minimum=low, maximum=high)
+        volume = (
+            policy.volume.intersection(actual.volume)
+            if policy.volume is not None and actual.volume is not None
+            else None
+        )
         return DeviceCapabilities(
             volume=volume,
             noise=policy.noise and actual.noise,
