@@ -16,6 +16,7 @@ import {
   writer,
 } from "../ops-models/workspace.ts";
 import type { Context } from "../ops-models/workspace.ts";
+import { mountDeadLetters } from "./dead-letters.ts";
 import { servicePicker, services, windowFields } from "./filters.ts";
 import type { Window } from "./filters.ts";
 import { failureSummary } from "./metrics.ts";
@@ -152,6 +153,7 @@ function page(context: Context): void {
   if (context.actions.includes("ops.monitoring.read"))
     filters.append(link("查看服务指标与告警", pathFor("monitoring", context.orgId)));
   context.root.append(filters, results, exportPanel);
+  mountDeadLetters(context);
 
   async function load(append = false): Promise<void> {
     const serial = ++generation;
