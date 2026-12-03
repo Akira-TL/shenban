@@ -1,3 +1,4 @@
+import { sameId } from "../../grants/api/primitives.ts";
 import {
   isObject,
   isPositiveInteger,
@@ -34,6 +35,12 @@ interface InputSnapshot extends SampleCounts<number> {
   readonly modelRevision: string;
 }
 
+interface ReadyEvent {
+  readonly eventId: string;
+  readonly profileId: string;
+  readonly version: number;
+}
+
 export interface AdaptationJob extends BuildScope {
   readonly jobId: string;
   readonly kind: "recognition_adaptation";
@@ -46,6 +53,7 @@ export interface AdaptationJob extends BuildScope {
   readonly createdBy: string;
   readonly parentJobId: string | null;
   readonly resultRef: string | null;
+  readonly readyEvent?: ReadyEvent;
   readonly errorCode: string | null;
   readonly inputSnapshot: InputSnapshot;
 }
@@ -120,6 +128,19 @@ function isInput(value: unknown): value is InputSnapshot {
   );
 }
 
+function isReadyEvent(value: unknown, resultRef: string): value is ReadyEvent {
+  return (
+    isObject(value) &&
+    "eventId" in value &&
+    isUuid(value.eventId) &&
+    "profileId" in value &&
+    isUuid(value.profileId) &&
+    sameId(value.profileId, resultRef) &&
+    "version" in value &&
+    isPositiveInteger(value.version)
+  );
+}
+
 export function isJob(value: unknown): value is AdaptationJob {
   return (
     isObject(value) &&
@@ -148,6 +169,10 @@ export function isJob(value: unknown): value is AdaptationJob {
     nullable(value.parentJobId, isUuid) &&
     "resultRef" in value &&
     nullable(value.resultRef, isUuid) &&
+    (!("readyEvent" in value) ||
+      (value.status === "succeeded" &&
+        value.resultRef !== null &&
+        isReadyEvent(value.readyEvent, value.resultRef))) &&
     "errorCode" in value &&
     nullable(value.errorCode, text) &&
     "inputSnapshot" in value &&

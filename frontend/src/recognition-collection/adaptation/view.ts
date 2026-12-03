@@ -95,6 +95,12 @@ function showFacts(list: HTMLElement, job: AdaptationJob): void {
     ["任务标识", job.jobId],
   ];
   if (job.parentJobId) data.push(["原任务标识", job.parentJobId]);
+  if (job.readyEvent) {
+    data.push(
+      ["已验证的候选版本", `第 ${job.readyEvent.version} 版`],
+      ["验证事件编号", job.readyEvent.eventId],
+    );
+  }
   list.replaceChildren(...data.flatMap(([label, value]) => [el("dt", label), el("dd", value)]));
 }
 
@@ -197,9 +203,13 @@ export class JobView {
     this.progress.hidden = !hasProgress;
     updateText(this.progress, value === null ? "进度未定量" : `进度 ${value}%`);
     this.stages.hidden = this.details.hidden = !job;
+    const previous = this.previous;
     if (
       job &&
-      (this.previous?.revision !== job.revision || this.previous.updatedAt !== job.updatedAt)
+      (previous?.revision !== job.revision ||
+        previous.updatedAt !== job.updatedAt ||
+        previous.readyEvent?.eventId !== job.readyEvent?.eventId ||
+        previous.readyEvent?.version !== job.readyEvent?.version)
     ) {
       showStages(this.stages, job);
       showFacts(this.facts, job);

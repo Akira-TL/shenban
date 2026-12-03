@@ -118,7 +118,7 @@
 接口,API-30,,"POST /collections/{collectionId}/samples；itemId,attemptId,recordingId；202 sampleId,qualityJobId；录音归属校验；质量异步，不立即显示通过；B03 B04 G02 G03",16,识别采集实际 WAV 和任务回执已验；声线流程及正式门槛待验,docs/product/collection-samples.md
 接口,API-31,,"POST /samples/{sampleId}/confirm；expectedRevision,replacesSampleId?；Sample+confirmedCount；accepted才可确认；替换原样本与计数同事务；B04 B05 G03",17,合格确认失败保护与实际替换通过接口；B05 和声线页面待验,docs/product/collection-samples.md
 接口,API-32,,"POST /collections/{collectionId}/build；purpose,consentId,expectedRevision；202 jobId；最低有效样本规则来自已批准配置；用途再次检查；B05 B06 G03 H07",18,识别适配样本策略、确认提交与实际入队通过；声线用途和正式门槛待验,docs/product/personal-adaptation.md
-接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,识别适配实际阶段、终态和撤回限制已联动；声线及其他未接类型待验,docs/reviews/authorization-flow.md；docs/product/recording-uploads.md；docs/product/expression-recognition.md；docs/product/personal-adaptation.md
+接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,识别适配阶段、终态和撤回限制已有联动记录；成功任务查回实际候选版本及登记事件。本次语法检查，事件、声线及其他类型联动待验。,docs/reviews/authorization-flow.md；docs/product/personal-adaptation.md；docs/product/recognition-profiles.md
 接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,表达识别重试和档案取消、关联重试、失权拒绝已验；其余任务类型继续覆盖,docs/product/expression-recognition.md；docs/product/personal-adaptation.md
 接口,API-35,,"GET/PATCH /children/{childId}/recognition-profile；PATCH active,expectedRevision；RecognitionProfile；停用不删样本；授权失效不可恢复；H07 B06 K02",19,H07启停、B06查看本人及跨儿童拒绝经浏览器验证；K02页面及正式条件待验,docs/product/recognition-profiles.md
 接口,API-36,,GET /children/{childId}/voices；无；VoiceProfile[]+selectedVoiceId；仅本人个人声线与预设；未ready返回disabledReason；G04,23,已有真实可用性驱动的普通话预设；个人声线待验,docs/product/expression-playback.md
@@ -314,12 +314,12 @@
 模块,CH-B05-04,B05,B05-M04 继续采集；点击继续采集；回到下一条未完成任务；目标 B03；不足条件时提示还需采集,17,未实现或未验收,
 补充状态,B05-S1,B05,试听当前样本；妈妈 · 2.4秒（原图示例）；播放 / 暂停互斥；可重录此条或移除；移除后合格样本数减少；确认这条 → B05；重新录制,17,实际原音的播放暂停继续以及移除重算已联动,docs/product/collection-samples.md
 补充状态,B05-S2,B05,还需要更多合格样本；达到算法要求后才能启动适配。；当前：12 / 60（参考图）；最低启动条件：待算法确认；可以保存进度，稍后继续；继续采集 → B03；保存稍后,17,接口验证无策略及样本不足均不可建模；样本不足页面和正式儿童策略待验,docs/product/personal-adaptation.md
-页面,REQ-B06,B06,模型适配中,18,实际任务、启停就绪、查看本人档案和返回原任务已联动；正式儿童条件待验,docs/product/personal-adaptation.md；docs/product/recognition-profiles.md
+页面,REQ-B06,B06,模型适配中,18,实际任务、启停、本人档案和返回任务已有联动记录。详情读取实际候选版本及事件编号，本次语法检查；事件联动与正式儿童条件待验。,docs/product/personal-adaptation.md；docs/product/recognition-profiles.md
 模块,CH-B06-01,B06,B06-M01 适配进度环；任务状态轮询/推送；进度只跟随服务端真实值；目标 B06-S1；无百分比时显示不确定加载，不伪造78%,18,实际训练阶段浏览器无百分比时显示未定量,docs/product/personal-adaptation.md
 模块,CH-B06-02,B06,B06-M02 分阶段状态；阶段回执更新；分析→建模→适配→验证；目标 B06；后一步不得早于前一步完成,18,实际样本、模型准备、训练和复测回执驱动界面,docs/product/personal-adaptation.md
 模块,CH-B06-03,B06,B06-M03 后台进行提示；点击返回；可后台等待，回访恢复进度；目标 C01；离开页面不取消服务端任务,18,运行中返回同一儿童的表达页，再从样本确认恢复同一任务,docs/product/personal-adaptation.md
 模块,CH-B06-04,B06,B06-M04 失败与重试（补充）；任务失败/连接中断；说明失败原因，保留样本重试；目标 B06-S2；重试幂等，不重复建档,18,实际评分失败保留样本，重试生成关联任务并重验授权；弱网回执待验,docs/product/personal-adaptation.md
-补充状态,B06-S1,B06,专属识别档案已就绪；模型完成验证后，可以开始使用。；✓ 特征分析完成；✓ 模型适配完成；✓ 服务端验证通过后启用；体验实时表达 → C01；查看档案,18,已启用时实际显示就绪，可查看本人版本并回到原任务或同儿童表达；正式效果待验,docs/product/recognition-profiles.md
+补充状态,B06-S1,B06,专属识别档案已就绪；模型完成验证后，可以开始使用。；✓ 特征分析完成；✓ 模型适配完成；✓ 服务端验证通过后启用；体验实时表达 → C01；查看档案,18,同儿童已启用档案与体验入口已有联动记录。候选事件存在时再核对确切启用版本，本次语法检查；事件联动和正式效果待验。,docs/product/recognition-profiles.md
 补充状态,B06-S2,B06,适配暂未完成；网络或服务暂不可用，样本不会丢失。；保留已确认样本；重试使用同一任务标识；离开后可继续查看进度；重新查询 → B06；返回首页,18,真实失败说明、保留样本、取消和重试联动已验；弱网回执待验,docs/product/personal-adaptation.md
 页面,REQ-C01,C01,表达首页·待录音,07,场景和快捷短语已联动；录音、建档业务及完整底栏待验,docs/product/expression-scenes-page.md；docs/product/recording-uploads.md
 模块,CH-C01-01,C01,C01-M01 交流场景选择与管理；点击场景下拉/齿轮；选择日常/学校/家庭/购物/医院/公园/交通/就餐；支持新增场景，切换后回表达首页；目标 C01-S1；场景仅辅助识别，不强行改写原意,07,接口与隔离浏览器通过,docs/product/expression-scenes-page.md

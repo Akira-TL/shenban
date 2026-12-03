@@ -100,7 +100,8 @@ export async function readActivation(job: AdaptationJob, signal: AbortSignal): P
     return (
       profile?.status === "ready" &&
       profile.activeVersion === profile.version &&
-      sameId(profile.profileId, job.resultRef)
+      sameId(profile.profileId, job.resultRef) &&
+      (job.readyEvent === undefined || profile.version === job.readyEvent.version)
     );
   } catch {
     return false;
