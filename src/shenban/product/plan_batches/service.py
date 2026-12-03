@@ -7,7 +7,7 @@ from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.organization_groups.store import require_group
-from shenban.product.plan_batches import results, store
+from shenban.product.plan_batches import results, store, withdrawal_scope
 from shenban.product.plan_batches.authority import BatchPermissions
 from shenban.product.plan_batches.execution import Execution
 from shenban.product.plan_batches.models import (
@@ -36,6 +36,7 @@ class Batches:
         self.execution = Execution(access, self.plans)
         with self.plans.transaction(write=True) as conn:
             conn.executescript(SCHEMA)
+            withdrawal_scope.remember_queued(conn)
 
     def preview(self, session: ActiveSession, org: str, body: Selection, key: UUID) -> BatchPreview:
         with self.plans.transaction(write=True) as conn:

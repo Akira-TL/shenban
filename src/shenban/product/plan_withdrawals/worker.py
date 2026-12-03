@@ -7,6 +7,7 @@ from uuid import UUID
 from shenban.product.errors import ProductError
 from shenban.product.grants.access import ChildResource, GrantPermit
 from shenban.product.notifications.withdrawal_events import stage_withdrawal_event
+from shenban.product.plan_batches import withdrawal_scope
 from shenban.product.plan_withdrawals.store import audit, pending
 from shenban.product.plans.service import Plans
 from shenban.product.recovery.ledger import RecoveryError
@@ -30,6 +31,7 @@ def cancel_scheduled(
         raise plans.permissions.grants.denied()
     resource = ChildResource(row["child_id"], row["child_id"], permit.data_origin, True)
     plans.permissions.grants.require_task(conn, permit, resource)
+    withdrawal_scope.require_current(conn, row, permit, now)
     if (
         row["published_on"] is None
         or row["version"] < 1

@@ -27,6 +27,13 @@ WHERE status IN ('queued','succeeded');
 CREATE INDEX IF NOT EXISTS product_plan_withdrawals_version ON product_plan_withdrawals(plan_version_id,sequence);
 CREATE INDEX IF NOT EXISTS product_plan_withdrawals_due ON product_plan_withdrawals(effective_at,sequence)
 WHERE status='queued';
+CREATE TABLE IF NOT EXISTS product_plan_withdrawal_batch_scopes (
+    withdrawal_id TEXT PRIMARY KEY REFERENCES product_plan_withdrawals(withdrawal_id) ON DELETE CASCADE,
+    batch_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    org_id TEXT NOT NULL,
+    group_id TEXT
+);
 CREATE TRIGGER IF NOT EXISTS product_plan_withdrawal_erase_event
 AFTER DELETE ON product_plan_withdrawals
 BEGIN

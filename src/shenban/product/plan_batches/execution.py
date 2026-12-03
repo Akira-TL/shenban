@@ -11,7 +11,7 @@ from shenban.product.access import ProductAccess
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession, IdentityView
 from shenban.product.identity.store import IdentityStore, expired
-from shenban.product.plan_batches import store
+from shenban.product.plan_batches import store, withdrawal_scope
 from shenban.product.plan_batches.authority import BatchPermissions, WithdrawalPermissions
 from shenban.product.plan_batches.models import Accepted, FrozenTarget
 from shenban.product.plan_batches.publication import batch_draft, calculate, recheck, schedule
@@ -101,7 +101,7 @@ class WithdrawalPlans(Plans):
             ).fetchone()
             if receipt is None:
                 raise ValueError("未找到撤回申请的持久回执")
-            store.save_outcome(
+            recorded = store.save_outcome(
                 conn,
                 self.accepted.batch_id,
                 op,
@@ -109,6 +109,9 @@ class WithdrawalPlans(Plans):
                 "withdrawal_requested",
                 withdrawal_id=receipt["withdrawal_id"],
             )
+            if not recorded:
+                raise store.invalid_state("此批次撤回申请已有处理结果")
+            withdrawal_scope.remember(conn, self.accepted, self.child_id, receipt["withdrawal_id"])
 
 
 class Execution:
