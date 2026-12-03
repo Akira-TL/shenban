@@ -24,10 +24,12 @@ Positive = Annotated[StrictInt, Field(gt=0, le=2**63 - 1)]
 Reason = Annotated[str, Field(min_length=1, max_length=2000), BeforeValidator(normalized)]
 
 
-def timestamp_input(value: object) -> object:
-    if not isinstance(value, (datetime, str)) or (isinstance(value, str) and "T" not in value):
-        raise ValueError("时间须包含日期、时刻和时区")
-    return value
+def timestamp_input(value: object) -> datetime:
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str) and "T" in value:
+        return datetime.fromisoformat(value)
+    raise ValueError("时间须包含日期、时刻和时区")
 
 
 Instant = Annotated[AwareDatetime, BeforeValidator(timestamp_input), AfterValidator(lambda t: t.astimezone(UTC))]
