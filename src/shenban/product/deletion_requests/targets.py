@@ -2,6 +2,7 @@ import json
 import sqlite3
 from datetime import datetime
 
+from shenban.product.deletion_requests import family_observations
 from shenban.product.deletion_requests.inventory import TARGETS, plan_versions, target_parameters
 from shenban.product.deletion_requests.models import PreviewRequest
 from shenban.product.identity.store import secret_digest
@@ -40,9 +41,14 @@ def fingerprint(connection: sqlite3.Connection, scope: PreviewRequest) -> str:
     cursor.row_factory = None
     rows = cursor.execute(TARGETS + FROZEN_TARGETS, target_parameters(scope)).fetchall()
     if scope.whole_child:
+        child_id = str(scope.child_id)
         rows.extend(
             ("training_plan", version_id, revision, None)
-            for version_id, revision in plan_versions(connection, str(scope.child_id))
+            for version_id, revision in plan_versions(connection, child_id)
+        )
+        rows.extend(
+            ("family_observation", observation_id, revision, None)
+            for observation_id, revision in family_observations.versions(connection, child_id)
         )
     return secret_digest(json.dumps(rows))
 

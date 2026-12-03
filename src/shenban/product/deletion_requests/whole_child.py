@@ -7,6 +7,7 @@ from datetime import datetime
 from uuid import UUID
 
 from shenban.product.database import ProductSettings
+from shenban.product.deletion_requests import family_observations
 from shenban.product.deletion_requests.inventory import TARGETS, target_parameters
 from shenban.product.deletion_requests.models import ChildDisposition, PreviewRequest
 from shenban.product.errors import ProductError
@@ -214,6 +215,7 @@ def erase(connection: sqlite3.Connection, child: str, job_id: str, now: datetime
     with mutable_history(connection):
         erase_child_training(connection, child)
         erase_child_plans(connection, child)
+        family_observations.erase(connection, child)
         for table in (
             "product_child_sessions",
             "product_expression_exports",

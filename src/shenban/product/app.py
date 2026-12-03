@@ -35,6 +35,7 @@ from shenban.product.grants.routes import mount_grants
 from shenban.product.identity.models import ActiveSession, IdentityResponse, LoginRequest, LogoutRequest, SessionMeta
 from shenban.product.identity.store import csrf_token
 from shenban.product.notifications import mount_notifications
+from shenban.product.observations.routes import mount_observations
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
@@ -153,6 +154,7 @@ def mount_product(
     mount_overview(router, access)
     mount_trends(router, access)
     mount_analysis(router, access)
+    mount_observations(router, access)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)
