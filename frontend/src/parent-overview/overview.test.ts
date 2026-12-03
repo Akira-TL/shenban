@@ -118,6 +118,17 @@ test("空值和真实零分开展示，训练毫秒转换为独立用时", () =>
   assert.equal(metricText(metric(data, "pronunciationClarity")), "暂无评估");
 });
 
+test("报告状态与精确版本标识必须成对有效", () => {
+  const data = snapshot();
+  const version = id(9);
+  assert(isOverview(data));
+  assert(isOverview({ ...data, reportStatus: "available", recentReportId: version }));
+  assert(!isOverview({ ...data, recentReportId: version }));
+  assert(!isOverview({ ...data, reportStatus: "available" }));
+  assert(!isOverview({ ...data, reportStatus: "available", recentReportId: "invalid" }));
+  assert(!isOverview({ ...data, reportStatus: "signed", recentReportId: version }));
+});
+
 test("仅在无显式儿童链接时恢复同一已核对会话中的可见儿童", (t) => {
   const entries = new Map<string, string>();
   const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
@@ -197,7 +208,7 @@ test("无日期读取默认七天，显式周期使用服务端家庭日期，�
 });
 
 test("拒绝儿童或周期错配，终止后丢弃仍返回的旧儿童响应", async (t) => {
-  const data = snapshot();
+  const data = { ...snapshot(), reportStatus: "available" as const, recentReportId: id(9) };
   assert(
     !isOverview({
       ...data,
@@ -213,7 +224,7 @@ test("拒绝儿童或周期错配，终止后丢弃仍返回的旧儿童响应",
         release = () => resolve(reply(data));
       });
     }
-    return Promise.resolve(reply({ ...data, childId: otherId }));
+    return Promise.resolve(reply({ ...snapshot(), childId: otherId }));
   });
   const previous = new AbortController();
   await assert.rejects(readRange(childId, 7, undefined, previous.signal), OverviewError);
@@ -222,12 +233,13 @@ test("拒绝儿童或周期错配，终止后丢弃仍返回的旧儿童响应",
   previous.abort();
   const current = await readRange(otherId, 7, undefined, new AbortController().signal);
   assert.equal(current.childId, otherId);
+  assert.equal(current.recentReportId, null);
   release();
   await assert.rejects(stale, { name: "AbortError" });
 });
 
 test("陈旧回退要求同一儿童、周期、登录会话和有效服务同意", async (t) => {
-  const cached = snapshot();
+  const cached = { ...snapshot(), reportStatus: "available" as const, recentReportId: id(9) };
   let status = 503;
   let sessionId = defaultSession;
   let serverTime = now;
@@ -280,6 +292,9 @@ test("陈旧回退要求同一儿童、周期、登录会话和有效服务同�
   const old = await read();
   assert.equal(old.stale, true);
   assert.equal(old.data.updatedAt, cached.updatedAt);
+  assert.deepEqual(old.data.metrics, cached.metrics);
+  assert.equal(old.data.reportStatus, "unavailable");
+  assert.equal(old.data.recentReportId, null);
   await assert.rejects(read(30), { status: 503 });
   await assert.rejects(read(7, otherId), { status: 403 });
   status = 403;

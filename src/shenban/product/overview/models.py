@@ -44,6 +44,6 @@ class ChildOverview(ApiModel):
     active_plan: ActivePlan | None
     today_tasks: tuple[TaskInstance, ...]
     recent_report_id: UUID | None = None
-    report_status: Literal["unavailable"] = "unavailable"
+    report_status: Literal["available", "unavailable"] = "unavailable"
     updated_at: AwareDatetime
     stale: Literal[False] = False

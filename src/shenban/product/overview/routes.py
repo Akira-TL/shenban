@@ -8,11 +8,12 @@ from shenban.product.access import ProductAccess
 from shenban.product.organizations.access import organization_selection
 from shenban.product.overview.models import ChildOverview
 from shenban.product.overview.service import ChildOverviewService, window_error
+from shenban.product.reports.service import Reports
 from shenban.product.responses import ApiReply, response_meta
 
 
-def mount_overview(router: APIRouter, access: ProductAccess) -> None:
-    service = ChildOverviewService(access)
+def mount_overview(router: APIRouter, access: ProductAccess, reports: Reports) -> None:
+    service = ChildOverviewService(access, reports)
 
     @router.get("/children/{child_id}/overview")
     def overview(

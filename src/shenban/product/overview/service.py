@@ -10,7 +10,9 @@ from shenban.product.identity.models import ActiveSession
 from shenban.product.overview.access import OverviewAccess, OverviewScope
 from shenban.product.overview.metrics import TrainingFacts, read_training_facts
 from shenban.product.overview.models import ActivePlan, ChildOverview, Metric, MetricPeriod
+from shenban.product.overview.reports import recent_signed_version_id
 from shenban.product.plans.paging import PlanFilter, read_page
+from shenban.product.reports.service import Reports
 from shenban.product.training_tasks.store import read_day_instances
 
 
@@ -94,9 +96,10 @@ def active_plan(conn: sqlite3.Connection, child_id: UUID, scope: OverviewScope, 
 
 
 class ChildOverviewService:
-    def __init__(self, access: ProductAccess) -> None:
+    def __init__(self, access: ProductAccess, reports: Reports) -> None:
         self.access = access
         self.authorization = OverviewAccess(access)
+        self.reports = reports
 
     def read(
         self,
@@ -117,14 +120,19 @@ class ChildOverviewService:
                 today = now.astimezone(zone).date()
                 period = select_period(start, end, timezone, scope.timezone, today)
                 facts = read_training_facts(conn, str(child_id), period.start, period.end, zone, now)
-                return ChildOverview(
-                    child_id=child_id,
-                    period=period,
-                    today=today,
-                    metrics=overview_metrics(facts, period, now),
-                    active_plan=active_plan(conn, child_id, scope, today) if scope.can_read_plan else None,
-                    today_tasks=read_day_instances(conn, str(child_id), today, today) if scope.can_read_plan else (),
-                    updated_at=now,
-                )
+                plan = active_plan(conn, child_id, scope, today) if scope.can_read_plan else None
+                tasks = read_day_instances(conn, str(child_id), today, today) if scope.can_read_plan else ()
+            report_id = recent_signed_version_id(self.reports, session, child_id, scope.organization_id, period, now)
+            return ChildOverview(
+                child_id=child_id,
+                period=period,
+                today=today,
+                metrics=overview_metrics(facts, period, now),
+                active_plan=plan,
+                today_tasks=tasks,
+                recent_report_id=report_id,
+                report_status="available" if report_id is not None else "unavailable",
+                updated_at=now,
+            )
         except (sqlite3.Error, OSError, ValueError, KeyError):
             raise ProductError(503, "SERVICE_UNAVAILABLE", "训练概览暂时无法核对，请重试", retryable=True) from None

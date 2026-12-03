@@ -136,7 +136,11 @@ export async function readScopedOverview(
     const verified = await verifyStaleAccess(childId, session, signal);
     const today = dayInZone(verified.session.serverTime, verified.timezone);
     if (!samePeriod(cached.period, periodFor(range, today, verified.timezone))) throw error;
-    return { data: cached, session: verified.session, stale: true };
+    return {
+      data: { ...cached, reportStatus: "unavailable", recentReportId: null },
+      session: verified.session,
+      stale: true,
+    };
   }
 }
 

@@ -1,4 +1,5 @@
 import { guardianHomePath } from "../guardian-home/routes.ts";
+import { reportVersionPath } from "../parent-reports/navigation.ts";
 import { workspacePath } from "../plans/navigation.ts";
 import type { ChildChoice } from "../recognition-profile/access.ts";
 import { taskStatusLabels, type TaskInstance } from "../training-delivery/contracts.ts";
@@ -63,6 +64,7 @@ export class OverviewView {
   private readonly manage = control("manage", HTMLAnchorElement);
   private readonly records = control("records", HTMLAnchorElement);
   private readonly report = control("report", HTMLAnchorElement);
+  private readonly reportLabel = control("report-label", HTMLSpanElement);
   private readonly reports = control("reports", HTMLAnchorElement);
   private readonly trends = control("trends", HTMLAnchorElement);
   private readonly expressionTrends = control("expression-trends", HTMLAnchorElement);
@@ -124,7 +126,8 @@ export class OverviewView {
     this.home.href = childPath("/parent", childId);
     const training = childPath("/parent/training", childId);
     this.training.href = training;
-    this.report.href = this.reports.href = childPath("/parent/reports", childId);
+    this.reports.href = childPath("/parent/reports", childId);
+    this.showFeedbackReport();
     this.messages.href = childPath("/parent/messages", childId);
     this.me.href = guardianHomePath(childId);
     this.manage.href = childPath("/children", childId);
@@ -165,6 +168,7 @@ export class OverviewView {
     this.expressionTrends.removeAttribute("href");
     this.analysis.removeAttribute("href");
     this.planLink.textContent = this.goal.textContent = "";
+    this.showFeedbackReport();
   }
 
   showOverview(data: Overview, range: Range, stale: boolean): void {
@@ -173,6 +177,7 @@ export class OverviewView {
     const query = new URLSearchParams({ childId: data.childId, start, end });
     this.trends.href = this.expressionTrends.href = `/parent/trends?${query}`;
     this.analysis.href = `/parent/analysis?${query}`;
+    this.showFeedbackReport(data);
     this.period.textContent = `${ranges[range]} · ${dates} · ${timezone}`;
     this.old.hidden = !stale;
     this.updated.dateTime = data.updatedAt;
@@ -190,6 +195,14 @@ export class OverviewView {
       this.goal.textContent = goal;
     }
     this.summary.hidden = false;
+  }
+
+  private showFeedbackReport(data?: Overview): void {
+    const available = data?.reportStatus === "available";
+    this.report.href = available
+      ? reportVersionPath(data.childId, data.recentReportId)
+      : (this.reports.getAttribute("href") ?? "/parent/reports");
+    this.reportLabel.textContent = available ? "查看已签发报告" : "查看家庭观察";
   }
 
   private renderMetric(metric: Metric): void {

@@ -49,18 +49,19 @@ interface ActivePlan {
   readonly goal: string;
 }
 
-export interface Overview {
+export type Overview = {
   readonly childId: string;
   readonly period: Period;
   readonly today: string;
   readonly metrics: readonly Metric[];
   readonly activePlan: ActivePlan | null;
   readonly todayTasks: readonly TaskInstance[];
-  readonly recentReportId: string | null;
-  readonly reportStatus: "unavailable";
   readonly updatedAt: string;
   readonly stale: false;
-}
+} & (
+  | { readonly reportStatus: "available"; readonly recentReportId: string }
+  | { readonly reportStatus: "unavailable"; readonly recentReportId: null }
+);
 
 export function periodFor(range: Range, today: string, timezone: string): Period {
   const first = new Date(`${today}T00:00:00Z`);
@@ -169,8 +170,10 @@ export function isOverview(value: unknown): value is Overview {
     !isList(value.metrics, isMetric) ||
     !isList(value.todayTasks, isTaskInstance) ||
     !nullable(value.activePlan, isActivePlan) ||
-    !nullable(value.recentReportId, isUuid) ||
-    value.reportStatus !== "unavailable" ||
+    !(
+      (value.reportStatus === "available" && isUuid(value.recentReportId)) ||
+      (value.reportStatus === "unavailable" && value.recentReportId === null)
+    ) ||
     value.stale !== false
   ) {
     return false;
