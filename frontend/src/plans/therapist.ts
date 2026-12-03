@@ -9,6 +9,7 @@ import { archiveSource, childrenPath } from "../collaboration/children/routes.ts
 import { readContext as readCollaborationContext } from "../collaboration/tasks/api.ts";
 import { tasksPath } from "../collaboration/tasks/routes.ts";
 import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
+import { showRecognitionProfile } from "./therapist/profile.ts";
 import { clearTrainingHistory, showTrainingHistory } from "./therapist/training-history.ts";
 import { clearWorkspaceMetrics, showWorkspaceMetrics } from "./therapist/workspace-metrics.ts";
 import { PlanError, childDetail, childPage, listChildren } from "./api.ts";
@@ -49,6 +50,8 @@ const annotations = control("therapist-annotations-link", HTMLAnchorElement);
 const childSamples = control("therapist-child-samples", HTMLAnchorElement);
 const childCollaboration = control("therapist-child-collaboration", HTMLAnchorElement);
 const childTransfer = control("therapist-child-transfer", HTMLAnchorElement);
+const childProfile = control("therapist-profile", HTMLElement);
+const childProfileStatus = control("therapist-profile-status", HTMLDivElement);
 const reports = control("therapist-reports", HTMLAnchorElement);
 const overviewReports = control("therapist-overview-reports", HTMLAnchorElement);
 const overviewCollaboration = control("therapist-overview-collaboration", HTMLAnchorElement);
@@ -150,6 +153,7 @@ function clearDetails(text = "选择一名有权查看的儿童。", keepSelecti
   childRead = null;
   if (!keepSelection) selected = null;
   clearTrainingHistory();
+  childProfile.hidden = true;
   details.hidden = true;
   message.hidden = false;
   message.textContent = text;
@@ -258,6 +262,8 @@ async function select(childId: string, linked = false): Promise<void> {
     message.hidden = true;
     details.hidden = false;
     if (!archiveOnly) {
+      childProfile.hidden = false;
+      void showRecognitionProfile(childProfileStatus, org.value, child.childId, signal);
       void linkChildCollaboration(org.value, child.childId, signal);
       if (child.scopes?.includes("progress.read"))
         showTrainingHistory(org.value, child.childId, signal);

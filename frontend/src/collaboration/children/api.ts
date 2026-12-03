@@ -47,6 +47,7 @@ interface ProfileSummary {
   readonly version: number;
   readonly active: boolean;
   readonly status: "ready" | "disabled" | "revoked";
+  readonly modelVersionId: string | null;
 }
 
 export type PlanSummary = Pick<Plan, "version" | "status" | "startDate" | "endDate">;
@@ -181,8 +182,8 @@ export async function readProfile(
   ) {
     throw new PlanError("个体模型与所选儿童不一致。");
   }
-  const { active, status, version } = data;
-  return { active, status, version };
+  const { active, status, version, modelVersionId } = data;
+  return { active, status, version, modelVersionId: active ? modelVersionId : null };
 }
 
 export async function readCurrentPlan(

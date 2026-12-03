@@ -115,6 +115,14 @@
 .therapist-detail dt {
   color: var(--plan-muted);
 }
+.therapist-profile {
+  margin-block-start: 1.2rem;
+  padding-block-start: 0.8rem;
+  border-block-start: 1px solid var(--plan-line);
+}
+.therapist-profile h4 {
+  margin: 0;
+}
 .therapist-training-history {
   margin-block-start: 1.2rem;
   padding-block-start: 0.8rem;
