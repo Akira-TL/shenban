@@ -387,8 +387,8 @@
 补充状态,D03-S2,D03,先休息一下也可以；没有声音不等于发音错误。；当前题不计分；已完成的题目仍保留；重新开始 → D03；回训练中心,28,休息及续练保留当前题和已提交记录；实际中断恢复待验,docs/product/child-practice-and-growth.md
 页面,REQ-D04,D04,音节练习,28,实际音节目录切换时文字和媒体绑定同题。完整课程及实际发音验收待验,docs/product/training-practice.md
 模块,CH-D04-01,D04,D04-M01 音节字卡及试听；点击听标准发音；播放选中音节；目标 D04；ba/pa/ma与录音题绑定,28,静态追溯。音节的字卡、拼音、示范音及录音绑定标识来自选中的同一题。演示使用喝、休、帮三个音节，来源的 ba、pa、ma 组合尚缺获准图文音，实际录音归属待联测。,frontend/src/practice/view.ts:169、frontend/src/practice/exercise.ts:286、frontend/src/practice/exercise.ts:350、src/shenban/product/demo_content/lessons.py:52。提交 b7e89c4、bb93553
-模块,CH-D04-02,D04,D04-M02 音节切换；点击ba/pa/ma；选中项滑块180ms切换；目标 D04-S1；录音中禁止直接换题，先结束或取消,28,静态追溯。音节选择有选中态和确认。录音中可留在原题、明确丢弃再换题，或提交当前音节后进反馈。现为选中按钮高亮，缺 180 毫秒滑块动画，录音途中换题待真机验收。,frontend/src/practice/view.ts:201、frontend/src/practice/exercise.ts:651、frontend/src/practice/style.css:184。提交 b7e89c4
-模块,CH-D04-03,D04,D04-M03 示范伙伴；查看示范；伙伴轻反馈，不遮挡口型或字卡；目标 D04；避免用夸张动画干扰练习,28,静态追溯。D04 当前题卡有示范播放状态和失败提示。练习区尚无与示范动作联动且不遮挡题卡的伙伴轻反馈，本条仍缺实现。,frontend/pages/practice/index.html:81、frontend/src/practice/interactions/exercise-view.ts:130、frontend/src/practice/exercise.ts:286。提交 b7e89c4
+模块,CH-D04-02,D04,D04-M02 音节切换；点击ba/pa/ma；选中项滑块180ms切换；目标 D04-S1；录音中禁止直接换题，先结束或取消,28,换题实际生效后滑块移动，过渡为 180 毫秒。窄屏支持滚动，录音处置流程继续核对换题。语法检查通过，动效和录音途中换题待真机验收。,frontend/src/practice/interactions/syllable-choices.ts、frontend/src/practice/exercise.ts、frontend/src/practice/style.css。提交 c3aaf41
+模块,CH-D04-03,D04,D04-M03 示范伙伴；查看示范；伙伴轻反馈，不遮挡口型或字卡；目标 D04；避免用夸张动画干扰练习,28,实际示范播放时伙伴在独立区域轻动，减少动态模式保留文字。语法检查通过，真机播放和画面反馈待验。,frontend/pages/practice/index.html、frontend/src/practice/interactions/exercise-view.ts、frontend/src/practice/style.css。提交 44a3f8f
 模块,CH-D04-04,D04,D04-M04 录音与题目导航；录音结束；提交本音节评估；目标 D06；返回保留已完成题目,28,静态追溯。录音确认后按当前音节保存独立尝试并可凭回执进入 D06。重开原会话会读取既有尝试，换题显示该题自己的结果。获准音节评分、实机返回与续练待验。,frontend/src/practice/exercise.ts:549、frontend/src/practice/main.ts:372、src/shenban/product/training_practice/attempts.py:126。提交 e6700d0、b7e89c4
 补充状态,D04-S1,D04,切换到 pa；当前未在录音，可以切换。；ba / pa / ma 为同组示例；新音节与标准音频同步；切换后不沿用旧题评分；练习 pa（示意） → D04；取消,28,音节切换及明确确认已接入；实际不同题目和授权待验,docs/product/child-practice-and-growth.md
 补充状态,D04-S2,D04,结束录音再换题；当前正在采集 ba。；直接换题会导致音频错配；可以提交当前录音或取消；结束并评估 → D06；取消本条,28,录音途中切换要求保留、明确提交或丢弃；设备实测待验,docs/product/child-practice-and-growth.md
@@ -401,10 +401,10 @@
 补充状态,D05-S2,D05,这段录音不太清楚；请在安静一点的地方再试试。；不展示惩罚性分数；上一题结果保持不变；重新录制 → D05；跳过本题,28,真实录音失效后可重试或跳过，保留独立练习回执；实际设备待验,docs/product/child-practice-and-growth.md
 页面,REQ-D06,D06,发音反馈,29,按实际尝试显示未评分、处理失败或跳过原因，浏览器已验证原题重试。正式分数与解释留29号,docs/product/training-practice.md
 模块,CH-D06-01,D06,D06-M01 本次评分环；评分返回；从0至实际分数过渡600ms；目标 D06；86%为参考图示例，不是检测结论,29,静态追溯。可评分回执显示实际量表范围和分值，评分环按实际分数比例过渡 600 毫秒，减少动态效果设置会关闭动画。无分回执显示原因。真实儿童评分、依据及有分路径待验。,frontend/src/practice/pronunciation-feedback.ts:179、frontend/src/practice/style.css:398、src/shenban/product/pronunciation/service.py:76。提交 b7e89c4
-模块,CH-D06-02,D06,D06-M02 音节拆解结果；点问题音节；展开示范对比和具体练习建议；目标 D06-S1；示例苹果与p/ing/guo映射需专业校对,29,静态追溯。有分回执按获准目标标签展示片段，点开可听该段本人录音、整题示范并查看对应建议。缺与问题音节单独对应的示范片段，音素映射及对比效果待专业校对和真机联测。,frontend/src/practice/pronunciation-feedback.ts:279、frontend/src/practice/feedback-audio.ts、src/shenban/product/pronunciation/service.py:99。提交 b7e89c4
+模块,CH-D06-02,D06,D06-M02 音节拆解结果；点问题音节；展开示范对比和具体练习建议；目标 D06-S1；示例苹果与p/ing/guo映射需专业校对,29,按实际评估回执显示音节、建议和精确录音片段。已接入课程版本及评估规则共同绑定的独立音节示范。语法检查通过，正式素材与真机对比待验。,frontend/src/practice/pronunciation-feedback.ts、frontend/src/practice/feedback-audio.ts、src/shenban/product/pronunciation/service.py。提交 6a2e353、e56117b
 模块,CH-D06-03,D06,D06-M03 AI建议；查看建议；用正向具体句子说明改进方向；目标 D06；不显示临床诊断，不作疗效保证,29,静态追溯。具体建议取自获准评分规则中的对应发音目标，在片段详情显示。缺该目标的建议时显示通用试听提示，未评分只显示原因。专业建议内容及真实儿童适用性待 69 号验收。,frontend/src/practice/pronunciation-feedback.ts:254、frontend/src/practice/pronunciation-feedback.ts:314、src/shenban/product/pronunciation/service.py:99。提交 b7e89c4
 模块,CH-D06-04,D06,D06-M04 再试一次/下一题；点击再试或继续；重试回当前题；完成题组到总结；目标 D07；低分也允许继续，不能强迫重复,29,静态追溯。再试回原题和会话，有下一题时可继续，是否显示继续入口与分数无关。结束训练进入 D07 核对完成条件。正式低分回执到下一题及完成页的联动待验。,frontend/src/practice/main.ts:456、frontend/src/practice/main.ts:497、frontend/src/practice/completion/main.ts:159。提交 b7e89c4
-补充状态,D06-S1,D06,一起练习需要改进的部分；先听一遍，再慢慢跟读。；当前问题音节：guǒ（原图示例）；标准示范与自己的录音可对比；建议内容以专业审阅词库为准；再练一次 → D05；下一题,29,有效练习、无评分及机会提示已接入；正式评分与实机待验,docs/product/child-practice-and-growth.md
+补充状态,D06-S1,D06,一起练习需要改进的部分；先听一遍，再慢慢跟读。；当前问题音节：guǒ（原图示例）；标准示范与自己的录音可对比；建议内容以专业审阅词库为准；再练一次 → D05；下一题,29,反馈页分开显示音节示范、本人片段和整题示范，缺素材时提示当前可用性。语法检查通过，正式评分与实机待验。,docs/product/training-practice.md；提交 6a2e353、e56117b
 补充状态,D06-S2,D06,评估暂时不可用；本次练习已保留，暂不生成分数。；可重试评估；或继续练习其他题；不把网络失败显示为低分；重新评估 → D06；继续练习,29,无有效录音、未评分及跳过分别显示；真实异常与评分来源待验,docs/product/child-practice-and-growth.md
 页面,REQ-D07,D07,训练完成,30,真实完成总结展示课程、练过和可回顾题目、用时、天数及待同步与已同步状态；正式奖励待验,docs/product/training-practice.md
 模块,CH-D07-01,D07,D07-M01 表扬与伙伴；训练成功提交；彩纸及伙伴表扬仅播放一次；目标 D07；先落库后奖励，断网不伪造已入账,30,真实任务完成与断网待同步均已在浏览器验证，刷新读取原回执；正式奖励待验,docs/product/training-practice.md
@@ -445,7 +445,7 @@
 补充状态,E04-S2,E04,情景练习完成；这是第5步完成后的补充状态。；✓ 完成需求表达；✓ 学会礼貌地发起交流；可以再练一次，也可以休息；回场景列表 → E03；再练一次,33,实际完成会话提供总结、已练和已跳过题，并可回场景列表；待联测,docs/product/child-practice-and-growth.md
 页面,REQ-F01,F01,我的伙伴,34,伙伴训练与足迹曾实测；真实等级、奖励和装扮入口已接入，批准规则与联测待验,docs/product/training-practice.md；docs/product/child-practice-and-growth.md
 模块,CH-F01-01,F01,F01-M01 伙伴反馈与问候；进入伙伴页；展示与今天训练相关的鼓励；目标 F01；不制造伙伴依赖或愧疚感,34,静态追溯。伙伴页根据当前儿童家庭日内的真实训练完成计数，在「已记下练习」与「可以从今日任务开始」两种反馈中选用。真实训练前后及服务不可用状态的联动待验。,frontend/pages/companion/index.html:108、frontend/src/rewards/companion.ts:39、src/shenban/product/rewards/service.py:130。提交 f1589bf
-模块,CH-F01-02,F01,F01-M02 等级与成长值；奖励入账；进度条变化，满级后更新等级；目标 F01-S1；720/1000是示例，真实值来自账本,34,等级和阈值按真实账本成长值计算。获准升级任务可在同一结算事务下授予装扮，页面依据实际庆祝回执显示。正式规则、结算及真机待验,docs/product/child-practice-and-growth.md；提交 b964783、5739b61
+模块,CH-F01-02,F01,F01-M02 等级与成长值；奖励入账；进度条变化，满级后更新等级；目标 F01-S1；720/1000是示例，真实值来自账本,34,等级和阈值按真实账本成长值计算。成长值跨过获准门槛时在同一结算事务内授予装扮，页面依据实际庆祝回执显示。正式规则、结算及真机待验,docs/product/child-practice-and-growth.md；提交 b964783、5739b61
 模块,CH-F01-03,F01,F01-M03 装扮伙伴/勋章成就；点击入口；分别进入装扮和勋章墙；目标 F02；成长导航统一至F05,34,静态追溯。伙伴页分别直达当前儿童的 F02 装扮和 F05 勋章墙，儿童主页成长入口也指向 F05。切换儿童、权限失效及返回的联动待验。,frontend/src/rewards/companion.ts:44、frontend/src/rewards/context.ts:9、frontend/src/expression-scenes/navigation.ts:31、src/shenban/web/routes.py:108。提交 f1589bf
 模块,CH-F01-04,F01,F01-M04 任务中心/成长足迹；点击入口；查看任务及历史成长记录；目标 F01-S2；原图未提供独立详情，标注补充设计,34,真实今日任务与完成足迹可读取，足迹直达原完成回执,docs/product/training-practice.md
 模块,CH-F01-05,F01,F01-M05 语音档案独立入口；首屏卡片点击；直接进入目标页面，复用实际访问栈返回；目标 B01；不增加介绍中间页；按来源返回；触控面积至少48px,34,320像素实测入口至少48像素，从伙伴直达语音档案及返回同一孩子,docs/product/training-practice.md
