@@ -20,7 +20,7 @@
 业务流程,FL-03,,B01至B06↔H07→M03/M02；采集批次→质量检查→样本确认→适配Job→验证→候选RecognitionProfile→启用；样本不足不可提交；任务失败保留合格样本；停用模型不等于删除样本,19,儿童采集、家长长补采与质检、档案查看、实际更新、启停和推理已联动；正式儿童条件待验,docs/product/personal-adaptation.md；docs/product/recognition-profiles.md
 业务流程,FL-04,,G01→G02→G03→G04→可选G05/G06；独立合成同意→样本→VoiceJob→安全验证→ready→监护人启用→保存默认声线；未ready不可选；拒绝或撤回仍有预设声线；复用B音频再次验用途,23,未实现或未验收,
 业务流程,FL-05,,T08/H05/K03→D01至D08/E03→H01/H04/T01/K04；草稿→发布快照→排程实例→儿童接收→会话/题目结果→完成事件→统计及奖励；编辑冲突409；部分分发逐人记录；未同步不能发已到账奖励,30,已通过家长与康复师草稿、实际发布快照、按日任务和儿童签收。协同分发、实际训练、统计和奖励待验,docs/product/training-plans.md
-业务流程,FL-06,,T03→T04→T05/T06→T07→H06/K02；评估任务→逐题答案→计算结果→草稿→独立复核→签发不可变快照→通知；取消终态；不把示例五题结果折算为临床评分；家长记录另存,46,任务创建、量表、开始、续评、暂停和取消经接口与浏览器验证；逐题作答、专业计算、签发和消息待验,docs/product/assessment-tasks.md
+业务流程,FL-06,,T03→T04→T05/T06→T07→H06/K02；评估任务→逐题答案→计算结果→草稿→独立复核→签发不可变快照→通知；取消终态；不把示例五题结果折算为临床评分；家长记录另存,46,评估任务与量表、逐题作答、完整性检查及实际完成回执均已联动。正式汇总、草稿流转、签发与投递待验,docs/product/assessment-tasks.md
 业务流程,FL-07,,T05→T06→M04→M03；原始样本→标注修订→独立复核→标注库→有用途授权后选入数据集；标注通过不等于已授权训练；授权撤回触发样本与衍生物影响分析,45,未实现或未验收,
 业务流程,FL-08,,H09→K01/K02→K03/K05→T/H；监护授权→组织及成员校验→分发或事项→负责人处理→关闭结果；分配事项不授予权限；转交负责人失权时提示重新分配,50,未实现或未验收,
 业务流程,FL-09,,M04→M03→M02→M06→M05/M07；冻结数据集→训练与评测→申请及证据→独立审批→灰度观察→全量→持续监控；任一授权/质量/回滚门禁失效阻断；回滚须服务回执而非改标签,55,未实现或未验收,
@@ -102,8 +102,8 @@
 接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,已验证日周月、实际活动、等长比较和机构授权撤回；正式能力指标及T01、T07页面待验,docs/product/parent-trends-analysis.md
 接口,API-15,,"GET/POST /children/{childId}/scenes；POST name,phrases；GET无；Scene[]或201 Scene；系统八场景，自定义名不重复；1至4条短语；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
 接口,API-16,,"PATCH/DELETE /scenes/{sceneId}；PATCH name?,phrases?,expectedRevision；DELETE expectedRevision；Scene或204；只改本人自定义；系统场景只读；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
-接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,C02及H07浏览器合成输入已实测，识别适配60秒限额和授权有效；G02、T04及正式采集待验,docs/product/recording-uploads.md；docs/product/recognition-profiles.md
-接口,API-18,,POST /recordings/uploads/{uploadId}/complete；sha256；202 jobId；校验实际文件、解码、时长、病毒/格式安全；处理完成产生Recording；B04 C03 G03 H07 T04,08,接口解码、处理和拒绝及H07浏览器60秒完整登记已验；正式扫描部署待验,docs/product/recording-uploads.md；docs/product/recognition-profiles.md
+接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,C02及H07浏览器合成输入已实测，识别适配60秒限额和授权有效。T04已通过当前机构、儿童、原题绑定及60秒上传验证。G02与正式采集待验,docs/product/recording-uploads.md；docs/product/recognition-profiles.md；docs/product/assessment-tasks.md
+接口,API-18,,POST /recordings/uploads/{uploadId}/complete；sha256；202 jobId；校验实际文件、解码、时长、病毒/格式安全；处理完成产生Recording；B04 C03 G03 H07 T04,08,解码、处理、拒绝和H07浏览器登记已验。T04实际处理回执、暂停使处理中旧录音失效及获准后回听已验。生产扫描部署待验,docs/product/recording-uploads.md；docs/product/recognition-profiles.md；docs/product/assessment-tasks.md
 接口,API-19,,"GET/DELETE /recordings/{recordingId}；GET无；DELETE reason,expectedRevision；Recording元数据或202 deletionJobId；原音访问另走media；删除关联关系与用途影响检查；B05 H07 T05",08,实际元数据与普通删除通过；已发布、待发布和已受理失败的旧快照可重放并核对原回执；各引用页面及正式处置待验,docs/product/recording-uploads.md
 接口,API-20,,GET /recordings/{recordingId}/media；query purpose；Range可选；音频流；每次取流实时验权；不返回不可撤销的长期直链；B05 H08 T05 T06,08,未实现或未验收,
 接口,API-21,,"POST /children/{childId}/expression-sessions；source,sceneId,recordingId?或text?或phraseId?；201 ExpressionSession；source条件校验；audio引用只能为当前孩子且处理完成；C01 C03",09,后端三种来源通过；C01短语浏览器联动通过；识别和确认继续,docs/product/expression-sessions.md；docs/product/expression-scenes-page.md
@@ -138,10 +138,10 @@
 接口,API-50,,"POST /children/{childId}/exchanges；itemId,priceVersion,expectedBalanceRevision；201 exchangeId,balance,ownedItemId；价格服务器权威，余额锁定原子扣减；已拥有409；F03",35,未实现或未验收,
 接口,API-51,,"PUT /children/{childId}/outfit；slots:{slot:itemId},expectedRevision；outfit,revision；只能装备已拥有且适配部位的物品；取消不提交；F02 F04",34,未实现或未验收,
 接口,API-52,,"GET/POST /assessments；GET childId,status?,cursor?；POST childId,type,scaleVersionId,reason；Assessment[]或201 Assessment；仅授权康复师；类型与量表匹配；新任务空答案；T03",42,明确机构和儿童授权、已审演示量表三类型、原因、两个独立任务、分页和幂等通过；正式量表待69号,docs/product/assessment-tasks.md
-接口,API-53,,GET /assessments/{assessmentId}；无；Assessment+answers+scaleSnapshot；刷新按task恢复进度，不用全局题号；T04,42,按实际任务回读固定量表、题目位置和本任务答案；失效版本隐藏题目；有作答后的恢复待验,docs/product/assessment-tasks.md
+接口,API-53,,GET /assessments/{assessmentId}；无；Assessment+answers+scaleSnapshot；刷新按task恢复进度，不用全局题号；T04,42,按固定量表与任务标识读取题号、原观察和录音关联，刷新及暂停续评已实测。失效版本隐藏题目,docs/product/assessment-tasks.md
 接口,API-54,,"POST /assessments/{assessmentId}/transition；action=start\|pause\|resume\|cancel,reason?,expectedRevision；Assessment；cancel原因必填；终态不允许resume；T03 T04",42,真实开始、暂停、续评、取消和修订冲突已实测，取消后拒绝复开；实际完成终态待联动,docs/product/assessment-tasks.md
-接口,API-55,,"PUT /assessments/{assessmentId}/answers/{questionId}；score?,observation?,recordingId?,expectedRevision；AssessmentAnswer+cursor；无分也可保存观察；评分合法范围由scale版本决定；T04",43,未实现或未验收,
-接口,API-56,,"POST /assessments/{assessmentId}/complete；expectedRevision；assessmentStatus,reportDraftId；必答完整性校验；汇总规则未批准时拒绝正式报告；T04 T07",43,未实现或未验收,
+接口,API-55,,"PUT /assessments/{assessmentId}/answers/{questionId}；score?,observation?,recordingId?,expectedRevision；AssessmentAnswer+cursor；无分也可保存观察；评分合法范围由scale版本决定；T04",43,已验证未评分观察独立保存、题目推进、作答隔离、跨任务录音拒绝、修订冲突和取消终态。正式评分待69号实测,docs/product/assessment-tasks.md
+接口,API-56,,"POST /assessments/{assessmentId}/complete；expectedRevision；assessmentStatus,reportDraftId；必答完整性校验；汇总规则未批准时拒绝正式报告；T04 T07",43,已验证必答校验、工程任务实际结案、同一操作回执和终态拒绝。合成任务无报告草稿，正式汇总和草稿待真实条件验收,docs/product/assessment-tasks.md
 接口,API-57,,GET /samples/{sampleId}；无；Sample+Inference[]+annotations+mediaAccess；原文只读；片段时间不超音频；T05 T06,44,未实现或未验收,
 接口,API-58,,"POST /samples/{sampleId}/annotations；confirmedText,types,note?,action=save\|submit,expectedRevision?；201 AnnotationRevision；最多100字；other说明必填；submit生成不可变待复核修订；T06",45,未实现或未验收,
 接口,API-59,,"POST /annotations/{annotationId}/review；revision,decision=approve\|return,reason?；AnnotationRevision；reviewerId!=authorId；退回必填；不自动进入训练集；T06 M04",45,未实现或未验收,
@@ -159,7 +159,7 @@
 接口,API-71,,"GET/PATCH /notifications；GET cursor?,unreadOnly?；PATCH ids或allBefore,read=true；Notification[]或updatedCount；仅当前收件人；全已读限定查询快照时刻；HMSG T01",40,已实测收件人隔离、分页、快照已读及撤权后隐藏计划消息；专业收件人和报告事件仍待联动,docs/product/training-plans.md#从历史消息打开计划
 接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 实际浏览器已验收全部类别和同键重试；签发报告、趋势和日志待验,docs/product/expression-exports.md
 接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 实际下载和撤权拒绝已联动验证；签发报告、趋势和日志待验,docs/product/expression-exports.md
-接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,本机整档及表达、原音、个人识别档案已验证实际受理、清理及回执，并重放了含真实适配权重的旧备份。声线及正式条件待验；整档观察和提交回执的处置及恢复已验证；评估任务和回执已通过整档与旧副本处置,docs/product/deletion-requests.md；docs/product/personal-adaptation.md；docs/product/family-observations.md；docs/product/assessment-tasks.md
+接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,本机整档及表达、原音、个人识别档案已验证实际受理、清理及回执，并重放了含真实适配权重的旧备份。声线及正式条件待验；整档观察和提交回执的处置及恢复已验证；评估任务和回执已通过整档与旧副本处置。评估逐题答案和完成证据经现行库及旧备份实际清除。,docs/product/deletion-requests.md；docs/product/personal-adaptation.md；docs/product/family-observations.md；docs/product/assessment-tasks.md
 接口,API-75,,"POST /device-bindings；childId,deviceId,pairingProof,protocolVersion；201 DeviceBinding；物理配对凭据由协议确定；不接收客户端自报connected；G05",58,未实现或未验收,
 接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,未实现或未验收,
 接口,API-77,,"POST /devices/{deviceId}/commands；commandId,type=set_volume\|noise\|latency,desiredValue,expectedDeviceRevision；202 commandStatus；能力校验，ACK后生效；超时未知并回读，不假成功；G06",59,未实现或未验收,
@@ -230,7 +230,7 @@
 跨端验收,AT-33,,P1；F05 F06；不同badgeId、重复进入解锁页；条件和获得时间对应勋章，奖励与庆祝不重复入账,77,未实现或未验收,
 跨端验收,AT-34,,P0；全端API；401/403/409/422/429/5xx、断网与超时重试；保留适当输入，不泄露数据；错误码与中文提示准确，幂等不重复产生资源,77,未实现或未验收,
 跨端验收,AT-35,,P1；全端UI；移动320/390/430/698与桌面1280/1440/1920；键盘及减少动态；无页面级横溢；触控/焦点/软键盘合格；动画不阻断操作,77,未实现或未验收,
-跨端验收,AT-36,,P0；隐私生命周期；删除申请、导出缓存、备份恢复、相关模型处置；有影响清单、真实处置回执和例外说明；恢复不复活已删除数据,77,本机已从真实旧备份重放整档、表达、导出、头像、录音、样本和实际个人识别权重的处置。外部副本、声线、共享模型处置和正式政策待验；观察和提交回执已通过旧备份重放验证；评估任务及回执经旧备份实际清除,docs/product/expression-records.md；docs/product/deletion-requests.md；docs/product/recording-uploads.md；docs/product/personal-adaptation.md；docs/product/family-observations.md；docs/product/assessment-tasks.md
+跨端验收,AT-36,,P0；隐私生命周期；删除申请、导出缓存、备份恢复、相关模型处置；有影响清单、真实处置回执和例外说明；恢复不复活已删除数据,77,本机已从真实旧备份重放整档、表达、导出、头像、录音、样本和实际个人识别权重的处置。外部副本、声线、共享模型处置和正式政策待验；观察和提交回执已通过旧备份重放验证；评估任务及回执经旧备份实际清除。评估逐题答案与完成证据经旧备份实际清除。,docs/product/expression-records.md；docs/product/deletion-requests.md；docs/product/recording-uploads.md；docs/product/personal-adaptation.md；docs/product/family-observations.md；docs/product/assessment-tasks.md
 跨端验收,AT-37,,P0；生产构建；无真实服务数据时打开全部73页；显示空态或不可用，不出现示例分、假成功、模拟配对或调试身份切换,77,未实现或未验收,
 跨端验收,AT-38,,P1；C01 F01；390×844首屏点击两入口分别返回；B01/G01直达，真实来源返回，卡高/触控范围满足规范且主控不遮挡,77,C01 的 B01 已联动真实计划和同儿童返回；F01 入口与 G01 建档业务待验,docs/product/expression-scenes-page.md；docs/product/recognition-collections.md
 跨端验收,AT-39,,P0；统计与调度；事件重复、乱序、消费者重启、Outbox失败重发；完成、通知、账本不重复；失序以资源版本判断，死信可人工重放,77,未实现或未验收,
@@ -239,7 +239,7 @@
 真实条件,Q02,,数据期限与处理地区；隐私/法务/运维；原音/照片/转写/报告/日志/导出/备份保留期，删除SLA，处理服务商与跨境范围；全部配置化；不得写假天数或默认永久存储；R0生产采集阻断,66,未实现或未验收,
 真实条件,Q03,,适用年龄与档案统一；产品/专业；确认1至17岁、昵称12码点、5MiB转800KiB及归档最后儿童规则；按INT-01至03/14开发可配置校验；旧数据不截断；招募及档案验收前,67,未实现或未验收,
 真实条件,Q04,,采集质量与样本门槛；算法/专业；两类建档最小样本、音量/噪声/时长阈值及录音采样率；配置缺失不允许build，不以示例60/10条代表合格；B/G能力开放阻断,68,未实现或未验收,
-真实条件,Q05,,量表与发音评分；专业/算法/产品；正式量表授权、分值范围、计算、缺题策略、最小样本及解释文案；演示题隔离；评分缺依据返回unscored；专业评估上线阻断,69,量表目录已验证版本、类型、年龄、许可文书、独立审核及期限；正式获准量表、儿童有效性、实际计分和解释待验,docs/product/assessment-tasks.md
+真实条件,Q05,,量表与发音评分；专业/算法/产品；正式量表授权、分值范围、计算、缺题策略、最小样本及解释文案；演示题隔离；评分缺依据返回unscored；专业评估上线阻断,69,版本、年龄、许可、独立审核、到期、未评分和空草稿已验证。程序已用固定输入核对算术汇总及缺项条件。正式获准量表、儿童有效性和真实计分解释待验,docs/product/assessment-tasks.md
 真实条件,Q06,,个人声线服务与安全；算法/隐私/安全；服务商、本人验证、合成范围、水印/溯源、安全评测、撤回衍生模型策略；预设TTS先用；个人声线关闭；个人声线开放阻断,70,未实现或未验收,
 真实条件,Q07,,计划最终决策权与负担；产品/专业；家长改专业计划的审核边界、今日生效规则、每日建议负担、休息策略；采用草稿和版本来源可追溯，超量提示不宣称医学安全剂量；计划发布评审前,71,未实现或未验收,
 真实条件,Q08,,硬件协议与平台矩阵；硬件/客户端；蓝牙或网络协议、身份认证、停录ACK、音量范围、电量门槛、OTA恢复和目标OS版本；所有设备状态能力化；不假设现有旧固件兼容；硬件功能开放阻断,72,未实现或未验收,
