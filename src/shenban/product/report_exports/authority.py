@@ -10,7 +10,12 @@ from shenban.product.grants.access import GrantAccess
 from shenban.product.grants.models import GrantRecord
 from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.report_exports import pdf
-from shenban.product.report_exports.models import ReportExportBinding, ReportExportOptions, ReportFormat
+from shenban.product.report_exports.models import (
+    ReportExportBinding,
+    ReportExportLayout,
+    ReportExportOptions,
+    ReportFormat,
+)
 from shenban.product.report_exports.policy import OrganizationExportApproval, ReportExportPolicy
 from shenban.product.report_exports.repository import ReportExportJob
 from shenban.product.reports import repository
@@ -138,18 +143,23 @@ class ReportExportAccess:
     def binding(
         target: ReportExportTarget, policy: OrganizationExportApproval, format: ReportFormat
     ) -> ReportExportBinding:
+        layout = policy.pdf if format == "pdf" else None
         return ReportExportBinding(
             reader=target.scope.permit,
             signed_hash=target.signed_hash,
             policy_ref=policy.policy_ref,
             policy_revision=policy.policy_revision,
-            layout_approval_ref=policy.pdf.layout_approval_ref if format == "pdf" and policy.pdf is not None else None,
+            layout_approval_ref=layout.layout_approval_ref if layout is not None else None,
+            pdf_layout=ReportExportLayout(layout_id=layout.layout_id, font_path=layout.font_path) if layout else None,
         )
 
     def check_binding(
         self, job: ReportExportJob, target: ReportExportTarget, policy: OrganizationExportApproval
     ) -> None:
-        if self.binding(target, policy, job.view.format) != job.binding:
+        current = self.binding(target, policy, job.view.format)
+        if job.binding.pdf_layout is None:
+            current = current.model_copy(update={"pdf_layout": None})
+        if current != job.binding:
             raise ProductError(403, "GRANT_DENIED", "该报告导出原有的授权或批准范围已经变更，请重新申请。")
 
     def for_worker(

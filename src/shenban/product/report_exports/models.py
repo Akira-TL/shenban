@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
@@ -46,12 +47,18 @@ class ReportExportRequest(FrozenModel):
     revision: Revision
 
 
+class ReportExportLayout(FrozenModel):
+    layout_id: str
+    font_path: Path
+
+
 class ReportExportBinding(FrozenModel):
     reader: GrantPermit
     signed_hash: Digest
     policy_ref: UUID
     policy_revision: Revision
     layout_approval_ref: UUID | None = None
+    pdf_layout: ReportExportLayout | None = None
 
 
 class ExportedReport(ReportContent):
