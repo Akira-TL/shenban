@@ -8694,6 +8694,23 @@
               "format": "uuid",
               "title": "Idempotency-Key"
             }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
           }
         ],
         "requestBody": {
@@ -8701,7 +8718,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateExport"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CreateExport"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CreateReportExport"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "resourceType",
+                  "mapping": {
+                    "expression_records": "#/components/schemas/CreateExport",
+                    "report_versions": "#/components/schemas/CreateReportExport"
+                  }
+                },
+                "title": "Body"
               }
             }
           }
@@ -8712,7 +8744,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiReply_ExportRequest_"
+                  "$ref": "#/components/schemas/ApiReply_Union_ExportRequest__ReportExportRequest__"
                 }
               }
             }
@@ -8784,6 +8816,23 @@
               "format": "uuid",
               "title": "Export Id"
             }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
           }
         ],
         "responses": {
@@ -8792,7 +8841,104 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiReply_ExportRequest_"
+                  "$ref": "#/components/schemas/ApiReply_Union_ExportRequest__ReportExportRequest__"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/report-versions/{report_version_id}/export-options": {
+      "get": {
+        "summary": "Report Export Options",
+        "operationId": "report_export_options_api_v1_report_versions__report_version_id__export_options_get",
+        "parameters": [
+          {
+            "name": "report_version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Version Id"
+            }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_ReportExportOptions_"
                 }
               }
             }
@@ -8864,11 +9010,28 @@
               "format": "uuid",
               "title": "Export Id"
             }
+          },
+          {
+            "name": "X-Organization-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Organization-Id"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "经过当前授权核验的 JSON 附件",
+            "description": "经过当前授权核验的 JSON 或 PDF 附件",
             "headers": {
               "Content-Disposition": {
                 "schema": {
@@ -8877,9 +9040,23 @@
               }
             },
             "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExportFile"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ExportFile"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReportExportFile"
+                    }
+                  ],
+                  "title": "Response 200 Download Api V1 Exports  Export Id  Download Get"
                 }
               }
             }
@@ -16872,23 +17049,6 @@
         ],
         "title": "ApiReply[DeletionAccepted]"
       },
-      "ApiReply_ExportRequest_": {
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/ExportRequest"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ApiMeta"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "data",
-          "meta"
-        ],
-        "title": "ApiReply[ExportRequest]"
-      },
       "ApiReply_ExpressionOperation_": {
         "properties": {
           "data": {
@@ -17415,6 +17575,23 @@
           "meta"
         ],
         "title": "ApiReply[RecordingView]"
+      },
+      "ApiReply_ReportExportOptions_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReportExportOptions"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[ReportExportOptions]"
       },
       "ApiReply_ReportVersion_": {
         "properties": {
@@ -21127,6 +21304,47 @@
         ],
         "title": "CreateMemberInvitation"
       },
+      "CreateReportExport": {
+        "properties": {
+          "resourceType": {
+            "type": "string",
+            "const": "report_versions",
+            "title": "Resourcetype"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/ReportSelection"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "json",
+              "pdf"
+            ],
+            "title": "Format"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Purpose"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resourceType",
+          "childId",
+          "filters",
+          "format",
+          "purpose"
+        ],
+        "title": "CreateReportExport"
+      },
       "CreateScene": {
         "properties": {
           "name": {
@@ -21926,6 +22144,140 @@
           "revision"
         ],
         "title": "ExportedRecord"
+      },
+      "ExportedReport": {
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reportid"
+          },
+          "reportVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reportversionid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "orgId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Orgid"
+          },
+          "assessmentId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Assessmentid"
+          },
+          "period": {
+            "$ref": "#/components/schemas/ReportPeriod"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/ReportMetric"
+            },
+            "type": "array",
+            "title": "Scores"
+          },
+          "scoreSource": {
+            "$ref": "#/components/schemas/ReportScoreSource"
+          },
+          "conclusion": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion"
+          },
+          "authorId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorid"
+          },
+          "status": {
+            "type": "string",
+            "const": "signed",
+            "title": "Status",
+            "default": "signed"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          },
+          "submittedBy": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Submittedby"
+          },
+          "reviewedBy": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reviewedby"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reviewedat"
+          },
+          "signedBy": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Signedby"
+          },
+          "signedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Signedat"
+          },
+          "snapshotHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Snapshothash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reportId",
+          "reportVersionId",
+          "childId",
+          "orgId",
+          "assessmentId",
+          "period",
+          "version",
+          "scores",
+          "scoreSource",
+          "revision",
+          "submittedBy",
+          "reviewedBy",
+          "reviewedAt",
+          "signedBy",
+          "signedAt",
+          "snapshotHash"
+        ],
+        "title": "ExportedReport"
       },
       "ExpressionOperation": {
         "properties": {
@@ -28706,6 +29058,7 @@
               "family_observations",
               "assessment_tasks",
               "assessment_report_versions",
+              "report_exports",
               "training_plan_versions",
               "recording_entries",
               "recording_uploads",
@@ -28857,6 +29210,31 @@
           "meta"
         ],
         "title": "ApiReply[Union[DeletionReceipt, NoneType]]"
+      },
+      "ApiReply_Union_ExportRequest__ReportExportRequest__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportRequest"
+              },
+              {
+                "$ref": "#/components/schemas/ReportExportRequest"
+              }
+            ],
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[Union[ExportRequest, ReportExportRequest]]"
       },
       "ApiReply_VerifiedDeletion_": {
         "properties": {
@@ -29862,6 +30240,176 @@
         ],
         "title": "ReplaceDraft"
       },
+      "ReportExportFile": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version",
+            "default": 1
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generatedat"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ExportedReport"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "generatedAt",
+          "report"
+        ],
+        "title": "ReportExportFile"
+      },
+      "ReportExportOptions": {
+        "properties": {
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "reportVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reportversionid"
+          },
+          "formats": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "json",
+                "pdf"
+              ]
+            },
+            "type": "array",
+            "title": "Formats"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "EXPORT_POLICY_UNAVAILABLE"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childId",
+          "reportVersionId",
+          "formats"
+        ],
+        "title": "ReportExportOptions"
+      },
+      "ReportExportRequest": {
+        "properties": {
+          "exportId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Exportid"
+          },
+          "requesterId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Requesterid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "resourceType": {
+            "type": "string",
+            "const": "report_versions",
+            "title": "Resourcetype",
+            "default": "report_versions"
+          },
+          "filterSnapshot": {
+            "$ref": "#/components/schemas/ReportSelection"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "json",
+              "pdf"
+            ],
+            "title": "Format"
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Purpose"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "expired"
+            ],
+            "title": "Status"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expiresat"
+          },
+          "fileRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fileref"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "exportId",
+          "requesterId",
+          "childId",
+          "filterSnapshot",
+          "format",
+          "purpose",
+          "status",
+          "expiresAt",
+          "revision"
+        ],
+        "title": "ReportExportRequest"
+      },
       "ReportMetric": {
         "properties": {
           "key": {
@@ -30022,6 +30570,21 @@
           "sampleCount"
         ],
         "title": "ReportScoreSource"
+      },
+      "ReportSelection": {
+        "properties": {
+          "reportVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reportversionid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reportVersionId"
+        ],
+        "title": "ReportSelection"
       },
       "ReportVersion": {
         "properties": {
