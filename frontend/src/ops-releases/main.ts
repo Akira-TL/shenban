@@ -1,0 +1,443 @@
+import { isObject, isUuid } from "../grants/api/primitives.ts";
+import {
+  button,
+  card,
+  date,
+  element,
+  labelled,
+  live,
+  message,
+  mount,
+  OpsError,
+  request,
+  row,
+  writer,
+} from "../ops-models/workspace.ts";
+import type { Context } from "../ops-models/workspace.ts";
+
+const states = {
+  pending_review: "待独立审核",
+  approved: "已批准",
+  rejected: "已驳回",
+  deploying: "灰度操作处理中",
+  promoting: "放量操作处理中",
+  canary: "灰度中",
+  full: "全量",
+  rolling_back: "回滚处理中",
+  rolled_back: "基线已恢复",
+  rollback_failed: "回滚失败",
+  deployment_failed: "放量失败",
+} as const;
+const operations = {
+  pending_dispatch: "执行请求已登记，等待执行方确认",
+  accepted: "执行方已接收，等待实际流量回执",
+  applied: "已收到实际流量回执",
+  failed: "执行方报告操作失败",
+  unknown: "执行结果未知，请查询执行方回执",
+} as const;
+const gates = {
+  quality: "质量",
+  safety: "安全",
+  consent: "用途授权",
+  rollback: "回滚基线",
+} as const;
+
+interface Gate {
+  readonly evidenceId: string;
+  readonly kind: keyof typeof gates;
+  readonly result: "passed" | "failed" | "unknown";
+  readonly expiresAt: string;
+}
+
+interface Release {
+  readonly releaseId: string;
+  readonly submitterId: string;
+  readonly reviewerId: string | null;
+  readonly reviewedAt: string | null;
+  readonly reviewReason: string | null;
+  readonly revision: number;
+  readonly state: keyof typeof states;
+  readonly ratio: number;
+  readonly trafficKnown: boolean;
+  readonly deploymentOperationId: string | null;
+  readonly evidence: {
+    readonly modelVersionId: string;
+    readonly artifactHash: string;
+    readonly datasetVersionIds: readonly string[];
+    readonly evaluationReportId: string;
+    readonly consentSnapshotId: string;
+    readonly evidenceSnapshotId: string;
+    readonly baselineDeploymentId: string;
+    readonly environment: string;
+    readonly gates: readonly Gate[];
+    readonly policy: {
+      readonly ratioSteps: readonly number[];
+      readonly minObservationSeconds: number;
+      readonly validUntil: string;
+    };
+  };
+}
+
+function isGate(value: unknown): value is Gate {
+  return (
+    isObject(value) &&
+    isUuid(value.evidenceId) &&
+    typeof value.kind === "string" &&
+    Object.hasOwn(gates, value.kind) &&
+    ["passed", "failed", "unknown"].includes(String(value.result)) &&
+    typeof value.expiresAt === "string"
+  );
+}
+
+function release(value: unknown): value is Release {
+  if (!isObject(value) || !isObject(value.evidence) || !isObject(value.evidence.policy))
+    return false;
+  const evidence = value.evidence;
+  const policy = value.evidence.policy;
+  return (
+    isUuid(value.releaseId) &&
+    isUuid(value.submitterId) &&
+    (value.reviewerId === null || isUuid(value.reviewerId)) &&
+    (value.reviewedAt === null || typeof value.reviewedAt === "string") &&
+    (value.reviewReason === null || typeof value.reviewReason === "string") &&
+    typeof value.state === "string" &&
+    Object.hasOwn(states, value.state) &&
+    typeof value.ratio === "number" &&
+    typeof value.revision === "number" &&
+    typeof value.trafficKnown === "boolean" &&
+    (value.deploymentOperationId === null || isUuid(value.deploymentOperationId)) &&
+    isUuid(evidence.modelVersionId) &&
+    isUuid(evidence.evidenceSnapshotId) &&
+    isUuid(evidence.evaluationReportId) &&
+    isUuid(evidence.consentSnapshotId) &&
+    isUuid(evidence.baselineDeploymentId) &&
+    typeof evidence.artifactHash === "string" &&
+    typeof evidence.environment === "string" &&
+    Array.isArray(evidence.datasetVersionIds) &&
+    evidence.datasetVersionIds.every(isUuid) &&
+    Array.isArray(evidence.gates) &&
+    evidence.gates.every(isGate) &&
+    Array.isArray(policy.ratioSteps) &&
+    policy.ratioSteps.every((step: unknown) => typeof step === "number") &&
+    typeof policy.minObservationSeconds === "number" &&
+    typeof policy.validUntil === "string"
+  );
+}
+
+function resultStatus(value: unknown): string {
+  if (
+    isObject(value) &&
+    typeof value.status === "string" &&
+    Object.hasOwn(operations, value.status)
+  )
+    return operations[value.status as keyof typeof operations];
+  throw new OpsError("执行回执暂时无法核对。");
+}
+
+function input(placeholder = ""): HTMLInputElement {
+  const field = element("input");
+  field.placeholder = placeholder;
+  field.required = true;
+  return field;
+}
+
+function page(context: Context): void {
+  const write = writer(context);
+  const notice = live();
+  const list = element("div", "", "ops-stack");
+  const detail = element("div", "", "ops-stack");
+  const controls = card("发布申请");
+  const state = element("select");
+  state.append(
+    new Option("全部状态", ""),
+    ...Object.entries(states).map(([id, name]) => new Option(name, id)),
+  );
+  let current: string | null = null;
+  let cursor: string | null = null;
+  let generation = 0;
+  let detailGeneration = 0;
+  let busy = false;
+  const more = button("加载更多", () => void loadList(true));
+  more.hidden = true;
+  controls.append(
+    row(
+      labelled("状态", state),
+      button("刷新清单", () => void loadList()),
+    ),
+    notice,
+  );
+  context.root.append(controls, detail, list, more);
+
+  function formAction(label: string, fn: () => Promise<void>): HTMLButtonElement {
+    return button(
+      label,
+      () => {
+        if (busy) return;
+        busy = true;
+        notice.textContent = "正在提交操作…";
+        void fn()
+          .catch((error: unknown) => {
+            if (!context.recover(error)) notice.textContent = message(error);
+          })
+          .finally(() => {
+            busy = false;
+          });
+      },
+      true,
+    );
+  }
+
+  function createForm(): HTMLElement {
+    const panel = card("新建发布申请");
+    const model = input("模型版本标识");
+    const chosen = new URLSearchParams(location.search).get("modelVersionId");
+    if (isUuid(chosen)) model.value = chosen;
+    const baseline = input("有效基线部署标识");
+    const evidence = input("已核对证据快照标识");
+    const environment = input("已授权环境");
+    const submit = formAction("提交独立审核", async () => {
+      if (
+        ![model.value, baseline.value, evidence.value].every((id) => isUuid(id.trim())) ||
+        !/^[a-z][a-z0-9_-]{0,39}$/.test(environment.value.trim())
+      ) {
+        throw new OpsError("请填写有效的版本、基线、证据标识及环境。");
+      }
+      const value = await write("/ops/releases", {
+        modelVersionId: model.value.trim(),
+        baselineDeploymentId: baseline.value.trim(),
+        evidenceSnapshotId: evidence.value.trim(),
+        environment: environment.value.trim(),
+      });
+      if (!release(value)) throw new OpsError("提交回执暂时无法核对。");
+      current = value.releaseId;
+      drawDetail(value);
+      void loadList();
+      notice.textContent = "申请已登记，等待独立审核。";
+    });
+    const grid = element("div", "", "ops-grid");
+    grid.append(
+      labelled("模型版本", model),
+      labelled("回滚基线", baseline),
+      labelled("证据快照", evidence),
+      labelled("目标环境", environment),
+    );
+    panel.append(grid, row(submit));
+    return panel;
+  }
+
+  function drawDetail(value: Release): void {
+    if (context.signal.aborted || current !== value.releaseId) return;
+    const record = card(states[value.state]);
+    const source = value.evidence;
+    const base = `/ops/releases/${value.releaseId}`;
+    const actor = context.identity.data.userId;
+    record.append(
+      element(
+        "p",
+        value.trafficKnown
+          ? `已确认流量 ${value.ratio}%`
+          : `流量未知 · 最近一次确认 ${value.ratio}%`,
+        "ops-metric",
+      ),
+      element(
+        "p",
+        `环境 ${source.environment} · 修订 ${value.revision} · 申请 ${value.releaseId}`,
+        "ops-note",
+      ),
+      element(
+        "p",
+        value.reviewerId
+          ? `审核人 ${value.reviewerId}${value.reviewedAt ? ` · ${date(value.reviewedAt)}` : ""}`
+          : `提交人 ${value.submitterId}`,
+        "ops-note",
+      ),
+    );
+    if (value.reviewReason) record.append(element("p", value.reviewReason));
+    const facts = element("details");
+    facts.append(
+      element("summary", "查看绑定证据"),
+      element("p", `产物 SHA-256 ${source.artifactHash}`),
+      element("p", `数据集 ${source.datasetVersionIds.join("、")}`),
+      element("p", `评测报告 ${source.evaluationReportId}`),
+      element("p", `用途快照 ${source.consentSnapshotId}`),
+      element("p", `证据快照 ${source.evidenceSnapshotId}`),
+      element("p", `回滚基线 ${source.baselineDeploymentId}`),
+      element(
+        "p",
+        `允许流量步骤 ${source.policy.ratioSteps.join("%、")}% · 最少观察 ${source.policy.minObservationSeconds} 秒`,
+      ),
+      element("p", `政策有效至 ${date(source.policy.validUntil)}`),
+    );
+    for (const gate of source.gates) {
+      const outcome =
+        gate.result === "passed" ? "已通过" : gate.result === "failed" ? "未通过" : "未核验";
+      facts.append(
+        element(
+          "p",
+          `${gates[gate.kind]} · ${outcome} · ${gate.evidenceId} · ${date(gate.expiresAt)}`,
+        ),
+      );
+    }
+    record.append(facts);
+    const approvedActor = actor !== value.submitterId && actor !== value.reviewerId;
+    if (
+      value.state === "pending_review" &&
+      approvedActor &&
+      context.actions.includes("ops.releases.review")
+    ) {
+      const reason = element("textarea");
+      reason.rows = 3;
+      reason.maxLength = 1000;
+      const review = (decision: "approve" | "reject") => async () => {
+        const comment = reason.value.trim();
+        if (decision === "reject" && !comment) throw new OpsError("驳回须填写理由。");
+        const result = await write(`${base}/review`, {
+          decision,
+          reason: comment || null,
+          gateEvidenceIds:
+            decision === "approve" ? source.gates.map((item) => item.evidenceId) : [],
+          expectedRevision: value.revision,
+        });
+        if (!release(result)) throw new OpsError("审核回执暂时无法核对。");
+        drawDetail(result);
+        void loadList();
+        notice.textContent = states[result.state];
+      };
+      record.append(
+        labelled("审核意见（驳回时必填）", reason),
+        row(
+          formAction("批准发布申请", review("approve")),
+          formAction("驳回发布申请", review("reject")),
+        ),
+      );
+    }
+    if (approvedActor && context.actions.includes("ops.releases.execute")) {
+      if (value.trafficKnown && ["approved", "canary", "deployment_failed"].includes(value.state)) {
+        const step = source.policy.ratioSteps.find((target) => target > value.ratio);
+        if (step !== undefined) {
+          const health = input("当前流量的健康证据标识");
+          record.append(
+            row(
+              labelled("健康证据", health),
+              formAction(`申请放量至 ${step}%`, async () => {
+                if (!isUuid(health.value.trim()))
+                  throw new OpsError("请提供当前流量的有效健康证据标识。");
+                const result = await write(`${base}/promote`, {
+                  targetRatio: step,
+                  healthEvidenceId: health.value.trim(),
+                  expectedRevision: value.revision,
+                });
+                notice.textContent = resultStatus(result);
+                await loadDetail(value.releaseId);
+                void loadList();
+              }),
+            ),
+          );
+        }
+      }
+      if (
+        ["canary", "full", "rollback_failed", "deployment_failed"].includes(value.state) &&
+        (value.ratio > 0 || !value.trafficKnown)
+      ) {
+        const reason = input("回滚理由");
+        record.append(
+          row(
+            labelled("回滚理由", reason),
+            formAction("申请恢复基线", async () => {
+              if (!reason.value.trim()) throw new OpsError("请填写回滚理由。");
+              const result = await write(`${base}/rollback`, {
+                baselineDeploymentId: source.baselineDeploymentId,
+                reason: reason.value.trim(),
+                expectedRevision: value.revision,
+              });
+              notice.textContent = resultStatus(result);
+              await loadDetail(value.releaseId);
+              void loadList();
+            }),
+          ),
+        );
+      }
+      if (!value.trafficKnown && value.deploymentOperationId) {
+        const op = `/ops/deployment-operations/${value.deploymentOperationId}`;
+        record.append(
+          formAction("向执行方查询回执", async () => {
+            const result = await write(`${op}/reconcile`, {});
+            notice.textContent = resultStatus(result);
+            await loadDetail(value.releaseId);
+            void loadList();
+          }),
+        );
+      }
+    }
+    if (value.deploymentOperationId) {
+      const receipt = live("正在读取已登记的执行状态…");
+      record.append(receipt);
+      void request(context, `/ops/deployment-operations/${value.deploymentOperationId}`)
+        .then(({ data }) => {
+          if (!context.signal.aborted) receipt.textContent = resultStatus(data);
+        })
+        .catch((error: unknown) => {
+          if (!context.recover(error)) receipt.textContent = message(error);
+        });
+    }
+    detail.replaceChildren(record);
+  }
+
+  async function loadDetail(id: string): Promise<void> {
+    const version = ++detailGeneration;
+    current = id;
+    detail.replaceChildren(live("正在读取发布申请…"));
+    try {
+      const { data } = await request(context, `/ops/releases/${id}`);
+      if (!release(data) || data.releaseId !== id) throw new OpsError("申请与当前选择不一致。");
+      if (version === detailGeneration) drawDetail(data);
+    } catch (error) {
+      if (version === detailGeneration && !context.recover(error))
+        detail.replaceChildren(live(message(error)));
+    }
+  }
+
+  async function loadList(append = false): Promise<void> {
+    const currentGeneration = ++generation;
+    const query = new URLSearchParams();
+    if (state.value) query.set("status", state.value);
+    if (append && cursor) query.set("cursor", cursor);
+    if (!append) list.replaceChildren(live("正在读取发布清单…"));
+    try {
+      const result = await request(context, `/ops/releases?${query}`);
+      if (!Array.isArray(result.data) || !result.data.every(release))
+        throw new OpsError("发布清单暂时无法核对。");
+      if (currentGeneration !== generation || context.signal.aborted) return;
+      const items = result.data.map((value) => {
+        const entry = card(states[value.state]);
+        entry.append(
+          element(
+            "p",
+            `${value.evidence.environment} · 模型 ${value.evidence.modelVersionId}`,
+            "ops-note",
+          ),
+          row(
+            button("查看申请", () => {
+              if (!busy) void loadDetail(value.releaseId);
+            }),
+          ),
+        );
+        return entry;
+      });
+      if (append) list.append(...items);
+      else list.replaceChildren(...(items.length ? items : [live("当前范围暂无发布申请。")]));
+      cursor = result.cursor;
+      more.hidden = cursor === null;
+    } catch (error) {
+      if (currentGeneration === generation && !context.recover(error)) {
+        if (append) notice.textContent = message(error);
+        else list.replaceChildren(live(message(error)));
+      }
+    }
+  }
+  if (context.actions.includes("ops.releases.submit")) controls.after(createForm());
+  state.addEventListener("change", () => void loadList());
+  void loadList();
+}
+
+mount("releases", "ops.releases.read", page);

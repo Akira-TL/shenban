@@ -221,11 +221,12 @@ function operationsReturn(value: string): string | null {
   const url = new URL(value, origin);
   const training = url.pathname === "/ops/training";
   const datasets = url.pathname === "/ops/datasets";
+  const releases = url.pathname === "/ops/releases";
   const models = ["/ops", "/ops/model-versions", "/ops/members"].includes(url.pathname);
   if (
     url.origin !== origin ||
     value !== url.pathname + url.search ||
-    (!training && !datasets && !models)
+    (!training && !datasets && !models && !releases)
   )
     return null;
   const keys = [...url.searchParams.keys()];
@@ -233,7 +234,9 @@ function operationsReturn(value: string): string | null {
     ? ["projectId", "datasetVersionId", "runId"]
     : datasets
       ? ["projectId"]
-      : ["orgId"];
+      : releases
+        ? ["orgId", "modelVersionId", "releaseId"]
+        : ["orgId"];
   if (
     new Set(keys).size !== keys.length ||
     keys.some((key) => !permitted.includes(key) || !isUuid(url.searchParams.get(key))) ||

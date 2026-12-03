@@ -146,9 +146,11 @@ function showIdentity(session: IdentityResponse, enabled: boolean): void {
       ? "/ops/training"
       : activeActions.has("ops.models.read")
         ? "/ops/model-versions"
-        : activeActions.has("members.read")
-          ? "/ops/members"
-          : null;
+        : activeActions.has("ops.releases.read")
+          ? "/ops/releases"
+          : activeActions.has("members.read")
+            ? "/ops/members"
+            : null;
   operations.hidden = !(
     enabled &&
     identity.status === "active" &&
