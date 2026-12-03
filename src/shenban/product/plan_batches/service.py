@@ -33,7 +33,7 @@ class Batches:
         self.plans = Plans(access)
         self.permissions = BatchPermissions(access)
         self.previews = Previews(self.plans, self.permissions)
-        self.execution = Execution(access, self.plans, self.permissions)
+        self.execution = Execution(access, self.plans)
         with self.plans.transaction(write=True) as conn:
             conn.executescript(SCHEMA)
 
@@ -75,7 +75,18 @@ class Batches:
                 (str(batch_id), body.preview_hash, now.timestamp()),
             )
             return store.save_operation(
-                conn, batch_id, actor, "publish", key, request_id, digest, body.effective_at, None, entries, now
+                conn,
+                batch_id,
+                actor,
+                "publish",
+                key,
+                request_id,
+                digest,
+                body.effective_at,
+                None,
+                entries,
+                now,
+                session_id=session.session_id,
             )
 
     @staticmethod
@@ -130,7 +141,18 @@ class Batches:
                 raise store.changed()
             store.revision(conn, batch_id)
             return store.save_operation(
-                conn, batch_id, actor, "retry", key, request_id, digest, instants.pop(), None, items, self.plans.clock()
+                conn,
+                batch_id,
+                actor,
+                "retry",
+                key,
+                request_id,
+                digest,
+                instants.pop(),
+                None,
+                items,
+                self.plans.clock(),
+                session_id=session.session_id,
             )
 
     def withdraw(
@@ -172,13 +194,16 @@ class Batches:
                 body.reason,
                 tuple(items),
                 now,
+                session_id=session.session_id,
             )
 
     def resume(self, session: ActiveSession, org: str, batch_id: UUID, operation_id: UUID) -> Accepted:
-        with self.plans.transaction() as conn:
+        with self.plans.transaction(write=True) as conn:
             self.permissions.membership(conn, session, org, write=True)
-            store.batch(conn, batch_id, session.identity.user_id, org)
-            store.operation(conn, operation_id, batch_id)
+            actor = session.identity.user_id
+            store.batch(conn, batch_id, actor, org)
+            store.operation(conn, operation_id, batch_id, actor)
+            store.resume_dispatch(conn, operation_id, session.session_id, self.plans.clock().timestamp())
             return Accepted(batch_id=batch_id, batch_operation_id=operation_id)
 
     def read(self, session: ActiveSession, org: str, batch_id: UUID) -> BatchDetail:

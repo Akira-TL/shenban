@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from sqlite3 import Connection, Row
 from uuid import UUID, uuid4, uuid5
@@ -21,6 +22,10 @@ ATTEMPTS = (
     "JOIN product_plan_batch_operations o USING(operation_id)"
 )
 LATEST = " WHERE o.batch_id=? ORDER BY o.sequence DESC,a.child_id"
+DISPATCH = (
+    "FROM product_plan_batch_dispatch d JOIN product_plan_batch_operations o USING(operation_id) "
+    "JOIN product_plan_batches b USING(batch_id) JOIN product_plan_batch_previews p USING(preview_hash) "
+)
 ATTEMPT_FAILURE_EVENT = INSERT_FAILURE_EVENT.format(
     event_id="?",
     occurred_at="?",
@@ -42,6 +47,16 @@ EVENT_ERROR_CODES = frozenset(
     }
 )
 WITHDRAWAL_EVENT_ERROR_CODES = frozenset({"AUTHORITY_CHANGED", "WITHDRAWAL_FAILED"})
+
+
+@dataclass(frozen=True)
+class DispatchClaim:
+    receipt: Accepted
+    actor_id: str
+    org_id: str
+    session_id: str
+    generation: int
+    failures: int
 
 
 class BatchFailurePayload(ApiModel):
@@ -116,10 +131,10 @@ def preview(conn: Connection, preview_hash: str, actor: str, org_id: str, sessio
     return row
 
 
-def operation(conn: Connection, operation_id: UUID, batch_id: UUID) -> Row:
+def operation(conn: Connection, operation_id: UUID, batch_id: UUID, actor_id: str) -> Row:
     row = conn.execute(
-        "SELECT * FROM product_plan_batch_operations WHERE operation_id=? AND batch_id=?",
-        (str(operation_id), str(batch_id)),
+        "SELECT * FROM product_plan_batch_operations WHERE operation_id=? AND batch_id=? AND actor_id=?",
+        (str(operation_id), str(batch_id), actor_id),
     ).fetchone()
     if row is None:
         raise missing()
@@ -151,7 +166,11 @@ def save_operation(
     reason: str | None,
     entries: tuple[FrozenTarget, ...],
     now: datetime,
+    *,
+    session_id: str,
 ) -> Accepted:
+    if not conn.in_transaction:
+        raise ValueError("批次受理与会话绑定必须在同一事务登记")
     operation_id = uuid4()
     conn.execute(
         "INSERT INTO product_plan_batch_operations "
@@ -174,7 +193,93 @@ def save_operation(
         "INSERT INTO product_plan_batch_attempts(operation_id,child_id,item_id,frozen_json) VALUES(?,?,?,?)",
         ((str(operation_id), str(item.child_id), str(item.item_id), item.model_dump_json()) for item in entries),
     )
+    conn.execute(
+        "INSERT INTO product_plan_batch_dispatch(operation_id,session_id,next_attempt_at) VALUES(?,?,?)",
+        (str(operation_id), session_id, now.timestamp()),
+    )
     return Accepted(batch_id=batch_id, batch_operation_id=operation_id)
+
+
+def due_dispatch(conn: Connection, now: float) -> Row | None:
+    return conn.execute(
+        "SELECT d.*,o.batch_id,o.actor_id,p.org_id "
+        + DISPATCH
+        + "WHERE d.next_attempt_at<=? AND o.actor_id=p.actor_id "
+        "AND EXISTS(SELECT 1 FROM product_plan_batch_attempts a "
+        "WHERE a.operation_id=d.operation_id AND a.state='pending') "
+        "ORDER BY d.next_attempt_at,o.sequence LIMIT 1",
+        (now,),
+    ).fetchone()
+
+
+def claim_dispatch(conn: Connection, now: float, lease_seconds: int) -> DispatchClaim | None:
+    row = due_dispatch(conn, now)
+    if row is None:
+        return None
+    lease_until = now + lease_seconds
+    claimed = conn.execute(
+        "UPDATE product_plan_batch_dispatch SET next_attempt_at=?,generation=generation+1 "
+        "WHERE operation_id=? AND generation=? AND next_attempt_at=?",
+        (lease_until, row["operation_id"], row["generation"], row["next_attempt_at"]),
+    )
+    if claimed.rowcount != 1:
+        return None
+    return DispatchClaim(
+        receipt=Accepted(batch_id=row["batch_id"], batch_operation_id=row["operation_id"]),
+        actor_id=row["actor_id"],
+        org_id=row["org_id"],
+        session_id=row["session_id"],
+        generation=row["generation"] + 1,
+        failures=row["failures"],
+    )
+
+
+def resume_dispatch(conn: Connection, operation_id: UUID, session_id: str, now: float) -> None:
+    conn.execute(
+        "INSERT INTO product_plan_batch_dispatch(operation_id,session_id,next_attempt_at) "
+        "SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM product_plan_batch_attempts WHERE operation_id=? AND state='pending') "
+        "ON CONFLICT(operation_id) DO UPDATE SET session_id=excluded.session_id,"
+        "next_attempt_at=excluded.next_attempt_at,failures=0,generation=generation+1",
+        (str(operation_id), session_id, now, str(operation_id)),
+    )
+
+
+def dispatch_session_deadline(conn: Connection, claim: DispatchClaim, now: float) -> float | None:
+    row = conn.execute(
+        "SELECT s.expires_at "
+        + DISPATCH
+        + "JOIN identity_sessions s ON s.session_id=d.session_id AND s.user_id=o.actor_id "
+        "WHERE d.operation_id=? AND d.generation=? AND d.session_id=? AND o.batch_id=? "
+        "AND o.actor_id=? AND p.actor_id=o.actor_id AND p.org_id=? "
+        "AND s.revoked_at IS NULL AND s.expires_at>? "
+        "AND NOT EXISTS(SELECT 1 FROM product_child_principals WHERE actor_id=s.user_id)",
+        (
+            str(claim.receipt.batch_operation_id),
+            claim.generation,
+            claim.session_id,
+            str(claim.receipt.batch_id),
+            claim.actor_id,
+            claim.org_id,
+            now,
+        ),
+    ).fetchone()
+    return float(row[0]) if row is not None else None
+
+
+def finish_dispatch(conn: Connection, claim: DispatchClaim, next_attempt_at: float | None, failures: int) -> None:
+    operation = str(claim.receipt.batch_operation_id)
+    scope = (operation, claim.generation)
+    removed = conn.execute(
+        "DELETE FROM product_plan_batch_dispatch WHERE operation_id=? AND generation=? AND NOT EXISTS("
+        "SELECT 1 FROM product_plan_batch_attempts WHERE operation_id=? AND state='pending')",
+        (*scope, operation),
+    )
+    if removed.rowcount:
+        return
+    conn.execute(
+        "UPDATE product_plan_batch_dispatch SET failures=?,next_attempt_at=? WHERE operation_id=? AND generation=?",
+        (failures, next_attempt_at, *scope),
+    )
 
 
 def revision(conn: Connection, batch_id: UUID) -> None:

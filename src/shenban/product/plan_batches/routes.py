@@ -1,11 +1,14 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from threading import Event, Thread
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
+from fastapi import APIRouter, FastAPI, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from shenban.product.access import ProductAccess
 from shenban.product.errors import ProductError
-from shenban.product.identity.models import ActiveSession
 from shenban.product.organizations.access import organization_selection
 from shenban.product.plan_batches.models import (
     Accepted,
@@ -20,7 +23,7 @@ from shenban.product.plan_batches.models import (
 )
 from shenban.product.plan_batches.service import Batches
 from shenban.product.plans.validation import IdempotencyKey, Organization, PlanRoute, require_unique_key
-from shenban.product.responses import ApiMeta, ApiReply, response_meta
+from shenban.product.responses import ApiReply, response_meta
 
 
 def selected_organization(request: Request, organization: UUID | None) -> str:
@@ -32,17 +35,19 @@ def selected_organization(request: Request, organization: UUID | None) -> str:
 
 def mount_plan_batches(router: APIRouter, access: ProductAccess) -> None:
     service = Batches(access)
-    routes = APIRouter(prefix="/plan-batches", route_class=PlanRoute)
 
-    def accepted(
-        tasks: BackgroundTasks,
-        session: ActiveSession,
-        org: str,
-        receipt: Accepted,
-        meta: ApiMeta,
-    ) -> ApiReply[Accepted]:
-        tasks.add_task(service.execution.run, session, org, receipt)
-        return ApiReply(data=receipt, meta=meta)
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        stop = Event()
+        worker = Thread(target=service.execution.maintain, args=(stop,), name="plan-batch-dispatch", daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            await run_in_threadpool(worker.join)
+
+    routes = APIRouter(prefix="/plan-batches", route_class=PlanRoute, lifespan=lifespan)
 
     @routes.post("/preview")
     def preview(
@@ -60,7 +65,6 @@ def mount_plan_batches(router: APIRouter, access: ProductAccess) -> None:
         body: PublishBatch,
         request: Request,
         response: Response,
-        tasks: BackgroundTasks,
         key: IdempotencyKey,
         org_id: Organization = None,
     ) -> ApiReply[Accepted]:
@@ -70,7 +74,7 @@ def mount_plan_batches(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         meta.operation_id = str(key)
         receipt = service.publish(session, org, body, key, meta.request_id)
-        return accepted(tasks, session, org, receipt, meta)
+        return ApiReply(data=receipt, meta=meta)
 
     @routes.get("")
     def history(
@@ -120,7 +124,6 @@ def mount_plan_batches(router: APIRouter, access: ProductAccess) -> None:
         body: RetryBatch,
         request: Request,
         response: Response,
-        tasks: BackgroundTasks,
         key: IdempotencyKey,
         org_id: Organization = None,
     ) -> ApiReply[Accepted]:
@@ -130,7 +133,7 @@ def mount_plan_batches(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         meta.operation_id = str(key)
         receipt = service.retry(session, org, batch_id, body, key, meta.request_id)
-        return accepted(tasks, session, org, receipt, meta)
+        return ApiReply(data=receipt, meta=meta)
 
     @routes.post("/{batch_id}/withdraw", status_code=202)
     def withdraw(
@@ -138,7 +141,6 @@ def mount_plan_batches(router: APIRouter, access: ProductAccess) -> None:
         body: WithdrawBatch,
         request: Request,
         response: Response,
-        tasks: BackgroundTasks,
         key: IdempotencyKey,
         org_id: Organization = None,
     ) -> ApiReply[Accepted]:
@@ -148,7 +150,7 @@ def mount_plan_batches(router: APIRouter, access: ProductAccess) -> None:
         meta = response_meta(response, access.clock)
         meta.operation_id = str(key)
         receipt = service.withdraw(session, org, batch_id, body, key, meta.request_id)
-        return accepted(tasks, session, org, receipt, meta)
+        return ApiReply(data=receipt, meta=meta)
 
     @routes.post("/{batch_id}/operations/{operation_id}/resume", status_code=202)
     def resume(
@@ -156,12 +158,11 @@ def mount_plan_batches(router: APIRouter, access: ProductAccess) -> None:
         operation_id: UUID,
         request: Request,
         response: Response,
-        tasks: BackgroundTasks,
         org_id: Organization = None,
     ) -> ApiReply[Accepted]:
         org = selected_organization(request, org_id)
         session = access.write(request)
         receipt = service.resume(session, org, batch_id, operation_id)
-        return accepted(tasks, session, org, receipt, response_meta(response, access.clock))
+        return ApiReply(data=receipt, meta=response_meta(response, access.clock))
 
     router.include_router(routes)

@@ -72,6 +72,15 @@ CREATE TABLE IF NOT EXISTS product_plan_batch_operations (
 );
 CREATE INDEX IF NOT EXISTS product_plan_batch_operations_batch
 ON product_plan_batch_operations(batch_id,sequence);
+CREATE TABLE IF NOT EXISTS product_plan_batch_dispatch (
+    operation_id TEXT PRIMARY KEY REFERENCES product_plan_batch_operations(operation_id) ON DELETE CASCADE,
+    session_id TEXT NOT NULL CHECK(length(session_id)>0),
+    next_attempt_at REAL,
+    generation INTEGER NOT NULL DEFAULT 0 CHECK(generation>=0),
+    failures INTEGER NOT NULL DEFAULT 0 CHECK(failures>=0)
+);
+CREATE INDEX IF NOT EXISTS product_plan_batch_dispatch_due
+ON product_plan_batch_dispatch(next_attempt_at,operation_id) WHERE next_attempt_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS product_plan_batch_attempts (
     operation_id TEXT NOT NULL REFERENCES product_plan_batch_operations(operation_id) ON DELETE CASCADE,
     child_id TEXT NOT NULL REFERENCES product_children(child_id) ON DELETE CASCADE,
