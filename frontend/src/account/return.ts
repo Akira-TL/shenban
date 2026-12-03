@@ -219,16 +219,19 @@ function collaborationReturn(value: string): string | null {
 function operationsReturn(value: string): string | null {
   const origin = "https://return.invalid";
   const url = new URL(value, origin);
+  const training = url.pathname === "/ops/training";
   if (
     url.origin !== origin ||
     value !== url.pathname + url.search ||
-    url.pathname !== "/ops/datasets"
+    (!training && url.pathname !== "/ops/datasets")
   )
     return null;
   const keys = [...url.searchParams.keys()];
+  const permitted = training ? ["projectId", "datasetVersionId", "runId"] : ["projectId"];
   if (
     new Set(keys).size !== keys.length ||
-    keys.some((key) => key !== "projectId" || !isUuid(url.searchParams.get(key)))
+    keys.some((key) => !permitted.includes(key) || !isUuid(url.searchParams.get(key))) ||
+    keys.some((key) => key !== "projectId" && !keys.includes("projectId"))
   )
     return null;
   return value;

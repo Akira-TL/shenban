@@ -207,9 +207,10 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
             raise HTTPException(status_code=503, detail="协同页面尚未构建，请先运行前端构建")
         return FileResponse(document, media_type="text/html", headers={"Cache-Control": "no-store"})
 
-    operations_pages = {"/ops/datasets": "ops-datasets"}
+    operations_pages = {"/ops/datasets": "ops-datasets", "/ops/training": "ops-training"}
 
     @app.get("/ops/datasets", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/ops/training", response_class=HTMLResponse, include_in_schema=False)
     def operations_page(request: Request) -> Response:
         document = directory / "pages" / operations_pages[request.url.path] / "index.html"
         if not document.is_file():

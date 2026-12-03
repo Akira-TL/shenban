@@ -39,6 +39,7 @@ from shenban.product.identity.store import csrf_token
 from shenban.product.notifications import mount_notifications
 from shenban.product.observations.routes import mount_observations
 from shenban.product.ops_datasets.routes import mount_ops_datasets
+from shenban.product.ops_training.routes import mount_ops_training
 from shenban.product.organization_groups.routes import mount_organization_groups
 from shenban.product.organization_metrics.routes import mount_organization_metrics
 from shenban.product.organizations.invitations.routes import mount_member_invitations
@@ -188,7 +189,8 @@ def mount_product(
     mount_deletion_requests(router, access)
     mount_devices(router, access)
     mount_sample_annotations(router, access, expressions.media)
-    mount_ops_datasets(router, access)
+    datasets = mount_ops_datasets(router, access)
+    mount_ops_training(router, access, datasets)
     mount_rewards(router, access)
     mount_voice_playback(router, expressions, voice_profiles)
     mount_recognition(router, access, recognition)

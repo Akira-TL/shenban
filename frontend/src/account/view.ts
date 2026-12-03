@@ -135,17 +135,23 @@ function showIdentity(session: IdentityResponse, enabled: boolean): void {
     )
   );
   const operations = required("account-operations-home", HTMLAnchorElement);
+  const activeActions = new Set(
+    identity.memberships
+      .filter((member) => member.status === "active" && Date.parse(member.expiresAt) > now)
+      .flatMap((member) => member.actions),
+  );
+  const operationsPath = activeActions.has("ops.datasets.read")
+    ? "/ops/datasets"
+    : activeActions.has("ops.training.read")
+      ? "/ops/training"
+      : null;
   operations.hidden = !(
     enabled &&
     identity.status === "active" &&
     !identity.roles.includes("child") &&
-    identity.memberships.some(
-      (member) =>
-        member.status === "active" &&
-        Date.parse(member.expiresAt) > now &&
-        member.actions.includes("ops.datasets.read"),
-    )
+    operationsPath
   );
+  if (operationsPath) operations.href = operationsPath;
 
   const roles = required("identity-roles", HTMLUListElement);
   roles.replaceChildren(...identity.roles.map((role) => listItem(roleNames[role])));
