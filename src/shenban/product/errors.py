@@ -131,6 +131,10 @@ async def handle_product_validation(request: Request, error: Exception) -> JSONR
         "score",
         "recordingId",
         "advance",
+        "conclusion",
+        "scoresRef",
+        "version",
+        "snapshotHash",
     )
     fields = tuple(
         FieldError(

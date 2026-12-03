@@ -1,0 +1,165 @@
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfoNotFoundError
+
+from shenban.product.access import ProductAccess
+from shenban.product.audit_schema import AuditDiff
+from shenban.product.database import connect
+from shenban.product.errors import ProductError
+from shenban.product.identity.models import ActiveSession
+from shenban.product.identity.store import secret_digest
+from shenban.product.recovery.ledger import RecoveryError, attach, binding, require_current
+from shenban.product.reports import repository, source
+from shenban.product.reports.access import ReportAccess, ReportScope
+from shenban.product.reports.models import ReportFilters, ReportVersion, SaveConclusion, invalid_field
+from shenban.product.reports.paging import ListedReports, page
+from shenban.product.reports.schema import SCHEMA
+
+
+def check_revision(report: ReportVersion, expected: int) -> None:
+    if report.revision != expected:
+        raise ProductError(
+            409, "REVISION_CONFLICT", "报告已有更新，请重新核对当前修订", current_revision=report.revision
+        )
+
+
+def write_outcome(
+    conn: sqlite3.Connection,
+    scope: ReportScope,
+    report: ReportVersion,
+    key: UUID,
+    digest: str,
+    action: str,
+    request_id: str,
+    fields: tuple[str, ...],
+) -> None:
+    repository.remember(conn, scope, report, key, digest)
+    conn.execute(
+        "INSERT INTO product_audit_events (audit_id,actor_id,child_id,org_id,resource_type,resource_id,"
+        "action,diff,purpose,request_id,server_time,result) VALUES (?,?,?,?,'report',?,?,?,'service',?,?,'success')",
+        (
+            str(uuid4()),
+            scope.identity.user_id,
+            str(report.child_id),
+            str(report.org_id),
+            str(report.report_version_id),
+            f"report.{action}",
+            AuditDiff(fields=fields, revision=report.revision).model_dump_json(),
+            request_id,
+            scope.now.timestamp(),
+        ),
+    )
+
+
+class Reports:
+    def __init__(self, access: ProductAccess) -> None:
+        self.access = access
+        self.permissions = ReportAccess(access)
+        with connect(access.settings) as conn:
+            conn.executescript(SCHEMA)
+
+    @contextmanager
+    def transaction(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
+        try:
+            settings = self.access.settings
+            with connect(settings) as conn:
+                conn.row_factory = sqlite3.Row
+                if settings.erasure_ledger_path is not None:
+                    attach(conn, settings)
+                conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                if settings.erasure_ledger_path is not None:
+                    require_current(conn)
+                elif binding(conn) is not None:
+                    raise RecoveryError("需配置独立的删除清单")
+                yield conn
+        except (OSError, sqlite3.Error, RecoveryError, ValueError, ZoneInfoNotFoundError):
+            raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法核对评估报告，请稍后重试", retryable=True) from None
+
+    def list(
+        self, session: ActiveSession, org_id: UUID | None, child_id: UUID, filters: ReportFilters
+    ) -> ListedReports:
+        filters.validate_period()
+        with self.transaction() as conn:
+            scope = self.permissions.read(conn, session, child_id, org_id)
+            include_working = self.permissions.can_edit(conn, scope)
+            return page(conn, scope, filters, include_working)
+
+    def read_version(self, session: ActiveSession, org_id: UUID | None, version_id: UUID) -> ReportVersion:
+        with self.transaction() as conn:
+            record = repository.find(conn, version_id)
+            if record is None:
+                raise source.missing()
+            report = record.view
+            scope = self.permissions.read(conn, session, report.child_id, org_id, report.org_id, version_id)
+            if report.status != "signed" and not self.permissions.can_edit(conn, scope):
+                raise source.missing()
+            return report
+
+    def writer(
+        self, conn: sqlite3.Connection, session: ActiveSession, org_id: UUID | None, report_id: UUID
+    ) -> tuple[ReportScope, source.ReportSource]:
+        if org_id is None:
+            raise self.permissions.grants.denied()
+        original = source.find(conn, report_id)
+        scope = self.permissions.read(conn, session, original.child_id, org_id, original.org_id, report_id)
+        self.permissions.require_editor(conn, scope)
+        return scope, original
+
+    def draft(self, session: ActiveSession, org_id: UUID | None, report_id: UUID) -> ReportVersion:
+        with self.transaction() as conn:
+            _, original = self.writer(conn, session, org_id, report_id)
+            latest = repository.latest(conn, report_id)
+            report = latest.view if latest is not None else original.initial_version()
+            return report.model_copy(update={"actions": ("edit",)})
+
+    def save(
+        self,
+        session: ActiveSession,
+        org_id: UUID | None,
+        report_id: UUID,
+        body: SaveConclusion,
+        key: UUID,
+        request_id: str,
+    ) -> ReportVersion:
+        digest = secret_digest(f"report.edit:{report_id}:{body.model_dump_json(by_alias=True)}")
+        with self.transaction(write=True) as conn:
+            scope, original = self.writer(conn, session, org_id, report_id)
+            if body.scores_ref is not None and body.scores_ref != original.assessment_id:
+                raise invalid_field("scoresRef", "评分须来自本报告关联的评估完成凭据")
+            previous = repository.previous(conn, scope, report_id, key, digest)
+            latest = repository.latest(conn, report_id)
+            report = latest.view if latest is not None else original.initial_version()
+            if previous is not None:
+                return previous.model_copy(update={"actions": ("edit",)}) if previous == report else previous
+            check_revision(report, body.expected_revision)
+            new_version = report.status == "signed"
+            if not new_version and body.conclusion == report.conclusion:
+                repository.remember(conn, scope, report, key, digest)
+                return report.model_copy(update={"actions": ("edit",)})
+            edited = report.model_copy(
+                update={
+                    "report_version_id": uuid4() if new_version else report.report_version_id,
+                    "version": report.version + 1 if new_version else report.version,
+                    "revision": report.revision + 1,
+                    "status": "draft",
+                    "conclusion": body.conclusion,
+                    "author_id": UUID(scope.identity.user_id),
+                    "updated_at": scope.now,
+                    "submitted_by": None,
+                    "reviewed_by": None,
+                    "reviewed_at": None,
+                    "return_reason": None,
+                    "signed_by": None,
+                    "signed_at": None,
+                    "snapshot_hash": None,
+                    "notification_event_id": None,
+                }
+            )
+            if latest is None or new_version:
+                repository.insert(conn, edited)
+            else:
+                repository.replace(conn, repository.VersionRecord(edited), body.expected_revision)
+            write_outcome(conn, scope, edited, key, digest, "edited", request_id, ("conclusion", "status", "version"))
+            return edited.model_copy(update={"actions": ("edit",)})

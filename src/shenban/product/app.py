@@ -50,6 +50,7 @@ from shenban.product.recording_uploads.service import UploadService
 from shenban.product.recordings import mount_recording_media
 from shenban.product.recovery.lease import store_lease
 from shenban.product.recovery.ledger import initialize
+from shenban.product.reports.routes import mount_reports
 from shenban.product.scenes import mount_scenes
 from shenban.product.training_completion.routes import mount_training_completion
 from shenban.product.training_practice.routes import mount_training_practice
@@ -157,6 +158,7 @@ def mount_product(
     mount_analysis(router, access)
     mount_observations(router, access)
     mount_assessments(router, access)
+    mount_reports(router, access)
     mount_reading(router, access)
     mount_grants(router, access)
     mount_family_invitations(router, access)
