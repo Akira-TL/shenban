@@ -29,6 +29,11 @@ import { ConsentError, consentRequest, invalidConsentResponse } from "./http.ts"
 
 export { ConsentError } from "./http.ts";
 
+function notifyRevocation(childId: string, purpose: ConsentPurpose): void {
+  if (purpose === "service") publishOfflineInvalidation(childId);
+  else if (purpose === "recognition_adaptation") publishOfflineInvalidation(childId, purpose);
+}
+
 function identifier(value: string): string {
   if (!isIdentifier(value))
     throw new ConsentError("请提供完整的儿童、同意或操作标识。", {
@@ -151,8 +156,7 @@ export async function readConsentOperation(
   );
   if (reply.data.operationId !== operationId || reply.data.childId !== childId)
     throw invalidConsentResponse(reply);
-  if (reply.data.result.purpose === "service" && reply.data.result.revokedAt !== null)
-    publishOfflineInvalidation(childId);
+  if (reply.data.result.revokedAt !== null) notifyRevocation(childId, reply.data.result.purpose);
   return reply;
 }
 
@@ -203,7 +207,7 @@ export async function revokeConsent(
     reply.meta.revision !== reply.data.revision
   )
     throw invalidConsentResponse(reply, true);
-  if (reply.data.purpose === "service") publishOfflineInvalidation(reply.data.childId);
+  notifyRevocation(reply.data.childId, reply.data.purpose);
   return reply;
 }
 

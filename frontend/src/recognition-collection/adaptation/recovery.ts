@@ -52,12 +52,16 @@ export class AdaptationRecovery<K extends "build" | JobAction> {
   }
 }
 
-export function clearAdaptationRecovery(): void {
-  memory.clear();
+export function clearAdaptationRecovery(childId?: string): void {
+  const child = childId?.toLowerCase();
+  const matches = (key: string) =>
+    key.startsWith(prefix) &&
+    (child === undefined || key.slice(prefix.length).split(":", 2)[1] === child);
+  for (const key of memory.keys()) if (matches(key)) memory.delete(key);
   try {
     for (let index = sessionStorage.length - 1; index >= 0; index--) {
       const key = sessionStorage.key(index);
-      if (key?.startsWith(prefix)) sessionStorage.removeItem(key);
+      if (key && matches(key)) sessionStorage.removeItem(key);
     }
   } catch {}
 }

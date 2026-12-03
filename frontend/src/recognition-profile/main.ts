@@ -1,6 +1,7 @@
 import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/bold/style.css";
 import "./styles.css";
+import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { isUuid, sameId } from "../grants/api/primitives.ts";
 import { fromGuardianHome, guardianHomePath, privacyEntryPath } from "../guardian-home/routes.ts";
@@ -63,6 +64,11 @@ class ProfilePage {
       if (document.hidden) this.suspend();
       else this.readWhenIdle();
     });
+    watchOfflineInvalidation((childId) => {
+      if (childId !== null && !sameId(childId, this.childId ?? "")) return;
+      this.pending = null;
+      void this.load();
+    }, "recognition_adaptation");
     void this.load();
   }
 

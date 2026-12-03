@@ -2,6 +2,7 @@ import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/duotone/style.css";
 import "./styles.css";
 import heroUrl from "../../../docs/design/child-collection/b01-hero.png?url";
+import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { parseChildSelection, selectionPath } from "../child-context/selection.ts";
 import { fromCompanion, returnToCompanion } from "../companion/routes.ts";
 import { sameId } from "../grants/api/primitives.ts";
@@ -119,6 +120,12 @@ class CollectionPage {
       if (document.hidden) this.suspend();
       else if (!this.binding) void this.load();
     });
+    watchOfflineInvalidation((childId) => {
+      if (childId !== null && !sameId(childId, collectionChild(location.search) ?? "")) return;
+      this.reviewRecovery = null;
+      clearAdaptationRecovery(childId ?? undefined);
+      void this.load();
+    }, "recognition_adaptation");
     this.watchSelection();
     void this.load();
   }

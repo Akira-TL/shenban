@@ -1,5 +1,8 @@
+import type { ConsentPurpose } from "../consents/contracts.ts";
+
 const offlineLifetime = 15 * 60 * 1000;
 const changeEvent = "shenban.offline-access-changed";
+type OptionalPurpose = Exclude<ConsentPurpose, "service">;
 
 export interface AccessClock {
   readonly wall: number;
@@ -32,20 +35,37 @@ export function remainingOfflineTime(deadline: AccessClock): number {
   return Math.min(deadline.wall - Date.now(), deadline.monotonic - performance.now());
 }
 
-export function publishOfflineInvalidation(childId: string | null = null): void {
+export function publishOfflineInvalidation(
+  childId: string | null = null,
+  purpose?: OptionalPurpose,
+): void {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new CustomEvent(changeEvent, { detail: childId }));
+  const detail = childId !== null && purpose ? { childId, purpose } : childId;
+  window.dispatchEvent(new CustomEvent(changeEvent, { detail }));
   try {
     const channel = new BroadcastChannel(changeEvent);
-    channel.postMessage(childId);
+    channel.postMessage(detail);
     channel.close();
   } catch {}
 }
 
-export function watchOfflineInvalidation(clear: (childId: string | null) => void): void {
+export function watchOfflineInvalidation(
+  clear: (childId: string | null) => void,
+  purpose?: OptionalPurpose,
+): void {
   if (typeof window === "undefined") return;
   const accept = (value: unknown) => {
     if (value === null || typeof value === "string") clear(value);
+    else if (
+      purpose &&
+      value !== null &&
+      typeof value === "object" &&
+      "purpose" in value &&
+      value.purpose === purpose &&
+      "childId" in value &&
+      typeof value.childId === "string"
+    )
+      clear(value.childId);
   };
   window.addEventListener(changeEvent, (event) => {
     if (event instanceof CustomEvent) accept(event.detail);
