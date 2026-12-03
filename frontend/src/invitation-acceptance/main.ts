@@ -1,5 +1,6 @@
 import "@fontsource-variable/noto-sans-sc";
 import "./styles.css";
+import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { InvitationAcceptancePage } from "./page.ts";
 import { renderAcceptance } from "./view.ts";
 
@@ -44,6 +45,11 @@ function mount(root: HTMLElement): void {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) page.suspend();
     else void page.refresh();
+  });
+  watchOfflineInvalidation((childId) => {
+    if (childId !== null) return;
+    page.suspend();
+    if (!document.hidden) void page.refresh();
   });
   if (document.hidden) page.suspend();
   else void page.refresh();

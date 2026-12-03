@@ -89,8 +89,8 @@ export class InvitationAcceptancePage {
     this.state.notice = {
       tone: "info",
       message: this.state.reference
-        ? "核验资料已清除。返回后可以查询原接受记录。"
-        : "为保护邀请资料，页面隐藏或离开后已清除输入。请重新打开原邀请链接。",
+        ? "核验资料已清除。重新核对账号后可查询原接受记录。"
+        : "为保护邀请资料，已清除本页输入。请重新打开原邀请链接。",
     };
     this.render();
   }
