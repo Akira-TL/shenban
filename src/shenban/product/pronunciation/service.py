@@ -5,6 +5,7 @@ from uuid import UUID
 
 from shenban.product.access import ProductAccess
 from shenban.product.contents.catalog import ContentCatalog
+from shenban.product.contents.storage import validate_media
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.gateway import GatewayTransport
@@ -101,6 +102,7 @@ def project(
                     **segment.model_dump(),
                     label=targets[segment.target_id].label,
                     suggestion=targets[segment.target_id].suggestion,
+                    syllable_demo_asset_id=source.demo_asset(targets[segment.target_id]),
                 )
                 for segment in receipt.segments
             ),
@@ -165,6 +167,44 @@ class Pronunciation:
         self.sources = PracticeSource(access, catalog, media)
         with connect(access.settings) as conn:
             conn.executescript(SCHEMA)
+
+    def syllable_audio(
+        self,
+        session: ActiveSession,
+        training_id: UUID,
+        attempt_id: UUID,
+        evaluation_id: UUID,
+        target_id: UUID,
+        asset_id: UUID,
+    ) -> bytes:
+        feedback = self.read(session, training_id, attempt_id)
+        evaluation = feedback.evaluation
+        if (
+            evaluation is None
+            or evaluation.evaluation_id != evaluation_id
+            or not any(
+                part.target_id == target_id and part.syllable_demo_asset_id == asset_id for part in evaluation.segments
+            )
+        ):
+            raise ProductError(404, "RESOURCE_NOT_FOUND", "当前评估没有可播放的已审核音节示范")
+        mime, payload = self.sources.catalog.asset(session, feedback.content_version_id, asset_id)
+        try:
+            if mime != "audio/wav":
+                raise ValueError("音节示范必须使用 WAV")
+            validate_media(payload, mime)
+        except ValueError:
+            raise ProductError(503, "SERVICE_UNAVAILABLE", "音节示范音频暂时无法核验", retryable=True) from None
+        with transaction(self.access.settings) as conn:
+            current = self.sources.read(conn, session, training_id, attempt_id, self.access.clock())
+            if (
+                current.target is None
+                or current.target.recording_id != feedback.recording_id
+                or current.ref.content_version_id != feedback.content_version_id
+                or current.ref.item_id != feedback.item_id
+                or not any((demo.target_id, demo.asset_id) == (target_id, asset_id) for demo in current.syllable_demos)
+            ):
+                raise ProductError(404, "RESOURCE_NOT_FOUND", "当前评估的音节示范已失效")
+        return payload
 
     def read(
         self,

@@ -92,6 +92,9 @@ class Snapshot(Material):
             target = (item.pinyin, item.phonemes)
             if pronunciations.setdefault(audio, target) != target:
                 raise ValueError("不同发音目标不能复用相同示范音")
+            for demo in item.syllable_demos:
+                if bind(demo.asset_id, "audio") == audio:
+                    raise ValueError("音节示范须使用单独审核的音节音频")
             image = bind(item.image_asset_id, "image")
             if item.kind == "word" and word_images.setdefault(image, item.text) != item.text:
                 raise ValueError("不同词语不能复用相同词卡图片")

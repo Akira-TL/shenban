@@ -47,6 +47,7 @@ class Target(FrozenModel):
     target_id: UUID
     label: Label
     suggestion: Suggestion | None = None
+    syllable_demo_asset_id: UUID | None = Field(default=None, exclude_if=lambda asset_id: asset_id is None)
 
 
 class Policy(FrozenModel):
@@ -146,6 +147,7 @@ class Evaluation(FrozenModel):
 class Advice(Segment):
     label: Label
     suggestion: Suggestion | None
+    syllable_demo_asset_id: UUID | None = None
 
 
 class ScoredFeedback(FrozenModel):

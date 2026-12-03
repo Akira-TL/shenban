@@ -70,6 +70,11 @@ class WordBlock(ApiModel):
     text: Label
 
 
+class SyllableDemo(ApiModel):
+    target_id: UUID
+    asset_id: UUID
+
+
 class PracticeItem(ApiModel):
     kind: Literal["phoneme", "word", "sentence"]
     item_id: UUID
@@ -82,12 +87,23 @@ class PracticeItem(ApiModel):
     mouth_image_asset_id: UUID | None = None
     word_blocks: tuple[WordBlock, ...] = ()
     accepted_expressions: tuple[Text, ...] = ()
+    syllable_demos: Annotated[tuple[SyllableDemo, ...], Field(max_length=30)] = Field(
+        default=(), exclude_if=lambda demos: not demos
+    )
 
     @model_validator(mode="after")
     def sentence_blocks(self) -> Self:
         ids = tuple(block.block_id for block in self.word_blocks)
         if len(set(ids)) != len(ids) or (self.kind == "sentence") != bool(ids):
             raise ValueError("句子必须提供本题唯一标识的词块实例，其他题型不接受词块")
+        return self
+
+    @model_validator(mode="after")
+    def syllable_targets(self) -> Self:
+        if len({demo.target_id for demo in self.syllable_demos}) != len(self.syllable_demos):
+            raise ValueError("同一题目的音节示范必须逐目标唯一绑定")
+        if self.syllable_demos and self.kind == "sentence":
+            raise ValueError("当前音节示范绑定只适用于发音或词语练习")
         return self
 
 

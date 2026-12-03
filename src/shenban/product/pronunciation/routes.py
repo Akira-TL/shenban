@@ -12,6 +12,7 @@ from shenban.product.recordings.access import RecordingMediaAccess
 from shenban.product.responses import ApiReply, response_meta
 
 PATH = "/training-sessions/{training_session_id}/attempts/{attempt_id}/pronunciation"
+DEMO_PATH = PATH + "/{evaluation_id}/syllables/{target_id}/{asset_id}"
 
 
 def mount_pronunciation(
@@ -36,6 +37,31 @@ def mount_pronunciation(
         session = access.session(request)
         data = service.read(session, training_session_id, attempt_id)
         return ApiReply(data=data, meta=response_meta(response, access.clock))
+
+    @router.get(DEMO_PATH, response_class=Response)
+    @router.head(DEMO_PATH, response_class=Response)
+    def syllable_demo(
+        training_session_id: UUID,
+        attempt_id: UUID,
+        evaluation_id: UUID,
+        target_id: UUID,
+        asset_id: UUID,
+        request: Request,
+    ) -> Response:
+        access.origin(request)
+        session = access.session(request)
+        payload = service.syllable_audio(session, training_session_id, attempt_id, evaluation_id, target_id, asset_id)
+        response = Response(
+            None if request.method == "HEAD" else payload,
+            media_type="audio/wav",
+            headers={
+                "Content-Length": str(len(payload)),
+                "Cross-Origin-Resource-Policy": "same-origin",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+        response_meta(response, access.clock)
+        return response
 
     @router.post(PATH)
     def evaluate(

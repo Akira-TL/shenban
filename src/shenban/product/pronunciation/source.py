@@ -7,11 +7,11 @@ from shenban.product.access import ProductAccess
 from shenban.product.child_workspace.access import guardian_authority
 from shenban.product.children.age import age_in_timezone
 from shenban.product.contents.catalog import ContentCatalog
-from shenban.product.contents.models import PracticeItem
+from shenban.product.contents.models import PracticeItem, SyllableDemo
 from shenban.product.deletion_requests.whole_child import require_open
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession, Role
-from shenban.product.pronunciation.models import AttemptRef, InputRef, Reason
+from shenban.product.pronunciation.models import AttemptRef, InputRef, Reason, Target
 from shenban.product.recording_uploads.models import PracticeRecordingRef, ReserveUpload
 from shenban.product.recordings.access import RecordingMediaAccess
 from shenban.product.recordings.files import open_recording
@@ -31,6 +31,17 @@ class Source:
     age_years: int | None
     reason: Reason | None
     child_session: bool
+    syllable_demos: tuple[SyllableDemo, ...] = ()
+
+    def demo_asset(self, target: Target) -> UUID | None:
+        return next(
+            (
+                demo.asset_id
+                for demo in self.syllable_demos
+                if (demo.target_id, demo.asset_id) == (target.target_id, target.syllable_demo_asset_id)
+            ),
+            None,
+        )
 
 
 def unavailable() -> ProductError:
@@ -117,7 +128,11 @@ class PracticeSource:
                 raise
             return Source(ref, attempt, recording, None, None, "MATERIAL_UNAVAILABLE", child_session)
         item = next((entry for entry in material.items if entry.item_id == attempt.item_id), None)
-        if not isinstance(item, PracticeItem) or item.kind not in ("phoneme", "word"):
+        if (
+            material.version_id != attempt.content_version_id
+            or not isinstance(item, PracticeItem)
+            or item.kind not in ("phoneme", "word")
+        ):
             return Source(ref, attempt, recording, None, None, "MATERIAL_UNAVAILABLE", child_session)
         if authority.activity.data_origin != "real" or recording.view.fixture_provenance is not None:
             return Source(ref, attempt, recording, None, None, "POLICY_UNAVAILABLE", child_session)
@@ -135,7 +150,7 @@ class PracticeSource:
             duration_ms=recording.view.duration_ms,
             kind=item.kind,
         )
-        return Source(ref, attempt, recording, target, age, None, child_session)
+        return Source(ref, attempt, recording, target, age, None, child_session, item.syllable_demos)
 
     def recording(self, conn: sqlite3.Connection, session: ActiveSession, attempt: TrainingAttempt) -> RecordingRecord:
         if attempt.recording_id is None:
