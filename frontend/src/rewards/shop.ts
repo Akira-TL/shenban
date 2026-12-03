@@ -1,7 +1,7 @@
 import { errorMessage, exchange, isForbidden, RewardError, snapshot } from "./api.ts";
 import { rewardPath } from "./context.ts";
-import { pendingExchange, removeExchange, writeExchange } from "./draft.ts";
-import { type ExchangeInput, type Item, type Price, shopGroups } from "./models.ts";
+import { pendingExchange, removeExchange, writeExchange, type PendingExchange } from "./draft.ts";
+import { type ExchangeInput, type Item, shopGroups } from "./models.ts";
 import {
   button,
   describe,
@@ -15,6 +15,15 @@ import {
 } from "./view.ts";
 
 const groups = { "": "全部", ...shopGroups, owned: "已拥有" };
+const exchangeRejections = new Map([
+  ["RESOURCE_NOT_FOUND", 404],
+  ["IDEMPOTENCY_MISMATCH", 409],
+  ["ITEM_ALREADY_OWNED", 409],
+  ["PRICE_CHANGED", 409],
+  ["REVISION_CONFLICT", 409],
+  ["INSUFFICIENT_BALANCE", 409],
+  ["VALIDATION_FAILED", 422],
+]);
 
 export function shop(view: PageView): void {
   const { scope, root, back } = view;
@@ -22,111 +31,102 @@ export function shop(view: PageView): void {
   let filter = "";
   let message = "";
   let busy = false;
+  let pending = pendingExchange(scope);
   back.href = rewardPath("outfit", scope.childId);
-
-  const unresolved = pendingExchange(scope);
-  if (unresolved) {
-    const owned = data.ownedItemIds.includes(unresolved.body.itemId);
-    message = owned
-      ? "已拥有上次选择的装扮，可以去预览。"
-      : "上次兑换没有确认结果。你可以重新查看商品和余额。";
-    if (owned) removeExchange();
-  }
 
   function preview(itemId: string): void {
     location.assign(rewardPath("preview", scope.childId, { itemId }));
   }
 
+  function forgetOperation(key: string): void {
+    pending = pendingExchange(scope) ?? pending;
+    if (pending?.key !== key) return;
+    removeExchange();
+    pending = null;
+  }
+
+  function returnToShop(modal: HTMLDialogElement, itemId: string): void {
+    if (modal.open) modal.close();
+    render();
+    const target = pending ? "[data-exchange-recovery]" : `[data-item-id="${itemId}"]`;
+    root.querySelector<HTMLElement>(target)?.focus();
+  }
+
   async function submit(
-    item: Item,
-    price: Price,
+    request: ExchangeInput | PendingExchange,
     modal: HTMLDialogElement,
     confirm: HTMLButtonElement,
   ): Promise<void> {
-    if (busy || scope.signal.aborted) return;
-    const body: ExchangeInput = {
-      itemId: item.itemId,
-      priceVersion: price.version,
-      expectedBalanceRevision: data.balanceRevision,
-    };
-    const pending = pendingExchange(scope);
-    const reuse =
-      pending?.body.itemId === body.itemId &&
-      pending.body.priceVersion === body.priceVersion &&
-      pending.body.expectedBalanceRevision === body.expectedBalanceRevision;
-    const key = reuse ? pending.key : crypto.randomUUID();
-    writeExchange(scope, { body, key });
+    if (busy || !modal.open || scope.signal.aborted) return;
+    const restoring = "key" in request;
+    const operation = restoring ? request : { body: request, key: crypto.randomUUID() };
+    const { body, key } = operation;
+    pending = pendingExchange(scope) ?? pending;
+    if (restoring ? pending?.key !== key : pending !== null) {
+      returnToShop(modal, body.itemId);
+      return;
+    }
+    if (!restoring) {
+      pending = operation;
+      writeExchange(scope, operation);
+    }
     busy = true;
     for (const action of modal.querySelectorAll("button")) action.disabled = true;
     confirm.textContent = "正在核对兑换…";
     try {
-      if (pending) {
-        const current = await snapshot(scope);
-        data = current.data;
-        if (data.ownedItemIds.includes(item.itemId)) {
-          removeExchange();
-          preview(item.itemId);
-          return;
-        }
-        if (
-          data.balanceRevision !== body.expectedBalanceRevision ||
-          data.items.find((entry) => entry.itemId === item.itemId)?.price?.version !==
-            body.priceVersion
-        ) {
-          throw new RewardError("价格或余额有变化，请重新核对后再确认。", 409, "PRICE_CHANGED");
-        }
-      }
       await exchange(scope, body, key);
-      removeExchange();
-      preview(item.itemId);
+      if (scope.signal.aborted) return;
+      forgetOperation(key);
+      preview(body.itemId);
     } catch (error: unknown) {
       if (scope.signal.aborted) return;
       if (isForbidden(error)) {
         view.fail(error);
         return;
       }
-      const hasVerdict = error instanceof RewardError && [404, 409, 422].includes(error.status);
-      if (hasVerdict) removeExchange();
-      message = hasVerdict
-        ? errorMessage(error)
-        : `${errorMessage(error)} 兑换结果尚待核对，请先查看拥有清单和余额。`;
+      if (error instanceof RewardError && exchangeRejections.get(error.code ?? "") === error.status)
+        forgetOperation(key);
+      message = errorMessage(error);
       try {
         const current = await snapshot(scope);
+        if (scope.signal.aborted) return;
         data = current.data;
-        if (data.ownedItemIds.includes(item.itemId)) {
-          removeExchange();
-          message = "已拥有这件装扮，可以去预览。";
-        }
+        if (data.ownedItemIds.includes(body.itemId)) message = "已拥有这件装扮。";
       } catch (refreshError: unknown) {
         if (!scope.signal.aborted && isForbidden(refreshError)) {
           view.fail(refreshError);
           return;
         }
       }
-      if (!scope.signal.aborted) {
-        if (modal.open) modal.close();
-        render();
-        root.querySelector<HTMLElement>(`[data-item-id="${item.itemId}"]`)?.focus();
-      }
+      if (!scope.signal.aborted) returnToShop(modal, body.itemId);
     } finally {
       busy = false;
     }
   }
 
-  function purchase(item: Item): void {
-    if (busy || !item.price || data.balance === null) return;
-    const price = item.price;
-    const balance = data.balance;
-    const enough = balance >= price.stars;
-    const title = enough ? `兑换${item.name}` : "星星还不够";
-    const modal = dialog(
-      root,
-      title,
-      enough ? "确认后使用训练获得的星星兑换。" : "你可以继续使用已经拥有的装扮。",
-    );
+  function confirmation(title: string, copy: string): HTMLDialogElement {
+    const modal = dialog(root, title, copy);
     modal.addEventListener("cancel", (event) => {
       if (busy) event.preventDefault();
     });
+    return modal;
+  }
+
+  function purchase(item: Item): void {
+    if (busy || pending || scope.signal.aborted || !item.price || data.balance === null) return;
+    const price = item.price;
+    const balance = data.balance;
+    const body: ExchangeInput = {
+      itemId: item.itemId,
+      priceVersion: price.version,
+      expectedBalanceRevision: data.balanceRevision,
+    };
+    const enough = balance >= price.stars;
+    const title = enough ? `兑换${item.name}` : "星星还不够";
+    const modal = confirmation(
+      title,
+      enough ? "确认后使用训练获得的星星兑换。" : "你可以继续使用已经拥有的装扮。",
+    );
     const fields = element("dl", undefined, "rewards-quote");
     const entries = [
       ["所需星星", String(price.stars)],
@@ -140,7 +140,7 @@ export function shop(view: PageView): void {
     if (enough) {
       const confirm = button(
         "确认兑换",
-        () => void submit(item, price, modal, confirm),
+        () => void submit(body, modal, confirm),
         "rewards-primary",
       );
       actions.append(confirm);
@@ -150,6 +150,73 @@ export function shop(view: PageView): void {
     actions.append(button(enough ? "取消" : "返回商店", () => modal.close()));
     modal.append(actions);
     modal.showModal();
+  }
+
+  function recover(operation: PendingExchange): void {
+    if (busy || scope.signal.aborted || pending?.key !== operation.key) return;
+    const { itemId } = operation.body;
+    const item = data.items.find((entry) => entry.itemId === itemId);
+    const modal = confirmation(
+      item ? `核对${item.name}的兑换` : "核对上次兑换",
+      "会使用上次确认的商品、价格和余额。如果上次未完成，重试可能按原条件兑换并扣除星星。",
+    );
+    if (!item) modal.append(element("p", `原商品编号 ${itemId}`));
+    const actions = element("div", undefined, "rewards-actions");
+    const confirm = button(
+      "确认重试原兑换",
+      () => void submit(operation, modal, confirm),
+      "rewards-primary",
+    );
+    actions.append(
+      confirm,
+      button("取消", () => modal.close()),
+    );
+    modal.append(actions);
+    modal.showModal();
+  }
+
+  async function continueShop(operation: PendingExchange): Promise<void> {
+    if (busy || scope.signal.aborted || pending?.key !== operation.key) return;
+    busy = true;
+    try {
+      data = (await snapshot(scope)).data;
+      scope.signal.throwIfAborted();
+      forgetOperation(operation.key);
+      message = "已按当前余额和拥有清单更新。";
+    } catch (error: unknown) {
+      if (scope.signal.aborted) return;
+      if (isForbidden(error)) {
+        view.fail(error);
+        return;
+      }
+      message = errorMessage(error);
+    } finally {
+      busy = false;
+    }
+    if (!scope.signal.aborted) {
+      render();
+      root.querySelector<HTMLElement>("[data-exchange-recovery], [data-item-id]")?.focus();
+    }
+  }
+
+  function showPending(operation: PendingExchange): void {
+    const { itemId } = operation.body;
+    const item = data.items.find((entry) => entry.itemId === itemId);
+    const name = item?.name ?? "上次选择的装扮";
+    const owned = data.ownedItemIds.includes(itemId);
+    const actions = element("div", undefined, "rewards-actions");
+    const recovery = button("核对上次兑换", () => recover(operation), "rewards-primary");
+    recovery.dataset.exchangeRecovery = "";
+    actions.append(
+      recovery,
+      button("按当前记录继续", () => void continueShop(operation)),
+    );
+    if (owned && item?.assetId)
+      actions.append(link("预览上次的装扮", "preview", scope, { itemId }));
+    const text = owned
+      ? `已拥有${name}。上次兑换回执尚待核对。`
+      : `${name}的兑换结果尚待核对。请先核对这笔兑换。`;
+    root.append(describe(text), actions);
   }
 
   function merchandise(item: Item): HTMLElement {
@@ -166,6 +233,7 @@ export function shop(view: PageView): void {
       card.append(element("p", `${price.stars} 星星`, "rewards-mark"));
       const choose = button("查看兑换", () => purchase(item));
       choose.dataset.itemId = item.itemId;
+      choose.disabled = pending !== null;
       card.append(choose);
     } else {
       card.append(element("p", "当前不可兑换", "rewards-mark"));
@@ -180,6 +248,7 @@ export function shop(view: PageView): void {
     status.setAttribute("role", "status");
     status.hidden = !message;
     root.append(element("p", balance, "rewards-balance"), status);
+    if (pending) showPending(pending);
     if (data.settlementPending)
       root.append(describe("还有训练奖励待同步。"), button("更新余额", view.refresh));
     root.append(

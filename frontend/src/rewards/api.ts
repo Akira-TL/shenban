@@ -155,6 +155,7 @@ export async function exchange(scope: RewardScope, body: ExchangeInput, key: str
     method: "POST",
     body,
     key,
+    verifyOperation: true,
   });
   if (data.ownedItemId !== body.itemId || data.priceVersion !== body.priceVersion) {
     throw new RewardError("暂时无法核对这笔兑换，请重新读取拥有清单。", 0);
