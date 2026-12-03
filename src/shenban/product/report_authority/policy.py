@@ -1,7 +1,7 @@
 import json
 import os
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID
@@ -9,7 +9,13 @@ from uuid import UUID
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import IdentityView
-from shenban.product.report_authority.models import SYNTHETIC_PROVIDER, ApprovalModel, ReportAction, ReportApprovals
+from shenban.product.report_authority.models import (
+    SYNTHETIC_PROVIDER,
+    ApprovalModel,
+    OrganizationApproval,
+    ReportAction,
+    ReportApprovals,
+)
 
 MAX_APPROVALS_BYTES = 1024 * 1024
 
@@ -19,6 +25,7 @@ class Qualification:
     policy_ref: UUID
     policy_revision: int
     qualification_ref: UUID
+    approval: OrganizationApproval = field(repr=False, compare=False)
 
 
 def _reject_duplicate_fields(pairs: list[tuple[str, object]]) -> None:
@@ -63,7 +70,25 @@ class ReportAuthority:
     def __init__(self, settings: ProductSettings) -> None:
         self.settings = settings
 
-    def require(self, identity: IdentityView, org_id: UUID, action: ReportAction, now: datetime) -> Qualification:
+    def _current_approval(self, org_id: UUID, now: datetime) -> OrganizationApproval:
+        try:
+            approvals = load_approvals(self.settings.report_approvals_path)
+        except (OSError, ValueError):
+            raise ProductError(503, "SERVICE_UNAVAILABLE", "报告资格配置不可用，请联系管理员") from None
+        for approval in approvals.approvals:
+            if approval.org_id == org_id and approval.valid_at(now):
+                return approval
+        raise _denied()
+
+    def require(
+        self,
+        identity: IdentityView,
+        org_id: UUID,
+        action: ReportAction,
+        now: datetime,
+        *,
+        approval: OrganizationApproval | None = None,
+    ) -> Qualification:
         if (
             identity.status != "active"
             or identity.identity_provider in (SYNTHETIC_PROVIDER, "child_workspace")
@@ -73,12 +98,8 @@ class ReportAuthority:
             or identity.verified_at > now
         ):
             raise _denied()
-        try:
-            approvals = load_approvals(self.settings.report_approvals_path)
-        except (OSError, ValueError):
-            raise ProductError(503, "SERVICE_UNAVAILABLE", "报告资格配置不可用，请联系管理员") from None
-        approval = next((item for item in approvals.approvals if item.org_id == org_id), None)
-        if approval is None or not approval.valid_at(now):
+        approval = approval if approval is not None else self._current_approval(org_id, now)
+        if approval.org_id != org_id or not approval.valid_at(now):
             raise _denied()
         matching = tuple(
             entry
@@ -91,7 +112,7 @@ class ReportAuthority:
         )
         if len(matching) != 1:
             raise _denied()
-        return Qualification(approval.policy_ref, approval.policy_revision, matching[0].qualification_ref)
+        return Qualification(approval.policy_ref, approval.policy_revision, matching[0].qualification_ref, approval)
 
     def available(self, identity: IdentityView, org_id: UUID, action: ReportAction, now: datetime) -> bool:
         try:

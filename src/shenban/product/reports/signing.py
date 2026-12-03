@@ -4,6 +4,7 @@ from hmac import compare_digest
 from uuid import UUID
 
 from shenban.product.errors import ProductError
+from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.report_authority.policy import Qualification
 from shenban.product.reports.access import ReportScope
@@ -20,12 +21,13 @@ class ReportSigning:
     def sign(
         self,
         conn: sqlite3.Connection,
+        session: ActiveSession,
         scope: ReportScope,
         original: ReportSource,
         record: VersionRecord,
         body: SignReport,
         event_id: UUID,
-    ) -> VersionRecord:
+    ) -> tuple[VersionRecord, ReportScope]:
         report, approval = record.view, record.approval
         if report.status != "approved" or approval is None or report.reviewed_by is None:
             raise state_error(report, "当前报告须通过独立复核才可签发")
@@ -38,8 +40,12 @@ class ReportSigning:
             or not independent(report, report.reviewed_by)
         ):
             raise state_error(report, "报告版本或复核内容已变化，请重新核对")
-        signer = self.workflow.authority.require(scope.identity, original.org_id, "sign", scope.now)
         self.workflow.require_scale(conn, scope, original, report)
+        scope = self.workflow.permissions.read(
+            conn, session, report.child_id, scope.org_id, report.org_id, report.report_version_id
+        )
+        self.workflow.permissions.require_editor(conn, scope)
+        signer = self.workflow.authority.require(scope.identity, report.org_id, "sign", scope.now)
         self.require_current_review(conn, scope, report, approval, signer)
         signed = report.model_copy(
             update={
@@ -57,7 +63,7 @@ class ReportSigning:
             qualification_ref=signer.qualification_ref,
             signed_hash=seal_hash(signed),
         )
-        return VersionRecord(signed, approval=approval, signature=signature)
+        return VersionRecord(signed, approval=approval, signature=signature), scope
 
     def require_current_review(
         self,
@@ -73,7 +79,9 @@ class ReportSigning:
                 conn, reviewer, scope.resource, "report.read", "service", str(report.org_id), organization_only=True
             )
             self.workflow.permissions.require_editor(conn, replace(scope, identity=reviewer))
-            live = self.workflow.authority.require(reviewer, report.org_id, "review", scope.now)
+            live = self.workflow.authority.require(
+                reviewer, report.org_id, "review", scope.now, approval=signer.approval
+            )
         except ProductError as error:
             if error.status == 503:
                 raise

@@ -231,7 +231,7 @@ class Reports:
             if latest is None or body.version != report.version:
                 raise state_error(report, "须选择当前已批准的报告版本")
             event_id = report_event_id(report.report_version_id)
-            changed = self.signing.sign(conn, scope, original, latest, body, event_id)
+            changed, scope = self.signing.sign(conn, session, scope, original, latest, body, event_id)
             repository.replace(conn, changed, body.expected_revision)
             recorded = enqueue_report_event(
                 conn,
