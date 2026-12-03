@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from shenban.product.access import ProductAccess
 from shenban.product.children.staff import AuthorizedTrainingChild, StaffChildDirectory
+from shenban.product.collaboration_tasks.service import count_open_collaborations
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.grants.models import DataOrigin
@@ -164,5 +165,10 @@ class OrganizationMetricsService:
                     raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前班组内可读取的儿童训练进度")
                 scope = replace(scope, children=children)
             result = self.project(connection, scope, start, end, granularity, self.access.clock())
+            open_items = (
+                count_open_collaborations(connection, self.access, session, org_id, group_id)
+                if child_id is None
+                else None
+            )
             self.access.identities.current_identity(connection, session, self.access.clock())
-            return result.model_copy(update={"child_id": child_id})
+            return result.model_copy(update={"child_id": child_id, "open_collaboration_count": open_items})

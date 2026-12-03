@@ -28,10 +28,10 @@
             <i class="ph-duotone ph-chart-line-up" aria-hidden="true"></i>
             <span>趋势分析</span>
           </a>
-          <span class="collaboration-nav-unavailable" role="link" aria-disabled="true">
+          <a role="link" aria-disabled="true" data-collaboration-tasks-link>
             <i class="ph-duotone ph-handshake" aria-hidden="true"></i>
-            <span>团队协同 <small>暂不可用</small></span>
-          </span>
+            <span>团队协同</span>
+          </a>
         </nav>
       </aside>
 
@@ -100,7 +100,9 @@
             <article class="plan-card collaboration-metric">
               <h2>待处理事项</h2>
               <p id="overview-open-items" class="collaboration-value"></p>
-              <p class="collaboration-unavailable">团队协同暂不可用</p>
+              <a role="link" aria-disabled="true" data-collaboration-tasks-link>
+                打开团队事项 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+              </a>
             </article>
             <article class="plan-card collaboration-metric">
               <h2>有效训练计划</h2>

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3f5fd" />
+    <title>团队协同 · 声伴</title>
+  </head>
+  <body data-mode="collaboration">
+    <a class="plan-skip" href="#task-main">跳到主要内容</a>
+    <div class="plan-shell collaboration-shell">
+      <aside class="plan-sidebar collaboration-sidebar">
+        <a class="plan-brand" href="/collaboration" data-back-overview>
+          <i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴
+        </a>
+        <nav aria-label="协同管理">
+          <a href="/collaboration" data-back-overview
+            ><i class="ph-duotone ph-squares-four" aria-hidden="true"></i>数据总览</a
+          >
+          <a id="task-nav-children" href="/collaboration/children"
+            ><i class="ph-duotone ph-users" aria-hidden="true"></i>授权儿童</a
+          >
+          <a id="task-nav-batches" href="/collaboration/batches"
+            ><i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>训练计划管理</a
+          >
+          <a id="task-nav-trends" href="/collaboration/trends"
+            ><i class="ph-duotone ph-chart-line-up" aria-hidden="true"></i>趋势分析</a
+          >
+          <a id="task-nav-current" href="/collaboration/tasks" aria-current="page"
+            ><i class="ph-duotone ph-handshake" aria-hidden="true"></i>团队协同</a
+          >
+        </nav>
+      </aside>
+      <main
+        id="task-main"
+        class="plan-main collaboration-main"
+        tabindex="-1"
+        aria-labelledby="tasks-heading"
+      >
+        <header class="collaboration-header">
+          <div>
+            <h1 id="tasks-heading">团队协同</h1>
+            <p id="tasks-context" class="plan-caption"></p>
+          </div>
+          <a id="tasks-account" class="plan-button collaboration-account" href="/account">
+            <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>账号
+          </a>
+        </header>
+        <div id="tasks-organization-field" class="tasks-organization" hidden>
+          <label for="tasks-organization">当前机构</label>
+          <select id="tasks-organization"></select>
+        </div>
+        <p id="tasks-message" class="plan-notice" role="status">正在核对事项权限…</p>
+        <button id="tasks-reload" type="button" class="plan-button" hidden>重新读取</button>
+        <section id="tasks-workspace" aria-label="协同事项" hidden>
+          <div class="tasks-toolbar">
+            <label class="tasks-search" for="tasks-search">
+              <span>搜索事项</span>
+              <input
+                id="tasks-search"
+                type="search"
+                maxlength="200"
+                placeholder="事项标题或负责人"
+              />
+            </label>
+            <div class="tasks-actions">
+              <a id="tasks-clear-child" class="plan-button" href="/collaboration/tasks" hidden
+                >查看全部儿童</a
+              >
+              <button id="tasks-create" type="button" class="plan-button task-primary" hidden>
+                新增协同事项
+              </button>
+            </div>
+          </div>
+          <div class="tasks-status-tabs" aria-label="按状态筛选" role="group">
+            <button type="button" data-status="" aria-pressed="true">全部</button>
+            <button type="button" data-status="open" aria-pressed="false">待处理</button>
+            <button type="button" data-status="in_progress" aria-pressed="false">处理中</button>
+            <button type="button" data-status="closed" aria-pressed="false">已关闭</button>
+          </div>
+          <div class="plan-card tasks-table-wrap" role="region" tabindex="0" aria-label="事项列表">
+            <table class="tasks-table">
+              <thead>
+                <tr>
+                  <th scope="col">事项</th>
+                  <th scope="col">儿童</th>
+                  <th scope="col">负责人</th>
+                  <th scope="col">截止日期</th>
+                  <th scope="col">状态</th>
+                  <th scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody id="tasks-rows"></tbody>
+            </table>
+            <p id="tasks-list-status" class="plan-notice" role="status"></p>
+          </div>
+          <button id="tasks-more" type="button" class="plan-button" hidden>加载更多</button>
+        </section>
+      </main>
+    </div>
+    <dialog
+      id="tasks-dialog"
+      class="plan-dialog tasks-dialog"
+      aria-labelledby="tasks-dialog-heading"
+    >
+      <div class="tasks-dialog-body">
+        <header class="tasks-dialog-header">
+          <div>
+            <h2 id="tasks-dialog-heading" tabindex="-1">协同事项</h2>
+            <p id="tasks-dialog-context" class="plan-caption"></p>
+          </div>
+          <button id="tasks-close-dialog" type="button" class="plan-button">关闭</button>
+        </header>
+        <p id="tasks-dialog-status" class="plan-notice" role="status"></p>
+        <div id="tasks-detail" class="tasks-detail" hidden></div>
+        <form id="tasks-form" class="tasks-form" hidden>
+          <label id="tasks-title-field"
+            >事项标题<input id="tasks-title" type="text" maxlength="160"
+          /></label>
+          <div id="tasks-child-field" class="tasks-choice-field">
+            <label>关联儿童<select id="tasks-child"></select></label>
+            <button id="tasks-more-children" type="button" class="plan-button" hidden>
+              加载更多儿童
+            </button>
+          </div>
+          <div class="tasks-form-grid">
+            <div class="tasks-choice-field">
+              <label>负责人<select id="tasks-owner"></select></label>
+              <button id="tasks-more-owners" type="button" class="plan-button" hidden>
+                加载更多成员
+              </button>
+              <p id="tasks-owner-status" class="plan-caption" role="status"></p>
+            </div>
+            <label>截止日期<input id="tasks-deadline" type="date" required /></label>
+          </div>
+          <label id="tasks-note-field"
+            >事项说明<textarea id="tasks-note" rows="3" maxlength="4000"></textarea>
+          </label>
+          <div id="tasks-update-fields" hidden>
+            <label>处理状态<select id="tasks-status"></select></label>
+            <label id="tasks-result-field"
+              >处理结果<textarea id="tasks-result" rows="3" maxlength="4000"></textarea>
+            </label>
+            <label>变更原因<textarea id="tasks-reason" rows="2" maxlength="4000"></textarea></label>
+            <p class="plan-caption">关闭需要处理结果。重开或改为过去日期需要填写原因。</p>
+          </div>
+          <div class="tasks-actions">
+            <button id="tasks-save" type="submit" class="plan-button task-primary">保存事项</button>
+            <button id="tasks-sync-revision" type="button" class="plan-button" hidden>
+              核对最新版本
+            </button>
+          </div>
+        </form>
+        <section
+          id="tasks-history-section"
+          class="tasks-history"
+          aria-labelledby="tasks-history-heading"
+          hidden
+        >
+          <h3 id="tasks-history-heading">变更历史</h3>
+          <p id="tasks-history-status" class="plan-caption" role="status"></p>
+          <ol id="tasks-history"></ol>
+          <button id="tasks-more-history" type="button" class="plan-button" hidden>
+            加载更早记录
+          </button>
+        </section>
+      </div>
+    </dialog>
+    <script type="module" src="/src/collaboration/tasks/main.ts"></script>
+  </body>
+</html>

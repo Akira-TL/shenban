@@ -38,6 +38,9 @@ export class OverviewView {
   private readonly trendsLinks = document.querySelectorAll<HTMLAnchorElement>("[data-trends-link]");
   private readonly batchesLinks =
     document.querySelectorAll<HTMLAnchorElement>("[data-batches-link]");
+  private readonly collaborationLinks = document.querySelectorAll<HTMLAnchorElement>(
+    "[data-collaboration-tasks-link]",
+  );
   private readonly overviewLink = document.querySelector<HTMLAnchorElement>("[data-overview-link]");
 
   status(message: string, retry = false): void {
@@ -99,6 +102,7 @@ export class OverviewView {
       [this.childrenLinks, "/collaboration/children"],
       [this.trendsLinks, "/collaboration/trends"],
       [this.batchesLinks, "/collaboration/batches"],
+      [this.collaborationLinks, "/collaboration/tasks"],
     ] as const) {
       for (const link of links) {
         if (query) {

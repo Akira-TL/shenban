@@ -176,16 +176,19 @@ function collaborationReturn(value: string): string | null {
   const children = url.pathname === "/collaboration/children";
   const trends = url.pathname === "/collaboration/trends";
   const batches = url.pathname === "/collaboration/batches";
+  const tasks = url.pathname === "/collaboration/tasks";
   if (
     url.origin !== origin ||
     value !== url.pathname + url.search ||
-    (!children && !trends && !batches && url.pathname !== "/collaboration")
+    (!children && !trends && !batches && !tasks && url.pathname !== "/collaboration")
   )
     return null;
   const keys = [...url.searchParams.keys()];
   const identifiers = children ? ["orgId", "groupId", "childId"] : ["orgId", "groupId"];
   if (batches) identifiers.push("childId", "batchId");
+  if (tasks) identifiers.push("childId", "collaborationId");
   const options = trends ? ["start", "end", "view"] : ["start", "end"];
+  if (tasks) options.push("intent");
   if (
     new Set(keys).size !== keys.length ||
     keys.some((key) => ![...identifiers, ...options].includes(key))
@@ -196,8 +199,14 @@ function collaborationReturn(value: string): string | null {
   }
   const view = url.searchParams.get("view");
   if (view !== null && !["4w", "3m", "compare"].includes(view)) return null;
+  const intent = url.searchParams.get("intent");
   if (
-    ["groupId", "childId", "batchId"].some((key) => keys.includes(key)) &&
+    intent !== null &&
+    (intent !== "new" || !keys.includes("childId") || keys.includes("collaborationId"))
+  )
+    return null;
+  if (
+    ["groupId", "childId", "batchId", "collaborationId"].some((key) => keys.includes(key)) &&
     !keys.includes("orgId")
   )
     return null;

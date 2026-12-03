@@ -192,12 +192,14 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
         "/collaboration/children": "collaboration-children",
         "/collaboration/trends": "collaboration-trends",
         "/collaboration/batches": "collaboration-batches",
+        "/collaboration/tasks": "collaboration-tasks",
     }
 
     @app.get("/collaboration", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/collaboration/children", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/collaboration/trends", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/collaboration/batches", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/collaboration/tasks", response_class=HTMLResponse, include_in_schema=False)
     def collaboration(request: Request) -> Response:
         page = collaboration_pages[request.url.path]
         document = directory / "pages" / page / "index.html"

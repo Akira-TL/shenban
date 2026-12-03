@@ -15,6 +15,7 @@ import {
   batchesPath,
   childrenPath,
   overviewPath,
+  tasksPath,
   type ChildrenAddress,
 } from "./routes.ts";
 
@@ -141,6 +142,13 @@ export class ChildrenView {
     }
     control("collaboration-current", HTMLAnchorElement).href = current;
     control("collaboration-batches", HTMLAnchorElement).href = batchesPath(address);
+    control("collaboration-tasks", HTMLAnchorElement).href = tasksPath({
+      ...address,
+      childId: null,
+    });
+    const request = new URL(tasksPath(address), location.origin);
+    if (address.childId) request.searchParams.set("intent", "new");
+    control("collaboration-followup", HTMLAnchorElement).href = request.pathname + request.search;
     control("collaboration-trends", HTMLAnchorElement).href =
       "/collaboration/trends" + new URL(back, location.origin).search;
     control("collaboration-account", HTMLAnchorElement).href =

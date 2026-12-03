@@ -26,9 +26,9 @@
           <a id="collaboration-trends" href="/collaboration/trends">
             <i class="ph-duotone ph-chart-bar" aria-hidden="true"></i>趋势分析
           </a>
-          <span aria-disabled="true">
+          <a id="collaboration-tasks" href="/collaboration/tasks">
             <i class="ph-duotone ph-users-three" aria-hidden="true"></i>团队协同
-          </span>
+          </a>
         </nav>
       </aside>
 
@@ -136,17 +136,9 @@
               <h3>当前训练计划</h3>
               <div id="collaboration-plan" role="status"></div>
               <div class="collab-children-followup">
-                <button
-                  class="plan-button"
-                  type="button"
-                  disabled
-                  aria-describedby="collaboration-followup-note"
-                >
+                <a id="collaboration-followup" class="plan-button" href="/collaboration/tasks">
                   新建跟进事项
-                </button>
-                <p id="collaboration-followup-note" class="plan-caption">
-                  团队协同开放后可为这名儿童创建跟进事项。
-                </p>
+                </a>
               </div>
             </div>
             <p id="collaboration-related-empty" class="plan-notice">选择儿童后查看关联资料。</p>

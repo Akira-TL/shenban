@@ -12,6 +12,7 @@ from shenban.product.assessments.routes import mount_assessments
 from shenban.product.audits.routes import mount_audits
 from shenban.product.avatars.routes import mount_avatars
 from shenban.product.child_workspace.routes import mount_child_workspace
+from shenban.product.collaboration_tasks.routes import mount_collaboration_tasks
 from shenban.product.children.routes import mount_children
 from shenban.product.collections.routes import mount_collections
 from shenban.product.collections.samples.routes import mount_collection_samples
@@ -140,6 +141,7 @@ def mount_product(
     mount_children(router, access)
     mount_organization_groups(router, access)
     mount_organization_metrics(router, access)
+    mount_collaboration_tasks(router, access)
     mount_family_members(router, access)
     mount_avatars(router, access)
     expressions = ExpressionSessions(access)
