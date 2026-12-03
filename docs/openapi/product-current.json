@@ -13025,6 +13025,256 @@
           }
         }
       }
+    },
+    "/api/v1/training-sessions/{training_session_id}/complete": {
+      "post": {
+        "summary": "Complete Training",
+        "operationId": "complete_training_api_v1_training_sessions__training_session_id__complete_post",
+        "parameters": [
+          {
+            "name": "training_session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Training Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteTraining"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_CompletionReceipt_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/training-sessions/{training_session_id}/completion": {
+      "get": {
+        "summary": "Read Completion",
+        "operationId": "read_completion_api_v1_training_sessions__training_session_id__completion_get",
+        "parameters": [
+          {
+            "name": "training_session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Training Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_CompletionReceipt_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/children/{child_id}/training-completions": {
+      "get": {
+        "summary": "Training Footprints",
+        "operationId": "training_footprints_api_v1_children__child_id__training_completions_get",
+        "parameters": [
+          {
+            "name": "child_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Child Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiReply_TrainingFootprints_"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份凭证或会话不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "请求来源或会话验证失败",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段无效，不回显秘密",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求过多，按Retry-After重试",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "当前传输或接入配置不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -16062,6 +16312,21 @@
             "maxLength": 16000,
             "minLength": 1,
             "title": "Condition"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "validated_attempt",
+                  "processed_recording"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
           }
         },
         "additionalProperties": false,
@@ -27197,6 +27462,222 @@
           "revision"
         ],
         "title": "TrainingSession"
+      },
+      "ApiReply_CompletionReceipt_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CompletionReceipt"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[CompletionReceipt]"
+      },
+      "ApiReply_TrainingFootprints_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/TrainingFootprints"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ApiMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ApiReply[TrainingFootprints]"
+      },
+      "CompleteTraining": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Expectedrevision"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Endedat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedRevision",
+          "endedAt"
+        ],
+        "title": "CompleteTraining"
+      },
+      "CompletionReceipt": {
+        "properties": {
+          "completionEventId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Completioneventid"
+          },
+          "trainingSessionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Trainingsessionid"
+          },
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "taskInstanceId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taskinstanceid"
+          },
+          "contentVersionId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Contentversionid"
+          },
+          "taskStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "completed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taskstatus"
+          },
+          "rewardStatus": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Rewardstatus"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Endedat"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TrainingSummary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "completionEventId",
+          "trainingSessionId",
+          "childId",
+          "taskInstanceId",
+          "contentVersionId",
+          "taskStatus",
+          "rewardStatus",
+          "endedAt",
+          "summary"
+        ],
+        "title": "CompletionReceipt"
+      },
+      "TrainingFootprints": {
+        "properties": {
+          "childId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Childid"
+          },
+          "localDate": {
+            "type": "string",
+            "format": "date",
+            "title": "Localdate"
+          },
+          "consecutiveTrainingDays": {
+            "type": "integer",
+            "title": "Consecutivetrainingdays"
+          },
+          "completedToday": {
+            "type": "integer",
+            "title": "Completedtoday"
+          },
+          "completions": {
+            "items": {
+              "$ref": "#/components/schemas/CompletionReceipt"
+            },
+            "type": "array",
+            "title": "Completions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "childId",
+          "localDate",
+          "consecutiveTrainingDays",
+          "completedToday",
+          "completions"
+        ],
+        "title": "TrainingFootprints"
+      },
+      "TrainingSummary": {
+        "properties": {
+          "effectiveDurationMs": {
+            "type": "integer",
+            "title": "Effectivedurationms"
+          },
+          "completedItemCount": {
+            "type": "integer",
+            "title": "Completeditemcount"
+          },
+          "requiredItemCount": {
+            "type": "integer",
+            "title": "Requireditemcount"
+          },
+          "skippedItemCount": {
+            "type": "integer",
+            "title": "Skippeditemcount"
+          },
+          "consecutiveTrainingDays": {
+            "type": "integer",
+            "title": "Consecutivetrainingdays"
+          },
+          "completedOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Completedon"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "effectiveDurationMs",
+          "completedItemCount",
+          "requiredItemCount",
+          "skippedItemCount",
+          "consecutiveTrainingDays",
+          "completedOn"
+        ],
+        "title": "TrainingSummary"
       }
     }
   }
