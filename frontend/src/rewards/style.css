@@ -189,6 +189,10 @@
   background: radial-gradient(ellipse at 50% 32%, #fff, #e9e7fa);
 }
 
+.rewards-stage-zoomable {
+  touch-action: none;
+}
+
 .rewards-canvas {
   position: relative;
   min-width: 0;

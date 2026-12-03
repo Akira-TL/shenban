@@ -9,6 +9,7 @@ import {
   type Slots,
   outfitCategories,
 } from "./models.ts";
+import { previewZoom } from "./preview-zoom.ts";
 import {
   button,
   compatible,
@@ -330,7 +331,6 @@ export function wardrobe(view: PageView, preview: boolean): void {
     state.setAttribute("role", "status");
     state.hidden = !message;
     const artwork = stage(scope, data, draft.slots);
-    artwork.style.setProperty("--preview-scale", String(zoom));
     root.append(artwork, state);
     if (data.hasUnavailableEquipment && !dirty()) {
       root.append(describe("有些已保存的装扮已无法显示，可以移除后重新保存。"));
@@ -354,21 +354,11 @@ export function wardrobe(view: PageView, preview: boolean): void {
       return;
     }
     if (data.companionAssetId) {
-      const scale = element("input");
-      scale.type = "range";
-      scale.min = "1";
-      scale.max = "2";
-      scale.step = "0.1";
-      scale.value = String(zoom);
-      const value = element("output", `${zoom.toFixed(1)} 倍`);
-      const label = element("label", "放大二维预览", "rewards-zoom");
-      scale.addEventListener("input", () => {
-        zoom = Number(scale.value);
-        artwork.style.setProperty("--preview-scale", String(zoom));
-        value.value = `${zoom.toFixed(1)} 倍`;
-      });
-      label.append(scale, value);
-      root.append(label);
+      root.append(
+        previewZoom(artwork, zoom, (value) => {
+          zoom = value;
+        }),
+      );
     }
     const panel = element("section", undefined, "rewards-panel");
     panel.append(element("h2", "当前搭配"));
