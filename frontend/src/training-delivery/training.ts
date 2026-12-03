@@ -30,6 +30,20 @@ const practice = control("training-practice", HTMLElement);
 const practiceLinks = control("training-practice-links", HTMLDivElement);
 const firstPractice = control("training-first-practice", HTMLDivElement);
 const settings = control("training-settings", HTMLButtonElement);
+const theme = document.createElement("p");
+theme.setAttribute("aria-live", "polite");
+calendar.after(theme);
+
+interface TrainingBinding {
+  readonly childId: string;
+  readonly sessionId: string;
+  readonly dataOrigin: "real" | "synthetic";
+}
+
+interface PracticeSuggestion {
+  readonly href: string;
+  readonly title: string;
+}
 
 function localDate(serverTime: string, timeZone: string): string {
   const local = new Intl.DateTimeFormat("en-CA", {
@@ -90,13 +104,22 @@ function taskCard(task: TaskInstance): HTMLLIElement {
   return item;
 }
 
+function practiceLink(href: string, label: string): HTMLAnchorElement {
+  const link = document.createElement("a");
+  link.className = "delivery-button";
+  link.href = href;
+  link.textContent = label;
+  return link;
+}
+
 async function connectPractice(
   task: TaskInstance,
   card: HTMLLIElement,
   version: ReturnType<typeof readContentVersion>,
   acknowledged: Promise<void>,
+  dataOrigin: TrainingBinding["dataOrigin"],
   signal: AbortSignal,
-): Promise<void> {
+): Promise<HTMLAnchorElement | null> {
   const actions = document.createElement("div");
   actions.className = "delivery-task-practice";
   const caption = document.createElement("p");
@@ -105,26 +128,27 @@ async function connectPractice(
   card.append(actions);
   try {
     const [content] = await Promise.all([version, acknowledged]);
-    if (signal.aborted || !card.isConnected) return;
+    if (signal.aborted || !card.isConnected) return null;
     const kind = practiceKind(content.type, content.category);
-    if (!kind || !content.available || !content.itemCount) {
+    if (!kind || !content.available || !content.itemCount || content.dataOrigin !== dataOrigin) {
       caption.textContent = kind ? "课程题目或媒体暂不可用。" : "此类练习暂未开放。";
-      return;
+      return null;
     }
     caption.textContent = `${content.title} · 第 ${content.version} 版`;
-    const open = document.createElement("a");
-    open.className = "delivery-button";
-    open.textContent = task.status === "in_progress" ? "继续练习" : "开始练习";
-    open.setAttribute("aria-label", `${task.name} · ${open.textContent}`);
-    open.href = practiceHref(kind, {
+    const href = practiceHref(kind, {
       contentVersionId: content.versionId,
       taskInstanceId: task.taskInstanceId,
     });
+    const label = task.status === "in_progress" ? "继续练习" : "开始练习";
+    const open = practiceLink(href, label);
+    open.setAttribute("aria-label", `${task.name} · ${label}`);
     actions.append(open);
+    return open;
   } catch (error: unknown) {
     if (!signal.aborted)
       caption.textContent =
         error instanceof PracticeError ? error.message : "课程暂不可用，请刷新重试。";
+    return null;
   }
 }
 
@@ -132,6 +156,8 @@ function clear(): void {
   calendar.hidden = true;
   childName.textContent = "";
   dateLabel.textContent = dateLabel.dateTime = "";
+  theme.hidden = true;
+  theme.replaceChildren();
   tasks.hidden = true;
   tasks.replaceChildren();
   practice.hidden = true;
@@ -146,13 +172,10 @@ function clear(): void {
 }
 
 async function connectFirstPractice(
-  binding: {
-    readonly childId: string;
-    readonly sessionId: string;
-    readonly dataOrigin: "real" | "synthetic";
-  },
+  binding: TrainingBinding,
   signal: AbortSignal,
-): Promise<void> {
+  deny: () => void,
+): Promise<PracticeSuggestion | null> {
   let cursor: string | null = null;
   const visited = new Set<string>();
   try {
@@ -162,29 +185,35 @@ async function connectFirstPractice(
         (item) => item.dataOrigin === binding.dataOrigin && item.available && item.itemCount > 0,
       );
       if (content) {
-        const current = await readChildMode(signal);
+        const current = await readChildMode(AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+        if (signal.aborted) return null;
         if (
-          signal.aborted ||
           !current.data ||
           !sameId(current.data.childId, binding.childId) ||
-          !sameId(current.meta.sessionId, binding.sessionId)
-        )
-          return;
-        const start = document.createElement("a");
-        start.className = "delivery-button";
-        start.href = practiceHref("initials", { contentVersionId: content.versionId });
-        start.textContent = `开始 ${content.title}`;
-        firstPractice.replaceChildren(start);
-        firstPractice.hidden = false;
-        return;
+          !sameId(current.meta.sessionId, binding.sessionId) ||
+          current.data.dataOrigin !== binding.dataOrigin
+        ) {
+          deny();
+          return null;
+        }
+        const href = practiceHref("initials", { contentVersionId: content.versionId });
+        const suggestion = { href, title: content.title };
+        showFirstPractice(suggestion);
+        return suggestion;
       }
       cursor = page.cursor;
       if (cursor && visited.has(cursor)) throw new PracticeError("审核内容目录的翻页资料重复了。");
       if (cursor) visited.add(cursor);
     } while (cursor && !signal.aborted);
-  } catch {
-    if (!signal.aborted) firstPractice.hidden = true;
+  } catch (error: unknown) {
+    if (!signal.aborted && isAccessError(error)) deny();
   }
+  return null;
+}
+
+function showFirstPractice(suggestion: PracticeSuggestion): void {
+  firstPractice.replaceChildren(practiceLink(suggestion.href, `开始 ${suggestion.title}`));
+  firstPractice.hidden = false;
 }
 
 function showUnavailable(accessDenied: boolean): void {
@@ -201,6 +230,8 @@ function showTasks(name: string, date: string, rows: readonly TaskInstance[]) {
   dateLabel.dateTime = date;
   dateLabel.textContent = dateFormat.format(new Date(`${date}T00:00:00Z`));
   calendar.hidden = false;
+  theme.textContent = "正在核对可练习的主题…";
+  theme.hidden = false;
   tasks.replaceChildren(...entries.map(({ card }) => card));
   tasks.hidden = rows.length === 0;
   status.hidden = rows.length > 0;
@@ -208,19 +239,37 @@ function showTasks(name: string, date: string, rows: readonly TaskInstance[]) {
   return entries;
 }
 
-function connectTasks(
+async function connectTasks(
   entries: ReturnType<typeof showTasks>,
   acknowledged: Promise<void>,
+  dataOrigin: TrainingBinding["dataOrigin"],
   signal: AbortSignal,
-): void {
+): Promise<HTMLAnchorElement | null> {
   const versions = new Map<string, ReturnType<typeof readContentVersion>>();
+  const candidates: { task: TaskInstance; open: ReturnType<typeof connectPractice> }[] = [];
   for (const { task, card } of entries) {
     if (task.status !== "scheduled" && task.status !== "in_progress") continue;
     const key = task.contentVersionId.toLowerCase();
     const version = versions.get(key) ?? readContentVersion(task.contentVersionId, signal);
     versions.set(key, version);
-    void connectPractice(task, card, version, acknowledged, signal);
+    candidates.push({
+      task,
+      open: connectPractice(task, card, version, acknowledged, dataOrigin, signal),
+    });
   }
+  const ordered = [
+    ...candidates.filter(({ task }) => task.status === "in_progress"),
+    ...candidates.filter(({ task }) => task.status === "scheduled"),
+  ];
+  for (const { task, open } of ordered) {
+    const link = await open;
+    if (signal.aborted || calendar.hidden) return null;
+    if (link?.isConnected) {
+      const action = task.status === "in_progress" ? "继续" : "开始";
+      return practiceLink(link.href, `${action} ${task.name}`);
+    }
+  }
+  return null;
 }
 
 async function afterPaint(): Promise<void> {
@@ -234,6 +283,7 @@ async function acknowledgeShownTasks(
   childId: string,
   sessionId: string,
   signal: AbortSignal,
+  deny: () => void,
 ): Promise<void> {
   const deliveries = new Map(
     rows
@@ -252,7 +302,7 @@ async function acknowledgeShownTasks(
       !sameId(mode.data.childId, childId) ||
       !sameId(mode.meta.sessionId, sessionId)
     ) {
-      showUnavailable(true);
+      deny();
       return;
     }
     await Promise.all(
@@ -262,7 +312,7 @@ async function acknowledgeShownTasks(
     );
   } catch (error: unknown) {
     if (signal.aborted) return;
-    if (isAccessError(error)) showUnavailable(true);
+    if (isAccessError(error)) deny();
     else receipt.textContent = "暂时无法确认任务签收，请刷新重试。";
   }
 }
@@ -271,6 +321,12 @@ async function load(pageSignal: AbortSignal): Promise<void> {
   refresh.disabled = true;
   let signal = pageSignal;
   let verified = false;
+  let firstPracticeChoice: Promise<PracticeSuggestion | null> | undefined;
+  const access = new AbortController();
+  const deny = () => {
+    access.abort();
+    showUnavailable(true);
+  };
   try {
     const mode = await readChildMode(AbortSignal.any([pageSignal, AbortSignal.timeout(15000)]));
     if (pageSignal.aborted) return;
@@ -280,7 +336,7 @@ async function load(pageSignal: AbortSignal): Promise<void> {
     }
     const child = mode.data;
     const date = localDate(mode.meta.serverTime, child.timezone);
-    signal = sessionLifetime(mode.meta, pageSignal, () => showUnavailable(true));
+    signal = sessionLifetime(mode.meta, AbortSignal.any([pageSignal, access.signal]), deny);
     verified = true;
     practice.hidden = false;
     const binding = {
@@ -289,20 +345,41 @@ async function load(pageSignal: AbortSignal): Promise<void> {
       dataOrigin: child.dataOrigin,
     };
     bindTrainingSettings(binding, signal);
-    void connectFirstPractice(binding, signal);
+    firstPracticeChoice = connectFirstPractice(binding, signal, deny);
     const rows = await readTasks(child.childId, date, signal);
     if (signal.aborted) return;
     const entries = showTasks(child.nickname, date, rows);
-    const acknowledged = acknowledgeShownTasks(rows, child.childId, mode.meta.sessionId, signal);
-    connectTasks(entries, acknowledged, signal);
+    const acknowledged = acknowledgeShownTasks(
+      rows,
+      child.childId,
+      mode.meta.sessionId,
+      signal,
+      deny,
+    );
+    const taskTheme = connectTasks(entries, acknowledged, binding.dataOrigin, signal);
     await acknowledged;
+    if (signal.aborted || calendar.hidden) return;
+    refresh.disabled = false;
+    let recommendation = await taskTheme;
+    if (!recommendation) {
+      const first = await firstPracticeChoice;
+      if (first) recommendation = practiceLink(first.href, `自由练习 · ${first.title}`);
+    }
+    if (!signal.aborted && !calendar.hidden) {
+      theme.replaceChildren(recommendation ?? "暂无可推荐的训练主题。");
+    }
   } catch (error: unknown) {
     if (!signal.aborted) {
       const denied = isAccessError(error);
-      showUnavailable(denied);
-      if (verified && !denied) {
-        practice.hidden = false;
-        settings.hidden = false;
+      if (denied) deny();
+      else {
+        showUnavailable(false);
+        if (verified) {
+          practice.hidden = false;
+          settings.hidden = false;
+          const first = await firstPracticeChoice;
+          if (!signal.aborted && first) showFirstPractice(first);
+        }
       }
     }
   } finally {
