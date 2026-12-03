@@ -78,6 +78,13 @@ export function onboardingReturnPath(search: string): string | null {
     return null;
   }
   const destination = parameters.get("next");
+  const parentChild = "/parent?childId=";
+  if (
+    destination === "/parent" ||
+    (destination?.startsWith(parentChild) && isUuid(destination.slice(parentChild.length)))
+  ) {
+    return parameters.size === 1 ? destination : null;
+  }
   if (destination === "/parent/me" || destination?.startsWith("/parent/me?"))
     return [...parameters.keys()].length === 1 ? guardianHomeReturn(destination) : null;
   if (destination?.startsWith("/family"))

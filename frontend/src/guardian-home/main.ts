@@ -25,6 +25,7 @@ const empty = control("family-empty", HTMLParagraphElement);
 const childLabel = control("child-label", HTMLLabelElement);
 const childSelect = control("child", HTMLSelectElement);
 const navigation = control("navigation", HTMLElement);
+const overview = control("overview", HTMLAnchorElement);
 const manageChild = control("children", HTMLAnchorElement);
 const childLinks = [
   { element: control("profile", HTMLAnchorElement), target: "/recognition-profile" },
@@ -92,6 +93,7 @@ function retireChild(childId: string): void {
   if (childId !== fromSearch()) return;
   childSelect.value = "";
   familyTitle.textContent = "家庭管理";
+  overview.href = "/parent";
   manageChild.href = link("/children", null);
   for (const { element } of childLinks) {
     element.hidden = true;
@@ -123,6 +125,7 @@ function clear(): void {
   navigation.hidden = family.hidden = true;
   familyTitle.textContent = "家庭管理";
   childSelect.replaceChildren();
+  overview.removeAttribute("href");
   manageChild.removeAttribute("href");
   for (const { element } of childLinks) {
     element.hidden = true;
@@ -141,6 +144,7 @@ function display(home: GuardianHome, requested: string | null, entry: PrivacyEnt
   childSelect.value = childId ?? "";
   childLabel.hidden = home.children.length === 0;
   empty.hidden = home.children.length !== 0;
+  overview.href = childId ? `/parent?${new URLSearchParams({ childId })}` : "/parent";
   manageChild.href = link("/children", childId);
   for (const { element, target } of childLinks) {
     if (home.canManage && childId !== null) {

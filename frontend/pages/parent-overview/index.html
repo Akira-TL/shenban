@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#edf4ff" />
+    <title>家长首页 · 声伴</title>
+  </head>
+  <body>
+    <main class="overview-page" aria-labelledby="overview-title">
+      <header class="overview-header">
+        <button
+          class="overview-icon"
+          data-picker
+          type="button"
+          aria-label="选择孩子"
+          aria-haspopup="dialog"
+          disabled
+        >
+          <img src="/assets/brand/logo.png" alt="" width="220" height="82" />
+        </button>
+        <h1 id="overview-title">家长首页</h1>
+        <button id="overview-refresh" class="overview-icon" type="button" aria-label="刷新首页">
+          <i class="ph-bold ph-arrow-clockwise" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <section class="overview-hero" aria-labelledby="overview-greeting">
+        <div class="overview-hero-copy">
+          <button class="overview-child" data-picker type="button" aria-haspopup="dialog" disabled>
+            <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+            <span id="overview-child-name" aria-live="polite">选择孩子</span>
+            <i class="ph-bold ph-caret-down" aria-hidden="true"></i>
+          </button>
+          <h2 id="overview-greeting">你好，家长！</h2>
+        </div>
+        <img
+          class="overview-illustration"
+          src="/assets/avatars/v1/explorer-you.webp"
+          alt=""
+          width="512"
+          height="512"
+        />
+      </section>
+
+      <div id="overview-ranges" class="overview-ranges" role="group" aria-label="统计周期" hidden>
+        <button type="button" aria-pressed="false" data-range="1">今日</button>
+        <button type="button" aria-pressed="true" data-range="7">近7天</button>
+        <button type="button" aria-pressed="false" data-range="30">近30天</button>
+      </div>
+
+      <div id="overview-feedback" class="overview-feedback">
+        <p id="overview-notice" role="status">正在核对账号和孩子资料…</p>
+        <button id="overview-retry" class="overview-action" type="button" hidden>重新读取</button>
+        <a id="overview-account" class="overview-action" href="/account?next=%2Fparent" hidden>
+          前往账号
+        </a>
+      </div>
+
+      <div id="overview-data" class="overview-data" hidden>
+        <section
+          class="overview-card overview-completion"
+          aria-labelledby="overview-completion-title"
+        >
+          <h2 id="overview-completion-title">训练完成率</h2>
+          <p id="overview-period" class="overview-period"></p>
+          <div class="overview-completion-body">
+            <div id="overview-ring" class="overview-ring" aria-hidden="true">
+              <i class="ph-duotone ph-check-circle"></i>
+            </div>
+            <div>
+              <p id="overview-rate" class="overview-value"></p>
+              <p id="overview-count" class="overview-muted" hidden></p>
+              <p class="overview-muted">趋势未开放</p>
+            </div>
+          </div>
+          <p id="overview-freshness" class="overview-freshness">
+            <span id="overview-old" hidden>上次更新的数据 · </span>更新时间
+            <time id="overview-updated"></time>
+          </p>
+        </section>
+
+        <div class="overview-metrics">
+          <section class="overview-card overview-metric" aria-labelledby="overview-clarity-title">
+            <h2 id="overview-clarity-title">发音清晰度</h2>
+            <p id="overview-clarity" class="overview-value"></p>
+            <p class="overview-muted">分析未开放</p>
+          </section>
+          <section
+            class="overview-card overview-metric"
+            aria-labelledby="overview-expression-title"
+          >
+            <h2 id="overview-expression-title">表达能力</h2>
+            <p id="overview-expression" class="overview-value"></p>
+            <p class="overview-muted">趋势未开放</p>
+          </section>
+          <section class="overview-card overview-metric" aria-labelledby="overview-duration-title">
+            <h2 id="overview-duration-title">训练时长</h2>
+            <p id="overview-duration" class="overview-value"></p>
+            <p class="overview-muted">有效训练用时</p>
+            <a id="overview-records" class="overview-text-link">查看表达记录</a>
+          </section>
+        </div>
+
+        <section class="overview-tasks" aria-labelledby="overview-today-title">
+          <h2 id="overview-today-title">
+            <a id="overview-today-link" class="overview-primary">
+              <i class="ph-bold ph-play" aria-hidden="true"></i>
+              今日训练任务
+              <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+            </a>
+          </h2>
+          <div class="overview-card overview-task-card">
+            <div class="overview-task-heading">
+              <p id="overview-task-empty" class="overview-muted">今日暂无训练任务</p>
+              <time id="overview-today" class="overview-muted"></time>
+            </div>
+            <ul id="overview-task-list" class="overview-task-list"></ul>
+            <div id="overview-plan" class="overview-plan" hidden>
+              <a id="overview-plan-link" class="overview-action"></a>
+              <p id="overview-goal" class="overview-muted"></p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div id="overview-services" class="overview-card overview-services" hidden>
+        <div class="overview-service">
+          <h2>专业反馈</h2>
+          <span class="overview-unavailable">报告未开放</span>
+        </div>
+        <div class="overview-service">
+          <h2>我的孩子</h2>
+          <a id="overview-manage" class="overview-action" href="/children">
+            管理档案 <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+          </a>
+        </div>
+      </div>
+    </main>
+
+    <nav class="overview-nav" aria-label="家长端导航">
+      <a id="overview-home" href="/parent" aria-current="page">
+        <i class="ph-duotone ph-house" aria-hidden="true"></i><span>首页</span>
+      </a>
+      <a id="overview-training" href="/parent/training">
+        <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i><span>训练</span>
+      </a>
+      <span class="overview-nav-unavailable" aria-disabled="true" title="报告未开放">
+        <i class="ph-duotone ph-chart-bar" aria-hidden="true"></i>
+        <span>报告<span class="overview-sr">未开放</span></span>
+      </span>
+      <a id="overview-messages" href="/parent/messages">
+        <i class="ph-duotone ph-chat-text" aria-hidden="true"></i><span>消息</span>
+      </a>
+      <a id="overview-me" href="/parent/me">
+        <i class="ph-duotone ph-user" aria-hidden="true"></i><span>我的</span>
+      </a>
+    </nav>
+
+    <dialog id="overview-picker" class="overview-picker" aria-labelledby="overview-picker-title">
+      <header class="overview-picker-header">
+        <h2 id="overview-picker-title">选择孩子</h2>
+        <form method="dialog">
+          <button class="overview-icon" type="submit" aria-label="关闭选择孩子" autofocus>
+            <i class="ph-bold ph-x" aria-hidden="true"></i>
+          </button>
+        </form>
+      </header>
+      <ul id="overview-children" class="overview-children"></ul>
+    </dialog>
+
+    <script type="module" src="/src/parent-overview/main.ts"></script>
+  </body>
+</html>

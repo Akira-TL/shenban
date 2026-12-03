@@ -8,6 +8,9 @@ export default defineConfig({
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
         account: fileURLToPath(new URL("./account.html", import.meta.url)),
         guardianHome: fileURLToPath(new URL("./pages/guardian-home/index.html", import.meta.url)),
+        parentOverview: fileURLToPath(
+          new URL("./pages/parent-overview/index.html", import.meta.url),
+        ),
         planEditor: fileURLToPath(new URL("./pages/plans/index.html", import.meta.url)),
         trainingCenter: fileURLToPath(
           new URL("./pages/training-center/index.html", import.meta.url),

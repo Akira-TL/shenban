@@ -196,6 +196,7 @@ function showReturn(state: AccountState): void {
     "/team": "返回权限与成员",
     "/invitations/accept": "返回接受邀请",
     "/family": "返回家庭与授权",
+    "/parent": "返回家长首页",
     "/parent/me": "返回我的",
     "/parent/training": "返回训练计划",
     "/parent/messages": "返回消息",

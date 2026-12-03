@@ -102,6 +102,38 @@ test("成员与接受邀请仅可返回固定页面，不携带邀请或身份�
     assert.equal(onboardingReturnPath(query), null, query);
 });
 
+test("家长首页返回只接受精确路径和单个有效儿童标识", () => {
+  const childId = "b22c1a20-869c-4b7e-8d73-50c4fe28499e";
+  const target = `/parent?childId=${childId}`;
+  const search = (path: string) => "?" + new URLSearchParams({ next: path });
+  assert.equal(onboardingReturnPath(search("/parent")), "/parent");
+  assert.equal(onboardingReturnPath(search(target)), target);
+
+  for (const path of [
+    "/parent/",
+    "/%70arent",
+    "/parent/me/..",
+    "/parent#home",
+    "/parent?childId=invalid",
+    `/parent?%63hildId=${childId}`,
+    `${target}&childId=${childId}`,
+    `${target}&role=guardian`,
+    `${target}&credential=private`,
+    "//example.com/parent",
+    "https://example.com/parent",
+  ]) {
+    assert.equal(onboardingReturnPath(search(path)), null, path);
+  }
+  for (const extra of [
+    "&next=/parent",
+    "&n%65xt=/parent",
+    "&role=guardian",
+    "&sessionId=private",
+  ]) {
+    assert.equal(onboardingReturnPath(search(target) + extra), null, extra);
+  }
+});
+
 test("家长我的返回只保留本站页面及一个合法儿童标识", () => {
   const childId = "b22c1a20-869c-4b7e-8d73-50c4fe28499e";
   const search = (target: string) => "?" + new URLSearchParams({ next: target });

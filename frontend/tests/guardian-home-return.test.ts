@@ -12,7 +12,7 @@ import {
 } from "../src/guardian-home/routes.ts";
 import "../src/grants/controller/test-loader.ts";
 
-const { child, defaultResponse, errorResponse, MemoryStorage, pathOf, setupFamily } =
+const { child, defaultResponse, errorResponse, identity, MemoryStorage, pathOf, setupFamily } =
   await import("../src/grants/controller/testing.ts");
 
 class Control extends EventTarget {
@@ -26,6 +26,7 @@ class Control extends EventTarget {
   innerHTML = "";
   open = false;
   disabled = false;
+  hidden = false;
 
   get selectedOptions(): Control[] {
     return this.children.filter((child) => child.value === this.value);
@@ -49,6 +50,7 @@ class Control extends EventTarget {
 
   removeAttribute(name: string): void {
     this.attributes.delete(name);
+    if (name === "href") this.href = "";
   }
 
   querySelectorAll(): Control[] {
@@ -130,6 +132,17 @@ function browser(
     localStorage: new MemoryStorage(),
     Element: Control,
     HTMLElement: Control,
+    HTMLAnchorElement: Control,
+    HTMLButtonElement: Control,
+    HTMLDialogElement: Control,
+    HTMLDListElement: Control,
+    HTMLFormElement: Control,
+    HTMLHeadingElement: Control,
+    HTMLInputElement: Control,
+    HTMLLabelElement: Control,
+    HTMLParagraphElement: Control,
+    HTMLSelectElement: Control,
+    HTMLUListElement: Control,
     Option: TestOption,
     BroadcastChannel: undefined,
   };
@@ -168,6 +181,56 @@ test("我的页面路径按儿童标识生成，入口来源必须唯一", () =>
   ]) {
     assert.equal(fromGuardianHome(search), false, search);
   }
+});
+
+test("我的页面仅将已核对的儿童带回家长首页", async (t) => {
+  let signedIn = true;
+  let guardianChildIds = identity.data.guardianChildIds;
+  const page = browser(t, `/parent/me?childId=${ids.child}`, (path) => {
+    if (path !== "/api/v1/me") return undefined;
+    return signedIn
+      ? response({ ...identity, data: { ...identity.data, guardianChildIds } })
+      : errorResponse(401);
+  });
+  await import("../src/guardian-home/main.ts");
+  const overview = page.control("home-overview");
+  const navigation = page.control("home-navigation");
+  const family = page.control("home-family");
+  const picker = page.control("home-child");
+  assert.equal(navigation.hidden, true);
+  assert.equal(overview.href, "");
+
+  await setImmediate();
+  assert.equal(navigation.hidden, false);
+  assert.equal(overview.href, `/parent?childId=${ids.child}`);
+  assert.equal(page.control("home-plans").href, `/parent/training?childId=${ids.child}&source=HME`);
+
+  picker.value = ids.other;
+  picker.dispatchEvent(new Event("change"));
+  assert.equal(overview.href, "");
+  await setImmediate();
+  assert.equal(overview.href, `/parent?childId=${ids.other}`);
+
+  guardianChildIds = [ids.child];
+  page.window.dispatchEvent(new Event("focus"));
+  await setImmediate();
+  assert.equal(overview.href, "/parent");
+  assert.equal(
+    picker.children.some((option) => option.value === ids.other),
+    false,
+  );
+  assert.equal(page.control("home-family-title").textContent, "家庭管理");
+  assert.equal(page.control("home-plans").href, "");
+
+  signedIn = false;
+  page.location.search = `?childId=${ids.child}&role=guardian`;
+  page.window.dispatchEvent(new Event("popstate"));
+  await setImmediate();
+  assert.equal(overview.href, "");
+  assert.equal(navigation.hidden, true);
+  assert.equal(family.hidden, true);
+  assert.equal(picker.children.length, 0);
+  assert.equal(page.control("home-deletion-open").hidden, true);
 });
 
 test("H02 切换中的旧儿童及失权儿童不进入我的页面", async (t) => {
