@@ -572,7 +572,8 @@ export class Exercise {
       this.scenario.saved(receipt.attemptId);
       this.receipts.set(receipt.itemId.toLowerCase(), receipt);
       showAttempt(receipt);
-      if (this.dialog && !signal.aborted && input.action === "record") {
+      const wantsFeedback = this.dialog !== null || this.context.content.kind === "sentences";
+      if (wantsFeedback && !signal.aborted && input.action === "record") {
         if (receipt.recordingId && (receipt.status === "valid" || receipt.status === "unscored")) {
           const href = feedbackHref(
             receipt.trainingSessionId,
@@ -583,7 +584,7 @@ export class Exercise {
           location.assign(href);
           return;
         }
-        if (receipt.status === "invalid") {
+        if (this.dialog && receipt.status === "invalid") {
           this.nextAfterFeedback = undefined;
           this.showRecovery(
             receipt.reasons.includes("NO_AUDIO") || receipt.reasons.includes("SILENT_RECORDING")
