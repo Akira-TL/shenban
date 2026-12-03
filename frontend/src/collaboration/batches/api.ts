@@ -81,6 +81,7 @@ interface Operation {
   readonly kind: "publish" | "retry" | "withdraw";
   readonly createdAt: string;
   readonly pending: boolean;
+  readonly dispatchState: "scheduled" | "requires_resume" | "settled";
   readonly results: readonly Result[];
 }
 
@@ -256,8 +257,11 @@ function isOperation(value: unknown): value is Operation {
     isUuid(value.batchOperationId) &&
     isTimestamp(value.createdAt) &&
     (value.kind === "publish" || value.kind === "retry" || value.kind === "withdraw") &&
-    typeof value.pending === "boolean" &&
-    isList(value.results, isResult)
+    (value.pending === true
+      ? value.dispatchState === "scheduled" || value.dispatchState === "requires_resume"
+      : value.pending === false && value.dispatchState === "settled") &&
+    isList(value.results, isResult) &&
+    value.pending === value.results.some((item) => item.status === "pending")
   );
 }
 

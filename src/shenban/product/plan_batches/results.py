@@ -91,7 +91,9 @@ def batch_state(entries: tuple[Attempt, ...]) -> BatchState:
     return "completed_with_errors" if states & {"failed", "withdrawal_failed"} else "completed"
 
 
-def detail(conn: Connection, session: ActiveSession, row: Row, permissions: BatchPermissions) -> BatchDetail:
+def detail(
+    conn: Connection, session: ActiveSession, row: Row, permissions: BatchPermissions, now: datetime
+) -> BatchDetail:
     org = row["org_id"]
     group = UUID(row["group_id"]) if row["group_id"] else None
     source = PlanVersion.model_validate_json(row["template_json"])
@@ -121,19 +123,25 @@ def detail(conn: Connection, session: ActiveSession, row: Row, permissions: Batc
         latest.setdefault(child, record)
         if record.publication is not None:
             newest_publication.setdefault(child, record.publication)
-    operations = tuple(
-        Operation(
-            batch_operation_id=item["operation_id"],
-            kind=item["kind"],
-            created_at=datetime.fromtimestamp(item["created_at"], UTC),
-            pending=any(entry.status == "pending" for entry in by_operation.get(item["operation_id"], [])),
-            results=tuple(by_operation.get(item["operation_id"], [])),
+    operations: list[Operation] = []
+    for item in conn.execute(
+        "SELECT * FROM product_plan_batch_operations WHERE batch_id=? ORDER BY sequence DESC",
+        (row["batch_id"],),
+    ):
+        identifier = item["operation_id"]
+        entries = tuple(by_operation.get(identifier, []))
+        pending = any(entry.status == "pending" for entry in entries)
+        scheduled = pending and store.dispatch_scheduled(conn, identifier, now.timestamp())
+        operations.append(
+            Operation(
+                batch_operation_id=identifier,
+                kind=item["kind"],
+                created_at=datetime.fromtimestamp(item["created_at"], UTC),
+                pending=pending,
+                dispatch_state="scheduled" if scheduled else "requires_resume" if pending else "settled",
+                results=entries,
+            )
         )
-        for item in conn.execute(
-            "SELECT * FROM product_plan_batch_operations WHERE batch_id=? ORDER BY sequence DESC",
-            (row["batch_id"],),
-        )
-    )
     items: list[Attempt] = []
     for child, value in latest.items():
         publication = newest_publication.get(child)
@@ -152,5 +160,5 @@ def detail(conn: Connection, session: ActiveSession, row: Row, permissions: Batc
         target_child_ids=tuple(item.child_id for item in visible if item.child_id is not None),
         status=batch_state(visible),
         results=visible,
-        operations=operations,
+        operations=tuple(operations),
     )

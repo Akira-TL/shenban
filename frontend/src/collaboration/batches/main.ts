@@ -25,19 +25,19 @@ import {
 import {
   historyPage,
   preview,
-  readBatch,
   resume,
   submit,
   type Detail,
   type OperationBody,
-  type Preview,
   type Summary,
 } from "./api.ts";
+import { BatchReader, hasAutomaticWork, matchesScope } from "./batch-reader.ts";
 import { TemplateEditor } from "./template-editor.ts";
-import { BatchView, el, renderPreview } from "./view.ts";
+import { BatchView, type Dialogue } from "./view.ts";
 
 const page = "/collaboration/batches";
 const checkingBatch = "暂时无法核对批次回执，稍后会重新读取当前批次。";
+const manualBatchRefresh = "暂时无法核对批次回执，请手动刷新结果。";
 const changedBatch = "批次回执已变化，请关闭窗口后重新选择。";
 
 interface Address extends ChildrenAddress {
@@ -57,17 +57,8 @@ interface Submission {
   readonly path: string;
   readonly body: OperationBody;
   readonly key: string;
+  readonly batchId?: string;
 }
-
-interface Followup {
-  readonly batch: Detail;
-  readonly ids: readonly string[];
-}
-
-type Dialogue =
-  | { readonly kind: "publish"; readonly preview: Preview }
-  | (Followup & { readonly kind: "retry-date" | "withdraw" })
-  | (Followup & { readonly kind: "retry"; readonly preview: Preview });
 
 const view = new BatchView();
 const templates = new TemplateEditor(refreshButtons, failure);
@@ -79,9 +70,7 @@ const withdrawTargets = new Set<string>();
 let address: Address = { orgId: null };
 let loading: AbortController | null = null;
 let readingTemplate: AbortController | null = null;
-let readingBatch: AbortController | null = null;
 let expiry: ReturnType<typeof setTimeout> | undefined;
-let polling: ReturnType<typeof setTimeout> | undefined;
 let active: Context | null = null;
 let childCursor: string | null = null;
 let historyCursor: string | null = null;
@@ -89,6 +78,7 @@ let batch: Detail | null = null;
 let dialogue: Dialogue | null = null;
 let submission: Submission | null = null;
 let working = false;
+const batchReader = new BatchReader<Context>(viewingBatch, applyBatch, failedBatchRead);
 
 function readLocation(): Address {
   const values = new URLSearchParams(location.search).getAll("batchId");
@@ -130,6 +120,8 @@ function refreshButtons(): void {
   control("batches-template-reminder", HTMLElement).hidden = !active?.write || !templates.needsSave;
   view.retry.disabled = !available || !batch || Boolean(pending) || retryTargets.size === 0;
   view.withdraw.disabled = !available || !batch || Boolean(pending) || withdrawTargets.size === 0;
+  view.setResumeDisabled(!available || dialogue !== null);
+  view.refreshResult.disabled = working;
   view.org.disabled = busy;
   view.group.disabled = busy || active === null;
   view.templateChild.disabled = busy || children.size === 0;
@@ -143,7 +135,9 @@ function refreshButtons(): void {
       currentBatch.revision !== confirmBatch.revision);
   view.dialogConfirm.disabled = working || Boolean(staleBatch);
   if (staleBatch) view.dialogMessage.textContent = currentBatch ? changedBatch : checkingBatch;
-  else if ([checkingBatch, changedBatch].includes(view.dialogMessage.textContent ?? "")) {
+  else if (
+    [checkingBatch, manualBatchRefresh, changedBatch].includes(view.dialogMessage.textContent ?? "")
+  ) {
     view.dialogMessage.textContent = "";
   }
   view.resend.hidden = !submission || working;
@@ -161,9 +155,8 @@ function closeDialogue(): void {
 function clear(): void {
   loading?.abort();
   readingTemplate?.abort();
-  readingBatch?.abort();
+  batchReader.cancel();
   clearTimeout(expiry);
-  clearTimeout(polling);
   active = null;
   children.clear();
   history.clear();
@@ -301,22 +294,63 @@ async function loadHistory(context: Context, append = false): Promise<void> {
   }
 }
 
-function scheduleBatchRead(context: Context, batchId: string, failures = 0): void {
-  const delay = Math.min(3_000 * 2 ** Math.min(failures, 4), 30_000);
-  polling = setTimeout(() => {
-    if (active === context && address.batchId === batchId) void openBatch(batchId, false, failures);
-  }, delay);
+function viewingBatch(context: Context, batchId: string): boolean {
+  return active === context && !context.signal.aborted && sameId(address.batchId ?? "", batchId);
 }
 
-async function openBatch(batchId: string, replace = true, failures = 0): Promise<void> {
+function applyBatch(context: Context, value: Detail): void {
+  if (JSON.stringify(batch) === JSON.stringify(value)) return;
+  batch = value;
+  for (const childId of retryTargets) {
+    if (!value.results.some((item) => item.childId === childId && item.status === "failed"))
+      retryTargets.delete(childId);
+  }
+  for (const childId of withdrawTargets) {
+    if (
+      !value.results.some(
+        (item) =>
+          item.childId === childId &&
+          item.publication &&
+          (item.status === "published" || item.status === "withdrawal_failed"),
+      )
+    )
+      withdrawTargets.delete(childId);
+  }
+  view.showBatch(
+    value,
+    retryTargets,
+    withdrawTargets,
+    context.write,
+    refreshButtons,
+    (id) => void continueBatch(value.batchId, id),
+  );
+  refreshButtons();
+}
+
+function failedBatchRead(error: unknown, retrying: boolean): void {
+  batch = null;
+  refreshButtons();
+  const status = responseStatus(error);
+  if (status === 401) return failure(error);
+  const message = retrying
+    ? checkingBatch
+    : status === 0 || status >= 500
+      ? manualBatchRefresh
+      : statusText(error);
+  view.clearResult(message);
+  if (dialogue && dialogue.kind !== "publish") view.dialogMessage.textContent = message;
+}
+
+async function openBatch(batchId: string, replace = true, retryRead = false): Promise<void> {
   const context = active;
-  if (!context) return;
-  readingBatch?.abort();
-  clearTimeout(polling);
-  const reader = new AbortController();
-  readingBatch = reader;
-  const signal = AbortSignal.any([reader.signal, context.signal]);
+  if (!context || (!replace && !viewingBatch(context, batchId))) return;
+  const follow =
+    replace ||
+    retryRead ||
+    (batch !== null && sameId(batch.batchId, batchId) && hasAutomaticWork(batch));
   if (replace) {
+    if (dialogue && dialogue.kind !== "publish" && !sameId(dialogue.batch.batchId, batchId))
+      closeDialogue();
     batch = null;
     retryTargets.clear();
     withdrawTargets.clear();
@@ -326,59 +360,7 @@ async function openBatch(batchId: string, replace = true, failures = 0): Promise
     view.clearResult("正在核对批次回执…");
     refreshButtons();
   }
-  try {
-    const value = await readBatch(context.orgId, batchId, signal);
-    signal.throwIfAborted();
-    if (context.groupId && value.groupId !== context.groupId) {
-      throw new PlanError("此批次与当前班组不一致。", 403);
-    }
-    if (JSON.stringify(batch) !== JSON.stringify(value)) {
-      batch = value;
-      for (const childId of retryTargets) {
-        if (!value.results.some((item) => item.childId === childId && item.status === "failed"))
-          retryTargets.delete(childId);
-      }
-      for (const childId of withdrawTargets) {
-        if (
-          !value.results.some(
-            (item) =>
-              item.childId === childId &&
-              item.publication &&
-              (item.status === "published" || item.status === "withdrawal_failed"),
-          )
-        )
-          withdrawTargets.delete(childId);
-      }
-      view.showBatch(
-        value,
-        retryTargets,
-        withdrawTargets,
-        context.write,
-        refreshButtons,
-        (id) => void continueBatch(id),
-      );
-      refreshButtons();
-    }
-    if (value.status === "processing") scheduleBatchRead(context, batchId);
-  } catch (error) {
-    if (!signal.aborted) {
-      batch = null;
-      refreshButtons();
-      const status = responseStatus(error);
-      if (status === 401) {
-        failure(error);
-        return;
-      }
-      if (status === 0 || status >= 500) {
-        view.clearResult(checkingBatch);
-        scheduleBatchRead(context, batchId, failures + 1);
-      } else {
-        const errorMessage = statusText(error);
-        view.clearResult(errorMessage);
-        if (dialogue && dialogue.kind !== "publish") view.dialogMessage.textContent = errorMessage;
-      }
-    }
-  }
+  await batchReader.read(context, batchId, follow);
 }
 
 async function load(): Promise<void> {
@@ -460,45 +442,7 @@ function instant(input: HTMLInputElement): string | null {
 
 function showDialogue(next: Dialogue): void {
   dialogue = next;
-  const previewing = next.kind === "publish" || next.kind === "retry";
-  control("batches-dialog-title", HTMLElement).textContent = {
-    publish: "确认批量分发",
-    "retry-date": "重新核对失败项",
-    retry: "确认重试分发",
-    withdraw: "撤回所选计划版本",
-  }[next.kind];
-  control("batches-reason-field", HTMLElement).hidden = next.kind !== "withdraw";
-  control("batches-dialog-date-field", HTMLElement).hidden = previewing;
-  view.dialogReason.required = next.kind === "withdraw";
-  view.dialogDate.required = next.kind === "retry-date";
-  view.dialogMessage.textContent = "";
-  const body = control("batches-dialog-body", HTMLElement);
-  if (previewing) {
-    body.replaceChildren(renderPreview(next.preview));
-    view.dialogConfirm.textContent = next.kind === "publish" ? "确认分发" : "确认重试";
-  } else {
-    const entries = next.batch.results.filter(
-      (item) => item.childId && next.ids.includes(item.childId),
-    );
-    const list = el("ul");
-    for (const item of entries) {
-      list.append(
-        el(
-          "li",
-          item.publication
-            ? `${item.nickname} · 第 ${item.publication.version} 版`
-            : (item.nickname ?? ""),
-        ),
-      );
-    }
-    const note =
-      next.kind === "withdraw"
-        ? "留空时立即申请撤回。后台核对后，仅撤回目标版本未来尚未开始的安排。"
-        : "请选择新的生效时间，核对原模板及失败儿童的当前条件。";
-    body.replaceChildren(el("p", note), list);
-    view.dialogConfirm.textContent = next.kind === "withdraw" ? "确认撤回" : "读取重试预览";
-  }
-  if (!view.dialog.open) view.dialog.showModal();
+  view.showDialogue(next);
   refreshButtons();
 }
 
@@ -552,13 +496,19 @@ async function send(original: Submission): Promise<void> {
   try {
     const result = await submit(context, original.path, original.body, original.key);
     context.signal.throwIfAborted();
+    if (original.batchId && !sameId(result.batchId, original.batchId))
+      throw new PlanError("受理回执与原批次不一致。");
     closeDialogue();
     selectedTargets.clear();
     showDirectory();
     view.targetCount(0);
     submission = null;
-    view.message.textContent = "请求已受理，逐儿童回执会随实际处理更新。";
-    void openBatch(result.batchId);
+    if (!original.batchId || viewingBatch(context, original.batchId)) {
+      view.message.textContent = "请求已受理，逐儿童回执会随实际处理更新。";
+      void openBatch(result.batchId);
+    } else {
+      view.message.textContent = "原批次请求已受理，可从批次历史查看回执。";
+    }
     void loadHistory(context);
   } catch (error) {
     if (context.signal.aborted) return;
@@ -578,6 +528,12 @@ async function send(original: Submission): Promise<void> {
         closeDialogue();
         view.message.textContent = "原预览已失效，请核对最新模板和分发条件后重新预览。";
         if (template) void loadTemplate(template.childId, false, template.planVersionId);
+      } else if (original.batchId && original.path.endsWith("/retry") && status === 409) {
+        if (viewingBatch(context, original.batchId)) {
+          closeDialogue();
+          view.message.textContent = "当前批次已变化，请核对回执后重新预览失败项。";
+          void openBatch(original.batchId, false);
+        }
       } else if (view.dialog.open) view.dialogMessage.textContent = statusText(error);
       else failure(error);
     }
@@ -593,6 +549,11 @@ async function confirm(): Promise<void> {
   const context = active;
   const action = dialogue;
   if (!context?.write || !action || working || submission || view.dialogConfirm.disabled) return;
+  if (
+    action.kind !== "publish" &&
+    (!viewingBatch(context, action.batch.batchId) || !matchesScope(context, action.batch))
+  )
+    return;
   if (action.kind === "retry-date") {
     const effectiveAt = instant(view.dialogDate);
     if (!effectiveAt) return;
@@ -610,11 +571,28 @@ async function confirm(): Promise<void> {
         action.batch.batchId,
       );
       context.signal.throwIfAborted();
+      if (dialogue !== action || !viewingBatch(context, action.batch.batchId)) return;
+      if (
+        !batch ||
+        !sameId(batch.batchId, action.batch.batchId) ||
+        batch.revision !== action.batch.revision
+      )
+        return;
+      const templateId = action.batch.templateSnapshot?.planVersionId;
+      if (
+        value.groupId !== action.batch.groupId ||
+        (templateId && !sameId(value.template.planVersionId, templateId))
+      )
+        throw new PlanError("重试预览与原批次的班组或模板不一致。");
       showDialogue({ ...action, kind: "retry", preview: value });
     } catch (error) {
       if (!context.signal.aborted) {
-        if (responseStatus(error) === 401) failure(error);
-        else view.dialogMessage.textContent = statusText(error);
+        const status = responseStatus(error);
+        if (status === 401) failure(error);
+        else if (dialogue === action && viewingBatch(context, action.batch.batchId)) {
+          view.dialogMessage.textContent = statusText(error);
+          if (status === 409) void openBatch(action.batch.batchId, false);
+        }
       }
     } finally {
       if (active === context) {
@@ -647,30 +625,72 @@ async function confirm(): Promise<void> {
     return;
   }
   const common = { childIds: action.ids, expectedRevision: action.batch.revision };
-  const path = `/plan-batches/${action.batch.batchId}/${action.kind}`;
+  const batchId = action.batch.batchId;
+  const path = `/plan-batches/${batchId}/${action.kind}`;
   if (action.kind === "retry") {
-    await send({ path, key, body: { ...common, previewHash: action.preview.previewHash } });
+    await send({
+      path,
+      key,
+      batchId,
+      body: { ...common, previewHash: action.preview.previewHash },
+    });
   } else {
     const reason = view.dialogReason.value.trim();
     if (!reason) {
       view.dialogMessage.textContent = "请填写撤回原因。";
       return;
     }
-    await send({ path, key, body: { ...common, reason, effectiveAt: instant(view.dialogDate) } });
+    await send({
+      path,
+      key,
+      batchId,
+      body: { ...common, reason, effectiveAt: instant(view.dialogDate) },
+    });
   }
 }
 
-async function continueBatch(operationId: string): Promise<void> {
+async function continueBatch(batchId: string, operationId: string): Promise<void> {
   const context = active;
-  const batchId = batch?.batchId;
-  if (!context?.write || !batchId || working || submission) return;
+  const current = batch;
+  if (
+    !context?.write ||
+    !current ||
+    working ||
+    templates.busy ||
+    submission ||
+    dialogue ||
+    !viewingBatch(context, batchId) ||
+    !sameId(current.batchId, batchId) ||
+    !matchesScope(context, current) ||
+    !current.operations.some(
+      (operation) =>
+        sameId(operation.batchOperationId, operationId) &&
+        operation.dispatchState === "requires_resume",
+    )
+  )
+    return;
   working = true;
   refreshButtons();
   try {
     await resume(context, batchId, operationId);
-    if (!context.signal.aborted && address.batchId === batchId) void openBatch(batchId, false);
+    if (viewingBatch(context, batchId)) await openBatch(batchId, false, true);
   } catch (error) {
-    if (!context.signal.aborted) failure(error);
+    if (context.signal.aborted) return;
+    const status = responseStatus(error);
+    if (status === 401) {
+      failure(error);
+      return;
+    }
+    if (!viewingBatch(context, batchId)) return;
+    if (status === 403 || status === 404) {
+      batchReader.cancel();
+      batch = null;
+      retryTargets.clear();
+      withdrawTargets.clear();
+      view.clearResult(statusText(error));
+    }
+    failure(error);
+    if (status === 0 || status === 409 || status >= 500) await openBatch(batchId, false, true);
   } finally {
     if (active === context) {
       working = false;
@@ -711,7 +731,7 @@ view.reload.addEventListener("click", () => {
 view.resend.addEventListener("click", () => {
   if (submission) void send(submission);
 });
-control("batches-refresh-result", HTMLButtonElement).addEventListener("click", () => {
+view.refreshResult.addEventListener("click", () => {
   if (address.batchId) void openBatch(address.batchId, false);
 });
 control("batches-start", HTMLFormElement).addEventListener("submit", (event) => {

@@ -16,6 +16,7 @@ AttemptState = Literal[
     "pending", "published", "failed", "withdrawing", "withdrawn", "withdrawal_failed", "withdrawal_unknown"
 ]
 BatchState = Literal["processing", "completed", "completed_with_errors", "unknown"]
+DispatchState = Literal["scheduled", "requires_resume", "settled"]
 
 
 def unique_targets(value: tuple[UUID, ...]) -> tuple[UUID, ...]:
@@ -125,6 +126,7 @@ class Operation(ApiModel):
     kind: OperationKind
     created_at: datetime
     pending: bool
+    dispatch_state: DispatchState
     results: tuple[Attempt, ...]
 
 

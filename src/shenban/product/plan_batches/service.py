@@ -199,9 +199,11 @@ class Batches:
 
     def resume(self, session: ActiveSession, org: str, batch_id: UUID, operation_id: UUID) -> Accepted:
         with self.plans.transaction(write=True) as conn:
-            self.permissions.membership(conn, session, org, write=True)
+            member = self.permissions.membership(conn, session, org, write=True)
             actor = session.identity.user_id
-            store.batch(conn, batch_id, actor, org)
+            batch = store.batch(conn, batch_id, actor, org)
+            if batch["group_id"] is not None:
+                require_group(conn, member, UUID(batch["group_id"]))
             store.operation(conn, operation_id, batch_id, actor)
             store.resume_dispatch(conn, operation_id, session.session_id, self.plans.clock().timestamp())
             return Accepted(batch_id=batch_id, batch_operation_id=operation_id)
@@ -210,7 +212,11 @@ class Batches:
         with self.plans.transaction() as conn:
             self.permissions.membership(conn, session, org)
             return results.detail(
-                conn, session, store.batch(conn, batch_id, session.identity.user_id, org), self.permissions
+                conn,
+                session,
+                store.batch(conn, batch_id, session.identity.user_id, org),
+                self.permissions,
+                self.plans.clock(),
             )
 
     def history(

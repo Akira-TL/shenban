@@ -1,6 +1,17 @@
 import type { ChildSummary, Plan } from "../../plans/contracts.ts";
 import { control } from "../../plans/navigation.ts";
 import type { Detail, Preview, Result, ResultState, Summary } from "./api.ts";
+import { hasAutomaticWork } from "./batch-reader.ts";
+
+interface Followup {
+  readonly batch: Detail;
+  readonly ids: readonly string[];
+}
+
+export type Dialogue =
+  | { readonly kind: "publish"; readonly preview: Preview }
+  | (Followup & { readonly kind: "retry-date" | "withdraw" })
+  | (Followup & { readonly kind: "retry"; readonly preview: Preview });
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -28,6 +39,12 @@ const batchStatuses: Readonly<Record<Detail["status"], string>> = {
   completed: "处理完成",
   completed_with_errors: "处理完成，存在失败",
   unknown: "部分结果暂无法核对",
+};
+
+const dispatchLabels: Readonly<Record<Detail["operations"][number]["dispatchState"], string>> = {
+  scheduled: "已安排自动处理",
+  requires_resume: "队列已暂停",
+  settled: "本次操作已出回执",
 };
 
 const errors: Readonly<Record<string, string>> = {
@@ -180,12 +197,55 @@ export class BatchView {
   readonly withdraw = control("batches-open-withdraw", HTMLButtonElement);
   readonly resend = control("batches-resend", HTMLButtonElement);
   readonly reload = control("batches-reload", HTMLButtonElement);
+  readonly refreshResult = control("batches-refresh-result", HTMLButtonElement);
   readonly effective = control("batches-effective", HTMLInputElement);
   readonly dialog = control("batches-dialog", HTMLDialogElement);
   readonly dialogDate = control("batches-dialog-date", HTMLInputElement);
   readonly dialogReason = control("batches-reason", HTMLTextAreaElement);
   readonly dialogMessage = control("batches-dialog-message", HTMLElement);
   readonly dialogConfirm = control("batches-dialog-confirm", HTMLButtonElement);
+
+  showDialogue(next: Dialogue): void {
+    const previewing = next.kind === "publish" || next.kind === "retry";
+    control("batches-dialog-title", HTMLElement).textContent = {
+      publish: "确认批量分发",
+      "retry-date": "重新核对失败项",
+      retry: "确认重试分发",
+      withdraw: "撤回所选计划版本",
+    }[next.kind];
+    control("batches-reason-field", HTMLElement).hidden = next.kind !== "withdraw";
+    control("batches-dialog-date-field", HTMLElement).hidden = previewing;
+    this.dialogReason.required = next.kind === "withdraw";
+    this.dialogDate.required = next.kind === "retry-date";
+    this.dialogMessage.textContent = "";
+    const body = control("batches-dialog-body", HTMLElement);
+    if (previewing) {
+      body.replaceChildren(renderPreview(next.preview));
+      this.dialogConfirm.textContent = next.kind === "publish" ? "确认分发" : "确认重试";
+    } else {
+      const entries = next.batch.results.filter(
+        (item) => item.childId && next.ids.includes(item.childId),
+      );
+      const list = el("ul");
+      for (const item of entries) {
+        list.append(
+          el(
+            "li",
+            item.publication
+              ? `${item.nickname} · 第 ${item.publication.version} 版`
+              : (item.nickname ?? ""),
+          ),
+        );
+      }
+      const note =
+        next.kind === "withdraw"
+          ? "留空时立即申请撤回。后台核对后，仅撤回目标版本未来尚未开始的安排。"
+          : "请选择新的生效时间，核对原模板及失败儿童的当前条件。";
+      body.replaceChildren(el("p", note), list);
+      this.dialogConfirm.textContent = next.kind === "withdraw" ? "确认撤回" : "读取重试预览";
+    }
+    if (!this.dialog.open) this.dialog.showModal();
+  }
 
   showTargets(
     children: readonly ChildSummary[],
@@ -240,6 +300,14 @@ export class BatchView {
     this.retry.disabled = this.withdraw.disabled = true;
   }
 
+  setResumeDisabled(disabled: boolean): void {
+    for (const button of control(
+      "batches-operations",
+      HTMLElement,
+    ).querySelectorAll<HTMLButtonElement>("button[data-resume-operation]"))
+      button.disabled = disabled;
+  }
+
   showBatch(
     batch: Detail,
     retry: Set<string>,
@@ -248,11 +316,13 @@ export class BatchView {
     change: () => void,
     resume: (operation: string) => void,
   ) {
-    const summary = [
-      `批次 ${batch.batchId}`,
-      dateTime(batch.createdAt),
-      batchStatuses[batch.status],
-    ];
+    const paused = batch.operations.some(
+      (operation) => operation.dispatchState === "requires_resume",
+    );
+    const processing = hasAutomaticWork(batch);
+    const status = paused && !processing ? "等待继续原操作" : batchStatuses[batch.status];
+    const summary = [`批次 ${batch.batchId}`, dateTime(batch.createdAt), status];
+    if (paused && processing) summary.push("有操作暂停");
     this.resultMessage.textContent = summary.join(" · ");
     const busy = batch.operations.some(({ pending }) => pending);
     const visible = el("ul", undefined, "batch-lanes");
@@ -287,20 +357,42 @@ export class BatchView {
     );
     const names = { publish: "初次分发", retry: "重试分发", withdraw: "撤回申请" };
     const host = control("batches-operations", HTMLElement);
-    const open = new Set(
-      [...host.querySelectorAll("details[open]")].map((item) => (item as HTMLElement).dataset.id),
+    const previous = new Map(
+      [...host.querySelectorAll("details")].map((item) => [item.dataset.id, item]),
     );
     host.replaceChildren(
       ...batch.operations.map((operation) => {
         const log = el("details");
-        log.dataset.id = operation.batchOperationId;
-        log.open = open.has(operation.batchOperationId);
-        log.append(el("summary", `${names[operation.kind]} · ${dateTime(operation.createdAt)}`));
-        if (operation.pending && writable) {
-          const button = el("button", "继续未处理对象", "plan-button");
-          button.type = "button";
-          button.addEventListener("click", () => resume(operation.batchOperationId));
-          log.append(button);
+        const { batchOperationId, dispatchState } = operation;
+        const prior = previous.get(batchOperationId);
+        const paused = dispatchState === "requires_resume";
+        log.dataset.id = batchOperationId;
+        log.dataset.dispatchState = dispatchState;
+        log.open = (paused && prior?.dataset.dispatchState !== "requires_resume") || !!prior?.open;
+        log.append(
+          el(
+            "summary",
+            `${names[operation.kind]} · ${dateTime(operation.createdAt)} · ${dispatchLabels[dispatchState]}`,
+          ),
+        );
+        if (paused) {
+          const remaining = operation.results.filter((item) => item.status === "pending").length;
+          log.append(
+            el(
+              "p",
+              `还有 ${remaining} 项待处理。继续只处理本次待办，已有回执的项目不会重跑。`,
+              "plan-notice",
+            ),
+          );
+          if (writable) {
+            const button = el("button", "继续原操作", "plan-button");
+            button.type = "button";
+            button.dataset.resumeOperation = "";
+            button.addEventListener("click", () => resume(batchOperationId));
+            log.append(button);
+          } else {
+            log.append(el("p", "当前账号没有继续权限。", "plan-caption"));
+          }
         }
         const list = el("ul", undefined, "batch-lanes");
         list.append(...operation.results.map(resultRow));

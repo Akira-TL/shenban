@@ -26,6 +26,11 @@ DISPATCH = (
     "FROM product_plan_batch_dispatch d JOIN product_plan_batch_operations o USING(operation_id) "
     "JOIN product_plan_batches b USING(batch_id) JOIN product_plan_batch_previews p USING(preview_hash) "
 )
+DISPATCH_SESSIONS = DISPATCH + "JOIN identity_sessions s ON s.session_id=d.session_id AND s.user_id=o.actor_id "
+LIVE_DISPATCH_SESSION = (
+    "o.actor_id=p.actor_id AND s.revoked_at IS NULL AND s.expires_at>? "
+    "AND NOT EXISTS(SELECT 1 FROM product_child_principals WHERE actor_id=s.user_id) "
+)
 ATTEMPT_FAILURE_EVENT = INSERT_FAILURE_EVENT.format(
     event_id="?",
     occurred_at="?",
@@ -203,12 +208,13 @@ def save_operation(
 def due_dispatch(conn: Connection, now: float) -> Row | None:
     return conn.execute(
         "SELECT d.*,o.batch_id,o.actor_id,p.org_id "
-        + DISPATCH
-        + "WHERE d.next_attempt_at<=? AND o.actor_id=p.actor_id "
-        "AND EXISTS(SELECT 1 FROM product_plan_batch_attempts a "
+        + DISPATCH_SESSIONS
+        + "WHERE d.next_attempt_at<=? AND "
+        + LIVE_DISPATCH_SESSION
+        + "AND EXISTS(SELECT 1 FROM product_plan_batch_attempts a "
         "WHERE a.operation_id=d.operation_id AND a.state='pending') "
         "ORDER BY d.next_attempt_at,o.sequence LIMIT 1",
-        (now,),
+        (now, now),
     ).fetchone()
 
 
@@ -235,6 +241,8 @@ def claim_dispatch(conn: Connection, now: float, lease_seconds: int) -> Dispatch
 
 
 def resume_dispatch(conn: Connection, operation_id: UUID, session_id: str, now: float) -> None:
+    if dispatch_scheduled(conn, str(operation_id), now):
+        return
     conn.execute(
         "INSERT INTO product_plan_batch_dispatch(operation_id,session_id,next_attempt_at) "
         "SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM product_plan_batch_attempts WHERE operation_id=? AND state='pending') "
@@ -244,15 +252,25 @@ def resume_dispatch(conn: Connection, operation_id: UUID, session_id: str, now: 
     )
 
 
+def dispatch_scheduled(conn: Connection, operation_id: str, now: float) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 "
+            + DISPATCH_SESSIONS
+            + "WHERE d.operation_id=? AND d.next_attempt_at IS NOT NULL AND "
+            + LIVE_DISPATCH_SESSION,
+            (operation_id, now),
+        ).fetchone()
+        is not None
+    )
+
+
 def dispatch_session_deadline(conn: Connection, claim: DispatchClaim, now: float) -> float | None:
     row = conn.execute(
         "SELECT s.expires_at "
-        + DISPATCH
-        + "JOIN identity_sessions s ON s.session_id=d.session_id AND s.user_id=o.actor_id "
-        "WHERE d.operation_id=? AND d.generation=? AND d.session_id=? AND o.batch_id=? "
-        "AND o.actor_id=? AND p.actor_id=o.actor_id AND p.org_id=? "
-        "AND s.revoked_at IS NULL AND s.expires_at>? "
-        "AND NOT EXISTS(SELECT 1 FROM product_child_principals WHERE actor_id=s.user_id)",
+        + DISPATCH_SESSIONS
+        + "WHERE d.operation_id=? AND d.generation=? AND d.session_id=? AND o.batch_id=? "
+        "AND o.actor_id=? AND p.org_id=? AND " + LIVE_DISPATCH_SESSION,
         (
             str(claim.receipt.batch_operation_id),
             claim.generation,
