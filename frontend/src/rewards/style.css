@@ -237,6 +237,16 @@
   gap: 0.65rem;
 }
 
+.rewards-badges-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+}
+
+.rewards-badges-empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.65rem;
+}
+
 .rewards-item,
 .rewards-card {
   display: grid;

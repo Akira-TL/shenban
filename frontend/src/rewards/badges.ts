@@ -42,40 +42,39 @@ function currentCategory(): string {
 export function wall(view: PageView): void {
   const { scope, result, root, back } = view;
   back.href = rewardPath("companion", scope.childId);
+  const badges = result.data.badges;
+  const awarded = new Set(badges.filter((badge) => badge.unlockedAt).map((badge) => badge.badgeId))
+    .size;
+  const configured = badges.some((badge) => !badge.retired);
   let category = currentCategory();
+  const categories = filters(groups, category, select, "勋章分类");
+  const choices = categories.querySelectorAll("button");
+  const grid = element("div", undefined, "rewards-grid rewards-badges-grid");
+  const empty = element("div", undefined, "rewards-badges-empty");
+  const notice = describe("");
+  notice.setAttribute("role", "status");
+  const all = button("查看全部", () => {
+    select("");
+    categories.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+  });
+  empty.append(notice, all);
+
+  function select(next: string): void {
+    if (scope.signal.aborted || next === category) return;
+    category = next;
+    history.replaceState(history.state, "", rewardPath("badges", scope.childId, { category }));
+    for (const choice of choices)
+      choice.setAttribute("aria-pressed", String(choice.value === category));
+    render();
+  }
 
   function render(): void {
-    root.replaceChildren();
-    const awarded = new Set(
-      result.data.badges.filter((badge) => badge.unlockedAt).map((badge) => badge.badgeId),
-    ).size;
-    const configured = result.data.badges.some((badge) => !badge.retired);
-    if (configured || awarded) {
-      root.append(element("p", `已获得 ${awarded} 枚勋章`, "rewards-balance"));
-    }
-    root.append(
-      filters(
-        groups,
-        category,
-        (next) => {
-          category = next;
-          history.replaceState(
-            history.state,
-            "",
-            rewardPath("badges", scope.childId, { category }),
-          );
-          render();
-        },
-        "勋章分类",
-      ),
-    );
-    const badges = result.data.badges.filter((badge) => !category || badge.category === category);
-    if (!badges.length) {
-      root.append(describe(configured ? "这个分类还没有勋章。" : "勋章规则暂未开放。"));
-      return;
-    }
-    const grid = element("div", undefined, "rewards-grid");
-    for (const badge of badges) {
+    const matching = category ? badges.filter((badge) => badge.category === category) : badges;
+    empty.hidden = matching.length > 0;
+    grid.hidden = !matching.length;
+    all.hidden = !category;
+    notice.textContent = category ? "这个分类还没有勋章。" : "勋章规则暂未开放。";
+    const cards = matching.map((badge) => {
       const card = link(
         badge.name,
         "badge",
@@ -89,11 +88,14 @@ export function wall(view: PageView): void {
       );
       card.prepend(badgeArt(view, badge));
       card.append(element("small", state(badge)));
-      grid.append(card);
-    }
-    root.append(grid);
+      return card;
+    });
+    grid.replaceChildren(...cards);
   }
 
+  const count = element("p", `已获得 ${awarded} 枚勋章`, "rewards-balance");
+  count.hidden = !configured && !awarded;
+  root.replaceChildren(count, categories, grid, empty);
   render();
 }
 

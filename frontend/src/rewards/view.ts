@@ -87,6 +87,7 @@ export function filters(
       },
       "rewards-filter",
     );
+    filter.value = key;
     filter.setAttribute("aria-pressed", String(selected === key));
     group.append(filter);
   }
