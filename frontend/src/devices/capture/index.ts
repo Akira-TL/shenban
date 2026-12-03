@@ -59,9 +59,16 @@ export function mountDeviceCapture(
     const state = capture?.state;
     const active = !!state && !terminal.has(state);
     const clip = !!capture?.audio && !capture.discarded && !readOnlyDiscard;
+    const discardPending = !!capture && readOnlyDiscard && !capture.discarded;
     status.textContent =
       text ||
-      (state ? captureLabels[state] : capability ? "当前外设可采音。" : "请先核对所选外设。");
+      (discardPending
+        ? "本次录音不会提交。请核对停录和丢弃请求。"
+        : state
+          ? captureLabels[state]
+          : capability
+            ? "当前外设可采音。"
+            : "请先核对所选外设。");
     details.textContent = capture?.receiptId
       ? `设备回执 ${capture.receiptId}${
           capture.observedAt
@@ -74,12 +81,12 @@ export function mountDeviceCapture(
       : capability
         ? `本次采音最长 ${capability.maxCaptureMs / 1000} 秒。`
         : "";
-    check.disabled = busy || stopping || active || (clip && !job);
+    check.disabled = busy || stopping || active || discardPending || (clip && !job);
     begin.hidden = !capability;
     begin.disabled = check.disabled || !capability || capture !== null;
     end.hidden = !active;
     end.disabled = stopping;
-    discard.hidden = !active && !(clip && !job);
+    discard.hidden = !active && !discardPending && !(clip && !job);
     discard.disabled = stopping || (!active && busy);
     query.hidden = !capture;
     query.disabled = reading || stopping;
@@ -105,6 +112,7 @@ export function mountDeviceCapture(
     if (value.discarded) {
       readOnlyDiscard = true;
       upload = null;
+      if (terminal.has(value.state)) leaveRequested = false;
     }
   }
 
@@ -184,14 +192,16 @@ export function mountDeviceCapture(
   async function stop(drop: boolean): Promise<void> {
     if (!capture || stopping || scope.signal.aborted) return;
     const current = capture;
+    const dropping = drop || readOnlyDiscard;
     stopping = true;
-    if (drop) {
+    if (dropping) {
       readOnlyDiscard = true;
+      transport?.abort();
       upload = null;
     }
-    draw("正在请求设备停录，等待物理回执…");
+    draw(dropping ? "正在请求丢弃，并核对设备停录回执…" : "正在请求设备停录，等待物理回执…");
     try {
-      accept((await api.stop(current, drop, scope.signal)).data);
+      accept((await api.stop(current, dropping, scope.signal)).data);
       draw();
     } catch (error: unknown) {
       if (capture && !terminal.has(capture.state))
@@ -254,21 +264,19 @@ export function mountDeviceCapture(
     }
   }
 
+  function resumeInterruption(): void {
+    if (leaveRequested) void stop(true);
+  }
+
   const listeners = new AbortController();
   function onVisibility(): void {
     if (document.hidden) interrupt();
-    else if (leaveRequested && capture && !scope.signal.aborted) void refresh();
+    else resumeInterruption();
   }
   document.addEventListener("visibilitychange", onVisibility, { signal: listeners.signal });
   window.addEventListener("pagehide", interrupt, { signal: listeners.signal });
   window.addEventListener("offline", interrupt, { signal: listeners.signal });
-  window.addEventListener(
-    "online",
-    () => {
-      if (leaveRequested && capture && !document.hidden) void refresh();
-    },
-    { signal: listeners.signal },
-  );
+  window.addEventListener("online", resumeInterruption, { signal: listeners.signal });
   scope.signal.addEventListener(
     "abort",
     () => {
