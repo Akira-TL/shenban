@@ -17,6 +17,9 @@ def batch_draft(template: PlanVersion, child_id: UUID, item_id: UUID, access: Pl
     tasks = tuple(
         task.model_copy(update={"plan_task_id": uuid5(item_id, str(task.plan_task_id))}) for task in template.tasks
     )
+    derived_from = None
+    if child_id == template.child_id:
+        derived_from = template.plan_version_id if template.version > 0 else template.derived_from
     return PlanVersion(
         plan_id=uuid5(item_id, "plan"),
         plan_version_id=uuid5(item_id, "source"),
@@ -25,7 +28,7 @@ def batch_draft(template: PlanVersion, child_id: UUID, item_id: UUID, access: Pl
         revision=1,
         source="batch",
         author_id=UUID(access.permit.actor_id),
-        derived_from=None,
+        derived_from=derived_from,
         goal=template.goal,
         start_date=template.start_date,
         end_date=template.end_date,
