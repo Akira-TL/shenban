@@ -124,9 +124,11 @@ function choiceFields(
   const hint = resource
     ? "仅展示已读取的资源；其他资源按真实标识显示。"
     : "按当前角色逐项选择操作。";
-  const choices = values
+  const options = state.kind === "edit" ? [...new Set([...values, ...selected])] : values;
+  const choices = options
     .map((value, index) => {
       const retained = state.kind === "edit" && !granted.includes(value);
+      const unavailable = !values.includes(value);
       const disabled =
         retained && state.member?.role !== state.draft.role && !selected.includes(value);
       const label = resource
@@ -138,7 +140,13 @@ function choiceFields(
         <input id="team-dialog-${name}-${index}" name="${name}" type="checkbox"
           value="${escape(value)}" ${selected.includes(value) ? "checked" : ""} ${disabled ? "disabled" : ""} />
         <span>${escape(label)}${label !== value ? `<code>${escape(value)}</code>` : ""}
-          ${retained ? '<small class="team-dialog-retained">原有权限，仅保留／移除</small>' : ""}</span></label>`;
+          ${
+            unavailable
+              ? '<small class="team-dialog-retained">当前不可授予，可取消选择</small>'
+              : retained
+                ? '<small class="team-dialog-retained">原有权限，仅保留／移除</small>'
+                : ""
+          }</span></label>`;
     })
     .join("");
   return `<fieldset class="team-dialog-choice-group" aria-describedby="team-dialog-${name}-hint">

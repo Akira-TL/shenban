@@ -1,13 +1,14 @@
 import "./styles.css";
 import "./dialog.css";
 import "./page.css";
+import { readInvitationContext } from "../member-invitations/index.ts";
 import { readMember } from "../member-mutations/index.ts";
 import { TeamAudit } from "./audit.ts";
 import { TeamEditor } from "./editor.ts";
 import { TeamMutations } from "./mutations.ts";
 import { TeamOperationReview } from "./review.ts";
 import { renderTeam } from "./view.ts";
-import { failure, TeamWorkspace } from "./workspace.ts";
+import { accessFailure, failure, TeamWorkspace } from "./workspace.ts";
 
 const root = document.querySelector<HTMLElement>("#team-app");
 const dialog = document.querySelector<HTMLDialogElement>("#team-dialog");
@@ -316,15 +317,28 @@ class TeamPage {
       return;
     }
     try {
-      const current = await readMember({
-        orgId: state.orgId,
-        membershipId: state.member.membershipId,
-      });
+      const [current, context] = await Promise.allSettled([
+        readMember({ orgId: state.orgId, membershipId: state.member.membershipId }),
+        state.kind === "edit" ? readInvitationContext(state.orgId) : Promise.resolve(null),
+      ]);
       if (this.editor.state !== state || this.workspace.state.selectedOrgId !== state.orgId) return;
-      this.editor.adoptCurrent(current.data);
+      if (current.status === "rejected") throw current.reason;
+      const member = current.value.data;
+      if (member.revision < state.member.revision) return;
+      if (state.kind === "edit")
+        state.context = context.status === "fulfilled" ? (context.value?.data ?? null) : null;
+      this.editor.adoptCurrent(member);
       state.phase = "ready";
-      state.message = `已读取版本${current.data.revision}，保留已修改字段，其他字段采用最新值。请对照后确认。`;
+      state.message =
+        context.status === "rejected"
+          ? `已读取版本${member.revision}。授予政策暂不可用。`
+          : `已读取版本${member.revision}。请对照当前权限和待保存的修改。`;
     } catch (error: unknown) {
+      if (accessFailure(error)) {
+        this.editor.close();
+        this.workspace.reject(error);
+        return;
+      }
       state.message = failure(error);
     }
     this.editor.render();

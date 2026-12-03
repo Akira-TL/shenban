@@ -24,6 +24,21 @@ function memberDraft(member: Member): TeamDraft {
   };
 }
 
+function rebaseSelection(
+  previous: readonly string[],
+  draft: readonly string[],
+  current: readonly string[],
+): string[] {
+  const original = new Set(previous);
+  const selected = new Set(draft);
+  return [
+    ...new Set([
+      ...current.filter((value) => !original.has(value) || selected.has(value)),
+      ...draft.filter((value) => !original.has(value)),
+    ]),
+  ];
+}
+
 export class TeamEditor {
   state: TeamDialogState | null = null;
   targetId: string | null = null;
@@ -135,14 +150,9 @@ export class TeamEditor {
       return;
     const previous = state.member;
     const draft = state.draft;
-    const roleEdited = draft.role !== previous.role;
-    if (!roleEdited) draft.role = member.role;
-    if (sameSet(draft.resourceIds, previous.resources)) draft.resourceIds = [...member.resources];
-    if (sameSet(draft.actions, previous.actions)) draft.actions = [...member.actions];
-    if (roleEdited) {
-      const rule = state.context?.policy.rules.find((value) => value.role === draft.role);
-      if (rule) draft.actions = draft.actions.filter((value) => rule.actions.includes(value));
-    }
+    if (draft.role === previous.role) draft.role = member.role;
+    draft.resourceIds = rebaseSelection(previous.resources, draft.resourceIds, member.resources);
+    draft.actions = rebaseSelection(previous.actions, draft.actions, member.actions);
     if (draft.expiresAt === localDate(previous.expiresAt))
       draft.expiresAt = localDate(member.expiresAt);
     draft.name = member.displayName;
@@ -172,9 +182,12 @@ export class TeamEditor {
       this.render();
     } else if (target.name === "actions" || target.name === "resourceIds") {
       const name = target.name;
-      draft[name] = [
+      const selected = [
         ...this.dialog.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`),
       ].map((value) => value.value);
+      if (sameSet(draft[name], selected)) return;
+      draft[name] = selected;
+      if (this.state.kind === "edit") this.render();
     } else if (
       target.name === "name" ||
       target.name === "contact" ||
