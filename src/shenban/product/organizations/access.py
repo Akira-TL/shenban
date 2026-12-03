@@ -8,6 +8,7 @@ from fastapi import Request
 from shenban.product.errors import FieldError, ProductError
 from shenban.product.identity.models import ActiveSession, MembershipView, Role
 from shenban.product.identity.store import IdentityStore
+from shenban.product.organizations.mutations.store import has_verified_activation
 
 OrganizationAction = Literal["members.read", "members.invite", "members.update", "audit.read"]
 
@@ -44,12 +45,13 @@ class OrganizationAccess:
             and member.status == "active"
             and action in member.actions
             and member.org_id in member.resources
+            and (org_id is None or member.org_id == org_id)
+            and has_verified_activation(connection, member.org_id, member.membership_id, now)
         )
         if org_id is not None:
-            selected = next((member for member in candidates if member.org_id == org_id), None)
-            if selected is None:
+            if not candidates:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可管理的机构范围")
-            return selected
+            return candidates[0]
         if not candidates:
             raise ProductError(403, "GRANT_DENIED", "当前账号没有有效的机构管理范围")
         if len(candidates) != 1:

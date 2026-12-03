@@ -3,6 +3,7 @@ import binascii
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import islice
 from typing import cast
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from shenban.product.identity.models import ActiveSession
 from shenban.product.organizations.access import OrganizationAccess
 from shenban.product.organizations.members.models import MemberRole, MemberSummary, OrganizationChoice, RoleCount
 from shenban.product.organizations.members.service import ROLE_LABELS
+from shenban.product.organizations.mutations.store import has_verified_activation
 
 
 class OrganizationCursor(ApiModel):
@@ -66,7 +68,7 @@ class MemberWorkspace:
             position = decode_cursor(cursor, identity.user_id)
             timestamp = position.created_at.timestamp() if position else None
             org_id = str(position.org_id) if position else None
-            rows = connection.execute(
+            candidates = connection.execute(
                 "SELECT o.*, m.membership_id, m.revision AS membership_revision, m.expires_at "
                 "FROM product_organizations o JOIN product_memberships m ON m.org_id = o.org_id "
                 "WHERE m.user_id = ? AND m.role = 'admin' AND m.status = 'active' AND m.expires_at > ? "
@@ -74,7 +76,7 @@ class MemberWorkspace:
                 "AND EXISTS (SELECT 1 FROM json_each(m.actions_json) WHERE value = 'members.read') "
                 "AND EXISTS (SELECT 1 FROM json_each(m.resources_json) WHERE value = o.org_id) "
                 "AND (? IS NULL OR o.created_at < ? OR (o.created_at = ? AND o.org_id < ?)) "
-                "ORDER BY o.created_at DESC, o.org_id DESC LIMIT ?",
+                "ORDER BY o.created_at DESC, o.org_id DESC",
                 (
                     identity.user_id,
                     now.timestamp(),
@@ -83,9 +85,18 @@ class MemberWorkspace:
                     timestamp,
                     timestamp,
                     org_id,
-                    limit + 1,
                 ),
-            ).fetchall()
+            )
+            rows = tuple(
+                islice(
+                    (
+                        row
+                        for row in candidates
+                        if has_verified_activation(connection, row["org_id"], row["membership_id"], now)
+                    ),
+                    limit + 1,
+                )
+            )
         choices = tuple(
             OrganizationChoice(
                 org_id=row["org_id"],

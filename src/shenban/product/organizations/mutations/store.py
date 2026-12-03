@@ -1,7 +1,7 @@
 import sqlite3
 from datetime import UTC, datetime
 
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
@@ -75,6 +75,21 @@ def origin_allowed(settings: ProductSettings, origin: str) -> None:
         raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前账号可读取的成员操作")
 
 
+def has_verified_activation(connection: sqlite3.Connection, org_id: str, membership_id: str, now: datetime) -> bool:
+    try:
+        member = read_member(connection, org_id, membership_id, now)
+        if (member.data_origin == "synthetic") != (member.identity_provider == "local_research"):
+            return False
+        require_activation(connection, member, now)
+    except ValidationError:
+        return False
+    except ProductError as error:
+        if error.status != 409 or error.code != "STATE_TRANSITION_INVALID":
+            raise
+        return False
+    return True
+
+
 def stored_operation(
     connection: sqlite3.Connection,
     settings: ProductSettings,
@@ -118,12 +133,7 @@ def protect_administrator(connection: sqlite3.Connection, org_id: str, now: date
         (org_id, now.timestamp()),
     ).fetchall()
     for row in rows:
-        try:
-            require_activation(connection, read_member(connection, org_id, str(row[0]), now), now)
-        except ProductError as error:
-            if error.status != 409 or error.code != "STATE_TRANSITION_INVALID":
-                raise
-        else:
+        if has_verified_activation(connection, org_id, str(row[0]), now):
             return
     raise ProductError(409, "STATE_TRANSITION_INVALID", "机构必须保留至少一名当前可管理成员的管理员")
 
