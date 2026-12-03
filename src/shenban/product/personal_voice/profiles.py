@@ -3,6 +3,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
+from shenban.product.collections import repository as collections
 from shenban.product.collections.authority import CollectionScope, scope_for
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
@@ -98,6 +99,17 @@ class VoiceProfiles:
             reason = "声线安全验证已到期。"
         elif any(self.removed_source(connection, sample.recording_id) for sample in profile.inputs.samples):
             reason = "声线使用的样本已进入删除处置。"
+        elif profile.inputs.reuses:
+            try:
+                if any(
+                    not self.builds.reuses.still_authorized(connection, scope, reader, now)
+                    for reader in profile.inputs.reuses
+                ):
+                    reason = "声线所用的复用录音或原用途同意已失效。"
+            except ProductError as error:
+                if error.status != 503:
+                    raise
+                reason = "暂时无法核对声线所用的复用录音。"
         if reason:
             return voice.model_copy(update={"status": "unavailable", "disabled_reason": reason})
         if not voice.enabled:
@@ -113,7 +125,7 @@ class VoiceProfiles:
         ).fetchone()
         return exists is None
 
-    def collection_reason(
+    def collection_option(
         self,
         connection: sqlite3.Connection,
         session: ActiveSession,
@@ -121,31 +133,43 @@ class VoiceProfiles:
         consent: UUID | None,
         gateway: VoiceGateway | None,
         now: datetime,
-    ) -> str | None:
-        if gateway is None or not gateway.active(now):
-            return unavailable().message
+    ) -> tuple[UUID | None, str | None]:
         workspace = scope.workspace
         origin = workspace.activity.data_origin
-        if gateway.approval.data_origin != origin:
-            return "个人声线服务尚未批准处理当前资料。"
         if consent is None:
-            return "请先由儿童本人及监护人单独确认个人声线合成用途。"
+            return None, "请先由儿童本人及监护人单独确认个人声线合成用途。"
+        approved_service = gateway is not None and gateway.active(now) and gateway.approval.data_origin == origin
         try:
             speaker_evidence(connection, workspace, consent, now)
+            if gateway is not None and approved_service:
+                version_id = gateway.approval.plan_version_id
+            elif origin == "synthetic" and self.access.settings.allow_synthetic_data:
+                draft = collections.find(connection, scope, now, draft_kind="voice")
+                plans = self.builds.reuses.plans(connection, session, scope, now)
+                if draft is not None:
+                    version_id = draft.collection_plan_version_id
+                elif plans:
+                    version_id = plans[0].collection_plan_version_id
+                else:
+                    return None, "当前录制需要明确的获准采集计划。"
+            else:
+                return None, unavailable().message
             plan = self.builds.samples.plans.require(
-                session, gateway.approval.plan_version_id, "voice", origin, scope.age_years, connection=connection
+                session, version_id, "voice", origin, scope.age_years, connection=connection
             )
-            self.builds.plan_policy(connection, plan, gateway, now)
+            policy = self.builds.samples.policies.require(connection, plan, now)
+            if gateway is not None and approved_service:
+                self.builds.plan_policy(connection, plan, gateway, now)
             context = self.builds.samples.uploads.context_in(
                 connection, session, workspace.activity.child_id, "voice_synthesis"
             )
         except ProductError as error:
-            return error.message
+            return None, error.message
         if not context.available or context.fixture_only:
-            return context.reason or "当前缺少适用于个人声线的录音采集许可。"
-        if context.sample_rate != gateway.approval.sample_rate:
-            return "当前录音服务无法提供获准声线服务要求的采样率。"
-        return None
+            return None, context.reason or "当前缺少适用于个人声线的录音采集许可。"
+        if context.sample_rate != policy.sample_rate:
+            return None, "当前录音服务无法提供获准采集计划要求的采样率。"
+        return plan.collection_plan_version_id, None
 
     @staticmethod
     def selection(connection: sqlite3.Connection, child: UUID) -> tuple[UUID | None, UUID | None, int]:
@@ -162,7 +186,7 @@ class VoiceProfiles:
             consent = active_voice_consent(connection, scope.workspace, now)
             actor = self.access.identities.current_identity(connection, session, now)
             manage = Role.GUARDIAN in actor.roles and actor.user_id == scope.workspace.activity.primary_guardian_id
-            reason = self.collection_reason(connection, session, scope, consent, gateway, now)
+            collection_plan, reason = self.collection_option(connection, session, scope, consent, gateway, now)
             selection, version, revision = self.selection(connection, child)
             voices: list[PersonalVoice | PresetVoice] = []
             rows = connection.execute(
@@ -179,9 +203,7 @@ class VoiceProfiles:
                 consent_id=consent,
                 can_manage=manage,
                 voices=tuple(voices),
-                collection_plan_version_id=gateway.approval.plan_version_id
-                if gateway is not None and not reason
-                else None,
+                collection_plan_version_id=collection_plan,
                 collection_available=reason is None,
                 collection_unavailable_reason=reason,
                 selected_voice_id=selection,

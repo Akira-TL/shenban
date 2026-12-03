@@ -148,6 +148,18 @@ h3 {
   white-space: pre-wrap;
 }
 
+.voice-reuse-list {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.voice-reuse-consent {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.55rem;
+}
+
 .voice-form,
 .voice-input {
   display: grid;

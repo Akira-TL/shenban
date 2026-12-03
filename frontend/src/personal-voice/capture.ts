@@ -8,6 +8,7 @@ import {
   readPlans,
 } from "./api.ts";
 import type { Capture } from "./contracts.ts";
+import { readReuses } from "./reuse-api.ts";
 import { action, anchor, audioState, message, node, panel } from "./ui.ts";
 import type { Page } from "./ui.ts";
 import { durationLimit, SampleUpload, uploadContext } from "./upload.ts";
@@ -105,12 +106,30 @@ export async function renderCapture(page: Page): Promise<void> {
     return;
   }
   const context = await uploadContext(workspace, draft, signal);
-  renderRecorder(page, capture, context);
+  let reusedItems: readonly string[] = [];
+  let reuseKnown = true;
+  if (workspace.dataOrigin === "synthetic") {
+    try {
+      const reused = await readReuses(workspace, capture.collection, signal);
+      reuseKnown = reused.revision === capture.collection.revision;
+      if (reuseKnown) reusedItems = reused.samples.map((sample) => sample.itemId);
+    } catch {
+      reuseKnown = false;
+    }
+  }
+  if (signal.aborted) return;
+  renderRecorder(page, capture, context, reusedItems, reuseKnown);
 }
 
-function renderRecorder(page: Page, capture: Capture, context: UploadContext): void {
+function renderRecorder(
+  page: Page,
+  capture: Capture,
+  context: UploadContext,
+  reusedItems: readonly string[],
+  reuseKnown: boolean,
+): void {
   const { collection, plan } = capture;
-  const confirmed = new Set(collection.confirmedItemIds);
+  const confirmed = new Set([...collection.confirmedItemIds, ...reusedItems]);
   const candidate =
     plan.items.find((choice) => choice.itemId === page.itemId) ??
     plan.items.find((choice) => !confirmed.has(choice.itemId)) ??
@@ -131,7 +150,14 @@ function renderRecorder(page: Page, capture: Capture, context: UploadContext): v
   let ignoreClick = false;
   let timeMs = 0;
   const navigator = panel();
-  navigator.append(node("p", `已确认 ${confirmed.size} / ${plan.items.length} 条`, "voice-count"));
+  navigator.append(
+    node(
+      "p",
+      `${reuseKnown ? "已确认" : "已确认新录音"} ${confirmed.size} / ${plan.items.length} 条`,
+      "voice-count",
+    ),
+  );
+  if (!reuseKnown) navigator.append(node("p", "复用进度暂无法核对，可以继续独立录制。"));
   const bar = node("progress");
   bar.max = plan.items.length;
   bar.value = confirmed.size;
@@ -141,7 +167,8 @@ function renderRecorder(page: Page, capture: Capture, context: UploadContext): v
     const destination = page.link("capture", { ...ids, itemId: word.itemId });
     const target = anchor(word.text, destination);
     if (word.itemId === item.itemId) target.setAttribute("aria-current", "page");
-    if (confirmed.has(word.itemId)) target.append(node("small", "已确认"));
+    if (confirmed.has(word.itemId))
+      target.append(node("small", reusedItems.includes(word.itemId) ? "已复用" : "已确认"));
     grid.append(target);
   }
   navigator.append(bar, grid);

@@ -25,6 +25,7 @@ from shenban.product.personal_voice.models import (
     VoiceSelection,
 )
 from shenban.product.personal_voice.profiles import VoiceProfiles
+from shenban.product.personal_voice.reuse.routes import mount_voice_reuses
 from shenban.product.personal_voice.worker import maintain
 from shenban.product.responses import ApiReply, response_meta
 
@@ -47,6 +48,7 @@ def mount_personal_voice(router: APIRouter, samples: Samples) -> VoiceProfiles:
             await run_in_threadpool(worker.join)
 
     voice = APIRouter(lifespan=lifespan)
+    mount_voice_reuses(voice, builds.reuses)
 
     @voice.get("/children/{child_id}/personal-voices")
     def directory(child_id: UUID, request: Request, response: Response) -> ApiReply[VoiceDirectory]:

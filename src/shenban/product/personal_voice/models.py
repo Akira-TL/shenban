@@ -6,6 +6,7 @@ from pydantic import AwareDatetime, Field, SecretStr, StrictBool, StrictInt, Str
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.expression_sessions.playback.models import PresetVoice
 from shenban.product.grants.models import DataOrigin
+from shenban.product.personal_voice.reuse.models import ReuseReadAuthority
 from shenban.product.recording_uploads.models import UploadBinding
 from shenban.product.scenes.models import Revision
 
@@ -56,6 +57,7 @@ class JobInput(FrozenModel):
     consent_id: UUID
     collection_revision: Revision
     samples: tuple[SourceSample, ...]
+    reuses: tuple[ReuseReadAuthority, ...] = ()
 
 
 class BuildRequest(FrozenModel):

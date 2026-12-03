@@ -9,6 +9,8 @@ import {
   submitBuild,
 } from "./api.ts";
 import type { BuildPreview, Capture, Sample, VoiceJob } from "./contracts.ts";
+import { originalPath, readReuses, removeReuse } from "./reuse-api.ts";
+import type { ReusedSample } from "./reuse-api.ts";
 import { action, anchor, audioState, field, message, node, panel } from "./ui.ts";
 import type { Page } from "./ui.ts";
 
@@ -65,7 +67,7 @@ export async function renderReview(page: Page): Promise<void> {
   };
   signal.addEventListener("abort", () => clearTimeout(refreshTimer), { once: true });
 
-  function inspect(sample: Sample, capture: Capture): HTMLElement {
+  function inspect(sample: Sample, capture: Capture, replacesReuse: boolean): HTMLElement {
     const section = node("article", undefined, "voice-sample");
     const word = capture.plan.items.find((item) => item.itemId === sample.itemId);
     const label = word?.text ?? "采集录音";
@@ -102,7 +104,7 @@ export async function renderReview(page: Page): Promise<void> {
       );
       row.append(
         action(
-          replaced ? "确认替换原样本" : "确认这条录音",
+          replacesReuse ? "用新录音替换复用样本" : replaced ? "确认替换原样本" : "确认这条录音",
           (control) => {
             void mutate(async () => {
               await confirmSample(
@@ -149,24 +151,87 @@ export async function renderReview(page: Page): Promise<void> {
     return section;
   }
 
-  function show(capture: Capture, summary: BuildPreview | null, warning: string | null): void {
+  function inspectReuse(sample: ReusedSample, capture: Capture): HTMLElement {
+    const section = node("article", undefined, "voice-sample");
+    const item = capture.plan.items.find((entry) => entry.itemId === sample.itemId);
+    const quality = sample.quality.metrics;
+    section.append(
+      node("h3", item?.text ?? "复用录音"),
+      node("p", "已确认复用 · 通过声线采集质量检查"),
+      node("p", `录音 ${(quality.durationMs / 1000).toFixed(1)} 秒 · ${quality.sampleRate} Hz`),
+      action("试听识别原音", () => page.audio.play(originalPath(sample.recordingId), "识别原音")),
+      anchor(
+        "重新录制这条",
+        page.link("capture", {
+          collectionId: capture.collection.collectionId,
+          itemId: sample.itemId,
+        }),
+      ),
+    );
+    const removal = node("details");
+    removal.append(node("summary", "移除复用关联"));
+    const form = node("form", undefined, "voice-form");
+    const reason = field(form, "移除原因", false, 2000);
+    const submit = node("button", "确认移除复用", "voice-action");
+    form.append(node("p", "移除后，原识别录音及原采集记录仍保留。"), submit);
+    removal.append(form);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void mutate(async () => {
+        const text = reason.value.trim().normalize("NFC");
+        if (!text) return;
+        await removeReuse(
+          workspace,
+          capture.collection,
+          sample.reuseId,
+          text,
+          operation(`reuse-remove:${sample.reuseId}:${capture.collection.revision}:${text}`),
+          signal,
+        );
+        page.status.textContent = "已移除这条复用关联。";
+      }, submit);
+    });
+    section.append(removal);
+    return section;
+  }
+
+  function show(
+    capture: Capture,
+    summary: BuildPreview | null,
+    warning: string | null,
+    reused: readonly ReusedSample[],
+    reuseKnown: boolean,
+  ): void {
     const states = capture.samples.map(
       (sample) => `${sample.sampleId}:${sample.revision}:${sample.confirmed}`,
     );
-    const sampleMarker = JSON.stringify([capture.collection.revision, states]);
+    const sampleMarker = JSON.stringify([
+      capture.collection.revision,
+      states,
+      reused.map((entry) => entry.reuseId),
+      reuseKnown,
+    ]);
     const focused = Array.from(records.querySelectorAll("details")).find((details) =>
       details.contains(document.activeElement),
     );
     if (sampleMarker !== recordsState && !focused?.open) {
       recordsState = sampleMarker;
-      const confirmed = capture.collection.confirmedItemIds.length;
-      records.replaceChildren(node("h2", "录音与质量"), node("p", `已确认 ${confirmed} 条录音。`));
+      const reuseItems = new Set(reused.map((entry) => entry.itemId));
+      const confirmed = new Set([...capture.collection.confirmedItemIds, ...reuseItems]).size;
+      records.replaceChildren(
+        node("h2", "录音与质量"),
+        node("p", `${reuseKnown ? "已确认" : "已确认新录音"} ${confirmed} 条。`),
+      );
+      if (!reuseKnown) records.append(node("p", "复用记录暂无法核对。"));
       const samples = [...capture.samples].sort(
         (first, second) =>
           Number(second.sampleId === page.sampleId) - Number(first.sampleId === page.sampleId),
       );
-      if (!samples.length) records.append(node("p", "当前尚无已提交录音。"));
-      for (const sample of samples) records.append(inspect(sample, capture));
+      if (!samples.length && !reused.length && reuseKnown)
+        records.append(node("p", "当前尚无已提交录音。"));
+      for (const sample of samples)
+        records.append(inspect(sample, capture, reuseItems.has(sample.itemId)));
+      for (const sample of reused) records.append(inspectReuse(sample, capture));
     }
     const summaryMarker = JSON.stringify([summary, warning]);
     if (summaryMarker === generationState) return;
@@ -254,6 +319,17 @@ export async function renderReview(page: Page): Promise<void> {
     const capture = await readCapture(workspace, draft.collectionId, signal);
     let summary: BuildPreview | null = null;
     let warning: string | null = null;
+    let reused: readonly ReusedSample[] = [];
+    let reuseKnown = true;
+    if (workspace.dataOrigin === "synthetic") {
+      try {
+        const receipt = await readReuses(workspace, capture.collection, signal);
+        reuseKnown = receipt.revision === capture.collection.revision;
+        if (reuseKnown) reused = receipt.samples;
+      } catch {
+        reuseKnown = false;
+      }
+    }
     try {
       summary = await readBuild(workspace, capture, signal);
     } catch (error) {
@@ -263,7 +339,7 @@ export async function renderReview(page: Page): Promise<void> {
     if (editing || signal.aborted) return;
     output = capture;
     build = summary;
-    show(capture, summary, warning);
+    show(capture, summary, warning, reused, reuseKnown);
     if (repeating) schedule();
   }
 

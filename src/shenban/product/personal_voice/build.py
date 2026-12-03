@@ -14,6 +14,7 @@ from shenban.product.collections.samples.repository import sample_row, view as s
 from shenban.product.collections.samples.service import Samples
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.repository import transaction
+from shenban.product.grants.consents import current_consents
 from shenban.product.identity.models import ActiveSession
 from shenban.product.personal_voice import store
 from shenban.product.personal_voice.authority import binding_matches, no_consent, speaker_evidence
@@ -28,9 +29,12 @@ from shenban.product.personal_voice.models import (
     VoiceApproval,
     VoiceJob,
 )
+from shenban.product.personal_voice.reuse.models import ReusedSample
+from shenban.product.personal_voice.reuse.service import VoiceReuses
 from shenban.product.recording_uploads.authority import request_binding, verify_worker
 from shenban.product.recording_uploads.models import UploadBinding
 from shenban.product.recordings.files import open_recording
+from shenban.product.recordings.repository import load_recording
 
 
 def conflict(revision: int) -> ProductError:
@@ -58,6 +62,7 @@ class VoiceBuilds:
     def __init__(self, samples: Samples) -> None:
         self.samples = samples
         self.access = samples.access
+        self.reuses = VoiceReuses(samples)
         self.wake = Event()
 
     def plan_policy(
@@ -125,6 +130,35 @@ class VoiceBuilds:
             )
         return tuple(found)
 
+    @staticmethod
+    def with_reused_sources(
+        connection: sqlite3.Connection,
+        plan: CollectionPlanVersion,
+        direct: tuple[SourceSample, ...],
+        reused: tuple[ReusedSample, ...],
+    ) -> tuple[SourceSample, ...]:
+        if not reused:
+            return direct
+        items = {item.item_id: item for item in direct}
+        for sample in reused:
+            if sample.item_id in items:
+                raise inputs_changed()
+            items[sample.item_id] = SourceSample(
+                sample_id=sample.reuse_id,
+                item_id=sample.item_id,
+                recording_id=sample.recording_id,
+                recording_revision=sample.recording_revision,
+                duration_ms=sample.quality.metrics.duration_ms,
+                algorithm_version=sample.quality.algorithm_version,
+            )
+        used: set[str] = set()
+        for item in items.values():
+            digest = load_recording(connection, str(item.recording_id)).view.sha256
+            if digest in used:
+                raise ProductError(409, "VOICE_DUPLICATE_SAMPLE", "合格样本中有重复录音，请替换重复样本。")
+            used.add(digest)
+        return tuple(items[item.item_id] for item in plan.items if item.item_id in items)
+
     def freeze(
         self,
         connection: sqlite3.Connection,
@@ -141,12 +175,16 @@ class VoiceBuilds:
         algorithm = self.plan_policy(connection, plan, gateway, now)
         authority = request_binding(connection, self.access, session, str(batch.child_id), "voice_synthesis")
         selected = self.select_sources(connection, batch, plan, authority, gateway.approval, algorithm, now)
+        policy = self.samples.policies.require(connection, plan, now)
+        reuses = self.reuses.authorized(connection, session, scope, batch, policy, now)
+        selected = self.with_reused_sources(connection, plan, selected, tuple(entry.sample for entry in reuses))
         return JobInput(
             approval=gateway.approval,
             authority=authority,
             consent_id=batch.consent_id,
             collection_revision=batch.revision,
             samples=selected,
+            reuses=tuple(entry.reader for entry in reuses),
         )
 
     @staticmethod
@@ -349,9 +387,11 @@ class VoiceBuilds:
         evidence = speaker_evidence(connection, authority, inputs.consent_id, now)
         if not gateway.active(now) or gateway.approval != inputs.approval:
             raise inputs_changed()
-        scope = CollectionScope(
-            authority, age_for(connection, authority.activity, now), inputs.authority.consent_bindings
+        activity = authority.activity
+        consents = current_consents(
+            connection, activity.primary_guardian_id, activity.child_id, activity.data_origin, now
         )
+        scope = CollectionScope(authority, age_for(connection, activity, now), consents)
         batch = collections.find(connection, scope, now, identifier=identifier)
         if batch is None or batch.status != "draft" or batch.revision != inputs.collection_revision:
             raise inputs_changed()
@@ -366,6 +406,22 @@ class VoiceBuilds:
         )
         algorithm = self.plan_policy(connection, plan, gateway, now)
         selected = self.select_sources(connection, batch, plan, inputs.authority, gateway.approval, algorithm, now)
+        if inputs.reuses:
+            policy = self.samples.policies.require(connection, plan, now)
+            current = {
+                sample.reuse_id: (sample, original)
+                for sample, original in self.reuses.candidates_for_batch(connection, scope, batch, policy, now)
+            }
+            used: list[ReusedSample] = []
+            for reader in inputs.reuses:
+                entry = current.get(reader.reuse_id)
+                if entry is None or reader.recognition.session_id != inputs.authority.session_id:
+                    raise inputs_changed()
+                sample, original = entry
+                self.reuses.originals.plan_item(connection, scope, identity, original)
+                self.reuses.originals.verified_reader(connection, original, reader, now)
+                used.append(sample)
+            selected = self.with_reused_sources(connection, plan, selected, tuple(used))
         if selected != inputs.samples:
             raise inputs_changed()
         return evidence

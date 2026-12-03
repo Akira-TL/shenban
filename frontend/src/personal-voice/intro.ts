@@ -2,6 +2,7 @@ import { createConsent, readConsentContext, revokeConsent } from "../consents/ap
 import type { ConsentContext } from "../consents/contracts.ts";
 import { readDirectory, toggle, VoiceError } from "./api.ts";
 import { purpose } from "./contracts.ts";
+import { reuseSection } from "./reuse.ts";
 import type { Voice } from "./contracts.ts";
 import { anchor, field, node, panel } from "./ui.ts";
 import type { Page } from "./ui.ts";
@@ -131,12 +132,7 @@ export async function renderIntro(page: Page): Promise<void> {
     list.append(node("li", step));
   }
   steps.append(list);
-  const reuse = node("details");
-  reuse.append(
-    node("summary", "已有识别录音"),
-    node("p", "已有录音须逐段核验本人的合成用途。当前可使用专门为声线合成采集的录音。"),
-  );
-  steps.append(reuse);
+  steps.append(reuseSection(page, directory.consentId, directory.collectionPlanVersionId));
   if (directory.collectionUnavailableReason)
     steps.append(node("p", directory.collectionUnavailableReason));
   page.data.append(steps);
