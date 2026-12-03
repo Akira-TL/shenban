@@ -48,3 +48,5 @@ D07 从正在练习的会话进入。用户确认后尝试同步，断网时保�
 断网证据见 `logs/training-completion-browser-dec03.log`，回执重读与小屏验证见 `logs/training-completion-browser-mobile-dec03.log`。另通过 `logs/training-completion-erasure-dec03.log` 核对同一事件只写一次、计划撤回后保留、整档处置后删除。
 
 儿童可以从首页或完成页进入 F01。伙伴页从当前儿童的实际任务和完成流水读取今日状态及训练足迹，足迹可回到原完成回执。语音档案与声线建档入口保留原儿童，完成进入和返回均在同一浏览器验证。余额、等级、勋章、装扮及声线服务由各自审批和实际数据决定。320 和 390 像素宽度下的伙伴页经检查无横向溢出。导航和足迹证据见 `logs/training-completion-companion-pass-dec03.log`。
+
+320 像素视口下两个建档入口的触控高度均至少 48 像素。当前儿童打开另一儿童的伙伴直链时，任务和历史隐藏。边界证据见 `logs/training-companion-boundaries-dec03.log`。
