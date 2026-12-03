@@ -7,6 +7,7 @@ JOIN product_recordings r ON r.recording_id=s.recording_id
 JOIN recording_processing_jobs j ON j.recording_id=s.recording_id
 JOIN recording_uploads u USING(upload_id)
 LEFT JOIN recording_test_capture_permits p ON p.permit_id=u.permit_id
+LEFT JOIN recording_formal_capture_bindings f ON f.upload_id=u.upload_id
 LEFT JOIN product_collection_sample_removals removed ON removed.sample_id=s.sample_id
 """
 
@@ -14,7 +15,9 @@ SOURCE_AVAILABLE = """
 r.status='ready' AND r.retention_until>? AND r.revision=s.recording_revision
 AND r.child_id=s.child_id AND r.actor_id=s.created_by AND r.purpose=s.purpose
 AND j.status='succeeded' AND u.state='ready' AND removed.sample_id IS NULL
-AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL))
+AND ((r.data_origin='synthetic' AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL)))
+    OR (r.data_origin='real' AND u.permit_id IS NULL AND f.upload_id IS NOT NULL
+        AND u.retention_until=r.retention_until))
 AND NOT EXISTS (SELECT 1 FROM product_data_deletion_samples d WHERE d.sample_id=s.sample_id)
 """
 

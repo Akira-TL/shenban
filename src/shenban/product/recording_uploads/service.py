@@ -13,6 +13,7 @@ from shenban.product.identity.models import ActiveSession
 from shenban.product.recording_uploads import assessment
 from shenban.product.recording_uploads.authority import denied, request_binding
 from shenban.product.recording_uploads.codec import dimensions
+from shenban.product.recording_uploads.formal_policy import formal_capture_approval
 from shenban.product.recording_uploads.models import (
     AssessmentRecordingRef,
     CompleteUpload,
@@ -22,7 +23,14 @@ from shenban.product.recording_uploads.models import (
     UploadContext,
     UploadReservation,
 )
-from shenban.product.recording_uploads.policy import fixture_retention, permit, recheck_policy, retention, unavailable
+from shenban.product.recording_uploads.policy import (
+    bind_formal_capture,
+    fixture_retention,
+    permit,
+    recheck_policy,
+    retention,
+    unavailable,
+)
 from shenban.product.recording_uploads.scanner import scanner_path
 from shenban.product.recording_uploads.schema import transaction
 from shenban.product.recordings.limits import STANDARD_DURATION_MS, duration_limit, pcm_size
@@ -83,9 +91,15 @@ def live(row: sqlite3.Row, now: datetime) -> None:
 def policy_for_row(connection: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> ReserveUpload:
     body = ReserveUpload.model_validate_json(row["request_json"])
     scope = UploadBinding.model_validate_json(row["binding_json"])
-    if body.assessment != (scope.assessment.reference if scope.assessment is not None else None):
+    if (
+        (row["actor_id"], row["child_id"]) != (scope.actor_id, scope.child_id)
+        or (str(body.child_id), body.purpose) != (scope.child_id, scope.purpose)
+        or body.assessment != (scope.assessment.reference if scope.assessment is not None else None)
+    ):
         raise denied()
-    recheck_policy(connection, row["permit_id"], scope, body, row["created_at"], row["retention_until"], now)
+    recheck_policy(
+        connection, row["upload_id"], row["permit_id"], scope, body, row["created_at"], row["retention_until"], now
+    )
     return body
 
 
@@ -119,12 +133,15 @@ class UploadService:
     def upload_context(self, connection: sqlite3.Connection, scope: UploadBinding) -> UploadContext:
         consent = next(item.consent_id for item in scope.consent_bindings if item.purpose == scope.purpose)
         is_assessment = scope.assessment is not None
-        has_permit = permit(connection, scope, self.access.clock()) is not None
-        fixture_only = not (has_permit or is_assessment)
+        now = self.access.clock()
+        has_permit = permit(connection, scope, now) is not None
+        fixture_only = scope.data_origin == "synthetic" and not (has_permit or is_assessment)
         reason = None
         try:
             scanner_path()
-            if is_assessment and not has_permit:
+            if scope.data_origin == "real":
+                formal_capture_approval(scope, now)
+            elif is_assessment and not has_permit:
                 raise unavailable()
             if fixture_only:
                 fixture_retention()
@@ -169,7 +186,10 @@ class UploadService:
                 if body != ReserveUpload.model_validate_json(previous["request_json"]):
                     raise mismatch()
                 row = owned(connection, self.access, session, previous["upload_id"], selected_org, self.scales)
-                if body.assessment is not None and row["state"] in ("reserved", "uploaded"):
+                if (body.assessment is not None or scope.data_origin == "real") and row["state"] in (
+                    "reserved",
+                    "uploaded",
+                ):
                     live(row, now)
                     policy_for_row(connection, row, now)
             if body.practice is not None:
@@ -188,7 +208,7 @@ class UploadService:
             if previous is not None:
                 return reserve_view(previous)
             scanner_path()
-            permit_id, allowed_until, retained = retention(connection, scope, body, now)
+            window = retention(connection, scope, body, now)
             quota = connection.execute(
                 "SELECT count(*) FROM recording_uploads WHERE actor_id = ? "
                 "AND state IN ('reserved','uploaded','queued') AND expires_at > ?",
@@ -202,9 +222,9 @@ class UploadService:
                 (scope.actor_id, now.timestamp()),
             ).fetchone()
             if retained_count[0] >= 256 or retained_count[1] >= 64:
-                raise ProductError(429, "RATE_LIMITED", "测试录音存储额度已满，请稍后再试", retry_after=60)
+                raise ProductError(429, "RATE_LIMITED", "录音存储额度已满，请稍后再试", retry_after=60)
             identifier = str(uuid4())
-            expires = min(now + timedelta(minutes=10), allowed_until, retained, session.expires_at)
+            expires = min(now + timedelta(minutes=10), window.valid_until, window.retention_until, session.expires_at)
             connection.execute(
                 "INSERT INTO recording_uploads VALUES (?,?,?,?,?,?,?,'reserved',?,?,?)",
                 (
@@ -214,12 +234,14 @@ class UploadService:
                     operation,
                     body.model_dump_json(exclude={"assessment"} if body.assessment is None else None),
                     scope.model_dump_json(exclude={"assessment"} if scope.assessment is None else None),
-                    permit_id,
+                    window.permit_id,
                     expires.timestamp(),
-                    retained.timestamp(),
+                    window.retention_until.timestamp(),
                     now.timestamp(),
                 ),
             )
+            if window.approval is not None:
+                bind_formal_capture(connection, identifier, window.approval)
             return UploadReservation(
                 upload_id=identifier, upload_url=f"/api/v1/recordings/uploads/{identifier}/content", expires_at=expires
             )

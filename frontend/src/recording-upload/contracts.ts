@@ -1,5 +1,7 @@
+import type { DataOrigin } from "../consents/contracts.ts";
 import {
   isObject,
+  isOrigin,
   isPositiveInteger,
   isTimestamp,
   isUuid,
@@ -74,7 +76,7 @@ export interface RecordingScope {
   readonly sessionId: string;
   readonly csrf: string;
   readonly expires: number;
-  readonly origin: "synthetic" | "real";
+  readonly origin: DataOrigin;
   readonly context: UploadContext;
 }
 
@@ -109,7 +111,7 @@ export interface RecordingJob {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly createdBy: string;
-  readonly dataOrigin: "synthetic";
+  readonly dataOrigin: DataOrigin;
 }
 
 function fields<const K extends readonly string[]>(
@@ -224,7 +226,7 @@ export function isJob(value: unknown): value is RecordingJob {
     isTimestamp(value.updatedAt) &&
     noLaterThan(value.createdAt, value.updatedAt) &&
     isUuid(value.createdBy) &&
-    value.dataOrigin === "synthetic"
+    isOrigin(value.dataOrigin)
   );
 }
 

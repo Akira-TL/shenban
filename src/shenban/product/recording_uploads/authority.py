@@ -20,10 +20,6 @@ def denied() -> ProductError:
     return ProductError(403, "GRANT_DENIED", "这份录音的账号、儿童或用途授权已不可用")
 
 
-def retention_unapproved() -> ProductError:
-    return ProductError(503, "RETENTION_POLICY_UNAVAILABLE", "正式录音采集的保留政策尚未批准")
-
-
 def binding(
     connection: sqlite3.Connection,
     identity: IdentityView,
@@ -33,8 +29,6 @@ def binding(
     now: datetime,
 ) -> UploadBinding:
     activity = scope.activity
-    if activity.data_origin != "synthetic":
-        raise retention_unapproved()
     consents = current_consents(connection, activity.primary_guardian_id, activity.child_id, activity.data_origin, now)
     purposes: tuple[ConsentPurpose, ...] = ("service",) if purpose == "service" else ("service", purpose)
     bindings = bind_consents(consents, purposes, scope.consent_id)
@@ -50,7 +44,7 @@ def binding(
         service_revision=scope.consent_revision,
         child_id=activity.child_id,
         purpose=purpose,
-        data_origin="synthetic",
+        data_origin=activity.data_origin,
         consent_bindings=bindings,
     )
 
@@ -101,7 +95,7 @@ def verify_worker(connection: sqlite3.Connection, access: ProductAccess, origina
             or identity.roles != (Role.CHILD,)
             or identity.memberships
             or identity.identity_subject != identity.user_id
-            or identity.identity_provider != principal_provider("synthetic")
+            or identity.identity_provider != principal_provider(original.data_origin)
         ):
             raise denied()
         matched = connection.execute(
@@ -111,7 +105,7 @@ def verify_worker(connection: sqlite3.Connection, access: ProductAccess, origina
             "AND parent.user_id = b.guardian_id "
             "WHERE b.session_id = ? AND b.actor_id = ? AND b.child_id = ? AND b.guardian_id = ? "
             "AND b.guardian_provider = ? AND b.guardian_subject = ? AND b.relationship_id = ? "
-            "AND b.relationship_revision = ? AND b.family_id = ? AND b.data_origin = 'synthetic' "
+            "AND b.relationship_revision = ? AND b.family_id = ? AND b.data_origin = ? "
             "AND b.consent_id = ? AND b.consent_revision = ? AND b.activated_at <= ? AND b.expires_at > ? "
             "AND parent.revoked_at = b.activated_at AND parent.expires_at > ?",
             (
@@ -124,6 +118,7 @@ def verify_worker(connection: sqlite3.Connection, access: ProductAccess, origina
                 original.relationship_id,
                 original.relationship_revision,
                 original.family_id,
+                original.data_origin,
                 next(item.consent_id for item in original.consent_bindings if item.purpose == "service"),
                 original.service_revision,
                 now.timestamp(),

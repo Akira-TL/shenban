@@ -11,7 +11,7 @@ from shenban.product.deletion_requests.whole_child import require_open
 from shenban.product.errors import ProductError
 from shenban.product.grants.access import ChildResource, GrantPermit
 from shenban.product.identity.models import ActiveSession, IdentityView, Role
-from shenban.product.recording_uploads.authority import binding, denied, retention_unapproved
+from shenban.product.recording_uploads.authority import binding, denied
 from shenban.product.recording_uploads.models import AssessmentRecordingRef, AssessmentUploadBinding, UploadBinding
 from shenban.product.recordings.files import open_recording
 from shenban.product.recordings.models import RecordingRecord
@@ -36,11 +36,13 @@ def question_scope(
         "WHERE a.org_id=? AND a.assessment_id=?",
         (str(reference.org_id), str(reference.assessment_id)),
     ).fetchone()
-    if row is None or (expected_child is not None and row["child_id"] != str(expected_child)):
+    if (
+        row is None
+        or (expected_child is not None and row["child_id"] != str(expected_child))
+        or row["data_origin"] not in ("synthetic", "real")
+    ):
         raise missing()
-    resource = ChildResource(
-        row["assessment_id"], row["child_id"], "synthetic" if row["data_origin"] == "synthetic" else "real", True
-    )
+    resource = ChildResource(row["assessment_id"], row["child_id"], row["data_origin"], True)
     grant = authority.grants.for_identity(
         connection,
         therapist.identity,
@@ -51,8 +53,6 @@ def question_scope(
         organization_only=True,
     )
     require_open(connection, resource.child_id)
-    if grant.data_origin != "synthetic":
-        raise retention_unapproved()
     task = stored(row)
     if not any(question.question_id == reference.question_id for question in task.snapshot.questions):
         raise missing()
@@ -128,10 +128,11 @@ def reserve_binding(
 
 
 def check_consents(original: UploadBinding, grant: GrantPermit) -> None:
-    if (original.relationship_id, original.relationship_revision, original.consent_bindings) != (
-        grant.relationship_id,
-        grant.relationship_revision,
-        grant.consent_bindings,
+    if (
+        original.data_origin != grant.data_origin
+        or original.relationship_id != grant.relationship_id
+        or original.relationship_revision != grant.relationship_revision
+        or original.consent_bindings != grant.consent_bindings
     ):
         raise denied()
 
@@ -193,8 +194,15 @@ def verify_worker(
 def recording_binding(
     record: RecordingRecord, source: sqlite3.Row | None
 ) -> tuple[UploadBinding, AssessmentUploadBinding]:
-    if source is None or source["permit_id"] is None or record.view.purpose != "service":
+    if source is None or record.view.purpose != "service":
         raise missing()
+    if record.view.data_origin == "synthetic":
+        if source["permit_id"] is None:
+            raise missing()
+    else:
+        approval_ref = source["formal_approval_ref"] if "formal_approval_ref" in source.keys() else None
+        if not isinstance(approval_ref, str) or not approval_ref.strip():
+            raise missing()
     original = UploadBinding.model_validate_json(source["binding_json"])
     capture = original.assessment
     if (
@@ -203,6 +211,7 @@ def recording_binding(
         or original.purpose != record.view.purpose
         or original.child_id != record.view.child_id
         or original.actor_id != record.view.created_by
+        or original.data_origin != record.view.data_origin
         or {item.consent_id for item in original.consent_bindings} != set(record.view.consent_ids)
     ):
         raise missing()

@@ -124,7 +124,7 @@ def publish(
                 "(recording_id,child_id,actor_id,consent_ids_json,purpose,mime,byte_size,duration_ms,sample_rate,"
                 "channels,sha256,retention_until,status,revision,data_origin,fixture_provenance,"
                 "file_device,file_inode,file_modified_ns,created_at,assessment_id) "
-                "VALUES (?,?,?,?,?,'audio/wav',?,?,16000,1,?,?,'ready',1,'synthetic',NULL,?,?,?,?,?)",
+                "VALUES (?,?,?,?,?,'audio/wav',?,?,16000,1,?,?,'ready',1,?,NULL,?,?,?,?,?)",
                 (
                     work.recording_id,
                     scope.child_id,
@@ -135,6 +135,7 @@ def publish(
                     measured.duration_ms,
                     measured.sha256,
                     row["retention_until"],
+                    scope.data_origin,
                     info.st_dev,
                     info.st_ino,
                     info.st_mtime_ns,

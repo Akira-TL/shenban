@@ -11,7 +11,7 @@ from shenban.product.identity.models import ActiveSession
 from shenban.product.recording_uploads.models import UploadBinding
 from shenban.product.recordings.limits import duration_limit, pcm_size
 from shenban.product.recordings.models import RecordingRecord
-from shenban.product.recordings.repository import load_recording, require_ready
+from shenban.product.recordings.repository import load_recording, published_upload, require_ready
 
 
 def missing() -> ProductError:
@@ -62,16 +62,10 @@ def attached_source(
     ):
         raise missing()
     require_ready(recording, now)
-    row = connection.execute(
-        "SELECT u.binding_json FROM recording_processing_jobs j JOIN recording_uploads u USING(upload_id) "
-        "LEFT JOIN recording_test_capture_permits p ON p.permit_id=u.permit_id "
-        "WHERE j.recording_id=? AND j.status='succeeded' AND u.state='ready' "
-        "AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL))",
-        (str(identifier),),
-    ).fetchone()
+    row = published_upload(connection, recording)
     if row is None:
         raise ProductError(403, "GRANT_DENIED", "录音的原上传授权当前不可用。")
-    original = UploadBinding.model_validate_json(row[0])
+    original = UploadBinding.model_validate_json(row["binding_json"])
     if authority.model_copy(update={"session_id": original.session_id}) != original:
         raise ProductError(403, "GRANT_DENIED", "录音和批次的授权范围不一致。")
     if (revision is not None and view.revision != revision) or not 0 < view.byte_size <= pcm_size(

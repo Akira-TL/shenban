@@ -61,5 +61,6 @@ def read_job(
                     created_by=row["actor_id"],
                     created_at=datetime.fromtimestamp(row["created_at"], UTC),
                     updated_at=datetime.fromtimestamp(row["updated_at"], UTC),
+                    data_origin=original.data_origin,
                 )
     return service.impact_job(session, identifier)

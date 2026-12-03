@@ -1,6 +1,7 @@
 from shenban.product.recordings.limits import MIN_DURATION_MS, RECOGNITION_DURATION_MS, STANDARD_DURATION_MS, pcm_size
 
 CAPACITY_CONSTRAINT = "recording_capacity_by_purpose"
+ORIGIN_CONSTRAINT = "recording_origin_and_fixture"
 
 CORE_IMMUTABLE = """
 CREATE TRIGGER IF NOT EXISTS product_recording_core_immutable
@@ -28,7 +29,7 @@ CREATE TABLE IF NOT EXISTS product_recordings (
     retention_until REAL NOT NULL,
     status TEXT NOT NULL CHECK(status IN ('ready', 'deleted')),
     revision INTEGER NOT NULL CHECK(revision >= 1),
-    data_origin TEXT NOT NULL CHECK(data_origin = 'synthetic'),
+    data_origin TEXT NOT NULL,
     fixture_provenance TEXT CHECK(fixture_provenance = 'synthetic-square-wave-400hz-v1'),
     file_device INTEGER NOT NULL,
     file_inode INTEGER NOT NULL,
@@ -37,6 +38,9 @@ CREATE TABLE IF NOT EXISTS product_recordings (
     deleted_at REAL,
     assessment_id TEXT CHECK(assessment_id IS NULL OR (purpose = 'service' AND fixture_provenance IS NULL)),
     CHECK(status != 'deleted' OR deleted_at IS NOT NULL),
+    CONSTRAINT {ORIGIN_CONSTRAINT} CHECK(
+        data_origin = 'synthetic' OR (data_origin = 'real' AND fixture_provenance IS NULL)
+    ),
     CONSTRAINT {CAPACITY_CONSTRAINT} CHECK(
         (purpose = 'recognition_adaptation' AND fixture_provenance IS NULL)
         OR assessment_id IS NOT NULL

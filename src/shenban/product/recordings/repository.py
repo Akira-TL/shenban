@@ -2,13 +2,14 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from uuid import UUID
 
 from pydantic import TypeAdapter
 
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
 from shenban.product.recordings.models import RecordingRecord, RecordingView
-from shenban.product.recordings.schema import CAPACITY_CONSTRAINT, CORE_IMMUTABLE, SCHEMA
+from shenban.product.recordings.schema import CAPACITY_CONSTRAINT, CORE_IMMUTABLE, ORIGIN_CONSTRAINT, SCHEMA
 
 
 def initialize_recordings(settings: ProductSettings) -> None:
@@ -21,7 +22,10 @@ def initialize_recordings(settings: ProductSettings) -> None:
         ).fetchone()
         legacy_fixture = any(row[1] == "fixture_provenance" and row[3] for row in columns)
         has_assessment = any(row[1] == "assessment_id" for row in columns)
-        if existing is not None and (legacy_fixture or not has_assessment or CAPACITY_CONSTRAINT not in existing[0]):
+        constraints = (CAPACITY_CONSTRAINT, ORIGIN_CONSTRAINT)
+        if existing is not None and (
+            legacy_fixture or not has_assessment or any(name not in existing[0] for name in constraints)
+        ):
             definitions = connection.execute(
                 "SELECT sql FROM sqlite_master WHERE tbl_name = 'product_recordings' "
                 "AND type IN ('index','trigger') AND sql IS NOT NULL AND name != 'product_recording_core_immutable'"
@@ -102,19 +106,59 @@ def require_ready(record: RecordingRecord, now: datetime) -> None:
         raise ProductError(410, "RESOURCE_EXPIRED", "这份录音的明确保留期限已结束")
 
 
+def _formal_binding_matches(row: sqlite3.Row, record: RecordingRecord) -> bool:
+    from shenban.product.recording_uploads.models import UploadBinding
+
+    approval_ref = row["formal_approval_ref"]
+    if not isinstance(approval_ref, str):
+        return False
+    try:
+        identifier = UUID(approval_ref)
+        scope = UploadBinding.model_validate_json(row["binding_json"])
+    except ValueError:
+        return False
+    view = record.view
+    assessment = str(scope.assessment.reference.assessment_id) if scope.assessment is not None else None
+    return (
+        view.fixture_provenance is None
+        and identifier.int != 0
+        and str(identifier) == approval_ref
+        and (scope.data_origin, scope.child_id, scope.actor_id, scope.purpose, assessment)
+        == (view.data_origin, view.child_id, view.created_by, view.purpose, record.assessment_id)
+        and {item.consent_id for item in scope.consent_bindings} == set(view.consent_ids)
+    )
+
+
 def published_upload(connection: sqlite3.Connection, record: RecordingRecord) -> sqlite3.Row | None:
-    if record.view.fixture_provenance is not None:
+    view = record.view
+    if view.data_origin == "synthetic" and view.fixture_provenance is not None:
         return None
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
-    row: sqlite3.Row | None = cursor.execute(
-        "SELECT u.binding_json,u.permit_id FROM recording_processing_jobs j JOIN recording_uploads u USING(upload_id) "
-        "LEFT JOIN recording_test_capture_permits p ON p.permit_id=u.permit_id "
-        "WHERE j.recording_id=? AND j.status='succeeded' AND u.state='ready' AND u.actor_id=? AND u.child_id=? "
-        "AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL)) "
-        "AND (? IS NULL OR (p.actor_id=u.actor_id AND p.child_id=u.child_id AND p.purpose='service'))",
-        (record.view.recording_id, record.view.created_by, record.view.child_id, record.assessment_id),
-    ).fetchone()
-    if row is None:
+    source = " FROM recording_processing_jobs j JOIN recording_uploads u USING(upload_id) "
+    match = "WHERE j.recording_id=? AND j.status='succeeded' AND u.state='ready' AND u.actor_id=? AND u.child_id=? "
+    identifiers = (view.recording_id, view.created_by, view.child_id)
+    if view.data_origin == "real":
+        row = cursor.execute(
+            "SELECT u.binding_json,u.permit_id,f.approval_ref AS formal_approval_ref"
+            + source
+            + "JOIN recording_formal_capture_bindings f ON f.upload_id=u.upload_id "
+            + match
+            + "AND u.permit_id IS NULL AND u.retention_until=? "
+            "AND typeof(f.policy_revision)='integer' AND f.policy_revision>=1 "
+            "AND length(f.approval_binding)=64 AND f.approval_binding NOT GLOB '*[^0-9a-f]*'",
+            (*identifiers, view.retention_until.timestamp()),
+        ).fetchone()
+    else:
+        row = cursor.execute(
+            "SELECT u.binding_json,u.permit_id,NULL AS formal_approval_ref"
+            + source
+            + "LEFT JOIN recording_test_capture_permits p ON p.permit_id=u.permit_id "
+            + match
+            + "AND (u.permit_id IS NULL OR (p.permit_id IS NOT NULL AND p.revoked_at IS NULL)) "
+            "AND (? IS NULL OR (p.actor_id=u.actor_id AND p.child_id=u.child_id AND p.purpose='service'))",
+            (*identifiers, record.assessment_id),
+        ).fetchone()
+    if row is None or (view.data_origin == "real" and not _formal_binding_matches(row, record)):
         raise ProductError(403, "GRANT_DENIED", "这份录音的处理来源或采集许可已不可用")
     return row

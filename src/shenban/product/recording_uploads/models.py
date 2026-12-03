@@ -7,7 +7,7 @@ from pydantic import AwareDatetime, Field, StrictInt, StringConstraints, model_v
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ApiModel
 from shenban.product.grants.access import GrantPermit
-from shenban.product.grants.models import PurposeConsent
+from shenban.product.grants.models import DataOrigin, PurposeConsent
 from shenban.product.recordings.limits import MIN_DURATION_MS, RECOGNITION_DURATION_MS, STANDARD_DURATION_MS, pcm_size
 
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$", min_length=64, max_length=64)]
@@ -112,7 +112,7 @@ class RecordingJob(ApiModel):
     created_at: datetime
     updated_at: datetime
     created_by: str
-    data_origin: Literal["synthetic"] = "synthetic"
+    data_origin: DataOrigin = "synthetic"
 
 
 class AssessmentUploadBinding(ApiModel):
@@ -133,7 +133,7 @@ class UploadBinding(ApiModel):
     service_revision: int
     consent_bindings: tuple[PurposeConsent, ...]
     child_id: str
-    data_origin: Literal["synthetic"]
+    data_origin: DataOrigin
     purpose: ConsentPurpose
     assessment: AssessmentUploadBinding | None = None
 

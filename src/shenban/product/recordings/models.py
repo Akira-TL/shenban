@@ -1,14 +1,15 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, StrictInt, field_validator
+from pydantic import AwareDatetime, Field, StrictInt, field_validator, model_validator
 
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.errors import ApiModel
 from shenban.product.grants.access import ChildResource, GrantPermit
+from shenban.product.grants.models import DataOrigin
 from shenban.product.recordings.limits import MIN_DURATION_MS, RECOGNITION_DURATION_MS
 
 
@@ -47,12 +48,18 @@ class RecordingView(ApiModel):
     retention_until: AwareDatetime
     status: Literal["ready", "deleted"] = "ready"
     revision: Annotated[StrictInt, Field(ge=1)] = 1
-    data_origin: Literal["synthetic"] = "synthetic"
-    fixture_provenance: Literal["synthetic-square-wave-400hz-v1"] | None = "synthetic-square-wave-400hz-v1"
+    data_origin: DataOrigin
+    fixture_provenance: Literal["synthetic-square-wave-400hz-v1"] | None = None
     media_path: str
     created_at: AwareDatetime
     updated_at: AwareDatetime
     created_by: str
+
+    @model_validator(mode="after")
+    def fixture_requires_synthetic_origin(self) -> Self:
+        if self.data_origin == "real" and self.fixture_provenance is not None:
+            raise ValueError("正式录音不能标记为合成测试音")
+        return self
 
 
 @dataclass(frozen=True)

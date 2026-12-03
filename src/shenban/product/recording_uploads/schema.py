@@ -39,6 +39,15 @@ CREATE TABLE IF NOT EXISTS recording_uploads (
     UNIQUE(actor_id,creation_key)
 );
 CREATE INDEX IF NOT EXISTS recording_upload_expiry ON recording_uploads(state,expires_at);
+CREATE TABLE IF NOT EXISTS recording_formal_capture_bindings (
+    upload_id TEXT PRIMARY KEY REFERENCES recording_uploads(upload_id) ON DELETE CASCADE,
+    approval_ref TEXT NOT NULL,
+    policy_revision INTEGER NOT NULL CHECK(policy_revision>=1),
+    approval_binding TEXT NOT NULL CHECK(length(approval_binding)=64)
+);
+CREATE TRIGGER IF NOT EXISTS recording_formal_capture_binding_immutable
+BEFORE UPDATE ON recording_formal_capture_bindings
+BEGIN SELECT RAISE(ABORT, 'immutable formal capture approval'); END;
 CREATE TABLE IF NOT EXISTS recording_upload_objects (
     upload_id TEXT PRIMARY KEY REFERENCES recording_uploads(upload_id), payload BLOB NOT NULL
 );
