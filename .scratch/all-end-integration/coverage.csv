@@ -121,7 +121,7 @@
 接口,API-33,,GET /jobs/{jobId}；无；Job；只显示真实阶段与进度；用途授权已撤回则限制访问；B06 G03 H07,18,识别适配阶段、终态及撤回已有联动。通用任务查询接入声线进度与授权回执，按确切资源读取登记事件。本次语法检查，声线及事件联动待验。,docs/reviews/authorization-flow.md；docs/product/personal-adaptation.md；docs/product/recognition-profiles.md；docs/product/personal-voice.md
 接口,API-34,,"POST /jobs/{jobId}/cancel 或 /retry；expectedRevision,reason?；202 Job；取消等待执行回执；retry新任务parentJobId，重验权限；B06 H07",18,表达识别重试和档案取消、关联重试、失权拒绝已有联动。声线复用同一取消和重试入口，重试核对原任务。本次只做语法检查，其余类型和真实声线服务联动待验。,docs/product/expression-recognition.md；docs/product/personal-adaptation.md；docs/product/personal-voice.md
 接口,API-35,,"GET/PATCH /children/{childId}/recognition-profile；PATCH active,expectedRevision；RecognitionProfile；停用不删样本；授权失效不可恢复；H07 B06 K02",19,H07启停、B06查看本人及跨儿童拒绝经浏览器验证；K02页面及正式条件待验,docs/product/recognition-profiles.md
-接口,API-36,,GET /children/{childId}/voices；无；VoiceProfile[]+selectedVoiceId；仅本人个人声线与预设；未ready返回disabledReason；G04,23,已有真实可用性驱动的普通话预设；个人声线待验,docs/product/expression-playback.md
+接口,API-36,,GET /children/{childId}/voices；无；VoiceProfile[]+selectedVoiceId；仅本人个人声线与预设；未ready返回disabledReason；G04,23,默认目录返回当前儿童获准声线与预设及真实已保存选择。C06 可单独查询预设。本次语法检查，个人声线和失权联动待验。,docs/product/personal-voice.md；docs/product/expression-playback.md
 接口,API-37,,"PUT /children/{childId}/selected-voice；voiceId,voiceVersion,expectedRevision；voiceId,voiceVersion,revision；试听不触发此接口；拒绝不可用/失权声线；G04",23,默认声线保存、独立试听及版本核对已接入；正式声线和完整联动待验,docs/product/personal-voice.md
 接口,API-38,,"GET/POST /children/{childId}/plans；GET status?,cursor?；POST goal,tasks,startDate,endDate,timezone,derivedFrom?；PlanVersion[]或201 draft；所有端共用同一计划服务；创建不发布；H05 T08 K03",25,两端浏览器通过真实接口共用草稿、读取不可变发布版本和保存派生来源。K03联动待验,docs/product/training-plans.md
 接口,API-39,,"PUT /plans/{planId}/draft；goal,tasks,startDate,endDate,timezone,expectedRevision；PlanVersion+weeklyMinutes；全量草稿替换；任务名/整数/资源和days一致性校验；H05 T08 K03",25,两端共享实际修订并验证过期冲突、幂等恢复和周计划分钟；K03待联动,docs/product/training-plans.md
@@ -508,7 +508,7 @@
 模块,CH-G03-04,G03,G03-M04 保存并继续；确认保存；声线就绪后进入选择；未就绪显示处理中；目标 G04；模型未完成不能展示可用专属声线,22,按实际任务状态显示生成及安全验证结果，读取已登记验证事件。进入选择时继续核对确切声线和启用状态。真实本人生成及页面联动待验。,docs/product/personal-voice.md
 补充状态,G03-S1,G03,试听本次录音；当前试听为采集样本，不冒充已生成声线。；00:00 / 00:05（示例）；播放时暂停采集；个人声线需单独训练完成；确认并继续 → G04；重新录制,22,实际任务状态随服务回执更新；获准个人生成服务待验,docs/product/personal-voice.md
 补充状态,G03-S2,G03,专属声线仍在准备中；尚未完成生成与安全验证。；可先选择预设声音；完成后由监护人启用；不会用动画假装训练完成；先用标准播报 → G04；稍后查看,22,生成失败及不可用状态、保留有效录音后重试已接入；服务联测待验,docs/product/personal-voice.md
-页面,REQ-G04,G04,选择使用的声音,23,实际获准声线的试听与默认选择已接入；真实个人音色及撤回待验,docs/product/personal-voice.md
+页面,REQ-G04,G04,选择使用的声音,23,使用 API-36 默认目录查询当前儿童声线和已保存的选择，试听与默认设置各自验权。本次只做语法检查，真实个人音色和撤回待验。,docs/product/personal-voice.md
 模块,CH-G04-01,G04,G04-M01 我的专属声音；点击选择；选中描边与对勾，单选；目标 G04；声线未生成时禁用并说明进度,23,目录按当前儿童展示有权声音及可用状态，生成、安全验证和启用条件未满足时禁选。正式个人声线服务待验。,frontend/src/personal-voice/selection.ts；docs/product/personal-voice.md
 模块,CH-G04-02,G04,G04-M02 预设声音列表；点击阳光/温柔/活力/标准；切换选中声线；目标 G04-S1；不因选择预设而删除个人声线,23,标准、阳光、温柔、活力各绑定独立预设与精确版本，通过实际普通话合成参数生成；切换选择不改个人声线档案。实机待听。,src/shenban/product/expression_sessions/playback/render.py；提交 1889f42
 模块,CH-G04-03,G04,G04-M03 各声线试听；点击各行播放；试听统一示例文本，互斥播放；目标 G04；试听失败不影响其他声线,23,各行按当前声线版本请求同一句的试听。同一时间仅播放一条，失败可再次选择；多音色实听待验。,frontend/src/personal-voice/selection.ts；docs/product/personal-voice.md

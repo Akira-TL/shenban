@@ -136,7 +136,7 @@ export async function playbackStandard(
   if (!isUuid(context.childId)) throw new Error("当前儿童无法核对。");
   await playbackIdentity(context, signal);
   const reply = await memberInvitationRequest(
-    "/children/" + context.childId + "/voices",
+    "/children/" + context.childId + "/voices?includePersonal=false",
     directory,
     new Headers(),
     signal,

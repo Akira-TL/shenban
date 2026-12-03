@@ -4,7 +4,7 @@ C06 的播报尝试绑定当前确认版本和声线版本。当前限定在本�
 
 | 接口（前缀 /api/v1） | 实际结果 |
 | --- | --- |
-| GET /children/{childId}/voices | 返回当前普通话预设及可用性。`presetKey` 分别为 `standard`、`sunshine`、`gentle`、`energetic`，每个版本都可独立核对。 |
+| GET /children/{childId}/voices?includePersonal=false | 返回当前普通话预设及可用性。`presetKey` 分别为 `standard`、`sunshine`、`gentle`、`energetic`，每个版本都可独立核对。 |
 | POST /expression-sessions/{sessionId}/playbacks | 核对当前操作者、确认版本和声线版本，返回 202、尝试标识和受保护的语音地址。当前状态为已受理。 |
 | GET /playbacks/{playbackId}/audio | 合成前后复核确认版本和访问权限。取得有效音频后登记实际时长并返回 WAV。 |
 | POST /playbacks/{playbackId}/events | 按事件顺序接受开始、暂停、继续、自然结束、失败或主动停止。手机事件以客户端的真实媒体回调为来源。 |

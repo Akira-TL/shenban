@@ -143,7 +143,7 @@ export async function readDirectory(workspace: Workspace, signal: AbortSignal) {
 
 async function directoryForChild(childId: string, signal: AbortSignal) {
   if (!isUuid(childId)) throw invalid();
-  const value = await request(`/children/${childId}/personal-voices`, isDirectory, signal);
+  const value = await request(`/children/${childId}/voices`, isDirectory, signal);
   if (!sameId(value.childId, childId)) throw invalid();
   return value;
 }

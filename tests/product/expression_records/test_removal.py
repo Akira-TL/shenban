@@ -169,7 +169,8 @@ class RecordRemovalTests(ExportCase):
         )
         self.assertEqual(confirmed.status_code, 200, confirmed.text)
         saved = confirmed.json()["data"]
-        voice = owner.client.get(f"/api/v1/children/{child}/voices").json()["data"]["voices"][0]
+        presets = owner.client.get(f"/api/v1/children/{child}/voices", params={"includePersonal": "false"})
+        voice = presets.json()["data"]["voices"][0]
         playback = owner.client.post(
             origin + "/playbacks",
             json={

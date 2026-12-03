@@ -26,7 +26,9 @@ class PlaybackTests(ExpressionCase):
         self.base = f"/api/v1/expression-sessions/{self.expression.session_id}"
 
     def preset(self) -> dict[str, str]:
-        response = self.owner.client.get(f"/api/v1/children/{self.owner.child.child_id}/voices")
+        response = self.owner.client.get(
+            f"/api/v1/children/{self.owner.child.child_id}/voices", params={"includePersonal": "false"}
+        )
         self.assertEqual(response.status_code, 200, response.text)
         catalogue = response.json()["data"]
         voice = catalogue["voices"][0]

@@ -147,7 +147,7 @@ def mount_voice_playback(
         child_id: UUID,
         request: Request,
         response: Response,
-        include_personal: Annotated[bool, Query(alias="includePersonal")] = False,
+        include_personal: Annotated[bool, Query(alias="includePersonal")] = True,
     ) -> ApiReply[Presets | VoiceDirectory]:
         session = access.session(request)
         value = profiles.directory(session, child_id) if include_personal else service.voices(session, child_id)
