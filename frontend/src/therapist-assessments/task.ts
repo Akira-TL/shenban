@@ -135,6 +135,16 @@ function updateButtons(): void {
       : null;
   report.hidden = reportPath === null;
   report.href = reportPath ?? "/therapist/reports";
+  const samples = control("assessment-samples", HTMLAnchorElement);
+  samples.hidden = !task;
+  samples.href = task
+    ? `/therapist/samples?${new URLSearchParams({
+        orgId: task.orgId,
+        childId: task.childId,
+        assessmentId: task.assessmentId,
+        from: "assessment",
+      })}`
+    : "/therapist/samples";
   for (const button of [...Object.values(buttons), complete]) {
     button.disabled = operation !== null;
   }
@@ -579,6 +589,7 @@ for (const id of [
   "assessment-directory",
   "assessment-list-link",
   "assessment-back",
+  "assessment-samples",
 ]) {
   const link = control(id, HTMLAnchorElement);
   link.addEventListener("click", (event) => {

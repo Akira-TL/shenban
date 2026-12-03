@@ -37,6 +37,9 @@ const more = control("therapist-more", HTMLButtonElement);
 const assessments = control("therapist-assessments", HTMLAnchorElement);
 const overviewAssessment = control("therapist-overview-assessment", HTMLAnchorElement);
 const childAssessment = control("therapist-child-assessment", HTMLAnchorElement);
+const samples = control("therapist-samples-link", HTMLAnchorElement);
+const annotations = control("therapist-annotations-link", HTMLAnchorElement);
+const childSamples = control("therapist-child-samples", HTMLAnchorElement);
 const reports = control("therapist-reports", HTMLAnchorElement);
 const overviewReports = control("therapist-overview-reports", HTMLAnchorElement);
 
@@ -101,6 +104,19 @@ function links(
   assessments.href = overviewAssessment.href = childAssessment.href = assessmentPath;
   assessments.hidden = overviewAssessment.hidden = !hasAssessmentChild;
   childAssessment.hidden = !canAssessChild;
+  const subject = canAssessChild ? childId : null;
+  samples.href = workspacePath("/therapist/samples", subject, organizationId);
+  const childSampleQuery = new URL(samples.href);
+  childSampleQuery.searchParams.set("from", directory ? "children" : "workspace");
+  childSamples.href = childSampleQuery.pathname + childSampleQuery.search;
+  const reviewQuery = new URL(
+    workspacePath("/therapist/annotations", subject, organizationId),
+    location.origin,
+  );
+  reviewQuery.searchParams.set("filter", "submitted");
+  annotations.href = reviewQuery.pathname + reviewQuery.search;
+  samples.hidden = annotations.hidden = !hasAssessmentChild;
+  childSamples.hidden = !canAssessChild;
   const canReadChildReports = !archiveOnly && scopes.includes("report.read");
   const hasReportChild =
     !archiveOnly &&
@@ -146,6 +162,10 @@ function clear(): void {
   }
   reports.href = overviewReports.href = "/therapist/reports";
   reports.hidden = overviewReports.hidden = true;
+  for (const link of [samples, annotations, childSamples]) {
+    link.hidden = true;
+    link.removeAttribute("href");
+  }
   control("therapist-plans", HTMLAnchorElement).hidden = true;
   control("therapist-child-plan", HTMLAnchorElement).hidden = true;
 }

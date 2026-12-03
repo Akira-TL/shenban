@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef2ff" />
+    <title>语音样本分析 · 声伴</title>
+  </head>
+  <body data-mode="therapist" data-samples-page="analysis">
+    <a class="plan-skip" href="#samples-main">跳到主要内容</a>
+    <div class="plan-shell">
+      <aside class="plan-sidebar" aria-label="康复师工作区">
+        <a class="plan-brand" href="/therapist">
+          <i class="ph-duotone ph-wave-sine" aria-hidden="true"></i>声伴
+        </a>
+        <nav>
+          <a id="samples-home" href="/therapist">
+            <i class="ph-duotone ph-squares-four" aria-hidden="true"></i>工作台
+          </a>
+          <a id="samples-directory" href="/therapist/children">
+            <i class="ph-duotone ph-users" aria-hidden="true"></i>儿童档案
+          </a>
+          <a id="samples-assessments" href="/therapist/assessments">
+            <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>评估任务
+          </a>
+          <a id="samples-analysis" href="/therapist/samples" aria-current="page">
+            <i class="ph-duotone ph-waveform" aria-hidden="true"></i>语音样本分析
+          </a>
+          <a id="samples-annotations" href="/therapist/annotations">
+            <i class="ph-duotone ph-note-pencil" aria-hidden="true"></i>人工标注与纠错
+          </a>
+          <a href="/therapist/reports">
+            <i class="ph-duotone ph-files" aria-hidden="true"></i>评估报告
+          </a>
+          <a href="/therapist/plans">
+            <i class="ph-duotone ph-calendar" aria-hidden="true"></i>康复训练计划
+          </a>
+        </nav>
+      </aside>
+      <main
+        id="samples-main"
+        class="plan-main samples-main"
+        tabindex="-1"
+        aria-labelledby="samples-title"
+      >
+        <header class="sample-header">
+          <div class="sample-heading">
+            <a id="samples-back" class="plan-icon-link" href="/therapist" aria-label="返回">
+              <i class="ph-duotone ph-arrow-left" aria-hidden="true"></i>
+            </a>
+            <div>
+              <h1 id="samples-title">语音样本分析</h1>
+              <p id="samples-subject" class="sample-message"></p>
+            </div>
+          </div>
+          <div id="samples-scope" class="sample-selects" hidden>
+            <label class="sample-field">机构<select id="samples-org"></select></label>
+            <label class="sample-field">儿童<select id="samples-child" disabled></select></label>
+          </div>
+        </header>
+        <p id="samples-notice" class="sample-message" role="status">正在核对机构和儿童授权…</p>
+        <div class="sample-actions">
+          <a id="samples-sign-in" class="plan-button plan-primary" href="/account" hidden
+            >重新登录</a
+          >
+          <button id="samples-retry" class="plan-button" type="button" hidden>
+            重新读取工作区
+          </button>
+        </div>
+        <section
+          id="samples-picker"
+          class="plan-card sample-picker"
+          aria-label="选择语音样本"
+          hidden
+        >
+          <div class="sample-selects">
+            <label class="sample-field">
+              语音样本<select id="samples-item" disabled></select>
+            </label>
+            <label class="sample-field" hidden>
+              复核状态
+              <select id="samples-filter">
+                <option value="all">全部样本</option>
+                <option value="submitted">待复核</option>
+              </select>
+            </label>
+            <button id="samples-load-more" class="plan-button" type="button" hidden>
+              加载更多样本
+            </button>
+          </div>
+          <p id="samples-list-notice" class="sample-message" role="status"></p>
+        </section>
+        <div class="sample-operation">
+          <p id="samples-detail-notice" class="sample-message" role="status"></p>
+          <div class="sample-actions">
+            <button id="samples-refresh" class="plan-button" type="button" hidden>
+              读取当前样本
+            </button>
+            <button id="samples-retry-operation" class="plan-button" type="button" hidden>
+              重试原操作
+            </button>
+          </div>
+        </div>
+        <div id="samples-detail" class="sample-columns"></div>
+      </main>
+    </div>
+    <script type="module" src="/src/therapist-samples/main.ts"></script>
+  </body>
+</html>

@@ -42,6 +42,12 @@ export default defineConfig({
         therapistReport: fileURLToPath(
           new URL("./pages/therapist-report/index.html", import.meta.url),
         ),
+        therapistSamples: fileURLToPath(
+          new URL("./pages/therapist-samples-analysis/index.html", import.meta.url),
+        ),
+        therapistAnnotations: fileURLToPath(
+          new URL("./pages/therapist-samples-annotations/index.html", import.meta.url),
+        ),
         collaborationOverview: fileURLToPath(
           new URL("./pages/collaboration-overview/index.html", import.meta.url),
         ),

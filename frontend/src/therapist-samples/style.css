@@ -1,0 +1,285 @@
+.samples-main {
+  overflow-wrap: anywhere;
+}
+
+.sample-header,
+.sample-heading,
+.sample-selects,
+.sample-actions,
+.sample-operation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sample-header,
+.sample-operation {
+  justify-content: space-between;
+}
+
+.sample-header {
+  margin-block-end: 1rem;
+}
+
+.sample-header h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 4.8vw, 2.05rem);
+  line-height: 1.35;
+}
+
+.sample-selects {
+  align-items: flex-end;
+}
+
+.sample-selects > * {
+  min-width: 0;
+}
+
+.sample-field {
+  display: grid;
+  grid-auto-rows: min-content;
+  gap: 0.28rem;
+  min-width: 0;
+  color: var(--plan-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.sample-field select,
+.sample-field input,
+.sample-field textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.52rem 0.7rem;
+  border: 1px solid var(--plan-line);
+  border-radius: 0.65rem;
+  background: #fbfcff;
+  color: var(--plan-ink);
+  font-weight: 450;
+}
+
+.sample-field textarea {
+  resize: vertical;
+}
+
+.sample-heading > div {
+  min-width: 0;
+}
+
+.sample-message,
+.sample-model-version {
+  margin: 0;
+  color: var(--plan-muted);
+  line-height: 1.55;
+  font-size: 0.88rem;
+}
+
+.sample-message:empty {
+  display: none;
+}
+
+.sample-picker,
+.sample-card,
+.sample-card section {
+  display: grid;
+  align-content: start;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.sample-picker {
+  margin-block: 0.75rem;
+}
+
+.sample-picker .sample-selects > label:first-child {
+  flex: 1 1 19rem;
+}
+
+.sample-operation:has(> p:not(:empty), button:not([hidden])) {
+  margin-block: 0.8rem;
+}
+
+.sample-operation > p {
+  flex: 1 1 16rem;
+}
+
+.sample-columns {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.sample-card h2,
+.sample-card h3,
+.sample-card h4,
+.sample-dialog h3 {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.sample-card h2 {
+  font-size: 1.17rem;
+}
+
+.sample-card h3 {
+  font-size: 1rem;
+}
+
+.sample-card h4 {
+  font-size: 0.94rem;
+}
+
+.sample-actions a,
+.sample-card > a,
+.sample-model a {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  text-decoration: none;
+}
+
+.sample-card > a.plan-primary {
+  width: 100%;
+  margin-block-start: 0.4rem;
+}
+
+.sample-audio {
+  padding-block: 0.9rem;
+  border-block: 1px solid var(--plan-line);
+}
+
+.sample-audio canvas {
+  display: block;
+  width: 100%;
+  max-height: 7rem;
+  border-radius: 0.55rem;
+  background: #eff4ff;
+}
+
+.sample-slice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.55rem;
+}
+
+.sample-slice .sample-field {
+  flex: 1 1 6.8rem;
+}
+
+.sample-models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.65rem;
+}
+
+.sample-model,
+.sample-preserved {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.85rem;
+  border: 1px solid var(--plan-line);
+  border-radius: 0.85rem;
+  background: #f5f7ff;
+}
+
+.sample-model-selected {
+  border-color: #748bd9;
+}
+
+.sample-verbatim {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+
+.sample-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sample-editor,
+.sample-categories {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sample-form,
+.sample-editor {
+  display: grid;
+  gap: 0.72rem;
+}
+
+.sample-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
+}
+
+.sample-categories legend {
+  font-weight: 650;
+}
+
+.sample-categories label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.sample-categories input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--plan-primary);
+}
+
+.sample-status {
+  width: fit-content;
+  margin: 0;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.75rem;
+  background: #edf1ff;
+  color: #2f4487;
+  font-weight: 650;
+}
+
+.sample-history summary {
+  display: list-item;
+  min-height: 2.75rem;
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+
+.sample-revision {
+  padding-block: 0.7rem;
+  border-top: 1px solid var(--plan-line);
+}
+
+.sample-dialog {
+  padding: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.sample-dialog > .sample-actions {
+  margin-block-start: 1rem;
+}
+
+@media (min-width: 74rem) {
+  .sample-columns {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  [data-samples-page="annotations"] .sample-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

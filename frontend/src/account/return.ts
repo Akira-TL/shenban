@@ -141,6 +141,35 @@ function trainingReturn(value: string): string | null {
   return value;
 }
 
+function sampleReturn(value: string): string | null {
+  const origin = "https://return.invalid";
+  const url = new URL(value, origin);
+  const annotations = url.pathname === "/therapist/annotations";
+  if (
+    url.origin !== origin ||
+    value !== url.pathname + url.search ||
+    (!annotations && url.pathname !== "/therapist/samples")
+  )
+    return null;
+  const ids = ["orgId", "childId", "sampleId", "assessmentId", "inferenceId"];
+  const sources = ["workspace", "children", "assessments", "assessment", "samples", "annotations"];
+  const keys = [...url.searchParams.keys()];
+  if (new Set(keys).size !== keys.length) return null;
+  for (const key of keys) {
+    const param = url.searchParams.get(key);
+    if (ids.includes(key) && isUuid(param)) continue;
+    if (key === "from" && param && sources.includes(param)) continue;
+    if (key === "filter" && annotations && param === "submitted") continue;
+    return null;
+  }
+  if (
+    ["sampleId", "assessmentId", "inferenceId"].some((key) => keys.includes(key)) &&
+    (!keys.includes("orgId") || !keys.includes("childId"))
+  )
+    return null;
+  return value;
+}
+
 function collaborationReturn(value: string): string | null {
   const origin = "https://return.invalid";
   const url = new URL(value, origin);
@@ -194,6 +223,11 @@ export function onboardingReturnPath(search: string): string | null {
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
   if (destination?.startsWith("/collaboration"))
     return parameters.size === 1 ? collaborationReturn(destination) : null;
+  if (
+    destination?.startsWith("/therapist/samples") ||
+    destination?.startsWith("/therapist/annotations")
+  )
+    return parameters.size === 1 ? sampleReturn(destination) : null;
   if (destination?.startsWith("/parent/training") || destination?.startsWith("/therapist"))
     return [...parameters.keys()].length === 1 ? trainingReturn(destination) : null;
   if (
