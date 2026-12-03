@@ -7,12 +7,12 @@ from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.ops_datasets.models import FrozenDataset
 from shenban.product.ops_datasets.policy import Action, ProjectScope
-from shenban.product.ops_datasets.service import Datasets
+from shenban.product.ops_datasets.service import Datasets, blocked
 from shenban.product.ops_datasets.store import transaction
 from shenban.product.ops_training import store
+from shenban.product.ops_training.cancellations import Cancellations, request_stop
 from shenban.product.ops_training.gateway import Scheduler, unavailable
 from shenban.product.ops_training.models import (
-    Cancel,
     Dispatch,
     Run,
     RunAction,
@@ -29,6 +29,7 @@ class TrainingRuns:
     def __init__(self, access: ProductAccess, datasets: Datasets, policy: TrainingPolicy, scheduler: Scheduler) -> None:
         self.access, self.datasets, self.policy, self.scheduler = access, datasets, policy, scheduler
         self.authority = datasets.authority
+        self.cancellations = Cancellations(access, scheduler)
 
     def scoped_row(self, conn: sqlite3.Connection, scope: ProjectScope, run: UUID) -> sqlite3.Row:
         row = store.run_row(conn, run, scope.approval.project_id)
@@ -186,6 +187,10 @@ class TrainingRuns:
                 store.check_revision(old, body.expected_revision)
                 if old["status"] not in ("failed", "cancelled"):
                     raise ProductError(409, "STATE_TRANSITION_INVALID", "只有失败或已取消的任务可以重试")
+                if store.cancellation_reason(conn, old) == "inputs_blocked" or store.known_block(
+                    conn, old, self.access.clock()
+                ):
+                    raise blocked()
                 prior = store.inputs(old)
                 creation = RunCreate(
                     name=old["name"],
@@ -215,30 +220,20 @@ class TrainingRuns:
             scope = self.authority.require(conn, session, project, action)
             row = self.scoped_row(conn, scope, run)
             digest = store.request_digest(run, body)
-            if store.previous_operation(conn, scope, "cancel", key, digest) is None:
+            previous = store.previous_operation(conn, scope, "cancel", key, digest)
+            if previous is None:
                 store.check_revision(row, body.expected_revision)
                 if row["status"] in store.TERMINAL:
                     raise ProductError(409, "STATE_TRANSITION_INVALID", "训练任务已结束")
-                if row["status"] != "cancel_requested":
-                    now = self.access.clock()
-                    conn.execute(
-                        "UPDATE ops_training_runs SET status='cancel_requested',cancel_operation_id=?,"
-                        "revision=revision+1,updated_at=? WHERE run_id=?",
-                        (str(key), now.timestamp(), str(run)),
-                    )
-                    store.audit(conn, scope, run, "training.cancel_requested", request_id, now, row["revision"] + 1)
                 store.remember_operation(conn, scope, "cancel", key, digest, run, body.reason)
-            row = self.scoped_row(conn, scope, run)
-            if row["status"] in store.TERMINAL:
-                return store.view(conn, row, self.scheduler.configured(), self.access.clock(), detail=True)
-            binding, revision = store.binding(row), row["revision"]
-            remote_command = Cancel(binding=binding, operation_id=UUID(row["cancel_operation_id"]))
-        try:
-            receipt = self.scheduler.cancel(binding, remote_command) if self.scheduler.configured() else None
-            self.record_remote(run, revision, receipt)
-        except ProductError:
-            self.mark_unknown(run, revision)
-        return self.read(session, project, run, action)
+            now = self.access.clock()
+            if row["status"] not in store.TERMINAL:
+                if request_stop(conn, row, now, "requested", key):
+                    store.audit(conn, scope, run, "training.cancel_requested", request_id, now, row["revision"] + 1)
+                row = self.scoped_row(conn, scope, run)
+            result = store.view(conn, row, self.scheduler.configured(), now, detail=True)
+        self.cancellations.wake.set()
+        return result
 
     def original_scope(self, conn: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> ProjectScope:
         identity = self.access.identities.identity(conn, row["creator_id"], now=now)

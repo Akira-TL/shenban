@@ -9,7 +9,15 @@ from shenban.product.identity.store import secret_digest
 from shenban.product.ops_datasets.policy import ProjectScope
 from shenban.product.ops_datasets.store import instant
 from shenban.product.ops_training.gateway import unavailable
-from shenban.product.ops_training.models import Binding, Health, Run, RunInput, SchedulerLog, SchedulerReceipt
+from shenban.product.ops_training.models import (
+    Binding,
+    CancellationReason,
+    Health,
+    Run,
+    RunInput,
+    SchedulerLog,
+    SchedulerReceipt,
+)
 
 TERMINAL = frozenset({"cancelled", "failed", "succeeded"})
 NEW_STATUS = {
@@ -17,6 +25,15 @@ NEW_STATUS = {
     "running": frozenset({"running", "cancel_requested", *TERMINAL}),
     "cancel_requested": frozenset({"cancel_requested", *TERMINAL}),
 }
+BLOCKED_INPUTS = """
+(SELECT count(*) FROM ops_dataset_versions d JOIN ops_dataset_snapshots s USING(snapshot_id)
+ WHERE d.status='frozen' AND d.project_id=r.project_id AND d.org_id=r.org_id
+   AND s.project_id=r.project_id AND s.org_id=r.org_id AND s.valid_until>?
+   AND ((d.dataset_version_id=r.train_version_id AND d.split='train')
+     OR (d.dataset_version_id=r.validation_version_id AND d.split='validation'))
+   AND NOT EXISTS (SELECT 1 FROM ops_dataset_blocks b WHERE b.dataset_version_id=d.dataset_version_id))
+<> CASE WHEN r.validation_version_id IS NULL THEN 1 ELSE 2 END
+"""
 
 
 def missing() -> ProductError:
@@ -71,13 +88,16 @@ def latest(row: sqlite3.Row) -> SchedulerReceipt | None:
 def known_block(conn: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> bool:
     return (
         conn.execute(
-            "SELECT 1 FROM ops_dataset_versions d JOIN ops_dataset_snapshots s USING(snapshot_id) "
-            "LEFT JOIN ops_dataset_blocks b USING(dataset_version_id) WHERE d.dataset_version_id IN (?,?) "
-            "AND (b.dataset_version_id IS NOT NULL OR s.valid_until<=?) LIMIT 1",
-            (row["train_version_id"], row["validation_version_id"], now.timestamp()),
+            "SELECT 1 FROM ops_training_runs r WHERE r.run_id=? AND " + BLOCKED_INPUTS,
+            (row["run_id"], now.timestamp()),
         ).fetchone()
         is not None
     )
+
+
+def cancellation_reason(conn: sqlite3.Connection, row: sqlite3.Row) -> CancellationReason | None:
+    recorded = conn.execute("SELECT reason FROM ops_training_cancellations WHERE run_id=?", (row["run_id"],)).fetchone()
+    return recorded[0] if recorded is not None else None
 
 
 def view(conn: sqlite3.Connection, row: sqlite3.Row, configured: bool, now: datetime, *, detail: bool = False) -> Run:
@@ -90,7 +110,8 @@ def view(conn: sqlite3.Connection, row: sqlite3.Row, configured: bool, now: date
             (row["run_id"], 100 if detail else 3),
         )
     )
-    blocked = known_block(conn, row, now)
+    reason = cancellation_reason(conn, row)
+    blocked = reason == "inputs_blocked" or known_block(conn, row, now)
     return Run(
         run_id=row["run_id"],
         parent_run_id=row["parent_run_id"],
@@ -107,6 +128,7 @@ def view(conn: sqlite3.Connection, row: sqlite3.Row, configured: bool, now: date
         artifact=receipt.artifact if receipt and not blocked else None,
         error_code=receipt.error_code if receipt else None,
         inputs_blocked=blocked,
+        cancellation_reason=reason,
         revision=row["revision"],
         created_at=instant(row["created_at"]),
         updated_at=instant(row["updated_at"]),
@@ -156,6 +178,11 @@ def apply_receipt(conn: sqlite3.Connection, row: sqlite3.Row, receipt: Scheduler
         "revision=revision+1,updated_at=? WHERE run_id=?",
         (status, stored, now.timestamp(), now.timestamp(), row["run_id"]),
     )
+    if status in TERMINAL:
+        conn.execute(
+            "UPDATE ops_training_cancellations SET next_attempt_at=NULL,lease_id=NULL WHERE run_id=?",
+            (row["run_id"],),
+        )
 
 
 def remember_unknown(conn: sqlite3.Connection, row: sqlite3.Row, expected: int) -> None:

@@ -13,7 +13,7 @@ export const statuses = {
   pending_dispatch: "待调度",
   queued: "排队中",
   running: "运行中",
-  cancel_requested: "取消中",
+  cancel_requested: "已请求停止",
   cancelled: "已取消",
   failed: "失败",
   succeeded: "已完成",
@@ -94,6 +94,7 @@ export interface Run {
   readonly artifact: Artifact | null;
   readonly errorCode: string | null;
   readonly inputsBlocked: boolean;
+  readonly cancellationReason?: "requested" | "inputs_blocked";
   readonly revision: number;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -191,6 +192,7 @@ export function isRun(value: unknown): value is Run {
     isText(value.name) &&
     status(value.status) &&
     optional(value.schedulerStatus, status) &&
+    (value.status !== "cancelled" || value.schedulerStatus === "cancelled") &&
     (value.schedulerHealth === "unconfigured" ||
       value.schedulerHealth === "pending" ||
       value.schedulerHealth === "available" ||
@@ -204,6 +206,9 @@ export function isRun(value: unknown): value is Run {
     optional(value.artifact, artifact) &&
     optional(value.errorCode, isText) &&
     typeof value.inputsBlocked === "boolean" &&
+    (value.cancellationReason === undefined ||
+      value.cancellationReason === "requested" ||
+      value.cancellationReason === "inputs_blocked") &&
     isCount(value.revision) &&
     isTimestamp(value.createdAt) &&
     isTimestamp(value.updatedAt)

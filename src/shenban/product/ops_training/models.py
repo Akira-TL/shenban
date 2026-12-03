@@ -12,6 +12,7 @@ RunStatus = Literal["pending_dispatch", "queued", "running", "cancel_requested",
 SchedulerStatus = Literal["queued", "running", "cancel_requested", "cancelled", "failed", "succeeded"]
 InputSplit = Literal["train", "validation"]
 Health = Literal["unconfigured", "pending", "available", "unknown"]
+CancellationReason = Literal["requested", "inputs_blocked"]
 RunName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 Commit = Annotated[str, StringConstraints(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")]
 Seed = Annotated[StrictInt, Field(ge=0, le=2147483647)]
@@ -144,6 +145,7 @@ class Run(ApiModel):
     artifact: Artifact | None
     error_code: ErrorCode | None
     inputs_blocked: bool
+    cancellation_reason: CancellationReason | None = Field(default=None, exclude_if=lambda value: value is None)
     revision: Counter
     created_at: Instant
     updated_at: Instant

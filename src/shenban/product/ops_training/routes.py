@@ -1,7 +1,11 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from threading import Event, Thread
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, Request, Response
+from fastapi import APIRouter, FastAPI, Header, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from shenban.product.access import ProductAccess
 from shenban.product.database import connect
@@ -42,15 +46,31 @@ def mount_ops_training(
     service = TrainingRuns(access, datasets, policy or TrainingPolicy(), integration)
     runtime = RuntimeInputs(service)
 
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        stop = Event()
+        worker = Thread(
+            target=service.cancellations.maintain, args=(stop,), name="ops-training-cancellation", daemon=True
+        )
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            service.cancellations.wake.set()
+            await run_in_threadpool(worker.join)
+
+    training = APIRouter(lifespan=lifespan)
+
     def reply(run: Run, response: Response) -> ApiReply[Run]:
         return ApiReply(data=run, meta=response_meta(response, access.clock, revision=run.revision))
 
-    @router.get("/ops/training-options")
+    @training.get("/ops/training-options")
     def options(project_id: ProjectId, request: Request, response: Response) -> ApiReply[TrainingOptions]:
         value = service.options(access.session(request), project_id)
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
-    @router.get("/ops/training-runs")
+    @training.get("/ops/training-runs")
     def list_runs(
         project_id: ProjectId,
         request: Request,
@@ -68,11 +88,11 @@ def mount_ops_training(
         meta.next_cursor, meta.has_more = upcoming, upcoming is not None
         return ApiReply(data=data, meta=meta)
 
-    @router.get("/ops/training-runs/{run_id}")
+    @training.get("/ops/training-runs/{run_id}")
     def get_run(run_id: UUID, project_id: ProjectId, request: Request, response: Response) -> ApiReply[Run]:
         return reply(service.read(access.session(request), project_id, run_id), response)
 
-    @router.post("/ops/training-runs", status_code=202)
+    @training.post("/ops/training-runs", status_code=202)
     def create(body: RunCreate, key: Key, request: Request, response: Response) -> ApiReply[Run]:
         meta = response_meta(response, access.clock)
         meta.operation_id = str(verify_key(request, key))
@@ -80,7 +100,7 @@ def mount_ops_training(
         meta.revision = data.revision
         return ApiReply(data=data, meta=meta)
 
-    @router.post("/ops/training-runs/{run_id}/cancel", status_code=202)
+    @training.post("/ops/training-runs/{run_id}/cancel", status_code=202)
     def cancel(
         run_id: UUID,
         project_id: ProjectId,
@@ -95,7 +115,7 @@ def mount_ops_training(
         meta.revision = data.revision
         return ApiReply(data=data, meta=meta)
 
-    @router.post("/ops/training-runs/{run_id}/retry", status_code=202)
+    @training.post("/ops/training-runs/{run_id}/retry", status_code=202)
     def retry(
         run_id: UUID,
         project_id: ProjectId,
@@ -110,15 +130,15 @@ def mount_ops_training(
         meta.revision = data.revision
         return ApiReply(data=data, meta=meta)
 
-    @router.post("/ops/training-runs/{run_id}/dispatch", status_code=202)
+    @training.post("/ops/training-runs/{run_id}/dispatch", status_code=202)
     def dispatch(run_id: UUID, project_id: ProjectId, request: Request, response: Response) -> ApiReply[Run]:
         return reply(service.resume_dispatch(access.write(request), project_id, run_id), response)
 
-    @router.post("/ops/training-runs/{run_id}/sync")
+    @training.post("/ops/training-runs/{run_id}/sync")
     def sync(run_id: UUID, project_id: ProjectId, request: Request, response: Response) -> ApiReply[Run]:
         return reply(service.sync(access.write(request), project_id, run_id), response)
 
-    @router.get("/ops/training-runs/{run_id}/inputs/{split}")
+    @training.get("/ops/training-runs/{run_id}/inputs/{split}")
     def input_manifest(
         run_id: UUID, split: InputSplit, request: Request, response: Response, digest: InputDigest
     ) -> ApiReply[RuntimeInput]:
@@ -126,7 +146,7 @@ def mount_ops_training(
         verify_digest(request, digest)
         return ApiReply(data=runtime.manifest(run_id, digest, split), meta=response_meta(response, access.clock))
 
-    @router.get("/ops/training-runs/{run_id}/inputs/{split}/{sample_id}/audio")
+    @training.get("/ops/training-runs/{run_id}/inputs/{split}/{sample_id}/audio")
     def input_audio(
         run_id: UUID, split: InputSplit, sample_id: UUID, request: Request, digest: InputDigest
     ) -> Response:
@@ -142,6 +162,7 @@ def mount_ops_training(
             },
         )
 
+    router.include_router(training)
     return service
 
 

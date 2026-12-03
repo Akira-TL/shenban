@@ -1,3 +1,4 @@
+import { sameId } from "../grants/api/primitives.ts";
 import { type Dataset, isDataset } from "../ops-datasets/contracts.ts";
 import {
   action,
@@ -12,6 +13,7 @@ import {
   listOf,
   mountWorkspace,
   OperationKeys,
+  OpsError,
   panel,
   query,
   select,
@@ -103,11 +105,11 @@ function show(root: HTMLElement, workspace: Workspace): void {
       );
       if (signal.aborted || generation !== listing) return;
       for (const run of reply.data) {
-        if (run.projectId !== project.projectId) continue;
+        if (!sameId(run.projectId, project.projectId)) continue;
         appendRow(result.rows, [
           run.name,
           families[run.input.modelFamily],
-          statuses[run.status],
+          run.inputsBlocked ? `${statuses[run.status]} · 输入已阻断` : statuses[run.status],
           schedulerLabel(run),
           run.progress === null ? "暂无" : `${run.progress}%`,
           action("查看任务", () => void readRun(run.runId)),
@@ -130,7 +132,9 @@ function show(root: HTMLElement, workspace: Workspace): void {
     current = null;
     try {
       const { data } = await request(runPath(runId), isRun);
-      if (signal.aborted || generation !== viewing || data.projectId !== project.projectId) return;
+      if (signal.aborted || generation !== viewing) return;
+      if (!sameId(data.projectId, project.projectId) || !sameId(data.runId, runId))
+        throw new OpsError("训练回执与当前项目或任务不符。", 0);
       current = data;
       renderRun();
     } catch (error: unknown) {
@@ -138,8 +142,14 @@ function show(root: HTMLElement, workspace: Workspace): void {
     }
   }
 
-  async function operate(tail: string, run: Run, reason: string | null = null): Promise<void> {
-    if (writing || signal.aborted) return;
+  async function operate(
+    tail: "/cancel" | "/retry" | "/sync" | "/dispatch",
+    run: Run,
+    reason: string | null = null,
+  ): Promise<void> {
+    if (writing || signal.aborted || current !== run) return;
+    const generation = viewing;
+    const stillViewing = () => !signal.aborted && viewing === generation && current === run;
     writing = true;
     renderRun();
     const actionBody = { expectedRevision: run.revision, reason };
@@ -153,16 +163,31 @@ function show(root: HTMLElement, workspace: Workspace): void {
           : { status: 202, body: actionBody, key: keys.get(run.runId + tail, actionBody) },
       );
       if (signal.aborted) return;
-      keys.clear();
-      if (current?.runId === run.runId) current = reply.data;
-      message(
-        reply.data.schedulerHealth === "unknown"
-          ? "调度回执尚未核对，请刷新调度状态。"
-          : "已读取本次请求的状态。",
-      );
+      const updated = reply.data;
+      const matches =
+        tail === "/retry"
+          ? updated.parentRunId !== null &&
+            sameId(updated.parentRunId, run.runId) &&
+            !sameId(updated.runId, run.runId)
+          : sameId(updated.runId, run.runId) &&
+            updated.inputDigest === run.inputDigest &&
+            updated.revision >= run.revision;
+      if (!sameId(updated.projectId, project.projectId) || !matches)
+        throw new OpsError("训练回执与原项目或任务不符。", 0);
+      if (!simple) keys.clear();
+      if (stillViewing()) {
+        current = updated;
+        message(
+          tail === "/cancel"
+            ? "停止指令已记录。任务状态以调度器回执为准。"
+            : updated.schedulerHealth === "unknown"
+              ? "调度回执尚未核对，请刷新调度状态。"
+              : "已读取本次请求的状态。",
+        );
+      }
       void loadRuns();
     } catch (error: unknown) {
-      if (!signal.aborted) fail(error);
+      if (stillViewing()) fail(error);
     } finally {
       writing = false;
       if (!signal.aborted) renderRun();
@@ -173,12 +198,21 @@ function show(root: HTMLElement, workspace: Workspace): void {
     const run = current;
     if (!run) return;
     const snapshot = run.input;
+    const artifact = run.inputsBlocked ? null : run.artifact;
     const box = panel(run.name);
     box.append(
       facts([
         ["任务标识", run.runId],
         ["当前状态", statuses[run.status]],
         ["调度状态", schedulerLabel(run)],
+        ...(run.cancellationReason
+          ? [
+              [
+                "停止指令来源",
+                run.cancellationReason === "inputs_blocked" ? "输入授权失效" : "人工请求",
+              ] as const,
+            ]
+          : []),
         ["上次回执核对", run.observedAt ? when(run.observedAt) : "暂无"],
         ["模型家族", families[snapshot.modelFamily]],
         ["训练数据版本", snapshot.training.datasetVersionId],
@@ -190,11 +224,11 @@ function show(root: HTMLElement, workspace: Workspace): void {
         ["批大小", String(snapshot.parameters.batchSize)],
         ["学习率", String(snapshot.parameters.learningRate)],
         ...(run.errorCode ? [["调度错误码", run.errorCode] as const] : []),
-        ...(run.artifact
+        ...(artifact
           ? [
-              ["产物标识", run.artifact.artifactId] as const,
-              ["产物摘要", run.artifact.artifactHash] as const,
-              ["评测报告标识", run.artifact.evaluationReportId ?? "暂无"] as const,
+              ["产物标识", artifact.artifactId] as const,
+              ["产物摘要", artifact.artifactHash] as const,
+              ["评测报告标识", artifact.evaluationReportId ?? "暂无"] as const,
             ]
           : []),
       ]),
@@ -207,7 +241,18 @@ function show(root: HTMLElement, workspace: Workspace): void {
       box.append(progress, el("p", `调度器报告的进度 ${run.progress}%`));
     }
     if (run.inputsBlocked)
-      box.append(el("p", "输入用途已阻断，服务将拒绝后续数据读取。", "ops-message"));
+      box.append(
+        el(
+          "p",
+          "数据用途授权撤回、到期或输入失效后，服务会阻断新输入和重试。该任务的相关产物当前不可用。",
+          "ops-message",
+        ),
+      );
+    if (run.status === "cancel_requested")
+      box.append(
+        el("p", "停止指令已记录。后台会继续处理，当前仍在等待调度器确认停止。", "ops-note"),
+      );
+    if (run.status === "cancelled") box.append(el("p", "调度器回执已确认任务停止。", "ops-note"));
     const actions = el("div", undefined, "ops-actions");
     actions.append(action("刷新调度状态", () => void operate("/sync", run)));
     if (run.parentRunId)
@@ -221,14 +266,11 @@ function show(root: HTMLElement, workspace: Workspace): void {
     ) {
       actions.append(action("重新提交原调度请求", () => void operate("/dispatch", run)));
     }
-    if (
-      can("cancel") &&
-      ["pending_dispatch", "queued", "running", "cancel_requested"].includes(run.status)
-    ) {
+    if (can("cancel") && ["pending_dispatch", "queued", "running"].includes(run.status)) {
       actions.append(
-        action(run.status === "cancel_requested" ? "重发取消请求" : "请求取消", () =>
+        action("请求取消", () =>
           confirmAction(
-            "向调度器请求取消此任务？",
+            "登记停止指令？收到调度器确认后才会显示已取消。",
             (reason) => void operate("/cancel", run, reason),
             "取消原因",
           ),

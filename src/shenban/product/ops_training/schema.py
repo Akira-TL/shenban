@@ -14,6 +14,18 @@ CREATE TABLE IF NOT EXISTS ops_training_runs(
 CREATE INDEX IF NOT EXISTS ops_training_project ON ops_training_runs(project_id,created_at,run_id);
 CREATE INDEX IF NOT EXISTS ops_training_train ON ops_training_runs(train_version_id);
 CREATE INDEX IF NOT EXISTS ops_training_validation ON ops_training_runs(validation_version_id);
+CREATE INDEX IF NOT EXISTS ops_training_active ON ops_training_runs(status,updated_at,run_id)
+    WHERE status IN ('pending_dispatch','queued','running','cancel_requested');
+CREATE TABLE IF NOT EXISTS ops_training_cancellations(
+    run_id TEXT PRIMARY KEY REFERENCES ops_training_runs(run_id) ON DELETE CASCADE,
+    reason TEXT NOT NULL CHECK(reason IN ('requested','inputs_blocked')),
+    requested_at REAL NOT NULL,
+    next_attempt_at REAL,
+    failures INTEGER NOT NULL DEFAULT 0 CHECK(failures>=0),
+    lease_id TEXT
+);
+CREATE INDEX IF NOT EXISTS ops_training_cancel_due ON ops_training_cancellations(next_attempt_at,run_id)
+    WHERE next_attempt_at IS NOT NULL;
 CREATE TABLE IF NOT EXISTS ops_training_operations(
     actor_id TEXT NOT NULL, action TEXT NOT NULL, operation_id TEXT NOT NULL, request_digest TEXT NOT NULL,
     run_id TEXT NOT NULL REFERENCES ops_training_runs(run_id), reason TEXT,
