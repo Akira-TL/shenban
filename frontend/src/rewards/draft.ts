@@ -2,10 +2,12 @@ import { isUuid, sameId } from "../grants/api/primitives.ts";
 import { object } from "../plans/contracts.ts";
 import type { RewardScope } from "./api.ts";
 import {
+  code,
   isExchangeInput,
   isOutfit,
   type ExchangeInput,
   type Outfit,
+  outfitCategories,
   sameSlots,
   type Slots,
   slots,
@@ -17,6 +19,8 @@ export interface Draft {
   readonly base: Outfit;
   readonly slots: Slots;
   readonly category: string;
+  readonly slotFilter?: string;
+  readonly browseItemId?: string;
   readonly key?: string;
 }
 export interface PendingExchange {
@@ -64,6 +68,8 @@ function remove(key: string): void {
 }
 
 export function wardrobeDraft(scope: RewardScope, outfit: Outfit): Draft {
+  const initial = { base: outfit, slots: outfit.slots, category: "" };
+  if (scope.signal.aborted) return initial;
   const previous = stored(
     DRAFT,
     scope,
@@ -72,15 +78,18 @@ export function wardrobeDraft(scope: RewardScope, outfit: Outfit): Draft {
       isOutfit(value.base) &&
       slots(value.slots) &&
       typeof value.category === "string" &&
+      (value.category === "" || Object.hasOwn(outfitCategories, value.category)) &&
+      (value.slotFilter === undefined || code(value.slotFilter)) &&
+      (value.browseItemId === undefined || code(value.browseItemId)) &&
       (value.key === undefined || isUuid(value.key)),
   );
-  if (previous && (previous.key || !sameSlots(previous.slots, previous.base.slots)))
-    return previous;
-  return { base: outfit, slots: outfit.slots, category: previous?.category ?? "" };
+  if (!previous) return initial;
+  if (previous.key || !sameSlots(previous.slots, previous.base.slots)) return previous;
+  return { ...previous, base: outfit, slots: outfit.slots };
 }
 
 export function writeDraft(scope: RewardScope, draft: Draft): void {
-  remember(DRAFT, scope, draft);
+  if (!scope.signal.aborted) remember(DRAFT, scope, draft);
 }
 
 export function removeDraft(): void {

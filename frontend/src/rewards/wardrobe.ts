@@ -26,7 +26,6 @@ export function wardrobe(view: PageView, preview: boolean): void {
   const { scope, root, back } = view;
   let data = view.result.data;
   let draft = wardrobeDraft(scope, data.outfit);
-  let slotFilter = "";
   let message = "";
   let busy = false;
   let leaving = false;
@@ -47,18 +46,24 @@ export function wardrobe(view: PageView, preview: boolean): void {
     return !sameSlots(draft.slots, draft.base.slots);
   }
 
-  function update(next: Slots): void {
-    draft = { base: draft.base, slots: next, category: draft.category };
+  function setDraft(next: Draft): void {
+    draft = next;
     writeDraft(scope, draft);
+  }
+
+  function update(next: Slots, browseItemId = draft.browseItemId): void {
+    const key = sameSlots(next, draft.slots) ? draft.key : undefined;
+    setDraft({ ...draft, slots: next, browseItemId, key });
   }
 
   function equip(item: Item): void {
     if (!item.assetId || !data.ownedItemIds.includes(item.itemId)) {
       message = "这件装扮当前无法试穿。";
     } else if (!compatible(item, draft.slots, data.items)) {
+      setDraft({ ...draft, browseItemId: item.itemId });
       message = "这件装扮与当前搭配有冲突。你可以先移除冲突部位。";
     } else {
-      update({ ...draft.slots, [item.slot]: item.itemId });
+      update({ ...draft.slots, [item.slot]: item.itemId }, item.itemId);
       message = `正在试穿${item.name}。`;
     }
   }
@@ -129,9 +134,8 @@ export function wardrobe(view: PageView, preview: boolean): void {
   );
 
   function chooseCategory(category: string): void {
-    draft = { ...draft, category };
-    slotFilter = "";
-    writeDraft(scope, draft);
+    if (category === draft.category) return;
+    setDraft({ ...draft, category, slotFilter: undefined });
     render();
   }
 
@@ -148,6 +152,9 @@ export function wardrobe(view: PageView, preview: boolean): void {
     );
     itemButton.dataset.itemId = item.itemId;
     itemButton.setAttribute("aria-pressed", String(selected));
+    if (item.assetId && draft.browseItemId === item.itemId) {
+      itemButton.setAttribute("aria-current", "true");
+    }
     itemButton.disabled = !item.assetId || busy;
     itemButton.prepend(itemArt(scope, item));
     itemButton.append(
@@ -167,19 +174,29 @@ export function wardrobe(view: PageView, preview: boolean): void {
         (!draft.category || item.category === draft.category),
     );
     const foundSlots = Object.fromEntries(owned.map((item) => [item.slot, item.slotName]));
+    const storedSlot = draft.slotFilter;
+    const slotFilter = storedSlot && Object.hasOwn(foundSlots, storedSlot) ? storedSlot : undefined;
+    const options = owned.filter((item) => !slotFilter || item.slot === slotFilter);
+    const available = options.filter((item) => item.assetId);
+    const current = available.findIndex((item) => item.itemId === draft.browseItemId);
+    if (storedSlot !== slotFilter || (draft.browseItemId && current < 0)) {
+      const browseItemId = current < 0 ? undefined : draft.browseItemId;
+      setDraft({ ...draft, slotFilter, browseItemId });
+    }
     if (Object.keys(foundSlots).length > 1)
       content.append(
         filters(
           { "": "所有部位", ...foundSlots },
-          slotFilter,
+          slotFilter ?? "",
           (slot) => {
-            slotFilter = slot;
+            const selected = slot || undefined;
+            if (selected === slotFilter) return;
+            setDraft({ ...draft, slotFilter: selected });
             render();
           },
           "装扮部位",
         ),
       );
-    const options = owned.filter((item) => !slotFilter || item.slot === slotFilter);
     if (!options.length) {
       content.append(
         describe(
@@ -190,21 +207,28 @@ export function wardrobe(view: PageView, preview: boolean): void {
       );
     } else {
       const actions = element("div", undefined, "rewards-actions");
+      const anchor =
+        current < 0
+          ? available.findIndex((item) => draft.slots[item.slot] === item.itemId)
+          : current;
       for (const [delta, label] of [
         [-1, "上一件"],
         [1, "下一件"],
       ] as const) {
-        const available = options.filter((item) => item.assetId);
+        const step = String(delta);
         const change = button(label, () => {
-          const current = available.findIndex((item) => draft.slots[item.slot] === item.itemId);
+          if (!available.length) return;
           const index =
-            current < 0 && delta < 0
+            anchor < 0 && delta < 0
               ? available.length - 1
-              : (current + delta + available.length) % available.length;
-          equip(available[index]);
+              : (anchor + delta + available.length) % available.length;
+          const item = available[index];
+          if (!item) return;
+          equip(item);
           render();
-          root.querySelector<HTMLElement>(`[data-item-id="${available[index].itemId}"]`)?.focus();
+          root.querySelector<HTMLButtonElement>(`[data-outfit-step="${step}"]`)?.focus();
         });
+        change.dataset.outfitStep = step;
         change.disabled = !available.length || busy;
         actions.append(change);
       }
@@ -228,8 +252,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
         else delete next[slot];
       }
     }
-    draft = { base: data.outfit, slots: next, category: draft.category };
-    writeDraft(scope, draft);
+    setDraft({ ...draft, base: data.outfit, slots: next, key: undefined });
     message = keepEdits ? "已把这次改动放在最新搭配上。请再次核对预览。" : "已读取最新保存的搭配。";
     render();
   }
@@ -256,8 +279,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
     busy = true;
     const retry = !!draft.key;
     const key = draft.key ?? crypto.randomUUID();
-    draft = { ...draft, key };
-    writeDraft(scope, draft);
+    setDraft({ ...draft, key });
     message = "正在保存搭配…";
     render();
     try {
@@ -302,6 +324,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
   }
 
   function render(): void {
+    if (scope.signal.aborted) return;
     root.replaceChildren();
     const state = element("p", message, "rewards-live");
     state.setAttribute("role", "status");
@@ -322,8 +345,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
       if (dirty())
         actions.append(
           button("取消试穿", () => {
-            draft = { base: data.outfit, slots: data.outfit.slots, category: draft.category };
-            writeDraft(scope, draft);
+            setDraft({ ...draft, base: data.outfit, slots: data.outfit.slots, key: undefined });
             message = "已恢复保存的搭配。";
             render();
           }),
