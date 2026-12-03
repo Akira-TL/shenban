@@ -33,3 +33,5 @@ REQ-G05、REQ-G06。完整来源章节通过执行规格读取；下列验收不
 用户提供 Atom Echo 经典款交接资料。历史记录确认 ESP32-PICO-D4、半双工、Windows 热点单连接 `/v1/session`，以及旧中继的实物出声和采音。旧停录答复仅证明主机已发送指令。当前固件、端口、协议处理源码、可认证适配器及物理停录等真实回执待复核。AT-29 保持待验。[历史资料](../../../docs/materials/atom-echo-20261203.md) · [台架联测](../../../docs/product/device-integration-checklist.md#atom-echo-旧固件台架联调)
 
 2026-12-04：台架联测清单提供现场观察与脱敏证据栏，单列物理配对确认、主动及断连停录、重连状态、半双工切换和缓冲清理。当前没有新增实物观察，所有真机验收条件继续开放。[台架记录表](../../../docs/product/device-integration-checklist.md#atom-echo-旧固件台架联调)
+
+2026-12-04，逐项对照旧中继握手、播报、采音和停录与五端签名回执。硬件方可按表提交当前固件与脱敏串口记录。当前只完成设备连接、配对过期、参数显示及中断恢复的语法检查。Q08 与 AT-29 的真机通过证据待收集。[回执对照](../../../docs/product/device-integration-checklist.md#atom-echo-回执对照)
