@@ -135,7 +135,7 @@
 接口,API-47,,GET /contents/{versionId}；无；ContentVersion+pages/items+assetRefs；资源版本一致；失效有明确原因，不能换无关素材；D02至D08 E02 E04,24,版本详情与资产读取的隔离接口通过；正式资源待签署,docs/product/content-catalog.md；docs/product/reading.md
 接口,API-48,,"GET/PUT /children/{childId}/reading-progress/{bookVersionId}；PUT pageIndex,toolDraft?,expectedRevision；ReadingProgress；书籍页数越界422；创编草稿不因换工具丢失；E01 E02",32,逐书版本进度及逐页草稿已有隔离联动证据。新增授权缓存截止和复网修订检查，断流与同步待验,docs/product/reading.md；提交 82a3b27
 接口,API-49,,"GET /children/{childId}/rewards；query cursor?；balance,ledger,level,badges,ownedItemIds,outfit；所有值来自事件账本；不返回排名假值；F01至F06",34,实际账本及拥有清单已接入。等级快照附本次庆祝实际获得的装扮编号，商店与试穿使用同一拥有清单。正式规则、资产及联动待验,docs/product/child-practice-and-growth.md；提交 b964783
-接口,API-50,,"POST /children/{childId}/exchanges；itemId,priceVersion,expectedBalanceRevision；201 exchangeId,balance,ownedItemId；价格服务器权威，余额锁定原子扣减；已拥有409；F03",35,服务端实际定价、幂等扣减和归属事务已接入。前端确认冻结报价与余额修订，核对原操作回执。本次语法检查，并发及真实价格待验。,docs/product/child-practice-and-growth.md
+接口,API-50,,"POST /children/{childId}/exchanges；itemId,priceVersion,expectedBalanceRevision；201 exchangeId,balance,ownedItemId；价格服务器权威，余额锁定原子扣减；已拥有409；F03",35,扣星前重验批准和报价时效。前端刷新当前报价与余额，待核对时区分只读刷新和原键重试。只做语法检查，正式价格、并发与断流待联测。,docs/product/child-practice-and-growth.md
 接口,API-51,,"PUT /children/{childId}/outfit；slots:{slot:itemId},expectedRevision；outfit,revision；只能装备已拥有且适配部位的物品；取消不提交；F02 F04",34,保存核对拥有权、槽位与修订。断流重试按原操作键核对回执与当前搭配。本次只做语法检查，冲突、撤权及多客户端联动待验。,docs/product/child-practice-and-growth.md
 接口,API-52,,"GET/POST /assessments；GET childId,status?,cursor?；POST childId,type,scaleVersionId,reason；Assessment[]或201 Assessment；仅授权康复师；类型与量表匹配；新任务空答案；T03",42,明确机构和儿童授权、已审演示量表三类型、原因、两个独立任务、分页和幂等通过；正式量表待69号,docs/product/assessment-tasks.md
 接口,API-53,,GET /assessments/{assessmentId}；无；Assessment+answers+scaleSnapshot；刷新按task恢复进度，不用全局题号；T04,42,按固定量表与任务标识读取题号、原观察和录音关联，刷新及暂停续评已实测。失效版本隐藏题目,docs/product/assessment-tasks.md
@@ -226,7 +226,7 @@
 跨端验收,AT-29,,P0；G05 G06；同名设备、假握手、无ACK开关、断连、OTA中解绑；尾号和物理确认；无握手不connected；无ACK回读或失败；OTA中拒解绑,77,未实现或未验收,docs/materials/atom-echo-20261203.md（旧中继历史资料）；docs/product/device-integration-checklist.md#atom-echo-回执对照（本次待核对设备侧证据）
 跨端验收,AT-30,,P1；E01 E02；封面/类别/末页/切书/换阅读工具/离开草稿；封面对应bookId，类别就地更新，页码不越界且独立；草稿恢复，音频停止,77,合成绘本的封面、分类、翻页、草稿与停播已验；正式资源与完整验收未通过,docs/product/reading.md
 跨端验收,AT-31,,P1；E03 E04 D08；切五个情景；自由表述；句块撤销清空重排；不复用学校参考句；语义可接受，不强制逐字；词块状态正确,77,未实现或未验收,docs/product/scenario-offline.md（同题文字回执）；docs/product/training-practice.md（按版本保存词块顺序）；新增逻辑仅语法检查
-跨端验收,AT-32,,P0；F03 F04；余额不足、已拥有、价格过期、重复兑换并发；不负余额不重复扣款；服务价格权威；装扮仅已拥有且确认保存生效,77,未实现或未验收,
+跨端验收,AT-32,,P0；F03 F04；余额不足、已拥有、价格过期、重复兑换并发；不负余额不重复扣款；服务价格权威；装扮仅已拥有且确认保存生效,77,未实现或未验收,兑换扣星前重验获准报价。界面报价变化重新确认，结果不明时保留原操作。只做语法检查，并发、断网和真实装扮联动待验。docs/product/child-practice-and-growth.md
 跨端验收,AT-33,,P1；F05 F06；不同badgeId、重复进入解锁页；条件和获得时间对应勋章，奖励与庆祝不重复入账,77,未实现或未验收,首次领取按真实勋章版本发放回执。页面恢复可见后核对原操作。本次只做语法检查，不同勋章、断流及并发联动待验。docs/product/child-practice-and-growth.md
 跨端验收,AT-34,,P0；全端API；401/403/409/422/429/5xx、断网与超时重试；保留适当输入，不泄露数据；错误码与中文提示准确，幂等不重复产生资源,77,隔离环境已有身份过期与限流、建档失权与字段错误、表达版本冲突和原键重试记录。断网退出及建档丢失成功回执已有页面结果，全端错误与恢复矩阵待验。,docs/reviews/identity-flow.md；docs/reviews/onboarding-flow.md；docs/product/expression-confirmation.md
 跨端验收,AT-35,,P1；全端UI；移动320/390/430/698与桌面1280/1440/1920；键盘及减少动态；无页面级横溢；触控/焦点/软键盘合格；动画不阻断操作,77,A03头像选择器、建档完成页已有七种指定宽度无横溢及焦点回归记录，C05已有390×400键盘操作。真实大字、软键盘及全端矩阵待验。,docs/reviews/avatars-flow.md；docs/product/expression-confirmation.md

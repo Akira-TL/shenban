@@ -45,7 +45,9 @@ function stored<T>(
   key: string,
   scope: RewardScope,
   guard: (value: unknown) => value is T,
+  removeMismatch = true,
 ): T | null {
+  if (scope.signal.aborted) return null;
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? "null");
     if (!object(value)) return null;
@@ -56,7 +58,7 @@ function stored<T>(
       !sameId(value.sessionId, scope.sessionId) ||
       !guard(value.data)
     ) {
-      sessionStorage.removeItem(key);
+      if (removeMismatch) sessionStorage.removeItem(key);
       return null;
     }
     return value.data;
@@ -130,24 +132,28 @@ export function removeDraft(): void {
   remove(DRAFT);
 }
 
-export function pendingExchange(scope: RewardScope): PendingExchange | null {
+export function pendingExchange(
+  scope: RewardScope,
+  { discardMismatch = false } = {},
+): PendingExchange | null {
   return stored(
     EXCHANGE,
     scope,
     (value): value is PendingExchange =>
       object(value) && isExchangeInput(value.body) && isUuid(value.key),
+    discardMismatch,
   );
 }
 
 export function writeExchange(scope: RewardScope, pending: PendingExchange): void {
-  remember(EXCHANGE, scope, pending);
+  if (!scope.signal.aborted) remember(EXCHANGE, scope, pending);
 }
 
-export function removeExchange(): void {
-  remove(EXCHANGE);
+export function removeExchange(scope: RewardScope, key: string): void {
+  if (pendingExchange(scope)?.key === key) remove(EXCHANGE);
 }
 
 export function clearLocal(): void {
   removeDraft();
-  removeExchange();
+  remove(EXCHANGE);
 }
