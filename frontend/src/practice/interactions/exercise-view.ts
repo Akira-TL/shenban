@@ -132,7 +132,7 @@ function statusMessage(state: ExerciseView, microphone: boolean): string {
   if (state.saving) return "正在保存本次练习…";
   if (state.message) return state.message;
   if (state.flow?.phase === "recording") return "正在录音，说完后点结束。";
-  if (state.flow?.message) return state.clip.flow.message;
+  if (state.flow?.message) return state.flow.message;
   const notes = [
     !microphone ? "当前浏览器环境无法使用麦克风。" : "",
     !state.item.audioUrl || state.unavailableDemo ? "本题的示范音频暂不可用。" : "",

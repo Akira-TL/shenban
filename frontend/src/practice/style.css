@@ -283,6 +283,11 @@
   color: #fff;
 }
 
+.practice-page[data-scenario-offline]
+  :is(.practice-demo, .practice-recording, #practice-skip, #practice-finish) {
+  display: none;
+}
+
 .practice-nav .practice-actions > button,
 .practice-feedback .practice-actions > a {
   flex: 1 1 6rem;

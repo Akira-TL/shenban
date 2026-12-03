@@ -14,6 +14,8 @@ export class PracticeError extends Error {
   }
 }
 
+export class PracticeConnectionError extends PracticeError {}
+
 export interface ChildBinding {
   readonly childId: string;
   readonly sessionId: string;
@@ -21,8 +23,9 @@ export interface ChildBinding {
 
 export function accessDenied(error: unknown): boolean {
   return (
-    (error instanceof PracticeError || error instanceof WorkspaceError) &&
-    (error.status === 401 || error.status === 403)
+    (error instanceof WorkspaceError && [404, 410].includes(error.status)) ||
+    ((error instanceof PracticeError || error instanceof WorkspaceError) &&
+      (error.status === 401 || error.status === 403))
   );
 }
 
@@ -31,8 +34,25 @@ export function practiceError(error: unknown): string {
   return navigator.onLine ? "暂时无法连接练习服务，请重试。" : "当前网络离线，请联网后重试。";
 }
 
+async function connect<T>(response: Promise<T>, signal: AbortSignal): Promise<T> {
+  try {
+    return await response;
+  } catch (error) {
+    if (
+      !signal.aborted &&
+      (error instanceof TypeError ||
+        (error instanceof DOMException && ["NetworkError", "TimeoutError"].includes(error.name)))
+    )
+      throw new PracticeConnectionError(practiceError(error));
+    throw error;
+  }
+}
+
 export async function boundChild(signal: AbortSignal, expected?: ChildBinding) {
-  const { data, meta } = await readChildMode(AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+  const { data, meta } = await connect(
+    readChildMode(AbortSignal.any([signal, AbortSignal.timeout(15000)])),
+    signal,
+  );
   signal.throwIfAborted();
   if (!data) throw new PracticeError("请家长在孩子管理中开启儿童模式，再开始练习。", 403);
   if (
@@ -63,16 +83,19 @@ export async function request<T, Input = never>(
     headers.set("X-CSRF-Token", write.csrf);
     headers.set("Idempotency-Key", write.key);
   }
-  const response = await fetch(`/api/v1${path}`, {
-    method: write ? "POST" : "GET",
-    headers,
-    body: write && JSON.stringify(write.body),
-    credentials: "same-origin",
-    mode: "same-origin",
-    redirect: "error",
-    cache: "no-store",
-    signal,
-  });
+  const response = await connect(
+    fetch(`/api/v1${path}`, {
+      method: write ? "POST" : "GET",
+      headers,
+      body: write && JSON.stringify(write.body),
+      credentials: "same-origin",
+      mode: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+      signal,
+    }),
+    pageSignal,
+  );
   const observedAt = performance.now();
   const raw: unknown = await response.json().catch(() => null);
   signal.throwIfAborted();

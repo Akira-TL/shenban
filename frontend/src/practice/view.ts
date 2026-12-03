@@ -175,6 +175,7 @@ export function showAttempt(attempt: TrainingAttempt | undefined): void {
   ui.receipt.hidden = !attempt;
   ui.attemptStatus.textContent = attempt ? attemptLabel(attempt) : "";
   if (attempt) ui.receipt.href = feedbackHref(attempt.trainingSessionId, attempt.attemptId);
+  else ui.receipt.removeAttribute("href");
 }
 
 export function attemptLabel(attempt: TrainingAttempt): string {

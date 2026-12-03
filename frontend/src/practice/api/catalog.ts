@@ -3,6 +3,7 @@ import {
   isOrigin,
   isPositiveInteger,
   isRevision,
+  isTimestamp,
   isUuid,
   nullable,
   sameId,
@@ -63,6 +64,7 @@ interface Asset {
 interface ContentDetail extends ContentVersion {
   readonly items: readonly (Item | ScenarioStep)[];
   readonly assetRefs: readonly Asset[];
+  readonly expiresAt?: string | null;
 }
 
 interface Media {
@@ -152,6 +154,7 @@ function detail(value: unknown): value is ContentDetail {
     isList(value.items, item) &&
     isList(value.assetRefs, asset) &&
     version(value) &&
+    (value.expiresAt === undefined || nullable(value.expiresAt, isTimestamp)) &&
     value.items.length === value.itemCount &&
     uniqueIds(value.items.map((entry) => entry.itemId)) &&
     uniqueIds(value.assetRefs.map((entry) => entry.assetId)) &&
@@ -197,7 +200,11 @@ export async function readPracticeContent(
   versionId: string,
   signal: AbortSignal,
 ): Promise<PracticeContent> {
-  const { data } = await request(`/contents/${versionId}`, 200, detail, signal);
+  return (await readPracticeContentReply(versionId, signal)).content;
+}
+
+export async function readPracticeContentReply(versionId: string, signal: AbortSignal) {
+  const { data, serverTime } = await request(`/contents/${versionId}`, 200, detail, signal);
   const kind = practiceKind(data.type, data.category);
   if (!sameId(data.versionId, versionId) || !kind)
     throw new PracticeError("课程版本或分类与本次练习不一致。");
@@ -209,7 +216,7 @@ export async function readPracticeContent(
       ? entry.url
       : null;
   }
-  return {
+  const content: PracticeContent = {
     ...data,
     kind,
     items: data.items.map((entry) => {
@@ -230,4 +237,5 @@ export async function readPracticeContent(
       return { ...entry, audioUrl, imageUrl, mouthImageUrl: media(entry.mouthImageAssetId, false) };
     }),
   };
+  return { content, expiresAt: data.expiresAt, serverTime };
 }

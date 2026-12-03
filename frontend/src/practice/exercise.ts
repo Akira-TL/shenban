@@ -9,16 +9,21 @@ import type {
   TrainingAttempt,
   TrainingSession,
 } from "./api/sessions.ts";
-import { accessDenied, boundChild, PracticeError, practiceError } from "./api/transport.ts";
-import type { ChildBinding } from "./api/transport.ts";
+import {
+  accessDenied,
+  boundChild,
+  PracticeError,
+  practiceError,
+  type ChildBinding,
+} from "./api/transport.ts";
 import type { PracticeClock } from "./clock.ts";
 import { PracticeDialog } from "./interactions/dialog.ts";
 import { renderExercise, showWordSelection } from "./interactions/exercise-view.ts";
 import { completionHref, feedbackHref, isArticulation, practiceHref } from "./routes.ts";
 import { ScenarioEditor, type ScenarioRecording } from "./scenario-editor.ts";
+import type { ScenarioDrafts } from "./scenarios/offline-cache.ts";
 import { SentenceEditor } from "./sentence-editor.ts";
-import { audioVolume, currentPreferences } from "./settings.ts";
-import type { TrainingPreferences } from "./settings.ts";
+import { audioVolume, currentPreferences, type TrainingPreferences } from "./settings.ts";
 import { showAttempt, showQuestion, ui } from "./view.ts";
 
 interface ExerciseContext {
@@ -31,6 +36,8 @@ interface ExerciseContext {
   readonly paused: boolean;
   readonly failAccess: (error: unknown) => void;
   readonly pending?: PendingAttempt;
+  readonly scenarioDrafts?: ScenarioDrafts;
+  readonly recoverScenario?: (error?: unknown) => boolean;
 }
 
 export interface PendingAttempt {
@@ -98,18 +105,20 @@ export class Exercise {
       () => this.render(),
       (answer) => this.submitAnswer(answer),
     );
-    this.scenario = new ScenarioEditor(
-      context.child,
-      context.content.category,
-      context.signal,
-      () => this.stopDemo(),
-      () => this.render(),
-      (answer, capture) => this.submitAnswer(answer, capture),
-    );
+    this.scenario = new ScenarioEditor(context.signal, {
+      drafts: context.scenarioDrafts,
+      redraw: () => this.render(),
+      online: {
+        child: context.child,
+        category: context.content.category,
+        stopDemonstration: () => this.stopDemo(),
+        submit: (answer, capture) => this.submitAnswer(answer, capture),
+        recover: context.recoverScenario,
+      },
+    });
     const events = { signal: context.signal };
-    const listen = (button: HTMLButtonElement, action: () => void) => {
+    const listen = (button: HTMLButtonElement, action: () => void) =>
       button.addEventListener("click", action, events);
-    };
     listen(ui.demo, () => this.playDemo(1));
     listen(ui.slow, () => this.playDemo(0.75));
     listen(ui.hintOpen, () => this.openHint());
@@ -159,6 +168,7 @@ export class Exercise {
   }
 
   private get usable(): boolean {
+    if (this.context.recoverScenario && !navigator.onLine) return false;
     return !this.disposed && !this.context.signal.aborted && !this.paused && !document.hidden;
   }
 
@@ -330,7 +340,7 @@ export class Exercise {
     if (event.pointerId !== this.heldPointer) return;
     this.heldPointer = null;
     const flow = this.clip?.flow;
-    if (!interrupted && flow?.phase === "recording") {
+    if (!interrupted && this.usable && flow?.phase === "recording") {
       void flow.finish();
     } else {
       this.stopCapture();
@@ -543,7 +553,7 @@ export class Exercise {
     this.saving = true;
     this.message = "";
     this.render();
-    const { child, session, signal } = this.context;
+    const { child, session, signal, recoverScenario, scenarioDrafts } = this.context;
     try {
       const existing = recover
         ? (await readAttempts(session, signal)).find((entry) =>
@@ -551,8 +561,10 @@ export class Exercise {
           )
         : undefined;
       const scoped = await boundChild(signal, child);
+      if (!navigator.onLine && recoverScenario?.()) return;
       if (existing && !matchesAttempt(existing, input))
         throw new PracticeError("本次提交与已有练习记录不一致。", 409);
+      if (!existing && input.answer !== undefined) scenarioDrafts?.write(input.itemId, "");
       const receipt =
         existing ?? (await writeAttempt(session, input, scoped.meta.csrfToken, signal));
       signal.throwIfAborted();
@@ -585,6 +597,7 @@ export class Exercise {
       }
     } catch (error: unknown) {
       if (signal.aborted || this.disposed) return;
+      if (recoverScenario?.(error)) return;
       if (accessDenied(error)) {
         this.context.failAccess(error);
         return;
@@ -780,7 +793,7 @@ export class Exercise {
     this.dialog?.close();
     this.context.clock.setActive(false);
     this.stopDemo();
-    this.scenario.stop();
+    this.scenario.dispose();
     this.stopCapture();
   }
 }

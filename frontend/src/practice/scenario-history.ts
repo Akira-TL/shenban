@@ -17,7 +17,11 @@ export function clearScenarioHistory(): void {
   more.disabled = false;
 }
 
-export function connectScenarioHistory(child: ChildBinding, signal: AbortSignal): void {
+export function connectScenarioHistory(
+  child: ChildBinding,
+  signal: AbortSignal,
+  recover: (error: unknown) => boolean,
+): void {
   let after: string | null = null;
   let loaded = false;
   history.hidden = false;
@@ -52,7 +56,7 @@ export function connectScenarioHistory(child: ChildBinding, signal: AbortSignal)
       more.textContent = "加载更多记录";
       more.hidden = after === null;
     } catch (error) {
-      if (!signal.aborted) {
+      if (!signal.aborted && !recover(error)) {
         message.textContent = practiceError(error);
         more.textContent = "重试读取";
         more.hidden = false;
