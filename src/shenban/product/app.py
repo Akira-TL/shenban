@@ -37,6 +37,7 @@ from shenban.product.identity.models import ActiveSession, IdentityResponse, Log
 from shenban.product.identity.store import csrf_token
 from shenban.product.notifications import mount_notifications
 from shenban.product.observations.routes import mount_observations
+from shenban.product.organization_groups.routes import mount_organization_groups
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
@@ -131,6 +132,7 @@ def mount_product(
     app.add_exception_handler(ProductError, handle_product_error)
     app.add_exception_handler(RequestValidationError, handle_product_validation)
     mount_children(router, access)
+    mount_organization_groups(router, access)
     mount_family_members(router, access)
     mount_avatars(router, access)
     expressions = ExpressionSessions(access)

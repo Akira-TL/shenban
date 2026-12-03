@@ -6,6 +6,7 @@ from shenban.product.grants.consents import current_consents, effective_purposes
 from shenban.product.grants.models import EffectiveGrantStatus, GrantPolicy, GrantRecord, GrantScope, GrantView
 from shenban.product.grants.ownership import GrantOwner, require_record_owner
 from shenban.product.grants.policy import GrantAuthority
+from shenban.product.organization_groups.store import member_has_child
 from shenban.product.organizations.mutations.store import read_member
 
 
@@ -28,7 +29,7 @@ def policy_scopes(
         or member.expires_at <= now
         or member.role != policy.subject.role
         or stored.data_origin != policy.data_origin
-        or not {policy.subject.org_id, child_id}.intersection(member.resources)
+        or not member_has_child(connection, member, child_id)
     ):
         return set()
     return allowed & set(rule.scopes) & set(member.actions)

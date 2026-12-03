@@ -3,11 +3,12 @@ import sqlite3
 from datetime import datetime
 from uuid import UUID
 
-from shenban.product.database import Clock, ProductSettings
+from shenban.product.database import Clock, ProductSettings, connect
 from shenban.product.errors import FieldError, ProductError
 from shenban.product.identity.models import IdentityView, MembershipView, Role
 from shenban.product.identity.store import IdentityStore
 from shenban.product.invitations.keys import InvitationKeys
+from shenban.product.organization_groups.store import organization_groups
 from shenban.product.organizations.bootstrap import ADMIN_ACTIONS
 from shenban.product.organizations.fixtures.store import current_fixture_policy, initialize_fixture_schema
 from shenban.product.organizations.invitations.gateway import MemberGateway
@@ -67,6 +68,11 @@ class MemberInvitationAuthority:
     def denied() -> ProductError:
         return ProductError(403, "GRANT_DENIED", "所选角色、动作或资源不在当前可授予范围")
 
+    def _organization_resources(self, org_id: UUID) -> tuple[UUID, ...]:
+        with connect(self.settings) as connection:
+            groups = organization_groups(connection, str(org_id), (str(org_id),))
+        return (org_id, *sorted(item.group_id for item in groups))
+
     def context(self, identity: IdentityView, member: MembershipView, origin: str) -> MemberInvitationContext:
         if (
             origin == "synthetic"
@@ -79,7 +85,7 @@ class MemberInvitationAuthority:
                 membership_id=UUID(member.membership_id),
                 membership_revision=member.revision,
                 policy=policy,
-                resource_ids=(UUID(member.org_id),),
+                resource_ids=self._organization_resources(UUID(member.org_id)),
             )
         if (
             origin != "real"
@@ -114,7 +120,10 @@ class MemberInvitationAuthority:
         ):
             raise ProductError(503, "SERVICE_UNAVAILABLE", "机构权限政策或身份状态尚未满足要求，请联系管理员")
         self.validate(policy, member.org_id)
-        return context
+        resources = set(self._organization_resources(context.org_id))
+        return context.model_copy(
+            update={"resource_ids": tuple(item for item in context.resource_ids if item in resources)}
+        )
 
     @staticmethod
     def validate(policy: MemberPolicy, org_id: str) -> None:
@@ -143,7 +152,7 @@ class MemberInvitationAuthority:
         if rule is None or not set(body.actions) <= set(rule.actions):
             raise self.denied()
         resources = set(body.resource_ids)
-        if not resources <= set(context.resource_ids) or any(str(value) != str(context.org_id) for value in resources):
+        if not resources <= (set(context.resource_ids) & set(self._organization_resources(context.org_id))):
             raise self.denied()
         if body.expires_at <= now or (
             rule.maximum_duration_seconds is not None

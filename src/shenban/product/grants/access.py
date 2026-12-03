@@ -11,6 +11,7 @@ from shenban.product.grants.ownership import owner_scope, require_record_owner
 from shenban.product.grants.policy import GrantAuthority
 from shenban.product.grants.store import load_record
 from shenban.product.identity.models import ActiveSession, IdentityView, MembershipView, Role
+from shenban.product.organization_groups.store import member_has_child
 from shenban.product.organizations.mutations.policy import require_activation
 from shenban.product.organizations.mutations.store import read_member
 
@@ -94,7 +95,7 @@ class GrantAccess:
             or member.status != "active"
             or member.expires_at <= now
             or scope not in member.actions
-            or not {org_id, resource.child_id}.intersection(member.resources)
+            or not member_has_child(connection, member, resource.child_id)
             or (scope == "assessment.write" and member.role != Role.THERAPIST)
         ):
             raise self.denied()
