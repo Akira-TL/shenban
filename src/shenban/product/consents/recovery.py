@@ -8,7 +8,7 @@ from shenban.product.consents.schema import CONSENT_JOBS
 from shenban.product.database import ProductSettings, connect
 from shenban.product.personal_voice.consent_recovery import seal_withdrawn_consent
 from shenban.product.recovery.events import ConsentWithdrawal
-from shenban.product.report_exports.repository import invalidate_consent
+from shenban.product.report_exports.revocation import invalidate_consent
 
 
 def capture_withdrawal(

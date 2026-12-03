@@ -21,7 +21,7 @@ from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.identity.store import IdentityStore
 from shenban.product.personal_voice.consent_recovery import seal_withdrawn_consent
 from shenban.product.recovery.ledger import deletion_transaction, remember_consent_withdrawal
-from shenban.product.report_exports.repository import invalidate_consent
+from shenban.product.report_exports.revocation import invalidate_consent
 
 
 class ConsentService:

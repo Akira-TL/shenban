@@ -24,7 +24,7 @@ from shenban.product.grants.projection import project
 from shenban.product.grants.schema import SCHEMA
 from shenban.product.grants.store import expire, load_record, operation, persist
 from shenban.product.identity.models import ActiveSession
-from shenban.product.report_exports.repository import invalidate_grant
+from shenban.product.report_exports.revocation import invalidate_grant
 
 
 def narrowed(before: GrantConfiguration | None, after: GrantConfiguration) -> GrantConfiguration | None:

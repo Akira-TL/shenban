@@ -27,6 +27,7 @@ from shenban.product.ops_models.access import (
 from shenban.product.ops_models.contracts import Environment, PositiveCount
 from shenban.product.ops_monitoring import telemetry
 from shenban.product.ops_monitoring.contracts import LogFilter, LogRow, LogsQuery, RequestScope
+from shenban.product.ops_monitoring.export_retention import clear_expired_logs
 from shenban.product.organizations.access import organization_selection
 from shenban.product.responses import ApiReply, response_meta
 
@@ -139,10 +140,7 @@ class LogExports:
             now = self.access.clock()
             if rules.valid_until <= now:
                 raise unavailable()
-            conn.execute(
-                "UPDATE product_ops_log_exports SET payload_json=NULL WHERE expires_at<=? AND payload_json IS NOT NULL",
-                (now.timestamp(),),
-            )
+            clear_expired_logs(conn, now)
             used = conn.execute(
                 "SELECT count(*) FROM product_ops_log_exports WHERE org_id=? AND owner_id=? AND created_at>=?",
                 (str(actor.org_id), str(actor.actor_id), now.timestamp() - rules.quota_window_seconds),

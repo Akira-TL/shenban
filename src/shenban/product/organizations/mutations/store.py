@@ -5,6 +5,7 @@ from pydantic import TypeAdapter
 
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ProductError
+from shenban.product.ops_monitoring.export_retention import invalidate_member_logs
 from shenban.product.organizations.invitations.models import DataOrigin
 from shenban.product.organizations.invitations.store import audit
 from shenban.product.organizations.members.models import MemberStatus, MemberView
@@ -12,6 +13,7 @@ from shenban.product.organizations.mutations.models import MemberMutationOperati
 from shenban.product.organizations.mutations.policy import require_activation
 from shenban.product.organizations.mutations.suspension import record_suspension
 from shenban.product.organizations.roster import STATUS_SQL, membership_from_row
+from shenban.product.report_exports.revocation import invalidate_member_reports
 
 STORED_STATUSES: dict[str, MemberStatus] = {
     "invited": "invited",
@@ -185,6 +187,7 @@ def apply_mutation(
     if changed.rowcount != 1:
         raise ProductError(409, "REVISION_CONFLICT", "成员版本已有变化，请重新读取")
     protect_administrator(connection, target.view.org_id, now)
+    invalidate_member_reports(connection, target.view.org_id, target.view.membership_id, target.view.user_id)
     suspended = after.status == "suspended" and plan.before.status != "suspended"
     if suspended:
         connection.execute(
@@ -195,6 +198,7 @@ def apply_mutation(
             "UPDATE identity_credentials SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
             (now.timestamp(), target.view.user_id),
         )
+        invalidate_member_logs(connection, target.view.org_id, target.view.user_id, now)
     revoke_pending(connection, actor_id, target, request_id, now)
     result = MemberMutationOperation(
         operation_id=operation_id,
