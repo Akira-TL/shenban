@@ -27,9 +27,24 @@ from shenban.product.recovery.ledger import deletion_transaction, remember_recor
 def child_owner(connection: sqlite3.Connection, access: ProductAccess, actor_id: str, child_id: str) -> GrantOwner:
     now = access.clock()
     identity = access.identities.identity(connection, actor_id, now=now)
-    if identity.identity_provider != "local_research" or Role.CHILD in identity.roles:
+    if Role.CHILD in identity.roles:
         raise denied()
-    return owner_scope(connection, access.settings, identity, child_id, now)
+    scope = owner_scope(connection, access.settings, identity, child_id, now)
+    provider = identity.identity_provider
+    if (scope.data_origin == "synthetic") != (provider == "local_research"):
+        raise denied()
+    if scope.data_origin == "real":
+        verified = identity.verified_at
+        if (
+            provider == "child_workspace"
+            or not provider.strip()
+            or not identity.identity_subject.strip()
+            or verified is None
+            or verified.utcoffset() is None
+            or verified > now
+        ):
+            raise denied()
+    return scope
 
 
 def owner(connection: sqlite3.Connection, access: ProductAccess, actor_id: str, record: RecordingRecord) -> GrantOwner:
