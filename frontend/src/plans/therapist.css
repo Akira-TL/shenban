@@ -3,6 +3,13 @@
   gap: 0.95rem;
   margin-block-start: 1rem;
 }
+.therapist-capabilities {
+  margin-block-start: 1rem;
+}
+.therapist-capabilities h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.04rem;
+}
 .therapist-overview-heading {
   display: flex;
   flex-wrap: wrap;

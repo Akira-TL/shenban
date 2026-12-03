@@ -9,6 +9,7 @@ import { archiveSource, childrenPath } from "../collaboration/children/routes.ts
 import { readContext as readCollaborationContext } from "../collaboration/tasks/api.ts";
 import { tasksPath } from "../collaboration/tasks/routes.ts";
 import { therapistReportsPath } from "../therapist-assessments/report-link.ts";
+import { showCapabilityTrends } from "./therapist/capability-trends.ts";
 import { showChildTrainingSummary } from "./therapist/child-training-summary.ts";
 import { showRecognitionProfile } from "./therapist/profile.ts";
 import { clearTrainingHistory, showTrainingHistory } from "./therapist/training-history.ts";
@@ -39,6 +40,8 @@ const message = control("therapist-detail-message", HTMLElement);
 const browser = control("therapist-browser", HTMLElement);
 const listPanel = control("therapist-list-panel", HTMLElement);
 const overview = control("therapist-overview", HTMLElement);
+const capabilityTrends = control("therapist-capability-trends", HTMLElement);
+const capabilityContent = control("therapist-capability-content", HTMLDivElement);
 const overviewChildField = control("therapist-workspace-child-field", HTMLLabelElement);
 const overviewChild = control("therapist-workspace-child", HTMLSelectElement);
 const more = control("therapist-more", HTMLButtonElement);
@@ -186,6 +189,8 @@ function clear(): void {
   overviewChildField.hidden = true;
   control("therapist-name", HTMLElement).textContent = "";
   clearWorkspaceMetrics();
+  capabilityContent.replaceChildren();
+  capabilityTrends.hidden = true;
   scope.hidden = browser.hidden = overview.hidden = true;
   for (const link of [assessments, childAssessment]) {
     link.href = "/therapist/assessments";
@@ -435,6 +440,15 @@ async function load(): Promise<void> {
         }
       }
       overview.hidden = false;
+      if (allowed.length) {
+        capabilityTrends.hidden = false;
+        showCapabilityTrends(
+          capabilityContent,
+          active.orgId,
+          selectedChild?.childId ?? null,
+          request.signal,
+        );
+      }
     }
   } catch (error) {
     if (root !== request) return;
