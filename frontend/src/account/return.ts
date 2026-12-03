@@ -1,5 +1,31 @@
 import { isUuid } from "../children/contracts.ts";
 
+function isCalendarDate(value: string | null): value is string {
+  if (!value || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function parentPeriodReturn(value: string, page: "/parent/trends"): string | null {
+  const origin = "https://return.invalid";
+  const url = new URL(value, origin);
+  if (url.origin !== origin || url.pathname !== page || value !== url.pathname + url.search)
+    return null;
+  const keys = [...url.searchParams.keys()];
+  if (
+    new Set(keys).size !== keys.length ||
+    keys.some((key) => !["childId", "start", "end"].includes(key))
+  ) {
+    return null;
+  }
+  const child = url.searchParams.get("childId");
+  if (child !== null && !isUuid(child)) return null;
+  const start = url.searchParams.get("start");
+  const end = url.searchParams.get("end");
+  if (start === null && end === null) return value;
+  return isCalendarDate(start) && isCalendarDate(end) && start <= end ? value : null;
+}
+
 function guardianHomeReturn(value: string): string | null {
   const origin = "https://return.invalid";
   const url = new URL(value, origin);
@@ -87,6 +113,8 @@ export function onboardingReturnPath(search: string): string | null {
   }
   if (destination === "/parent/me" || destination?.startsWith("/parent/me?"))
     return [...parameters.keys()].length === 1 ? guardianHomeReturn(destination) : null;
+  if (destination?.startsWith("/parent/trends"))
+    return parameters.size === 1 ? parentPeriodReturn(destination, "/parent/trends") : null;
   if (destination?.startsWith("/family"))
     return [...parameters.keys()].length === 1 ? familyReturn(destination) : null;
   if (destination?.startsWith("/parent/training") || destination?.startsWith("/therapist"))

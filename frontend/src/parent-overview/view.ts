@@ -62,6 +62,8 @@ export class OverviewView {
   private readonly services = control("services", HTMLDivElement);
   private readonly manage = control("manage", HTMLAnchorElement);
   private readonly records = control("records", HTMLAnchorElement);
+  private readonly trends = control("trends", HTMLAnchorElement);
+  private readonly expressionTrends = control("expression-trends", HTMLAnchorElement);
   private readonly home = control("home", HTMLAnchorElement);
   private readonly training = control("training", HTMLAnchorElement);
   private readonly messages = control("messages", HTMLAnchorElement);
@@ -155,12 +157,16 @@ export class OverviewView {
     }
     this.tasks.replaceChildren();
     this.planLink.removeAttribute("href");
+    this.trends.removeAttribute("href");
+    this.expressionTrends.removeAttribute("href");
     this.planLink.textContent = this.goal.textContent = "";
   }
 
   showOverview(data: Overview, range: Range, stale: boolean): void {
     const { start, end, timezone } = data.period;
     const dates = start === end ? start : `${start} 至 ${end}`;
+    const query = new URLSearchParams({ childId: data.childId, start, end });
+    this.trends.href = this.expressionTrends.href = `/parent/trends?${query}`;
     this.period.textContent = `${ranges[range]} · ${dates} · ${timezone}`;
     this.old.hidden = !stale;
     this.updated.dateTime = data.updatedAt;

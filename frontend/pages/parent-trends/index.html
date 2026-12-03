@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#edf4ff" />
+    <title>能力成长趋势 · 声伴</title>
+  </head>
+  <body>
+    <main class="trends-page" aria-labelledby="trends-title">
+      <header class="trends-header">
+        <a class="trends-back" data-child-route="/parent" href="/parent" aria-label="返回家长首页">
+          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+        </a>
+        <h1 id="trends-title">能力成长趋势</h1>
+      </header>
+
+      <label id="trends-directory" class="trends-directory" hidden>
+        当前孩子
+        <select id="trends-child" disabled></select>
+      </label>
+
+      <div id="trends-filters" hidden>
+        <div class="trends-ranges" role="group" aria-label="统计周期">
+          <button type="button" data-range="7d" aria-pressed="true">近7天</button>
+          <button type="button" data-range="30d" aria-pressed="false">近30天</button>
+          <button type="button" data-range="3m" aria-pressed="false">近3个月</button>
+          <button
+            id="trends-custom"
+            type="button"
+            data-range="custom"
+            aria-pressed="false"
+            aria-expanded="false"
+            aria-controls="trends-date-form"
+          >
+            自定义
+          </button>
+        </div>
+        <form id="trends-date-form" class="trends-card trends-date-form" hidden novalidate>
+          <div class="trends-date-fields">
+            <label>
+              开始日期
+              <input
+                id="trends-start"
+                type="text"
+                placeholder="YYYY-MM-DD"
+                autocomplete="off"
+                required
+                aria-describedby="trends-date-hint trends-date-error"
+              />
+            </label>
+            <label>
+              结束日期
+              <input
+                id="trends-end"
+                type="text"
+                placeholder="YYYY-MM-DD"
+                autocomplete="off"
+                required
+                aria-describedby="trends-date-hint trends-date-error"
+              />
+            </label>
+          </div>
+          <p id="trends-date-hint" class="trends-muted">日期格式为 YYYY-MM-DD，按家庭时区查询。</p>
+          <p id="trends-date-error" class="trends-date-error" role="alert"></p>
+          <div class="trends-form-actions">
+            <button id="trends-cancel" class="trends-action" type="button">取消</button>
+            <button class="trends-action trends-primary" type="submit">查询</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="trends-feedback" class="trends-feedback">
+        <p id="trends-notice" role="status">正在核对账号和孩子资料…</p>
+        <a id="trends-account" class="trends-action" href="/account" hidden>核对账号</a>
+      </div>
+
+      <div id="trends-results" class="trends-results" hidden>
+        <section class="trends-card" aria-labelledby="trends-chart-title">
+          <h2 id="trends-chart-title">核心能力趋势</h2>
+          <p id="trends-period" class="trends-muted trends-period"></p>
+          <div id="trends-chart"></div>
+          <p id="trends-assessment" class="trends-muted trends-assessment" hidden></p>
+        </section>
+
+        <section class="trends-card" aria-labelledby="trends-comparison-title">
+          <h2 id="trends-comparison-title">本期与上一等长周期</h2>
+          <p id="trends-baseline" class="trends-muted trends-period"></p>
+          <div id="trends-comparison" class="trends-comparison"></div>
+        </section>
+        <p class="trends-muted trends-freshness">更新时间 <time id="trends-updated"></time></p>
+      </div>
+
+      <button id="trends-refresh" class="trends-action trends-refresh" type="button">
+        <i class="ph-bold ph-arrow-clockwise" aria-hidden="true"></i>
+        <span>刷新当前趋势</span>
+      </button>
+    </main>
+
+    <nav class="trends-nav" aria-label="家长端导航">
+      <a data-child-route="/parent" href="/parent">
+        <i class="ph-duotone ph-house" aria-hidden="true"></i><span>首页</span>
+      </a>
+      <a data-child-route="/parent/training" href="/parent/training">
+        <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i><span>训练</span>
+      </a>
+      <span aria-current="page">
+        <i class="ph-duotone ph-chart-bar" aria-hidden="true"></i><span>趋势</span>
+      </span>
+      <a data-child-route="/parent/messages" href="/parent/messages">
+        <i class="ph-duotone ph-chat-text" aria-hidden="true"></i><span>消息</span>
+      </a>
+      <a data-child-route="/parent/me" href="/parent/me">
+        <i class="ph-duotone ph-user" aria-hidden="true"></i><span>我的</span>
+      </a>
+    </nav>
+
+    <script type="module" src="/src/parent-trends/main.ts"></script>
+  </body>
+</html>

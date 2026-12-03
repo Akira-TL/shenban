@@ -6,6 +6,23 @@ test("账号登录后可返回本站引导", () => {
   assert.equal(onboardingReturnPath("?next=/onboarding"), "/onboarding");
 });
 
+test("家长趋势返回保留合法儿童与日期并拒绝歧义", () => {
+  const child = "019b24cc-47da-722e-8fb9-a064ad68e629";
+  const target = `/parent/trends?childId=${child}&start=2026-12-01&end=2026-12-03`;
+  const back = (path: string) => onboardingReturnPath(`?next=${encodeURIComponent(path)}`);
+  assert.equal(back(target), target);
+  assert.equal(back("/parent/trends"), "/parent/trends");
+  for (const path of [
+    target + "&end=2026-12-03",
+    target + "&nickname=小星",
+    target.replace("2026-12-01", "2026-02-30"),
+    target.replace("2026-12-01", "2026-12-04"),
+    `/parent/trends?childId=${child}&start=2026-12-01`,
+    target.replace("/parent/trends", "/parent/trends/../trends"),
+  ])
+    assert.equal(back(path), null, path);
+});
+
 test("只传回引导中已经选定的角色", () => {
   assert.equal(onboardingReturnPath("?next=/onboarding&role=child"), "/onboarding?role=child");
   assert.equal(
