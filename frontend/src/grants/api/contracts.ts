@@ -77,6 +77,7 @@ export interface GrantView extends GrantConfiguration {
   readonly needsConfirmation: boolean;
   readonly revision: number;
   readonly grantVersion: number;
+  readonly revocationEventId?: string;
   readonly policyVersion: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;

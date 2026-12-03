@@ -1,17 +1,52 @@
 import sqlite3
 from datetime import datetime
-from uuid import uuid4
+from uuid import UUID, uuid4, uuid5
+
+from pydantic import ValidationError
 
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.errors import ApiModel, ProductError
-from shenban.product.grants.models import GrantOperation, GrantRecord, SubjectType
+from shenban.product.grants.models import GrantOperation, GrantRecord, GrantStatus, SubjectType
+
+GRANT_REVOKED = "grant.revoked"
 
 
-class GrantChangedEvent(ApiModel):
+class GrantEventPayload(ApiModel):
     grant_id: str
     child_id: str
     grant_version: int
-    status: str
+    status: GrantStatus
+
+
+def revocation_event_id(record: GrantRecord) -> UUID:
+    return uuid5(UUID(record.grant_id), f"{GRANT_REVOKED}:{record.grant_version}")
+
+
+def recorded_revocation_id(connection: sqlite3.Connection, record: GrantRecord) -> UUID | None:
+    if record.status != "revoked":
+        return None
+    identifier = revocation_event_id(record)
+    found = connection.execute(
+        "SELECT payload_json FROM product_outbox WHERE event_id=? AND event_type=? "
+        "AND resource_id=? AND child_id=? AND resource_version=? AND occurred_at=?",
+        (
+            str(identifier),
+            GRANT_REVOKED,
+            record.grant_id,
+            record.child_id,
+            record.grant_version,
+            record.updated_at.timestamp(),
+        ),
+    ).fetchone()
+    if found is None:
+        return None
+    try:
+        payload = GrantEventPayload.model_validate_json(found[0])
+    except ValidationError:
+        return None
+    actual = (payload.grant_id, payload.child_id, payload.grant_version, payload.status)
+    expected = (record.grant_id, record.child_id, record.grant_version, record.status)
+    return identifier if actual == expected else None
 
 
 def load_record(
@@ -130,15 +165,19 @@ def persist(
             after.updated_at.timestamp(),
         ),
     )
-    event = GrantChangedEvent(
+    revoked = after.status == "revoked" and before is not None and before.status in ("configured", "active")
+    event_type = GRANT_REVOKED if revoked else "grant.changed"
+    event_id = revocation_event_id(after) if revoked else uuid4()
+    event = GrantEventPayload(
         grant_id=after.grant_id, child_id=after.child_id, grant_version=after.grant_version, status=after.status
     )
     connection.execute(
         "INSERT INTO product_outbox "
         "(event_id, event_type, resource_id, child_id, resource_version, occurred_at, payload_json) "
-        "VALUES (?, 'grant.changed', ?, ?, ?, ?, ?)",
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (
-            str(uuid4()),
+            str(event_id),
+            event_type,
             after.grant_id,
             after.child_id,
             after.grant_version,

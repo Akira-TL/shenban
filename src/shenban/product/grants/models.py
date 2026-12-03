@@ -154,6 +154,7 @@ class GrantView(GrantConfiguration):
     needs_confirmation: bool
     revision: int
     grant_version: int
+    revocation_event_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
     policy_version: str | None
     created_at: AwareDatetime
     updated_at: AwareDatetime

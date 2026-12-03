@@ -6,6 +6,7 @@ from shenban.product.grants.consents import current_consents, effective_purposes
 from shenban.product.grants.models import EffectiveGrantStatus, GrantPolicy, GrantRecord, GrantScope, GrantView
 from shenban.product.grants.ownership import GrantOwner, require_record_owner
 from shenban.product.grants.policy import GrantAuthority
+from shenban.product.grants.store import recorded_revocation_id
 from shenban.product.organization_groups.store import member_has_child
 from shenban.product.organizations.mutations.store import read_member
 
@@ -83,6 +84,7 @@ def project(
         ),
         revision=record.revision,
         grant_version=record.grant_version,
+        revocation_event_id=recorded_revocation_id(connection, record),
         policy_version=record.policy.policy_version,
         created_at=record.created_at,
         updated_at=record.updated_at,

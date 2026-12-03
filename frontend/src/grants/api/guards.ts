@@ -43,6 +43,7 @@ const viewKeys = [
   "needsConfirmation",
   "revision",
   "grantVersion",
+  "revocationEventId",
   "policyVersion",
   "createdAt",
   "updatedAt",
@@ -115,6 +116,8 @@ function isGrantShape(value: unknown): value is GrantView {
     "grantVersion" in value &&
     isPositiveInteger(value.grantVersion) &&
     value.grantVersion <= value.revision &&
+    (!("revocationEventId" in value) ||
+      (value.status === "revoked" && isUuid(value.revocationEventId))) &&
     "policyVersion" in value &&
     nullable(value.policyVersion, isText) &&
     "createdAt" in value &&
