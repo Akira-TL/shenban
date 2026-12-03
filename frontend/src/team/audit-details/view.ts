@@ -187,6 +187,8 @@ export function renderAuditDetail(
       );
       if (permissionChange.policyVersion !== null)
         metadata.append(identity("权限政策引用", permissionChange.policyVersion));
+      if (permissionChange.suspensionEventId)
+        metadata.append(identity("停用事件标识", permissionChange.suspensionEventId));
     }
     const readTime = element("p", "本次服务端读取时间：");
     readTime.append(auditTime(state.reply.meta.serverTime));

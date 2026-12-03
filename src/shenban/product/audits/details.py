@@ -12,6 +12,7 @@ from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.organizations.access import OrganizationAccess
 from shenban.product.organizations.mutations.models import MemberPermissions
+from shenban.product.organizations.mutations.suspension import MemberSuspendedEvent, read_suspension_event
 
 
 class CommittedPermissions(ApiModel):
@@ -99,12 +100,22 @@ def permission_change(connection: sqlite3.Connection, event: AuditView) -> Permi
         or (policy_version is not None and (not isinstance(policy_version, str) or not policy_version.strip()))
     ):
         raise unavailable()
+    suspension_event = None
+    if before.status != "suspended" and after.status == "suspended":
+        suspension_event = read_suspension_event(
+            connection,
+            event.resource_id,
+            after.revision,
+            MemberSuspendedEvent(org_id=committed.org_id, operation_id=committed.operation_id),
+            event.server_time,
+        )
     return PermissionChange(
         operation_id=str(committed.operation_id),
         membership_id=event.resource_id,
         before=before,
         after=after,
         policy_version=policy_version,
+        suspension_event_id=suspension_event,
     )
 
 

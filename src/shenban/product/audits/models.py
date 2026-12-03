@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from pydantic import AwareDatetime, field_validator
+from pydantic import AwareDatetime, Field, field_validator
 
 from shenban.product.audit_schema import AuditDiff
 from shenban.product.errors import ApiModel, FieldError, ProductError
@@ -58,6 +58,7 @@ class PermissionChange(ApiModel):
     before: MemberPermissions
     after: MemberPermissions
     policy_version: str | None
+    suspension_event_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class AuditDetail(ApiModel):

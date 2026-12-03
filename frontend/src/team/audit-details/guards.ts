@@ -96,7 +96,14 @@ function isMemberPermissions(value: unknown): value is MemberPermissions {
 function isPermissionChange(value: unknown): value is PermissionChange {
   return (
     isObject(value) &&
-    onlyKeys(value, ["operationId", "membershipId", "before", "after", "policyVersion"]) &&
+    onlyKeys(value, [
+      "operationId",
+      "membershipId",
+      "before",
+      "after",
+      "policyVersion",
+      "suspensionEventId",
+    ]) &&
     "operationId" in value &&
     isUuid(value.operationId) &&
     "membershipId" in value &&
@@ -106,7 +113,11 @@ function isPermissionChange(value: unknown): value is PermissionChange {
     "after" in value &&
     isMemberPermissions(value.after) &&
     "policyVersion" in value &&
-    nullable(value.policyVersion, isText)
+    nullable(value.policyVersion, isText) &&
+    (!("suspensionEventId" in value) ||
+      (isUuid(value.suspensionEventId) &&
+        value.before.status !== "suspended" &&
+        value.after.status === "suspended"))
   );
 }
 

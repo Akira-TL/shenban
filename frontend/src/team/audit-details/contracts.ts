@@ -29,6 +29,7 @@ export interface PermissionChange {
   readonly before: MemberPermissions;
   readonly after: MemberPermissions;
   readonly policyVersion: string | null;
+  readonly suspensionEventId?: string;
 }
 
 export interface AuditDetail {
