@@ -129,18 +129,18 @@
 接口,API-41,,"POST /plan-versions/{planVersionId}/withdraw；effectiveAt,reason,expectedRevision；202 withdrawalId；只取消未来scheduled，异步回执前withdrawing；H05 K03",27,已验证真实接口按版本与家庭生效日撤回、异步失败回退、同键重试和撤权，H05已联动。K03仍待验证,docs/product/training-plans.md
 接口,API-42,,"GET /children/{childId}/task-instances；query date,status?；TaskInstance[]；儿童只见自己的已生效任务；撤回结果同步；D01 F01 H01",26,D01、F01与H01已通过家庭日及实际任务读取，撤回后保留进行中和已完成；H01今日任务与周期指标分别显示,docs/product/training-plans.md；docs/product/parent-overview.md
 接口,API-43,,"POST /training-sessions；childId,taskInstanceId?,contentVersionId；201 TrainingSession；任务归属及资源版本一致；自由练习明确区分；D01 D02 D08 E04",28,真实接口验证绑定儿童开始、精确内容与任务实例、恢复原会话和自由练习。D08、E04仍待端到端验收,docs/product/training-practice.md
-接口,API-44,,"POST /training-sessions/{trainingSessionId}/attempts；attemptId,itemId,recordingId?,answer?,activeIntervals；202 TrainingAttempt+scoringJobId?；有效/不可评分/跳过分开；不以转写相同替代发音评分；D02至D06 D08 E02 E04",28,真实接口验证独立尝试、错题拒绝、实际录音及处理失败、缺录音、跳过和用时去重。正式评分与其他训练类型仍待验,docs/product/training-practice.md
+接口,API-44,,"POST /training-sessions/{trainingSessionId}/attempts；attemptId,itemId,recordingId?,answer?,activeIntervals；202 TrainingAttempt+scoringJobId?；有效/不可评分/跳过分开；不以转写相同替代发音评分；D02至D06 D08 E02 E04",28,已有独立尝试及错误回执的接口证据。E02 接入按确切书页提交真实跟读尝试；本次跟读设备联动和正式评分待验,docs/product/training-practice.md、docs/product/reading.md；提交 e66d35e
 接口,API-45,,"POST /training-sessions/{trainingSessionId}/complete；operationId,expectedRevision,endedAt；completionEventId,taskStatus,rewardStatus,summary；completionPolicy校验；业务完成唯一键，奖励事件去重；D07 E04 F01",30,真实应用验证获准证据判定、合并时长、唯一完成回执、重复提交和任务状态；D07与F01已联动，E04及奖励入账待验,docs/product/training-practice.md
 接口,API-46,,"GET /contents；query type,category?,ageBand?,locale,cursor?；ContentVersion[]；只返回审核通过且有版权授权的版本；D01 E01 E03 T08",24,目录版本筛选和隔离浏览器通过；正式内容尚未上架,docs/product/content-catalog.md；docs/product/reading.md
 接口,API-47,,GET /contents/{versionId}；无；ContentVersion+pages/items+assetRefs；资源版本一致；失效有明确原因，不能换无关素材；D02至D08 E02 E04,24,版本详情与资产读取的隔离接口通过；正式资源待签署,docs/product/content-catalog.md；docs/product/reading.md
-接口,API-48,,"GET/PUT /children/{childId}/reading-progress/{bookVersionId}；PUT pageIndex,toolDraft?,expectedRevision；ReadingProgress；书籍页数越界422；创编草稿不因换工具丢失；E01 E02",32,逐书版本进度及逐页草稿接口与隔离浏览器通过,docs/product/reading.md
+接口,API-48,,"GET/PUT /children/{childId}/reading-progress/{bookVersionId}；PUT pageIndex,toolDraft?,expectedRevision；ReadingProgress；书籍页数越界422；创编草稿不因换工具丢失；E01 E02",32,逐书版本进度及逐页草稿已有隔离联动证据。新增授权缓存截止和复网修订检查，断流与同步待验,docs/product/reading.md；提交 82a3b27
 接口,API-49,,"GET /children/{childId}/rewards；query cursor?；balance,ledger,level,badges,ownedItemIds,outfit；所有值来自事件账本；不返回排名假值；F01至F06",34,实际训练事件、等级、勋章、账本和清单已接入；正式规则、资产和完整联动待验,docs/product/child-practice-and-growth.md
 接口,API-50,,"POST /children/{childId}/exchanges；itemId,priceVersion,expectedBalanceRevision；201 exchangeId,balance,ownedItemId；价格服务器权威，余额锁定原子扣减；已拥有409；F03",35,服务端实际定价、幂等扣减和归属事务已接入；并发与真实价格待验,docs/product/child-practice-and-growth.md
 接口,API-51,,"PUT /children/{childId}/outfit；slots:{slot:itemId},expectedRevision；outfit,revision；只能装备已拥有且适配部位的物品；取消不提交；F02 F04",34,版本化装扮保存核对拥有权与槽位；冲突、撤权与完整联动待验,docs/product/child-practice-and-growth.md
 接口,API-52,,"GET/POST /assessments；GET childId,status?,cursor?；POST childId,type,scaleVersionId,reason；Assessment[]或201 Assessment；仅授权康复师；类型与量表匹配；新任务空答案；T03",42,明确机构和儿童授权、已审演示量表三类型、原因、两个独立任务、分页和幂等通过；正式量表待69号,docs/product/assessment-tasks.md
 接口,API-53,,GET /assessments/{assessmentId}；无；Assessment+answers+scaleSnapshot；刷新按task恢复进度，不用全局题号；T04,42,按固定量表与任务标识读取题号、原观察和录音关联，刷新及暂停续评已实测。失效版本隐藏题目,docs/product/assessment-tasks.md
 接口,API-54,,"POST /assessments/{assessmentId}/transition；action=start\|pause\|resume\|cancel,reason?,expectedRevision；Assessment；cancel原因必填；终态不允许resume；T03 T04",42,真实开始、暂停、续评、取消和修订冲突已实测，取消后拒绝复开；实际完成终态待联动,docs/product/assessment-tasks.md
-接口,API-55,,"PUT /assessments/{assessmentId}/answers/{questionId}；score?,observation?,recordingId?,expectedRevision；AssessmentAnswer+cursor；无分也可保存观察；评分合法范围由scale版本决定；T04",43,已验证未评分观察独立保存、题目推进、作答隔离、跨任务录音拒绝、修订冲突和取消终态。正式评分待69号实测,docs/product/assessment-tasks.md
+接口,API-55,,"PUT /assessments/{assessmentId}/answers/{questionId}；score?,observation?,recordingId?,expectedRevision；AssessmentAnswer+cursor；无分也可保存观察；评分合法范围由scale版本决定；T04",43,已验证未评分观察独立保存、作答隔离和跨任务录音拒绝。联测实例已开到首题并签发合成康复师录音许可，实际扫描及正式评分待验,docs/product/assessment-tasks.md、docs/product/demo-assessments.md；提交 175acbd
 接口,API-56,,"POST /assessments/{assessmentId}/complete；expectedRevision；assessmentStatus,reportDraftId；必答完整性校验；汇总规则未批准时拒绝正式报告；T04 T07",43,已验证必答校验、工程任务实际结案、同一操作回执和终态拒绝。合成任务无报告草稿，正式汇总和草稿待真实条件验收,docs/product/assessment-tasks.md
 接口,API-57,,GET /samples/{sampleId}；无；Sample+Inference[]+annotations+mediaAccess；原文只读；片段时间不超音频；T05 T06,44,真实样本详情、识别版本和媒体权限已接入；原音与算法片段联动待验,docs/product/sample-annotations.md
 接口,API-58,,"POST /samples/{sampleId}/annotations；confirmedText,types,note?,action=save\|submit,expectedRevision?；201 AnnotationRevision；最多100字；other说明必填；submit生成不可变待复核修订；T06",45,人工修订及提交版本已接入；审核全路径待验,docs/product/sample-annotations.md
@@ -193,7 +193,7 @@
 非功能,NFR-08,,生产禁用示例数据兜底与原型“模拟成功”入口；演示环境明显水印；构建扫描固定分值与mock flag；production缺真实结果时空态/不可用,63,合成演示页面已有来源标记，模型和业务页面按授权来源显示结果、空态或未知。正式构建的固定示例扫描及全端逐页验收待63号。,scripts/product/family-demo/access_server.py、scripts/product/family-demo/demo_mark.css、src/shenban/product/ops_monitoring/telemetry.py、src/shenban/product/analysis/service.py。提交 7741d91、25039ac、1cdf9f8
 非功能,NFR-09,,观测含traceId、jobId、modelVersion、latency、errorCode，不含原音或自由文本全文；日志白名单、脱敏测试、越权导出测试；用户内容无法做日志标签,61,默认启动关闭含完整查询输入的访问日志，运营日志查询与导出限制白名单字段。实际观测覆盖、脱敏和越权导出待正式环境联测。,docs/product/http-logging.md、src/shenban/product/ops_monitoring/contracts.py、src/shenban/product/ops_monitoring/exports.py、src/shenban/product/audit_schema.py。提交 50e731b、25039ac、b976886
 非功能,NFR-10,,依赖扫描、文件解码隔离、限流、上传配额、恶意文件检测、CSRF/XSS/IDOR防护；发布门禁包含安全测试；上传文件名不作为磁盘路径,64,产品写入校验来源和会话，登录有限流，录音受用途、字节及解码限制并支持实际扫描配置。依赖审计、解码隔离和发布安全验收待64号。,src/shenban/product/access.py、src/shenban/product/identity/store.py、src/shenban/product/recording_uploads/scanner.py、scripts/product/family-demo/capture.py。提交 8d9adc5、7cc66c7、0d4e52e、c3e6d6e
-非功能,NFR-11,,断网可读已授权缓存、明确待同步状态，失权缓存清除；离线写不保证成功；离线期间到期不得继续访问敏感缓存；网络恢复先验证授权，再上传,62,训练完成暂存最小提交标识并按当前范围补传，站内消息恢复联网后先重验授权。已授权离线缓存范围、离线到期和全端恢复验收仍待处理。,frontend/src/practice/completion/pending.ts、frontend/src/practice/completion/main.ts、frontend/src/training-delivery/messages.ts、docs/product/notification-recovery.md。提交 6c86a70、fb18c3b
+非功能,NFR-11,,断网可读已授权缓存、明确待同步状态，失权缓存清除；离线写不保证成功；离线期间到期不得继续访问敏感缓存；网络恢复先验证授权，再上传,62,训练完成按当前范围补传；已载入绘本和情景可按会话及授权期限离线读取。复网重验，必要用途撤回触发同源缓存清除。新增离线流程及全端恢复待验。,docs/product/notification-recovery.md、docs/product/reading.md、docs/product/scenario-offline.md；提交 6c86a70、fb18c3b、82a3b27、9468d62、effc0b4
 非功能,NFR-12,,硬件停录/播放/音量与OTA实际ACK验收；服务器连接在线不证明物理采音或出声；无停录确认须明确状态未知，不能宣传物理断麦,72,设备动作、签名采音启停、签名播报和固件回执均已接线，连接状态与实际媒体状态区分，超时可显示未知。真机物理采音、停录、出声、音量和升级恢复待72号。,src/shenban/product/devices/actions.py、src/shenban/product/devices/firmware.py、src/shenban/product/devices/media/recording_service.py、src/shenban/product/personal_voice/device_playback.py、docs/product/device-integration-checklist.md。提交 5b5e1a9、a3bc42f、0e49d38
 跨端验收,AT-01,,P0；A02 A04 H09；未认证用户选择康复师；直接请求别家childId；角色选择不提权；请求403/404且无敏感响应,77,未实现或未验收,
 跨端验收,AT-02,,P0；A04 H09 G01；仅同意必要服务；拒绝模型改进与声线；基础文字/预设声音可用，训练用途和声线任务被拒,77,未实现或未验收,
@@ -427,15 +427,15 @@
 页面,REQ-E02,E02,绘本阅读,32,书页、朗读、翻页和草稿已联动；正式媒体、跟读采音和任务同步未验,docs/product/reading.md；docs/content/books/配音审阅.md
 模块,CH-E02-01,E02,E02-M01 故事插画与文本；进入当前页/点击朗读；展示本页插画和原文，朗读需用户触发；目标 E02；不能把第2页素材伪装成整本8页,32,隔离浏览器核对不同书页原文、图像和主动朗读；正式逐页内容未验,docs/product/reading.md
 模块,CH-E02-02,E02,E02-M02 上一页下一页；点击翻页；在同一阅读页更新插画、文本和页码；无翻页规格补充页；目标 E02；到首页/末页禁用越界按钮,32,隔离浏览器前后页及首末禁用通过,docs/product/reading.md
-模块,CH-E02-03,E02,E02-M03 跟读/问答/说一说；点功能；阅读页下方就地切换跟读、问答、说一说面板，不跳转阅读小任务页；目标 E02；自由表达不给唯一正确答案,32,原位工具与草稿已实现；跟读采音、任务结果待验,docs/product/reading.md
+模块,CH-E02-03,E02,E02-M03 跟读/问答/说一说；点功能；阅读页下方就地切换跟读、问答、说一说面板，不跳转阅读小任务页；目标 E02；自由表达不给唯一正确答案,32,工具原位展开，儿童工作区接入真实采音、确认上传和同书页练习回执。目标设备及录音处理链路待验,docs/product/reading.md；提交 e66d35e
 模块,CH-E02-04,E02,E02-M04 创编故事；点击创编故事；阅读页就地展开创编输入，确认后保存草稿；不出现中间说明页；目标 E02；创编为补充交互；先确认再保存,32,隔离浏览器确认前无写入、明确确认后保存并恢复,docs/product/reading.md
 页面,REQ-E03,E03,情景对话选择,33,五类已审核版本筛选和真实练习历史已接入；正式媒体、许可和离线资源待验,docs/content/drafts/情景对话草稿.md；35dad11；docs/product/child-practice-and-growth.md
 模块,CH-E03-01,E03,E03-M01 情景引导；首次进入；明确选择情景再开始练习；目标 E03；不直接录音,33,未实现或未验收,
 模块,CH-E03-02,E03,E03-M02 五个情景入口；点击学校/家庭/购物/医院/公园；进入该情景任务；目标 E04；仅学校有原图；其他场景内容待补素材,33,未实现或未验收,
 模块,CH-E03-03,E03,E03-M03 我的练习；点击我的练习；展示进行中和已完成任务；目标 E03-S1；未练习显示友好空态,33,未实现或未验收,
-模块,CH-E03-04,E03,E03-M04 场景资源加载（补充）；场景未缓存；显示下载进度或重试；目标 E03-S2；离线优先提供已缓存任务,33,未实现或未验收,
+模块,CH-E03-04,E03,E03-M04 场景资源加载（补充）；场景未缓存；显示下载进度或重试；目标 E03-S2；离线优先提供已缓存任务,33,可重试加载，断网可从本会话已授权的实际情景版本预览题目。权限截止、临时答复和复网流程待联调,docs/product/scenario-offline.md；提交 effc0b4
 补充状态,E03-S1,E03,我的情景练习；记录从真实完成的任务产生。；在学校 · 进行中（示例）；在家里 · 尚未开始；其他场景素材待补；继续学校练习 → E04；返回选择,33,进行中与已完成会话列表及空态已接入；权限变化和浏览器待验,docs/product/child-practice-and-growth.md
-补充状态,E03-S2,E03,资源暂未加载；这次可以先练习已有内容。；检查网络后重试；已缓存内容仍可使用；未下载完成不显示空白插画；重试加载 → E03；使用学校示例,33,已有断网、失效或服务读取失败的重试提示；授权离线缓存待补,docs/product/child-practice-and-growth.md
+补充状态,E03-S2,E03,资源暂未加载；这次可以先练习已有内容。；检查网络后重试；已缓存内容仍可使用；未下载完成不显示空白插画；重试加载 → E03；使用学校示例,33,断网保留真实已载入版本和已有练习的临时文字；未下载可重试。设备断流与授权终止待实测,docs/product/scenario-offline.md；提交 effc0b4
 页面,REQ-E04,E04,学校情景·表达需求,33,版本提问、实际识别、文字确认及会话总结已接入；获准儿童识别与媒体待验,docs/content/drafts/情景对话草稿.md；35dad11；docs/product/child-practice-and-growth.md
 模块,CH-E04-01,E04,E04-M01 任务进度与提问；进入第2步；展示老师提问，可点击重听；目标 E04；问题朗读和收音互斥,33,未实现或未验收,
 模块,CH-E04-02,E04,E04-M02 按住说话；按住说话，松开提交；识别后将句子放入结果卡；目标 E04-S1；允许孩子使用快捷短句替代语音,33,未实现或未验收,
