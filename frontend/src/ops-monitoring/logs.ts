@@ -22,6 +22,7 @@ import type { Window } from "./filters.ts";
 import { failureSummary } from "./metrics.ts";
 
 const statuses = { success: "成功", failure: "失败", cancelled: "取消" } as const;
+const unknownSummary = "当前窗口的错误率和异常分类未知。";
 
 interface Log {
   readonly requestId: string;
@@ -123,6 +124,8 @@ function page(context: Context): void {
   const notice = live("设置环境和时段后查询。");
   const results = card("脱敏请求日志");
   const summary = live();
+  const categories = element("ul", "", "ops-note");
+  categories.hidden = true;
   const rows = element("div", "", "ops-stack");
   let selected: Filters | null = null;
   let cursor: string | null = null;
@@ -139,7 +142,7 @@ function page(context: Context): void {
   const file = element("div", "", "ops-actions");
   const go = button("生成脱敏文件", () => void createExport(), true);
   exportPanel.append(row(labelled("用途（必填）", purpose), go), receipt, file);
-  results.append(summary, rows, next);
+  results.append(summary, categories, rows, next);
   filters.append(
     time.element,
     row(
@@ -162,6 +165,8 @@ function page(context: Context): void {
       cursor = null;
       rows.replaceChildren();
       summary.textContent = "";
+      categories.replaceChildren();
+      categories.hidden = true;
       file.replaceChildren();
       receipt.textContent = "";
       exportPanel.hidden = true;
@@ -213,15 +218,18 @@ function page(context: Context): void {
           granularity: "day",
         });
         if (scope.service) metrics.set("service", scope.service);
-        summary.textContent = "正在读取该范围的服务错误率…";
+        summary.textContent = "正在读取该范围的异常汇总…";
         void request(context, `/ops/metrics?${metrics}`)
           .then(({ data }) => {
-            if (selected === scope && !context.signal.aborted)
-              summary.textContent = failureSummary(data, scope.start, scope.end);
+            if (selected !== scope || context.signal.aborted) return;
+            const result = failureSummary(data, scope.start, scope.end);
+            summary.textContent = result?.text ?? unknownSummary;
+            const items = result?.categories ?? [];
+            categories.replaceChildren(...items.map((item) => element("li", item)));
+            categories.hidden = items.length === 0;
           })
           .catch(() => {
-            if (selected === scope && !context.signal.aborted)
-              summary.textContent = "当前窗口的错误率未知。";
+            if (selected === scope && !context.signal.aborted) summary.textContent = unknownSummary;
           });
       }
     } catch (error) {

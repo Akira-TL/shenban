@@ -1,4 +1,4 @@
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, get_args
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field, StrictInt, model_validator
@@ -69,12 +69,18 @@ class Latency(FrozenModel):
     p95_ms: Measure
 
 
+class ErrorCodeCount(FrozenModel):
+    error_code: ErrorCode
+    count: Count
+
+
 class MetricBucket(FrozenModel):
     start: AwareDatetime
     end: AwareDatetime
     included_requests: Count | None = None
     successful_requests: Count | None = None
     excluded_cancelled: Count | None = None
+    error_code_counts: Annotated[tuple[ErrorCodeCount, ...], Field(max_length=len(get_args(ErrorCode)))] | None = None
     latency: Latency | None = None
     quality: Quality | None = None
 
@@ -90,6 +96,14 @@ class MetricBucket(FrozenModel):
             and (successes > totals or (self.latency is not None and self.latency.sample_count > totals))
         ):
             raise ValueError("请求统计超过有效样本")
+        counts = self.error_code_counts
+        if counts is not None:
+            if totals is None or successes is None:
+                raise ValueError("异常分类缺少纳入请求数或成功请求数")
+            if len({item.error_code for item in counts}) != len(counts):
+                raise ValueError("同一时间桶的错误码重复")
+            if sum(item.count for item in counts) > totals - successes:
+                raise ValueError("异常分类计数超过失败请求数")
         return self
 
 

@@ -1,8 +1,34 @@
-import { isObject, isTimestamp, isUuid, sameId } from "../grants/api/primitives.ts";
+import {
+  isObject,
+  isTimestamp,
+  isUuid,
+  noLaterThan,
+  sameId,
+  sameInstant,
+} from "../grants/api/primitives.ts";
 import { card, date, element } from "../ops-models/workspace.ts";
 import { exactTime, exactWindow } from "./filters.ts";
 
 const resources = { cpu: "处理器", gpu: "图形处理器", storage: "存储" } as const;
+const errorLabels = {
+  TIMEOUT: "请求超时",
+  UPSTREAM_UNAVAILABLE: "上游服务不可用",
+  MODEL_UNAVAILABLE: "模型不可用",
+  INVALID_INPUT: "输入无效",
+  ACCESS_DENIED: "访问被拒绝",
+  RATE_LIMITED: "请求频率受限",
+  APPLICATION_ERROR: "应用错误",
+  DEPLOYMENT_FAILED: "部署失败",
+  DEPLOYMENT_UNKNOWN: "部署结果未知",
+  ROLLBACK_FAILED: "回滚失败",
+} as const;
+
+type ErrorCode = keyof typeof errorLabels;
+
+interface FailureSummary {
+  readonly text: string;
+  readonly categories: readonly string[];
+}
 
 function number(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -18,34 +44,91 @@ function percent(numerator: number, denominator: number): string {
     : "样本不足";
 }
 
-export function failureSummary(value: unknown, start: string, end: string): string {
+function isErrorCode(value: unknown): value is ErrorCode {
+  return typeof value === "string" && Object.hasOwn(errorLabels, value);
+}
+
+function bucketErrorCounts(
+  value: unknown,
+  failures: number,
+): ReadonlyMap<ErrorCode, number> | null {
+  if (!Array.isArray(value)) return null;
+  const entries: readonly unknown[] = value;
+  const counts = new Map<ErrorCode, number>();
+  let remaining = failures;
+  for (const item of entries) {
+    if (
+      !isObject(item) ||
+      !isErrorCode(item.errorCode) ||
+      !count(item.count) ||
+      counts.has(item.errorCode) ||
+      item.count > remaining
+    )
+      return null;
+    counts.set(item.errorCode, item.count);
+    remaining -= item.count;
+  }
+  return counts;
+}
+
+export function failureSummary(value: unknown, start: string, end: string): FailureSummary | null {
   if (
     !isObject(value) ||
     value.status !== "available" ||
     !Array.isArray(value.metrics) ||
     !value.metrics.length
   )
-    return "当前窗口的错误率未知。";
-  let boundary = Date.parse(start);
+    return null;
+  const points: readonly unknown[] = value.metrics;
+  const observed = new Map<ErrorCode, number>();
+  let boundary = start;
   let requests = 0;
   let failures = 0;
-  for (const point of value.metrics) {
+  let classified = 0;
+  let reportedBuckets = 0;
+  for (const point of points) {
     if (
       !isObject(point) ||
       !isTimestamp(point.start) ||
       !isTimestamp(point.end) ||
-      Date.parse(point.start) !== boundary ||
-      !number(point.includedRequests) ||
-      !number(point.successfulRequests) ||
+      !sameInstant(point.start, boundary) ||
+      noLaterThan(point.end, point.start) ||
+      !count(point.includedRequests) ||
+      !count(point.successfulRequests) ||
       point.successfulRequests > point.includedRequests
     )
-      return "当前窗口的错误率未知。";
-    boundary = Date.parse(point.end);
+      return null;
+    boundary = point.end;
+    const bucketFailures = point.includedRequests - point.successfulRequests;
     requests += point.includedRequests;
-    failures += point.includedRequests - point.successfulRequests;
+    failures += bucketFailures;
+    if (point.errorCodeCounts === undefined || point.errorCodeCounts === null) continue;
+    const counts = bucketErrorCounts(point.errorCodeCounts, bucketFailures);
+    if (!counts) return null;
+    reportedBuckets += 1;
+    for (const [code, observedCount] of counts) {
+      observed.set(code, (observed.get(code) ?? 0) + observedCount);
+      classified += observedCount;
+    }
   }
-  if (boundary !== Date.parse(end)) return "当前窗口的错误率未知。";
-  return `所选服务及时间窗的错误率 ${percent(failures, requests)} · 失败 ${failures} / 纳入 ${requests} 次请求`;
+  if (!sameInstant(boundary, end) || !Number.isSafeInteger(requests)) return null;
+
+  const rate = `所选服务及时间窗的错误率 ${percent(failures, requests)} · 失败 ${failures} / 纳入 ${requests} 次请求。`;
+  if (reportedBuckets === 0) return { text: `${rate}监控回执未返回异常分类分项。`, categories: [] };
+
+  const coverageRate = failures > 0 ? percent(classified, failures) : "无失败请求";
+  const coverage = `已分类覆盖 ${classified} / ${failures} 次失败请求（${coverageRate}）。`;
+  const missing = reportedBuckets < points.length ? "部分时间桶未返回异常分类分项。" : "";
+  const categories = [...observed]
+    .sort(
+      ([left, leftCount], [right, rightCount]) =>
+        rightCount - leftCount || left.localeCompare(right),
+    )
+    .map(([code, observedCount]) => {
+      const share = failures > 0 ? ` · 占全部失败 ${percent(observedCount, failures)}` : "";
+      return `${errorLabels[code]}（${code}） ${observedCount} 次${share}`;
+    });
+  return { text: `${rate}${coverage}${missing}`, categories };
 }
 
 interface MonitoringScope {
