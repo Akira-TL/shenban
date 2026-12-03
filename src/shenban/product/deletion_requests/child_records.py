@@ -11,7 +11,7 @@ def _has_table(connection: sqlite3.Connection, table: str) -> bool:
 class ChildRecords:
     table: str
     key: str
-    operations: str
+    operations: str | None = None
 
     def count(self, connection: sqlite3.Connection, child_id: str) -> int:
         if not _has_table(connection, self.table):
@@ -32,12 +32,13 @@ class ChildRecords:
 
     def erase(self, connection: sqlite3.Connection, child_id: str) -> None:
         for table in (self.operations, self.table):
-            if _has_table(connection, table):
+            if table is not None and _has_table(connection, table):
                 connection.execute(f"DELETE FROM main.{table} WHERE child_id=?", (child_id,))
 
     def remains(self, connection: sqlite3.Connection, child_id: str) -> bool:
         return any(
-            _has_table(connection, table)
+            table is not None
+            and _has_table(connection, table)
             and connection.execute(f"SELECT 1 FROM main.{table} WHERE child_id=? LIMIT 1", (child_id,)).fetchone()
             is not None
             for table in (self.operations, self.table)
@@ -49,10 +50,11 @@ FAMILY_OBSERVATIONS = ChildRecords(
 )
 ASSESSMENTS = ChildRecords("product_assessments", "assessment_id", "product_assessment_operations")
 REPORTS = ChildRecords("product_report_versions", "report_version_id", "product_report_operations")
+REPORT_EXPORTS = ChildRecords("product_report_exports", "export_id")
 
 
 def reports_remain(connection: sqlite3.Connection, child_id: str) -> bool:
-    if REPORTS.remains(connection, child_id):
+    if REPORTS.remains(connection, child_id) or REPORT_EXPORTS.remains(connection, child_id):
         return True
     if not _has_table(connection, "product_outbox"):
         return False

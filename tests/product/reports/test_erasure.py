@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from functools import cached_property
 from sqlite3 import IntegrityError
 
@@ -17,7 +18,7 @@ from shenban.product.recovery.replay import replay
 from shenban.product.reports.models import ReportVersion
 from shenban.product.responses import ApiReply
 from tests.product.deletion_requests.support import REQUESTS, wait_for_deletion
-from tests.product.reports.support import ReportCase
+from tests.product.report_exports.support import ReportExportCase
 from tests.product.reports.test_review import install_qualifications
 from tests.product.support import ChildFixture, ProductTestCase
 
@@ -30,7 +31,7 @@ class ReportHistory:
     draft_receipt: str
 
 
-class ReportErasureTests(ReportCase):
+class ReportErasureTests(ReportExportCase):
     @cached_property
     def application(self) -> FastAPI:
         self.settings = replace(self.settings, login_attempts_per_minute=10)
@@ -207,6 +208,36 @@ class ReportErasureTests(ReportCase):
                 saved = conn.execute(f"SELECT event_id FROM {table} WHERE event_id IN (?,?)", (delivered, pending))
                 self.assertEqual(saved.fetchall(), [(event,)] if retained else [], table)
 
+    def export_report(self, report: ReportVersion) -> str:
+        version_id = str(report.report_version_id)
+        reply = self.staff.client.post(
+            "/api/v1/exports",
+            headers=self.staff.headers(self.org_id),
+            json={
+                "resourceType": "report_versions",
+                "childId": str(report.child_id),
+                "filters": {"reportVersionId": version_id},
+                "format": "json",
+                "purpose": "核对整档处置中的报告附件",
+            },
+        )
+        self.assertEqual(reply.status_code, 202, reply.text)
+        export_id = str(reply.json()["data"]["exportId"])
+        self.assertEqual(self.process_one(), export_id)
+        download = self.staff.client.get(f"/api/v1/exports/{export_id}/download", headers=self.org_headers)
+        self.assertEqual(download.status_code, 200, download.text)
+        self.assertEqual(download.json()["report"]["reportVersionId"], version_id)
+        return export_id
+
+    def assert_export(self, settings: ProductSettings, report: ReportVersion, export_id: str | None) -> None:
+        with connect(settings) as conn:
+            rows = conn.execute(
+                "SELECT export_id,status,json_extract(CAST(payload AS TEXT),'$.report.reportVersionId') "
+                "FROM product_report_exports WHERE child_id=?",
+                (str(report.child_id),),
+            ).fetchall()
+        self.assertEqual(rows, [(export_id, "completed", str(report.report_version_id))] if export_id else [])
+
     def test_signed_report_history_is_removed_live_and_from_old_backups(self) -> None:
         install_qualifications(self)
         with connect(self.settings) as conn:
@@ -216,7 +247,10 @@ class ReportErasureTests(ReportCase):
                 "BEGIN SELECT RAISE(ABORT,'controlled delivery failure'); END"
             )
         target = self.report_history(self.report_id)
+        self.allow_exports(600)
+        target_export = self.export_report(target.delivered)
         retained = self.report_history(self.another_report())
+        retained_export = self.export_report(retained.delivered)
         self.assert_history(self.settings, target, retained=True)
         self.assert_history(self.settings, retained, retained=True)
         scope = PreviewRequest(child_id=target.delivered.child_id, resource_types=("child_profile",))
@@ -231,6 +265,7 @@ class ReportErasureTests(ReportCase):
             self.assertEqual(preview.status_code, 200, preview.text)
             inventory = ApiReply[DeletionPreview].model_validate_json(preview.content).data.impact_summary.inventory
             self.assertIn(ImpactEntry(resource="assessment_report_versions", count=3), inventory)
+            self.assertEqual([item.count for item in inventory if item.resource == "report_exports"], [1])
             proof = self.verify_deletion(owner, scope)
             with connect(self.settings) as conn:
                 conn.execute(
@@ -242,10 +277,21 @@ class ReportErasureTests(ReportCase):
             self.assertEqual(denied.status_code, 403, denied.text)
             self.assertEqual(denied.json()["error"]["code"], "DELETION_PROOF_INVALID")
 
+            proof = self.verify_deletion(owner, scope)
+            with connect(self.settings) as conn:
+                conn.execute(
+                    "UPDATE product_report_exports SET revision=revision+1 WHERE export_id=?",
+                    (target_export,),
+                )
+            denied = self.delete_profile(owner, scope, proof)
+            self.assertEqual(denied.status_code, 403, denied.text)
+            self.assertEqual(denied.json()["error"]["code"], "DELETION_PROOF_INVALID")
+
             old = self.copy_database(self.settings, "before-disposal")
             legacy = self.copy_database(self.settings, "before-report-tables")
             with connect(legacy) as conn:
                 conn.execute("DELETE FROM product_outbox WHERE event_type='report.signed'")
+                conn.execute("DROP TABLE product_report_exports")
                 conn.execute("DROP TABLE product_report_operations")
                 conn.execute("DROP TABLE product_report_versions")
             residual = self.copy_database(self.settings, "with-report-event-residue")
@@ -256,6 +302,7 @@ class ReportErasureTests(ReportCase):
                     "BEGIN SELECT RAISE(IGNORE); END"
                 )
 
+            self.now += timedelta(minutes=1)
             accepted = self.delete_profile(owner, scope, self.verify_deletion(owner, scope))
             self.assertEqual(accepted.status_code, 202, accepted.text)
             job = ApiReply[DeletionReceipt].model_validate_json(accepted.content).data.job
@@ -263,10 +310,16 @@ class ReportErasureTests(ReportCase):
             self.assertEqual(result.status, "succeeded", result.error_code)
             self.assert_history(self.settings, target, retained=False)
             self.assert_history(self.settings, retained, retained=True)
+            self.assert_export(self.settings, target.delivered, None)
+            self.assert_export(self.settings, retained.delivered, retained_export)
 
+        self.assert_export(old, target.delivered, target_export)
+        self.assert_export(old, retained.delivered, retained_export)
         self.assertEqual(replay(old, clock=lambda: self.now), 1)
         self.assert_history(old, target, retained=False)
         self.assert_history(old, retained, retained=True)
+        self.assert_export(old, target.delivered, None)
+        self.assert_export(old, retained.delivered, retained_export)
         self.assertEqual(replay(old, clock=lambda: self.now), 0)
         self.assertEqual(replay(legacy, clock=lambda: self.now), 1)
         with self.assertRaisesRegex(IntegrityError, "签发事件"):

@@ -71,7 +71,7 @@ def require_removed(settings: ProductSettings, event: AcceptedErasure) -> None:
             if ASSESSMENTS.remains(connection, child):
                 raise RecoveryError("恢复副本仍包含已删除儿童的评估任务或提交回执")
             if reports_remain(connection, child):
-                raise RecoveryError("恢复副本仍包含已删除儿童的报告版本、提交回执或签发事件")
+                raise RecoveryError("恢复副本仍包含已删除儿童的报告版本、导出任务、提交回执或签发事件")
 
 
 def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:

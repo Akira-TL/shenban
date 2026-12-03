@@ -27,3 +27,7 @@
 机构授权版本变更或基础服务同意撤回时，在同一事务中结束该授权范围内的排队或在途任务，并清空已有报告附件。下载重新验权，后来配置和启用的新授权不会恢复旧任务。已下载到用户设备的副本按实际保留和处置规则处理。隔离接口用例核对了机构撤权、重新授权及监护人撤回服务；原 H08 的筛选、下载和幂等重试也已复验。证据见 `logs/report-export-revocation-green-dec03.log`、`logs/report-export-consent-revocation-recheck-dec03.log` 和 `logs/report-export-h08-regression-dec03.log`。
 
 附件过期后，仍持有原报告授权的申请者可看到任务已过期，下载返回 `410 RESOURCE_EXPIRED`。留存审批随后到期也维持相同结果。证据见 `logs/report-export-policy-expiry-verified-dec03.log`。
+
+## 整档处置与恢复
+
+整档影响预览列出当前儿童的报告导出任务数。任务新增或修订后，旧删除确认需重新核对。处置同时清除任务及在库附件。隔离测试通过真实接口为两名虚构儿童各生成并下载一份报告，删除后只清除目标儿童的附件。旧合成备份重放也核对了相同范围，另验证了缺少导出表的旧库。证据见 `logs/report-export-erasure-proof-dec03.log`。

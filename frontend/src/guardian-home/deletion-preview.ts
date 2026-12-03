@@ -31,6 +31,7 @@ export const inventoryLabels = {
   family_observations: "家庭观察",
   assessment_tasks: "专业评估任务",
   assessment_report_versions: "评估报告版本",
+  report_exports: "报告导出任务",
   training_plan_versions: "训练计划版本",
   recording_entries: "登记的录音",
   recording_uploads: "未完成的录音上传",
