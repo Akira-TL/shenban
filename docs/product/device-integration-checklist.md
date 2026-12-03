@@ -22,7 +22,13 @@
 
 外接声伴设备联测需要确切型号和固件版本、目标手机系统、已批准通信协议、配对及鉴权流程、指令和实际确认帧格式，以及签名固件和恢复操作说明。分别准备两台同名设备，并确认可区分它们的实际标识。来源为 Q08、AT-29 和 [第 72 号议题](../../.scratch/all-end-integration/issues/72-hardware-evidence.md)。
 
-先用主监护账号进入 `/device-search`，选中「合成小星」并完成设备端物理确认。再在 `/device-management` 核对绑定和固件，最后进入小星的儿童工作区打开表达录音或外设播报。后端通过 `SHENBAN_DEVICE_ADAPTER_URL`、`SHENBAN_DEVICE_ADAPTER_TOKEN`、`SHENBAN_DEVICE_RECEIPT_KEY` 和 `SHENBAN_DEVICE_POLICY_PATH` 接入受信设备适配器及获准型号配置。接入后以签名回执确认扫描、物理配对、能力、指令及固件恢复。未配置时可主动选择手机播报。当前环境尚无型号、协议和实机回执记录。
+先用主监护账号进入 `/device-search`，选中「合成小星」并完成设备端物理确认。再在 `/device-management` 核对绑定和固件，最后进入小星的儿童工作区打开表达录音或外设播报。后端通过 `SHENBAN_DEVICE_ADAPTER_URL`、`SHENBAN_DEVICE_ADAPTER_TOKEN`、`SHENBAN_DEVICE_RECEIPT_KEY` 和 `SHENBAN_DEVICE_POLICY_PATH` 接入受信设备适配器及获准型号配置。接入后以签名回执确认扫描、物理配对、能力、指令及固件恢复。未配置时可主动选择手机播报。Atom Echo 经典款有旧中继历史记录，当前五端构建的实机签名回执仍待收集。
+
+#### Atom Echo 旧固件台架联调
+
+交接材料确认经典 ESP32 板型、半双工及历史 Windows 热点单连接 `/v1/session`。保留原 Windows 中继用于现场复查按设备建立的会话、实物出声和真实采音。复查登记当前 COM 口、固件、网络、脱敏日志和执行时间。先记录实物出声，再由现场人员明确确认后采集非敏感短句及停录证据。旧主机的接口处理成功和在线状态只记作对应的主机事件。
+
+五端应用的适配器地址填写获准 HTTPS 网关。Atom Echo 旧中继与网关之间的接入和证明链路须另行明确。需核对当前 `relay_client.cc`、`board_relay.py` 或等价协议与日志，找出可绑定具体设备及指令的确认来源。产品外接麦克风开放前须取得物理停录证据。设备认证、参数回读、断连停录及固件恢复继续由实机回执确定。[历史资料和待查项目](../materials/atom-echo-20261203.md)
 
 #### 发给外设对接方的信息清单
 
