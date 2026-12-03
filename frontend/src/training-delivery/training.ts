@@ -48,6 +48,7 @@ const trainingEntries = [
   { kind: "initials", label: "发音练习" },
   { kind: "words", label: practiceKinds.words.label },
   { kind: "sentences", label: practiceKinds.sentences.label },
+  { kind: "scenarios", label: practiceKinds.scenarios.label },
 ] as const;
 
 for (const { kind, label } of trainingEntries) {

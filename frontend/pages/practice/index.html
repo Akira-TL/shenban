@@ -42,6 +42,13 @@
         hidden
       >
         <h2 id="practice-catalog-title">选择自由练习课程</h2>
+        <div
+          id="scenario-categories"
+          class="practice-modes"
+          role="group"
+          aria-label="情景分类"
+          hidden
+        ></div>
         <nav id="practice-modes" class="practice-modes" aria-label="发音练习类别" hidden>
           <a class="delivery-button" href="/training/initials">声母</a>
           <a class="delivery-button" href="/training/finals">韵母</a>
@@ -52,6 +59,14 @@
         <button id="practice-more" class="delivery-button" type="button" hidden>
           加载更多课程
         </button>
+        <details id="scenario-history" class="practice-card" hidden>
+          <summary>我的情景练习</summary>
+          <ul id="scenario-history-list" class="delivery-list"></ul>
+          <p id="scenario-history-message" class="practice-message" role="status"></p>
+          <button id="scenario-history-more" class="delivery-button" type="button" hidden>
+            加载更多记录
+          </button>
+        </details>
       </section>
 
       <section id="practice-exercise" class="practice-exercise" hidden>
@@ -122,6 +137,41 @@
           <p id="practice-sentence-message" class="practice-message" role="status"></p>
         </section>
 
+        <section
+          id="practice-scenario"
+          class="practice-card practice-scenario"
+          aria-labelledby="practice-scenario-title"
+          hidden
+        >
+          <h3 id="practice-scenario-title">轮到你说啦</h3>
+          <div
+            id="practice-scenario-phrases"
+            class="practice-sentence-pool"
+            role="group"
+            aria-label="参考表达"
+          ></div>
+          <label for="practice-scenario-answer">我的回答</label>
+          <textarea
+            id="practice-scenario-answer"
+            rows="3"
+            maxlength="2000"
+            placeholder="可以用自己的话，也可以点选参考表达。"
+          ></textarea>
+          <div class="practice-actions">
+            <button id="practice-scenario-listen" type="button" class="delivery-button">
+              试听我的回答
+            </button>
+            <button
+              id="practice-scenario-confirm"
+              type="button"
+              class="delivery-button practice-primary"
+            >
+              确认回答
+            </button>
+          </div>
+          <p id="practice-scenario-message" class="practice-message" role="status"></p>
+        </section>
+
         <section class="practice-card practice-hint" aria-labelledby="practice-hint-title">
           <div id="practice-illustration" class="practice-illustration" hidden></div>
           <div id="practice-mouth" class="practice-mouth" hidden></div>
@@ -139,6 +189,14 @@
             <i id="practice-mic-icon" class="ph-bold ph-microphone" aria-hidden="true"></i>
           </button>
           <span id="practice-mic-label">开始跟读</span>
+          <button
+            id="practice-scenario-hold"
+            type="button"
+            class="delivery-button practice-hold"
+            hidden
+          >
+            按住说话
+          </button>
           <span id="practice-duration" class="practice-duration" aria-hidden="true" hidden></span>
           <p id="practice-media-status" class="practice-message" role="status"></p>
           <div class="practice-actions">

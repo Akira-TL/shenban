@@ -10,7 +10,7 @@ from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.training_practice.access import approved_material, require_practice_child
-from shenban.product.training_practice.models import StartSession, TrainingSession
+from shenban.product.training_practice.models import ScenarioSession, StartSession, TrainingSession
 from shenban.product.training_practice.store import stored_session, transaction, view
 
 
@@ -99,3 +99,42 @@ class TrainingSessions:
             row = stored_session(conn, training_id)
             require_practice_child(conn, self.access, session, row["child_id"], self.access.clock())
             return view(row)
+
+    def scenarios(
+        self, session: ActiveSession, child_id: UUID, after: UUID | None, limit: int
+    ) -> tuple[tuple[ScenarioSession, ...], str | None]:
+        with transaction(self.access.settings) as conn:
+            now = self.access.clock()
+            child = require_practice_child(conn, self.access, session, str(child_id), now).activity
+            query = (
+                " FROM product_training_sessions s JOIN content_versions v ON v.version_id=s.content_version_id "
+                "WHERE s.child_id=? AND v.origin=? AND v.type='scenario' AND s.status IN ('active','completed')"
+            )
+            cursor_time = None
+            if after is not None:
+                item = conn.execute(
+                    "SELECT s.started_at" + query + " AND s.training_session_id=?",
+                    (child.child_id, child.data_origin, str(after)),
+                ).fetchone()
+                if item is None:
+                    raise ProductError(422, "VALIDATION_FAILED", "当前情景练习列表位置无效，请重新读取")
+                cursor_time = item["started_at"]
+            rows = conn.execute(
+                "SELECT s.*" + query + " AND (? IS NULL OR (s.started_at,s.training_session_id)<(?,?)) "
+                "ORDER BY s.started_at DESC,s.training_session_id DESC LIMIT ?",
+                (child.child_id, child.data_origin, cursor_time, cursor_time, str(after), limit + 1),
+            ).fetchall()
+            result: list[ScenarioSession] = []
+            for row in rows[:limit]:
+                training = view(row)
+                try:
+                    material = approved_material(self.catalog, conn, session, child, training.content_version_id, now)
+                except ProductError as error:
+                    if error.status not in (403, 404, 410, 422, 503):
+                        raise
+                    title = None
+                else:
+                    title = material.title
+                result.append(ScenarioSession(session=training, title=title))
+            following = str(result[-1].session.training_session_id) if len(rows) > limit and result else None
+            return tuple(result), following

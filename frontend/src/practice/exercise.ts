@@ -13,6 +13,7 @@ import { accessDenied, boundChild, PracticeError, practiceError } from "./api/tr
 import type { ChildBinding } from "./api/transport.ts";
 import type { PracticeClock } from "./clock.ts";
 import { completionHref, practiceHref } from "./routes.ts";
+import { ScenarioEditor, type ScenarioRecording } from "./scenario-editor.ts";
 import { SentenceEditor } from "./sentence-editor.ts";
 import { showAttempt, showQuestion, ui } from "./view.ts";
 
@@ -43,11 +44,13 @@ interface Demonstration {
 export class Exercise {
   private readonly receipts: Map<string, TrainingAttempt>;
   private readonly sentence: SentenceEditor;
+  private readonly scenario: ScenarioEditor;
   private item: PracticeItem;
   private clip: CaptureAttempt | null = null;
   private demo: Demonstration | null = null;
   private pending: AttemptInput | null = null;
   private saving = false;
+  private heldPointer: number | null = null;
   private paused: boolean;
   private disposed = false;
   private message = "";
@@ -66,6 +69,14 @@ export class Exercise {
       () => this.render(),
       (answer) => this.submitAnswer(answer),
     );
+    this.scenario = new ScenarioEditor(
+      context.child,
+      context.content.category,
+      context.signal,
+      () => this.stopDemo(),
+      () => this.render(),
+      (answer, capture) => this.submitAnswer(answer, capture),
+    );
     const events = { signal: context.signal };
     const listen = (button: HTMLButtonElement, action: () => void) => {
       button.addEventListener("click", action, events);
@@ -73,6 +84,21 @@ export class Exercise {
     listen(ui.demo, () => this.playDemo(1));
     listen(ui.slow, () => this.playDemo(0.75));
     listen(ui.mic, () => void this.record());
+    ui.hold.addEventListener("pointerdown", (event) => this.beginHold(event), events);
+    ui.hold.addEventListener("pointerup", (event) => this.releaseHold(event), events);
+    ui.hold.addEventListener("pointercancel", (event) => this.releaseHold(event, true), events);
+    ui.hold.addEventListener(
+      "lostpointercapture",
+      (event) => this.releaseHold(event, true),
+      events,
+    );
+    ui.hold.addEventListener(
+      "click",
+      (event) => {
+        if (event.detail === 0) void this.record();
+      },
+      events,
+    );
     listen(ui.submit, () => this.submitRecording());
     listen(ui.empty, () => this.submitEmpty());
     listen(ui.cancel, () => this.cancelRecording());
@@ -109,6 +135,7 @@ export class Exercise {
       !this.pending &&
       !this.demo &&
       !this.sentence.playing &&
+      !this.scenario.playing &&
       (!this.clipBusy || this.clip?.flow.phase === "review") &&
       !!navigator.mediaDevices?.getUserMedia &&
       typeof AudioContext !== "undefined" &&
@@ -133,6 +160,7 @@ export class Exercise {
       this.select(item),
     );
     this.sentence.show(this.item);
+    this.scenario.show(this.item);
     showAttempt(this.receipts.get(this.item.itemId.toLowerCase()));
     this.render();
   }
@@ -160,13 +188,25 @@ export class Exercise {
     ui.demo.disabled = !canNavigate || !this.item.audioUrl;
     ui.slow.disabled = ui.demo.disabled;
     ui.slow.hidden = this.context.content.kind !== "words";
-    ui.demoLabel.textContent = this.demo?.rate === 1 ? "停止试听" : "听标准发音";
+    const scenario = this.item.kind === "scenario";
+    ui.demoLabel.textContent =
+      this.demo?.rate === 1 ? "停止试听" : scenario ? "听提问" : "听标准发音";
     ui.slow.textContent = this.demo?.rate === 0.75 ? "停止慢速试听" : "慢速试听";
 
     ui.mic.disabled = !this.usable || (!recording && !this.canRecord);
+    ui.hold.hidden = !scenario;
+    ui.hold.disabled = !this.usable || (!recording && this.heldPointer === null && !this.canRecord);
+    ui.hold.textContent =
+      this.heldPointer !== null ? "松开结束" : recording ? "结束录音" : "按住说话";
     ui.mic.dataset.recording = String(recording);
     ui.micIcon.className = recording ? "ph-bold ph-stop" : "ph-bold ph-microphone";
-    ui.micLabel.textContent = recording ? "结束录音" : this.clip || last ? "重新录音" : "开始跟读";
+    ui.micLabel.textContent = recording
+      ? "结束录音"
+      : this.clip || last
+        ? "重新录音"
+        : scenario
+          ? "录下我的回答"
+          : "开始跟读";
     ui.duration.hidden = !recording && !reviewing;
     if (flow && !ui.duration.hidden)
       ui.duration.textContent = `${(flow.durationMs / 1000).toFixed(1)} 秒`;
@@ -187,10 +227,16 @@ export class Exercise {
     ui.attemptStatus.hidden = !canNavigate;
     ui.receipt.hidden = !last || !canNavigate;
     ui.previous.disabled = !canNavigate || position === 0;
-    ui.next.disabled = !canNavigate || position + 1 >= this.context.content.items.length;
-    ui.skip.disabled = !canNavigate || typeof crypto.randomUUID !== "function";
+    const atEnd = position + 1 >= this.context.content.items.length;
+    const answered = !scenario || last?.status === "unscored" || last?.status === "skipped";
+    ui.next.disabled = !canNavigate || atEnd || !answered;
+    const maySkip = this.item.kind !== "scenario" || this.item.allowSkip;
+    ui.skip.disabled = !canNavigate || !maySkip || typeof crypto.randomUUID !== "function";
+    ui.skip.hidden = !maySkip;
     ui.finish.disabled = !canNavigate;
+    ui.finish.textContent = scenario && atEnd ? "查看情景练习总结" : "结束本次练习";
     this.sentence.update(canNavigate && !recording);
+    this.scenario.update(canNavigate && !recording);
     for (const button of ui.choices.querySelectorAll("button")) button.disabled = !canNavigate;
   }
 
@@ -202,13 +248,14 @@ export class Exercise {
     if (this.clip?.flow.message) return this.clip.flow.message;
     const notes = [
       !microphone ? "当前浏览器环境无法使用麦克风。" : "",
-      !this.item.audioUrl || this.unavailableDemo ? "本题的标准发音暂不可用。" : "",
+      !this.item.audioUrl || this.unavailableDemo ? "本题的示范音频暂不可用。" : "",
     ];
     return notes.filter(Boolean).join(" ");
   }
 
   private stopDemo(): void {
     this.sentence.stop();
+    this.scenario.stopPlayback();
     const audio = this.demo?.audio;
     this.demo = null;
     if (audio) {
@@ -249,13 +296,34 @@ export class Exercise {
     this.render();
   }
 
-  private async record(): Promise<void> {
+  private beginHold(event: PointerEvent): void {
+    if (!event.isPrimary || event.button !== 0 || this.heldPointer !== null || !this.canRecord)
+      return;
+    this.heldPointer = event.pointerId;
+    ui.hold.setPointerCapture(event.pointerId);
+    void this.record(event.pointerId);
+  }
+
+  private releaseHold(event: PointerEvent, interrupted = false): void {
+    if (event.pointerId !== this.heldPointer) return;
+    this.heldPointer = null;
+    const flow = this.clip?.flow;
+    if (!interrupted && flow?.phase === "recording") {
+      void flow.finish();
+    } else {
+      this.stopCapture();
+      this.render();
+    }
+  }
+
+  private async record(pointer: number | null = null): Promise<void> {
     if (this.usable && this.clip?.flow.phase === "recording") {
       await this.clip.flow.finish();
       return;
     }
     if (!this.canRecord) return;
     this.stopCapture();
+    if (this.item.kind === "scenario") this.scenario.beginRecording();
     this.message = "";
     const { child, session } = this.context;
     const binding: AttemptBinding = {
@@ -278,7 +346,13 @@ export class Exercise {
     const opening = flow.open();
     flow.prepare();
     await opening;
-    if (this.usable && this.clip?.flow === flow && flow.phase === "ready") await flow.start();
+    if (
+      this.usable &&
+      this.clip?.flow === flow &&
+      flow.phase === "ready" &&
+      (pointer === null || pointer === this.heldPointer)
+    )
+      await flow.start();
   }
 
   private captureChanged(flow: RecordingFlow): void {
@@ -297,6 +371,17 @@ export class Exercise {
       flow.job?.status === "succeeded" &&
       isUuid(flow.job.resultRef)
     ) {
+      if (this.item.kind === "scenario") {
+        const recording = {
+          attemptId: clip.binding.attemptId,
+          recordingId: flow.job.resultRef,
+          intervals: clip.intervals,
+        };
+        this.stopCapture();
+        void this.scenario.received(recording);
+        this.render();
+        return;
+      }
       this.queueAttempt({
         attemptId: clip.binding.attemptId,
         itemId: clip.binding.itemId,
@@ -370,6 +455,8 @@ export class Exercise {
 
   private skip(): void {
     if (!this.canChangeItem || typeof crypto.randomUUID !== "function") return;
+    if (this.item.kind === "scenario" && !this.item.allowSkip) return;
+    this.scenario.stop();
     this.stopDemo();
     this.queueAttempt({
       attemptId: crypto.randomUUID(),
@@ -380,16 +467,16 @@ export class Exercise {
     });
   }
 
-  private submitAnswer(answer: string): void {
+  private submitAnswer(answer: string, capture: ScenarioRecording | null = null): void {
     if (!this.canChangeItem || typeof crypto.randomUUID !== "function") return;
     this.stopDemo();
     this.queueAttempt({
-      attemptId: crypto.randomUUID(),
+      attemptId: capture?.attemptId ?? crypto.randomUUID(),
       itemId: this.item.itemId,
-      recordingId: null,
+      recordingId: capture?.recordingId ?? null,
       answer,
       action: "record",
-      activeIntervals: this.context.clock.take(),
+      activeIntervals: capture?.intervals ?? this.context.clock.take(),
     });
   }
 
@@ -427,6 +514,7 @@ export class Exercise {
       signal.throwIfAborted();
       if (this.disposed) return;
       this.pending = null;
+      this.scenario.saved(receipt.attemptId);
       this.receipts.set(receipt.itemId.toLowerCase(), receipt);
       showAttempt(receipt);
     } catch (error: unknown) {
@@ -472,8 +560,10 @@ export class Exercise {
   private rest(): void {
     if (!this.usable) return;
     this.paused = true;
+    this.heldPointer = null;
     this.context.clock.setActive(false);
     this.stopDemo();
+    this.scenario.stop();
     this.stopCapture();
     if (!this.pending) this.message = "";
     this.render();
@@ -492,6 +582,7 @@ export class Exercise {
     this.disposed = true;
     this.context.clock.setActive(false);
     this.stopDemo();
+    this.scenario.stop();
     this.stopCapture();
   }
 }

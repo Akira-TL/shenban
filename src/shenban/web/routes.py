@@ -87,6 +87,8 @@ def mount_web(app: FastAPI, example_audio: Callable[[], bytes], *, frontend_dist
     @app.get("/training/syllables", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/training/words", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/training/sentences", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/training/scenarios", response_class=HTMLResponse, include_in_schema=False)
+    @app.get("/training/scenario", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/training/feedback", response_class=HTMLResponse, include_in_schema=False)
     @app.get("/training/complete", response_class=HTMLResponse, include_in_schema=False)
     def practice() -> Response:

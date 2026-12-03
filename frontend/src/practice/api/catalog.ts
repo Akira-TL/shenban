@@ -42,6 +42,17 @@ interface Item {
   readonly wordBlocks?: readonly WordBlock[];
 }
 
+interface ScenarioStep {
+  readonly kind: "scenario";
+  readonly itemId: string;
+  readonly prompt: string;
+  readonly referenceExpressions: readonly string[];
+  readonly acceptedResponseRule: string;
+  readonly allowSkip: boolean;
+  readonly audioAssetId: string;
+  readonly imageAssetId: string | null;
+}
+
 interface Asset {
   readonly assetId: string;
   readonly versionId: string;
@@ -50,15 +61,23 @@ interface Asset {
 }
 
 interface ContentDetail extends ContentVersion {
-  readonly items: readonly Item[];
+  readonly items: readonly (Item | ScenarioStep)[];
   readonly assetRefs: readonly Asset[];
 }
 
-export interface PracticeItem extends Item {
+interface Media {
   readonly audioUrl: string | null;
   readonly imageUrl: string | null;
   readonly mouthImageUrl: string | null;
 }
+
+type PreparedScenarioStep = ScenarioStep & {
+  readonly text: string;
+  readonly pinyin: string;
+  readonly mouthHint: string;
+  readonly mouthImageAssetId: null;
+};
+export type PracticeItem = (Item | PreparedScenarioStep) & Media;
 
 export interface PracticeContent extends ContentVersion {
   readonly kind: PracticeKind;
@@ -84,15 +103,23 @@ function version(value: unknown): value is ContentVersion {
   );
 }
 
-function item(value: unknown): value is Item {
+function item(value: unknown): value is Item | ScenarioStep {
+  if (!object(value) || !isUuid(value.itemId) || !isUuid(value.audioAssetId)) return false;
+  if (value.kind === "scenario") {
+    return (
+      text(value.prompt) &&
+      isList(value.referenceExpressions, text) &&
+      value.referenceExpressions.length > 0 &&
+      text(value.acceptedResponseRule) &&
+      typeof value.allowSkip === "boolean" &&
+      nullable(value.imageAssetId, isUuid)
+    );
+  }
   return (
-    object(value) &&
     (value.kind === "phoneme" || value.kind === "word" || value.kind === "sentence") &&
-    isUuid(value.itemId) &&
     text(value.text) &&
     text(value.pinyin) &&
     text(value.mouthHint) &&
-    isUuid(value.audioAssetId) &&
     isUuid(value.imageAssetId) &&
     nullable(value.mouthImageAssetId, isUuid) &&
     (value.kind !== "sentence" ||
@@ -134,7 +161,15 @@ function detail(value: unknown): value is ContentDetail {
 }
 
 export async function catalogPage(kind: PracticeKind, cursor: string | null, signal: AbortSignal) {
-  const type = kind === "words" ? "word" : kind === "sentences" ? "sentence" : "phoneme";
+  const types = {
+    initials: "phoneme",
+    finals: "phoneme",
+    syllables: "phoneme",
+    words: "word",
+    sentences: "sentence",
+    scenarios: "scenario",
+  } satisfies Readonly<Record<PracticeKind, string>>;
+  const type = types[kind];
   const query = new URLSearchParams({ type, locale: "zh-CN" });
   if (cursor) query.set("cursor", cursor);
   const reply = await request(`/contents?${query}`, 200, (value) => isList(value, version), signal);
@@ -177,11 +212,22 @@ export async function readPracticeContent(
   return {
     ...data,
     kind,
-    items: data.items.map((entry) => ({
-      ...entry,
-      audioUrl: media(entry.audioAssetId, true),
-      imageUrl: media(entry.imageAssetId, false),
-      mouthImageUrl: media(entry.mouthImageAssetId, false),
-    })),
+    items: data.items.map((entry) => {
+      const audioUrl = media(entry.audioAssetId, true);
+      const imageUrl = media(entry.imageAssetId, false);
+      if (entry.kind === "scenario") {
+        return {
+          ...entry,
+          text: entry.prompt,
+          pinyin: "",
+          mouthHint: entry.acceptedResponseRule,
+          mouthImageAssetId: null,
+          audioUrl,
+          imageUrl,
+          mouthImageUrl: null,
+        };
+      }
+      return { ...entry, audioUrl, imageUrl, mouthImageUrl: media(entry.mouthImageAssetId, false) };
+    }),
   };
 }

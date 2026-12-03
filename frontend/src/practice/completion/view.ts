@@ -67,6 +67,8 @@ export class CompletionView {
     this.date.removeAttribute("datetime");
     this.companion.hidden = true;
     this.companion.href = "/companion";
+    this.home.href = "/training";
+    this.home.textContent = "返回训练中心";
     this.setResume(null);
     this.showRecap("", [], []);
   }
@@ -136,6 +138,13 @@ export class CompletionView {
     this.lessonRow.hidden = !lesson;
     this.practicedRow.hidden = practiced.length === 0;
     this.reviewRow.hidden = review.length === 0;
+  }
+
+  returnToScenarios(path: string): void {
+    this.home.href = path;
+    this.home.textContent = "回情景列表";
+    ui.back.href = path;
+    ui.back.setAttribute("aria-label", "回情景列表");
   }
 
   private setResume(target: ResumePractice | null): void {

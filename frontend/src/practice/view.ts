@@ -15,6 +15,8 @@ export const ui = {
   reload: control("practice-reload", HTMLButtonElement),
   activate: control("practice-activate", HTMLAnchorElement),
   catalog: control("practice-catalog", HTMLElement),
+  catalogTitle: control("practice-catalog-title", HTMLHeadingElement),
+  scenarioCategories: control("scenario-categories", HTMLDivElement),
   modes: control("practice-modes", HTMLElement),
   versions: control("practice-versions", HTMLUListElement),
   catalogMessage: control("practice-catalog-message", HTMLParagraphElement),
@@ -29,11 +31,13 @@ export const ui = {
   illustration: control("practice-illustration", HTMLDivElement),
   mouth: control("practice-mouth", HTMLDivElement),
   hint: control("practice-hint", HTMLParagraphElement),
+  hintTitle: control("practice-hint-title", HTMLHeadingElement),
   choices: control("practice-choices", HTMLDivElement),
   demo: control("practice-demo", HTMLButtonElement),
   demoLabel: control("practice-demo-label", HTMLSpanElement),
   slow: control("practice-slow", HTMLButtonElement),
   mic: control("practice-mic", HTMLButtonElement),
+  hold: control("practice-scenario-hold", HTMLButtonElement),
   micIcon: control("practice-mic-icon", HTMLElement),
   micLabel: control("practice-mic-label", HTMLSpanElement),
   duration: control("practice-duration", HTMLSpanElement),
@@ -118,14 +122,16 @@ export function showQuestion(
   ui.progress.value = index + 1;
   ui.target.textContent = item.text;
   ui.pinyin.textContent = item.pinyin;
-  ui.pinyin.hidden = content.kind !== "words" && item.pinyin === item.text;
+  ui.pinyin.hidden = !item.pinyin || (content.kind !== "words" && item.pinyin === item.text);
   ui.hint.textContent = item.mouthHint;
+  ui.hintTitle.textContent = item.kind === "scenario" ? "交流提示" : "口型提示";
 
   const words = content.kind === "words";
   const picture = words ? ui.wordImage : ui.illustration;
   ui.wordImage.hidden = !words;
-  ui.illustration.hidden = words;
-  showImage(picture, item.imageUrl, "本题图片");
+  ui.illustration.hidden = words || (item.kind === "scenario" && !item.imageUrl);
+  if (!picture.hidden) showImage(picture, item.imageUrl, "本题图片");
+  else picture.replaceChildren();
   ui.mouth.hidden = item.mouthImageAssetId === null;
   if (ui.mouth.hidden) ui.mouth.replaceChildren();
   else showImage(ui.mouth, item.mouthImageUrl, "本题口型图");

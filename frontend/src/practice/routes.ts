@@ -4,15 +4,18 @@ export const practiceKinds = {
   syllables: { label: "音节练习", icon: "stack" },
   words: { label: "词语练习", icon: "image" },
   sentences: { label: "句子拼一拼", icon: "puzzle-piece" },
+  scenarios: { label: "情景对话", icon: "chats" },
 } as const;
 
 export type PracticeKind = keyof typeof practiceKinds;
 export const feedbackPath = "/training/feedback";
 export const completionPath = "/training/complete";
+export const scenarioPath = "/training/scenario";
 
 export function practiceKind(type: string, category: string): PracticeKind | null {
   if (type === "word") return "words";
   if (type === "sentence") return "sentences";
+  if (type === "scenario") return "scenarios";
   if (type !== "phoneme") return null;
   switch (category.trim().toLowerCase()) {
     case "initials":
@@ -45,7 +48,8 @@ export function practiceHref(kind: PracticeKind, target: PracticeLocation): stri
   if (target.taskInstanceId) query.set("taskInstanceId", target.taskInstanceId);
   if (target.trainingSessionId) query.set("trainingSessionId", target.trainingSessionId);
   if (target.itemId) query.set("itemId", target.itemId);
-  return `${practicePath(kind)}?${query}`;
+  const path = kind === "scenarios" ? scenarioPath : practicePath(kind);
+  return `${path}?${query}`;
 }
 
 export function feedbackHref(trainingSessionId: string, attemptId: string): string {

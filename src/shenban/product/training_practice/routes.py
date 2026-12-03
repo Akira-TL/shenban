@@ -1,14 +1,20 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Request, Response
+from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.responses import ApiReply, response_meta
 from shenban.product.training_practice.attempts import TrainingAttempts
-from shenban.product.training_practice.models import StartSession, SubmitAttempt, TrainingAttempt, TrainingSession
+from shenban.product.training_practice.models import (
+    ScenarioSession,
+    StartSession,
+    SubmitAttempt,
+    TrainingAttempt,
+    TrainingSession,
+)
 from shenban.product.training_practice.schema import SCHEMA
 from shenban.product.training_practice.sessions import TrainingSessions
 
@@ -20,6 +26,20 @@ def mount_training_practice(router: APIRouter, access: ProductAccess) -> None:
         conn.executescript(SCHEMA)
     service = TrainingSessions(access)
     attempts = TrainingAttempts(access, service.catalog)
+
+    @router.get("/children/{child_id}/scenario-sessions")
+    def scenario_sessions(
+        child_id: UUID,
+        request: Request,
+        response: Response,
+        after: UUID | None = None,
+        limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    ) -> ApiReply[tuple[ScenarioSession, ...]]:
+        data, cursor = service.scenarios(access.session(request), child_id, after, limit)
+        meta = response_meta(response, access.clock)
+        meta.next_cursor, meta.has_more = cursor, cursor is not None
+        response.headers["Cache-Control"] = "no-store"
+        return ApiReply(data=data, meta=meta)
 
     @router.post("/training-sessions", status_code=201)
     def start_training(

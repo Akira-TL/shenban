@@ -41,6 +41,11 @@ class TrainingSession(ApiModel):
     revision: int
 
 
+class ScenarioSession(ApiModel):
+    session: TrainingSession
+    title: str | None
+
+
 class SubmitAttempt(ApiModel):
     attempt_id: UUID
     item_id: UUID

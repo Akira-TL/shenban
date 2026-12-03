@@ -6,7 +6,7 @@ import { matchesSession, readAttempts, readSession } from "../api/sessions.ts";
 import type { TrainingSession } from "../api/sessions.ts";
 import { accessDenied, boundChild, PracticeError, practiceError } from "../api/transport.ts";
 import type { ChildBinding } from "../api/transport.ts";
-import { practiceHref } from "../routes.ts";
+import { practiceHref, practicePath } from "../routes.ts";
 import { ui } from "../view.ts";
 import { completionCommand, readCompletion, sendCompletion } from "./api.ts";
 import type { CompletionReceipt, CompletionScope } from "./api.ts";
@@ -96,6 +96,7 @@ export function mountCompletion(): void {
     ]);
     const current = await boundChild(signal, child);
     if (signal.aborted || content.dataOrigin !== current.dataOrigin) return;
+    if (content.kind === "scenarios") view.returnToScenarios(practicePath("scenarios"));
     const practiced = new Set(
       attempts
         .filter((attempt) => attempt.status === "unscored")

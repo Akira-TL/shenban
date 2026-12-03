@@ -93,6 +93,42 @@ function session(value: unknown): value is TrainingSession {
   );
 }
 
+interface ScenarioHistory {
+  readonly session: TrainingSession;
+  readonly title: string | null;
+}
+
+function isScenarioHistory(value: unknown): value is ScenarioHistory {
+  return (
+    object(value) &&
+    session(value.session) &&
+    (value.session.status === "active" || value.session.status === "completed") &&
+    (value.title === null || (typeof value.title === "string" && !!value.title.trim()))
+  );
+}
+
+export async function readScenarioHistory(
+  childId: string,
+  after: string | null,
+  signal: AbortSignal,
+) {
+  const query = after ? `?${new URLSearchParams({ after })}` : "";
+  const page = await request(
+    `/children/${childId}/scenario-sessions${query}`,
+    200,
+    (value) => isList(value, isScenarioHistory),
+    signal,
+  );
+  if (
+    page.data.some(({ session }) => !sameId(session.childId, childId)) ||
+    !uniqueIds(page.data.map(({ session }) => session.trainingSessionId)) ||
+    (page.cursor !== null && (!isUuid(page.cursor) || page.cursor === after))
+  ) {
+    throw new PracticeError("情景练习记录与当前儿童不一致。");
+  }
+  return page;
+}
+
 function attempt(value: unknown): value is TrainingAttempt {
   return (
     object(value) &&

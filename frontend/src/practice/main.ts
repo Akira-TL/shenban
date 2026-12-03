@@ -16,17 +16,23 @@ import {
   practiceHref,
   practiceKinds,
   practicePath,
+  scenarioPath,
 } from "./routes.ts";
 import type { PracticeKind } from "./routes.ts";
+import { clearScenarioHistory, connectScenarioHistory } from "./scenario-history.ts";
+import { scenarioGroup, scenarioGroups } from "./scenario-recognition.ts";
 import { attemptLabel, clearQuestion, ui, versionCard } from "./view.ts";
 import "./style.css";
 
 type BoundChild = Awaited<ReturnType<typeof boundChild>>;
 
 const feedback = location.pathname === feedbackPath;
-const kind = (Object.keys(practiceKinds) as PracticeKind[]).find(
-  (value) => practicePath(value) === location.pathname,
-);
+const kind =
+  location.pathname === scenarioPath
+    ? "scenarios"
+    : (Object.keys(practiceKinds) as PracticeKind[]).find(
+        (value) => practicePath(value) === location.pathname,
+      );
 let expectedChild: ChildBinding | undefined;
 let exercise: Exercise | null = null;
 let restingSessionId: string | null = null;
@@ -53,6 +59,9 @@ function reset(): void {
   if (exercise) restingSessionId = exercise.restingSessionId;
   exercise?.dispose();
   exercise = null;
+  clearScenarioHistory();
+  ui.scenarioCategories.replaceChildren();
+  ui.scenarioCategories.hidden = true;
   clearQuestion();
   ui.back.href = "/training";
   ui.back.setAttribute("aria-label", "返回训练中心");
@@ -91,6 +100,22 @@ async function showCatalog(
   const versions = new Set<string>();
   const cursors = new Set<string>();
   let cursor: string | null = null;
+  let selection: string | null = null;
+
+  function showVersions(): void {
+    let count = 0;
+    for (const row of ui.versions.querySelectorAll<HTMLElement>("li")) {
+      row.hidden = selection !== null && row.dataset.scenario !== selection;
+      if (!row.hidden) count += 1;
+    }
+    ui.catalogMessage.textContent = count
+      ? ""
+      : selection
+        ? cursor === null
+          ? `「${selection}」暂无可用的已审核内容。`
+          : "可以继续加载，查找这个情景的课程。"
+        : "这个类别暂时没有可供当前儿童练习的已审核课程。";
+  }
 
   async function append(): Promise<void> {
     if (signal.aborted || ui.more.disabled) return;
@@ -111,10 +136,14 @@ async function showCatalog(
         cursor = page.cursor;
         if (cursor) cursors.add(cursor);
       } while (found.length === 0 && cursor);
-      ui.versions.append(...found.map((entry) => versionCard(kind, entry)));
-      ui.catalogMessage.textContent = versions.size
-        ? ""
-        : "这个类别暂时没有可供当前儿童练习的已审核课程。";
+      ui.versions.append(
+        ...found.map((entry) => {
+          const row = versionCard(kind, entry);
+          if (kind === "scenarios") row.dataset.scenario = scenarioGroup(entry.category) ?? "";
+          return row;
+        }),
+      );
+      showVersions();
       ui.more.hidden = !cursor;
       ui.more.textContent = "加载更多课程";
     } catch (error: unknown) {
@@ -131,7 +160,32 @@ async function showCatalog(
   }
 
   ui.more.addEventListener("click", () => void append(), { signal });
-  ui.modes.hidden = kind === "words" || kind === "sentences";
+  ui.modes.hidden = kind === "words" || kind === "sentences" || kind === "scenarios";
+  ui.catalogTitle.textContent = kind === "scenarios" ? "你想练哪个情景？" : "选择自由练习课程";
+  if (kind === "scenarios") {
+    connectScenarioHistory(child, signal);
+    const labels = [null, ...scenarioGroups.map((group) => group.label)];
+    const controls = labels.map((name) => {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.className = "delivery-button";
+      choice.textContent = name ?? "全部";
+      choice.setAttribute("aria-pressed", String(name === null));
+      choice.addEventListener(
+        "click",
+        () => {
+          selection = name;
+          for (const control of controls)
+            control.setAttribute("aria-pressed", String(control === choice));
+          showVersions();
+        },
+        { signal },
+      );
+      return choice;
+    });
+    ui.scenarioCategories.replaceChildren(...controls);
+    ui.scenarioCategories.hidden = false;
+  }
   for (const link of ui.modes.querySelectorAll("a")) {
     if (link.pathname === practicePath(kind)) link.setAttribute("aria-current", "page");
   }
@@ -155,6 +209,10 @@ async function showExercise(
       throw new PracticeError("练习链接缺少内容版本，请从训练中心重新进入。", 400);
     await showCatalog(kind, child, signal);
     return;
+  }
+  if (kind === "scenarios") {
+    ui.back.href = practicePath(kind);
+    ui.back.setAttribute("aria-label", "返回情景选择");
   }
 
   ui.message.textContent = "正在读取本次练习的审核内容…";
