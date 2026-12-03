@@ -37,17 +37,32 @@
         <button id="reports-retry" class="reports-action" type="button" hidden>重新读取</button>
       </div>
 
-      <div id="reports-results" class="reports-results" hidden>
-        <p id="reports-period" class="reports-period"></p>
+      <p id="reports-period" class="reports-period" hidden></p>
 
-        <section class="reports-card reports-summary" aria-labelledby="reports-formal-title">
-          <div>
-            <h2 id="reports-formal-title">正式成长报告</h2>
-            <p>该周期的正式报告暂不可读取。</p>
-          </div>
+      <section
+        id="reports-professional"
+        class="reports-card"
+        aria-labelledby="reports-professional-title"
+        hidden
+      >
+        <div class="reports-section-header reports-professional-heading">
+          <h2 id="reports-professional-title" tabindex="-1">专业评估报告</h2>
           <i class="ph-duotone ph-chart-bar" aria-hidden="true"></i>
-        </section>
+        </div>
+        <p id="reports-professional-child" class="reports-muted" hidden></p>
+        <p id="reports-professional-status" class="reports-muted" role="status"></p>
+        <ul id="reports-professional-list" class="reports-list"></ul>
+        <button
+          id="reports-professional-more"
+          class="reports-action reports-more"
+          type="button"
+          hidden
+        >
+          加载更多报告
+        </button>
+      </section>
 
+      <div id="reports-results" class="reports-results" hidden>
         <section
           id="reports-observations"
           class="reports-card"

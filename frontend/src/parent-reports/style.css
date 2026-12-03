@@ -177,22 +177,37 @@ body {
   font-weight: 750;
 }
 
-.reports-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.7rem;
-  background: linear-gradient(125deg, #e0f2ff, #eeebff);
-}
-
-.reports-summary p {
-  margin-top: 0.35rem;
-  color: var(--reports-muted);
-}
-
-.reports-summary > i {
+.reports-professional-heading > i {
   color: #4865ad;
-  font-size: 2.25rem;
+  font-size: 1.5rem;
+}
+
+#reports-professional-child:not(:empty),
+#reports-professional-status:not(:empty) {
+  margin-top: 0.35rem;
+}
+
+.reports-professional-record {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.reports-professional-record h3,
+.reports-conclusion-title {
+  margin: 0;
+  font-size: 1.03rem;
+  overflow-wrap: anywhere;
+}
+
+.reports-professional-record :is(.reports-action, details) {
+  justify-self: start;
+}
+
+.reports-professional-record summary {
+  min-height: 2.75rem;
+  align-content: center;
+  color: var(--reports-accent);
+  cursor: pointer;
 }
 
 .reports-feedback {

@@ -9,7 +9,7 @@ import {
   type ObservationPage,
   type Week,
 } from "./contracts.ts";
-import { reportReturn } from "./navigation.ts";
+import { reportReturn, reportVersionPath, requestedReportVersion } from "./navigation.ts";
 
 export function control<T extends HTMLElement>(id: string, kind: new () => T): T {
   const element = document.getElementById(`reports-${id}`);
@@ -95,7 +95,12 @@ export class ReportsView {
     });
   }
 
-  setDirectory(choices: readonly ChildChoice[], childId: string | null, week: Week): void {
+  setDirectory(
+    choices: readonly ChildChoice[],
+    childId: string | null,
+    week: Week,
+    exact = false,
+  ): void {
     const placeholder = new Option("请选择孩子", "", false, childId === null);
     placeholder.disabled = true;
     this.child.replaceChildren(
@@ -104,8 +109,8 @@ export class ReportsView {
         ({ nickname, childId: id }) => new Option(nickname, id, false, id === childId),
       ),
     );
-    this.directory.hidden = !choices.length;
-    this.weeks.hidden = !childId;
+    this.directory.hidden = exact || !choices.length;
+    this.weeks.hidden = exact || !childId;
     for (const button of this.weeks.querySelectorAll<HTMLButtonElement>("button[data-week]")) {
       button.setAttribute("aria-pressed", String(button.dataset.week === week));
     }
@@ -125,8 +130,11 @@ export class ReportsView {
   }
 
   notice(message: string, action?: "retry" | "account"): void {
+    const search = location.search;
+    const child = requestedChild(search) ?? null;
+    const exact = requestedReportVersion(search);
     const query = new URLSearchParams({
-      next: reportsPath(requestedChild(location.search) ?? null, selectedWeek(location.search)),
+      next: exact ? reportVersionPath(child, exact) : reportsPath(child, selectedWeek(search)),
     });
     this.account.href = action === "account" ? `/account?${query}` : "/account";
     this.status.textContent = message;
@@ -137,6 +145,7 @@ export class ReportsView {
 
   clear(): void {
     this.results.hidden = true;
+    this.period.hidden = true;
     this.period.textContent = this.empty.textContent = this.moreStatus.textContent = "";
     this.list.replaceChildren();
     this.more.hidden = true;
@@ -145,6 +154,7 @@ export class ReportsView {
   showPage(page: ObservationPage, week: Week, guardianId: string): void {
     const { start, end, timezone } = page.period;
     this.period.textContent = `${start} 至 ${end} · 家庭时区 ${timezone}`;
+    this.period.hidden = false;
     this.empty.textContent = `${weeks[week]}还没有家庭观察。`;
     this.empty.hidden = page.records.length > 0;
     const active = document.activeElement;

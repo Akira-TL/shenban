@@ -20,6 +20,7 @@ import {
   requestedChild,
   selectVisibleChild,
 } from "../parent-overview/selection.ts";
+import { PlanError } from "../plans/api.ts";
 import { childChoices, type ChildChoice } from "../recognition-profile/access.ts";
 import {
   listObservations,
@@ -41,6 +42,8 @@ import {
   type Week,
 } from "./contracts.ts";
 import { EditorView, type EditorState } from "./editor.ts";
+import { requestedReportVersion } from "./navigation.ts";
+import { SignedReports, type ReportTarget } from "./professional.ts";
 import { control, ReportsView } from "./view.ts";
 
 interface Workspace {
@@ -52,6 +55,7 @@ interface Workspace {
 interface Load {
   readonly controller: AbortController;
   readonly week: Week;
+  readonly reportVersionId: string | null | undefined;
   readonly cursors: Set<string>;
   path: string;
   childId: string | null;
@@ -96,6 +100,7 @@ class ReportsPage {
     add: () => this.openEditor(),
     edit: (id) => this.openEditor(id),
   });
+  private readonly professional = new SignedReports();
   private readonly editor = new EditorView({
     changed: (input) => this.updateDraft(input),
     cancel: () => this.cancel(),
@@ -180,6 +185,7 @@ class ReportsPage {
       if (this.draft.conflict) this.draft.conflict.current = null;
     }
     this.view.clear();
+    this.professional.clear();
     this.view.setLinks(false, null);
     this.view.setDirectory([], null, selectedWeek(location.search));
     this.editor.close();
@@ -190,6 +196,7 @@ class ReportsPage {
     if (
       document.hidden ||
       (load && (!this.current(load) || childId === load.childId)) ||
+      (load && load.reportVersionId !== null) ||
       !this.directory.some((child) => child.childId === childId)
     )
       return;
@@ -200,7 +207,14 @@ class ReportsPage {
 
   private selectWeek(week: Week): void {
     const load = this.loadState;
-    if (!load?.childId || !this.current(load) || load.week === week) return;
+    if (
+      !load?.childId ||
+      !this.current(load) ||
+      load.reportVersionId !== null ||
+      load.week === week
+    ) {
+      return;
+    }
     this.draft = null;
     history.pushState(null, "", reportsPath(load.childId, week));
     void this.load({ focus: week });
@@ -242,6 +256,7 @@ class ReportsPage {
     const load: Load = {
       controller: new AbortController(),
       week: selectedWeek(location.search),
+      reportVersionId: requestedReportVersion(location.search),
       path: currentPath(),
       cursors: new Set(),
       childId: null,
@@ -263,17 +278,29 @@ class ReportsPage {
       this.directory = choices;
       const child = selectVisibleChild(choices, requested, session.sessionId);
       load.childId = child?.childId ?? null;
-      this.checkDraft(load, session, load.childId);
+      const exact = load.reportVersionId !== null;
+      if (exact) this.draft = null;
+      else this.checkDraft(load, session, load.childId);
       this.bind(load, session);
-      this.view.setDirectory(choices, load.childId, load.week);
+      this.view.setDirectory(choices, load.childId, load.week, exact);
       this.view.setLinks(true, null);
       if (options.focus) this.view.focusFilter(options.focus);
+      if (load.reportVersionId === undefined) {
+        this.view.notice("链接中的报告版本标识无效。");
+        return;
+      }
       if (!child) {
         const message =
           requested === null
             ? "当前账号还没有可查看的孩子档案。"
             : "链接中的孩子当前不可访问，请重新选择。";
         this.view.notice(message, choices.length ? undefined : "retry");
+        return;
+      }
+      if (load.reportVersionId !== null) {
+        this.view.setLinks(true, child.childId);
+        this.view.notice("");
+        this.showReports(load, child, { reportVersionId: load.reportVersionId });
         return;
       }
       if (requested === null) {
@@ -285,15 +312,38 @@ class ReportsPage {
       const verified = await confirmGuardian(session, signal);
       if (!this.current(load)) return;
       this.showWorkspace(load, { child, session: verified, page }, options);
+      this.showReports(load, child, { period: page.period, week: load.week });
     } catch (error) {
       if (!this.current(load) || this.denied(error, load)) return;
+      const unavailable =
+        load.reportVersionId === null
+          ? "暂时无法读取家庭观察，请重新读取。"
+          : "暂时无法核对账号和孩子资料，请重新读取。";
       const message = this.savedHere(load, options.saved)
         ? "家庭观察已保存。列表暂时无法刷新，请重新读取。"
         : this.draft && load.session
           ? "暂时无法读取家庭观察。草稿已保留，刷新后可继续。"
-          : "暂时无法读取家庭观察，请重新读取。";
+          : unavailable;
       this.view.notice(message, "retry");
     }
+  }
+
+  private showReports(load: Load, child: ChildChoice, target: ReportTarget): void {
+    this.professional.show(target, {
+      child,
+      signal: load.controller.signal,
+      current: () => this.current(load),
+      verify: async () => {
+        if (!load.session || !this.current(load)) return false;
+        const session = await confirmGuardian(load.session, load.controller.signal);
+        if (!this.current(load)) return false;
+        this.bind(load, session);
+        return true;
+      },
+      reject: (error) =>
+        (error instanceof AccountError || (error instanceof PlanError && error.status === 401)) &&
+        this.denied(error, load),
+    });
   }
 
   private showWorkspace(load: Load, workspace: Workspace, options: ReloadOptions): void {
@@ -335,7 +385,10 @@ class ReportsPage {
   }
 
   private denied(error: unknown, load: Load): boolean {
-    const status = error instanceof ObservationError ? error.status : errorStatus(error);
+    const status =
+      error instanceof ObservationError || error instanceof PlanError
+        ? error.status
+        : errorStatus(error);
     if (status === 401 || (status === 403 && error instanceof AccountError)) {
       this.reset(false);
       this.view.notice("请使用有权访问的监护人账号。", "account");
@@ -344,13 +397,17 @@ class ReportsPage {
       this.view.notice("监护权限已变化，请重新读取。", "retry");
     } else if ([403, 404, 410].includes(status)) {
       const { childId, session, week } = load;
+      const exact = load.reportVersionId !== null;
       const choices = this.directory.filter((child) => child.childId !== childId);
-      if (childId && session) forgetChild(session.sessionId, childId);
+      if (!exact && childId && session) forgetChild(session.sessionId, childId);
       this.reset(false);
       this.directory = choices;
-      this.view.setDirectory(choices, null, week);
+      this.view.setDirectory(choices, null, week, exact);
       this.view.setLinks(!!session, null);
-      this.view.notice("当前无法访问所选孩子的家庭观察。", "retry");
+      this.view.notice(
+        exact ? "当前无法访问所选孩子的签发报告。" : "当前无法访问所选孩子的家庭观察。",
+        "retry",
+      );
       control("title", HTMLHeadingElement).focus();
     } else {
       return false;
