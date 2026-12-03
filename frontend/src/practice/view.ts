@@ -1,8 +1,8 @@
-import { sameId } from "../grants/api/primitives.ts";
 import { control, icon } from "../training-delivery/page.ts";
 import type { ContentVersion, PracticeContent, PracticeItem } from "./api/catalog.ts";
 import { attemptLabels } from "./api/sessions.ts";
 import type { TrainingAttempt } from "./api/sessions.ts";
+import { mountSyllableChoices } from "./interactions/syllable-choices.ts";
 import { feedbackHref, practiceHref } from "./routes.ts";
 import type { PracticeKind } from "./routes.ts";
 
@@ -66,6 +66,8 @@ export const ui = {
   feedbackNext: control("practice-feedback-next", HTMLAnchorElement),
   feedbackFinish: control("practice-feedback-finish", HTMLAnchorElement),
 };
+
+const syllableChoices = mountSyllableChoices(ui.choices);
 
 export function versionCard(
   kind: PracticeKind,
@@ -198,10 +200,16 @@ export function showQuestion(
   if (ui.mouth.hidden) ui.mouth.replaceChildren();
   else showImage(ui.mouth, item.mouthImageUrl, "本题口型图");
 
-  const syllables = content.kind === "syllables" && content.items.length > 1;
+  const syllables = content.kind === "syllables";
+  const showSyllables = syllables && content.items.length > 1;
   const wordsMenu = words && chooseWords && content.items.length > 0;
-  ui.choices.hidden = !syllables && !wordsMenu;
+  ui.choices.hidden = !showSyllables && !wordsMenu;
   ui.choices.setAttribute("aria-label", words ? "词语选择" : "切换音节");
+  if (showSyllables) {
+    syllableChoices.show(content, index, choose);
+    return;
+  }
+  syllableChoices.clear();
   if (wordsMenu) {
     const button = document.createElement("button");
     button.type = "button";
@@ -209,22 +217,8 @@ export function showQuestion(
     button.textContent = "选择词语";
     button.setAttribute("aria-haspopup", "dialog");
     button.addEventListener("click", chooseWords);
-    ui.choices.replaceChildren(button);
-    return;
+    ui.choices.append(button);
   }
-  ui.choices.replaceChildren(
-    ...(ui.choices.hidden
-      ? []
-      : content.items.map((option) => {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "delivery-button";
-          button.textContent = option.text;
-          button.setAttribute("aria-pressed", String(sameId(option.itemId, item.itemId)));
-          button.addEventListener("click", () => choose(option));
-          return button;
-        })),
-  );
 }
 
 export function showAttempt(attempt: TrainingAttempt | undefined): void {
@@ -252,6 +246,6 @@ export function clearQuestion(): void {
   }
   ui.target.textContent = ui.pinyin.textContent = ui.hint.textContent = "";
   ui.course.textContent = ui.position.textContent = "";
-  ui.choices.replaceChildren();
+  syllableChoices.clear();
   showAttempt(undefined);
 }
