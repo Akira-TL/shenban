@@ -170,9 +170,9 @@
 接口,API-82,,"GET /ops/training-runs；query q?,status?,cursor?；TrainingRun[]；返回真实调度状态、日志摘要和进度；M01 M03",52,读取实际调度状态与同范围运行记录。按原运行返回输入阻断及停止来源。新增逻辑仅做语法检查，正式角色及运行待联测。,docs/product/model-operations.md
 接口,API-83,,"POST /ops/training-runs/{runId}/cancel 或 /retry；reason?,expectedRevision；202 TrainingRun；取消等回执，重试新runId且重验授权；M03",52,手动取消和数据阻断触发持久停止队列。执行方实际回执决定终态，旧输入受阻时拒绝重试。新增逻辑仅做语法检查，真实调度及恢复待验。,docs/product/model-operations.md
 接口,API-84,,"GET /ops/model-versions；query family,compareIds?,cursor?；ModelVersion[]+comparableReason；compareIds恰好2个，同家族评测口径；不同口径标不可直接对比；M02",53,接入成人研究评测、模型目录和同口径比较，返回前重验原会话和机构。生产来源、在途撤权及运行联测待验。,docs/product/model-operations.md
-接口,API-85,,"POST /ops/releases；modelVersionId,baselineDeploymentId,evidenceSnapshotId,environment；201 Release；校验产物hash和基线可用；申请流量0；M02 M06",54,确切版本与批准证据绑定的发布请求已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
-接口,API-86,,"POST /ops/releases/{releaseId}/review；decision,reason?,gateEvidenceIds,expectedRevision；Release；真实userId独立审核；reject必填原因，证据必须通过非复选框；M06",54,独立审核、签名证据与退回已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
-接口,API-87,,"POST /ops/releases/{releaseId}/promote；targetRatio,healthEvidenceId,expectedRevision；202 deploymentOperationId；首轮不可100，后续严格大于现值；观察窗和授权重新验证；M06",55,分段灰度、观察门限与部署回执已接入；正式来源、角色及运行联测待验,docs/product/model-operations.md
+接口,API-85,,"POST /ops/releases；modelVersionId,baselineDeploymentId,evidenceSnapshotId,environment；201 Release；校验产物hash和基线可用；申请流量0；M02 M06",54,版本证据申请增加本机冻结数据及可追溯训练产物的当前核对。新增逻辑仅语法检查，正式来源与角色联动待验。,docs/product/model-operations.md
+接口,API-86,,"POST /ops/releases/{releaseId}/review；decision,reason?,gateEvidenceIds,expectedRevision；Release；真实userId独立审核；reject必填原因，证据必须通过非复选框；M06",54,独立审核批准前重验原发布证据和可追溯的数据来源。新增逻辑仅语法检查，正式审核及撤权联动待验。,docs/product/model-operations.md
+接口,API-87,,"POST /ops/releases/{releaseId}/promote；targetRatio,healthEvidenceId,expectedRevision；202 deploymentOperationId；首轮不可100，后续严格大于现值；观察窗和授权重新验证；M06",55,分段灰度、观察门限及实际回执已接入。受理和出站前重验本机已知来源，新增逻辑仅语法检查。实际流量及在途撤权待验。,docs/product/model-operations.md
 接口,API-88,,"POST /ops/releases/{releaseId}/rollback；baselineDeploymentId,reason,expectedRevision；202 deploymentOperationId；真实发布服务回执后rolled_back；失败产生告警；M06",55,回执缺失保留流量待核对，失败且流量不明时可继续查询原操作。回滚终态及告警依实际回执。新增逻辑仅语法检查，正式回滚待验。,docs/product/model-operations.md#比较发布和恢复
 接口,API-89,,"GET /ops/metrics；query service?,modelVersionId?,environment,start,end,granularity；Metric[]+resourceUsage；质量/成功率/时延使用不同口径；不复用儿童图表说明；M01 M05",56,真实监控查询在网关返回后按原会话、机构和动作重验权限。正式来源、在途撤权和实机联动待验。,docs/product/model-operations.md
 接口,API-90,,"GET/PATCH /ops/alerts；GET status?,cursor?；PATCH alertId,ownerId,action=ack\|transfer,expectedRevision；Alert[]或Alert；ack不是resolved，恢复由监控事件；处理人需有效成员；M05",56,外部监控回执不可用时仍可按当前机构和环境读取及接单本机发布告警。新增逻辑仅做语法检查，正式断流与恢复联动待验。,docs/product/model-operations.md#监控和日志
@@ -219,7 +219,7 @@
 跨端验收,AT-22,,P1；K05；给无权限成员派单；关闭无结果；重开无原因；均阻止；合法转派保存前后值与操作者，儿童关联明确可见,77,未实现或未验收,docs/product/collaboration.md（拒绝后保留表单输入及原提交；仅语法检查；实际分派、关闭、重开和历史核对待验）
 跨端验收,AT-23,,P0；M03 M04；选validation/test训练；冻结后改split；跨说话人泄漏；均拒绝；修改新版本重新审；freeze需要自动隔离检测证据,77,未实现或未验收,docs/product/model-operations.md#数据和训练（冻结重查及持久隔离报告已接入；仅做语法检查；真实跨划分竞争和账号联动待验）
 跨端验收,AT-24,,P0；M03；任务运行中取消；撤销用途后重试；取消先cancel_requested，回执后cancelled；重试被授权门禁阻断,77,未实现或未验收,docs/product/model-operations.md#数据和训练（停止队列与输入阻断已接入；仅做语法检查；真实运行及调度回执待验）
-跨端验收,AT-25,,P0；M06；提交人自审；首次100%；无观察证据放量；全部拒绝；每次操作服务端校验，隐藏按钮不可绕过,77,未实现或未验收,
+跨端验收,AT-25,,P0；M06；提交人自审；首次100%；无观察证据放量；全部拒绝；每次操作服务端校验，隐藏按钮不可绕过,77,未实现或未验收,docs/product/model-operations.md#比较发布和恢复（服务端角色、门限与本机数据用途核验已接入；新增逻辑仅语法检查；真实部署待验）
 跨端验收,AT-26,,P0；M06 M05；回滚服务超时/失败；人工接单告警；回滚不假成功，真实状态未知/失败并告警；接单不等于恢复,77,未实现或未验收,docs/product/model-operations.md#比较发布和恢复（保留原操作与告警；仅语法检查；真实执行与告警联动待验）
 跨端验收,AT-27,,P0；M08；邀请未接受直接恢复；停用最后管理员；改请求扩大范围；均拒绝；停用普通成员后旧令牌无法访问,77,已有合成机构接口证据拒绝未接受恢复、停用最后管理员和篡改请求扩权。停用一名已启用的管理员后旧会话及未取用凭据均被拒绝。普通成员实机和本轮停用事件待验。,logs/member-mutations-policy.log；logs/member-administrator-activation-green.log；logs/member-mutations-transaction.log
 跨端验收,AT-28,,P0；M07 H08；无用途导出、越权过滤、导出后撤权再下载；拒绝；导出文件只含白名单字段，下载再验权,77,H08 和报告导出已有实际文件、范围、撤权拒绝和字段白名单证据。M07 在网关返回后重验原权限并在同事务核对导出写入，在途撤权和生产网关待验。,docs/product/assessment-report-exports.md、docs/product/model-operations.md

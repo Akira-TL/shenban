@@ -162,6 +162,9 @@ class ReleaseStateEvent(FrozenModel):
 
 class ReleaseDetail(Release):
     state_change_event: ReleaseStateEvent | None = Field(default=None, exclude_if=lambda value: value is None)
+    promotion_issue: Literal["RELEASE_SOURCES_BLOCKED"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class HealthQuery(FrozenModel):
@@ -257,3 +260,6 @@ class DeploymentOperation(FrozenModel):
     updated_at: AwareDatetime
     received_at: AwareDatetime | None = None
     observation: DeploymentObservation | None = Field(default=None, exclude_if=lambda value: value is None)
+    dispatch_error: Literal["RELEASE_SOURCES_BLOCKED"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )

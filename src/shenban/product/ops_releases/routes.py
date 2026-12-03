@@ -1,9 +1,11 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
 
 from shenban.product.access import ProductAccess
+from shenban.product.errors import ProductError
+from shenban.product.ops_datasets.service import Datasets
 from shenban.product.ops_models.access import Operation, Organization, key_header, require, transaction
 from shenban.product.ops_models.contracts import Environment
 from shenban.product.ops_monitoring.alerts import initialize as initialize_alerts
@@ -19,12 +21,13 @@ from shenban.product.ops_releases.contracts import (
     State,
 )
 from shenban.product.ops_releases.service import Releases
+from shenban.product.ops_releases.sources import require_live_sources
 from shenban.product.organizations.access import organization_selection
 from shenban.product.responses import ApiReply, response_meta
 
 
-def mount_ops_releases(router: APIRouter, access: ProductAccess) -> Releases:
-    service = Releases(access)
+def mount_ops_releases(router: APIRouter, access: ProductAccess, datasets: Datasets | None = None) -> Releases:
+    service = Releases(access, datasets)
     initialize_alerts(access.settings)
 
     @router.get("/ops/releases")
@@ -69,7 +72,17 @@ def mount_ops_releases(router: APIRouter, access: ProductAccess) -> Releases:
         with transaction(access.settings) as conn:
             principal = require(conn, access, session, organization_selection(request, org_id), "ops.releases.read")
             saved = store.read(conn, principal.org_id, release_id)
-            value = ReleaseDetail(**saved.model_dump(), state_change_event=store.state_change_event(conn, saved))
+            issue: Literal["RELEASE_SOURCES_BLOCKED"] | None = None
+            if saved.state in ("pending_review", "approved", "canary", "full", "deployment_failed"):
+                try:
+                    require_live_sources(conn, service.datasets, principal.org_id, saved.evidence, access.clock())
+                except ProductError as error:
+                    if error.code != "RELEASE_SOURCES_BLOCKED":
+                        raise
+                    issue = "RELEASE_SOURCES_BLOCKED"
+            value = ReleaseDetail(
+                **saved.model_dump(), state_change_event=store.state_change_event(conn, saved), promotion_issue=issue
+            )
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
 
     @router.post("/ops/releases/{release_id}/review")

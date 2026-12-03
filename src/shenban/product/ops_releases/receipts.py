@@ -21,6 +21,32 @@ def can_reconcile(current: Release, operation: DeploymentOperation) -> bool:
     )
 
 
+def block_unsent(
+    conn: sqlite3.Connection,
+    principal: Principal,
+    current: Release,
+    operation: DeploymentOperation,
+    request_id: str,
+    now: datetime,
+) -> DeploymentOperation:
+    if operation.observation is not None and operation.observation.result != "not_found":
+        return operation
+    latest = operation.model_copy(
+        update={"status": "failed", "dispatch_error": "RELEASE_SOURCES_BLOCKED", "updated_at": now}
+    )
+    store.update_operation(conn, principal.org_id, latest)
+    changed = current.model_copy(
+        update={
+            "state": "deployment_failed",
+            "traffic_known": True,
+            "revision": current.revision + 1,
+            "updated_at": now,
+        }
+    )
+    store.save(conn, changed, principal.actor_id, "release.operation_failed", request_id)
+    return latest
+
+
 def outcome(
     current: Release,
     operation: DeploymentOperation,

@@ -200,7 +200,7 @@ def mount_product(
     datasets = mount_ops_datasets(router, access)
     mount_ops_training(router, access, datasets)
     mount_ops_models(router, access)
-    mount_ops_releases(router, access)
+    mount_ops_releases(router, access, datasets)
     mount_ops_monitoring(router, access)
     mount_rewards(router, access)
     mount_voice_playback(router, expressions, voice_profiles, device_bindings)

@@ -4,6 +4,8 @@ from shenban.product.access import ProductAccess
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
+from shenban.product.ops_datasets.policy import ProjectAuthority, SpeakerAuthority
+from shenban.product.ops_datasets.service import Datasets
 from shenban.product.ops_models.access import Principal, denied, require, transaction
 from shenban.product.ops_releases import evidence, receipts, store
 from shenban.product.ops_releases.contracts import (
@@ -17,11 +19,13 @@ from shenban.product.ops_releases.contracts import (
     ReviewRelease,
     Rollback,
 )
+from shenban.product.ops_releases.sources import require_live_sources
 
 
 class Releases:
-    def __init__(self, access: ProductAccess) -> None:
+    def __init__(self, access: ProductAccess, datasets: Datasets | None = None) -> None:
         self.access = access
+        self.datasets = datasets or Datasets(access, ProjectAuthority(access), SpeakerAuthority())
         store.initialize(access.settings)
 
     def create(
@@ -47,6 +51,7 @@ class Releases:
             now = self.access.clock()
             if not evidence.active(snapshot, now):
                 raise evidence.blocked("发布证据已过期，请获取有效证据")
+            require_live_sources(conn, self.datasets, principal.org_id, snapshot, now)
             value = Release(
                 release_id=uuid4(),
                 org_id=principal.org_id,
@@ -95,6 +100,8 @@ class Releases:
             now = self.access.clock()
             if approve and not evidence.active(current.evidence, now):
                 raise evidence.blocked("发布证据已过期，请重新提交")
+            if approve:
+                require_live_sources(conn, self.datasets, principal.org_id, current.evidence, now)
             state = "approved" if approve else "rejected"
             result = current.model_copy(
                 update={
@@ -184,6 +191,8 @@ class Releases:
             latest = self.access.clock()
             if valid_until <= latest or (action == "promote" and not evidence.active(source, latest)):
                 raise evidence.blocked("执行前证据已过期，请重新核对")
+            if action == "promote":
+                require_live_sources(conn, self.datasets, principal.org_id, current.evidence, latest)
             collision = conn.execute(
                 "SELECT 1 FROM product_ops_releases WHERE org_id=? AND environment=? AND release_id<>? "
                 "AND json_extract(current_json,'$.state') IN ('deploying','promoting','rolling_back')",
@@ -287,7 +296,7 @@ class Releases:
         *,
         submit: bool,
     ) -> DeploymentOperation:
-        with transaction(self.access.settings) as conn:
+        with transaction(self.access.settings, write=submit) as conn:
             require(conn, self.access, session, str(principal.org_id), "ops.releases.execute", production=True)
             stored, operation = store.operation(conn, principal.org_id, command.deployment_operation_id)
             current = store.read(conn, principal.org_id, command.release_id)
@@ -295,6 +304,14 @@ class Releases:
                 raise store.missing()
             if not receipts.can_reconcile(current, operation):
                 return operation
+            if submit and command.action == "promote":
+                now = self.access.clock()
+                try:
+                    require_live_sources(conn, self.datasets, principal.org_id, current.evidence, now)
+                except ProductError as error:
+                    if error.code != "RELEASE_SOURCES_BLOCKED":
+                        raise
+                    return receipts.block_unsent(conn, principal, current, operation, request_id, now)
         try:
             receipt = evidence.deployment(principal, command, submit=submit)
         except ProductError:
