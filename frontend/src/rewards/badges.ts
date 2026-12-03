@@ -1,8 +1,10 @@
-import { claim, isForbidden } from "./api.ts";
+import { isForbidden } from "./api.ts";
+import { claimBadgeCelebration, claimUnavailable } from "./badge-celebration.ts";
 import { rewardPath } from "./context.ts";
 import { badgeCategories, type Badge, code, type Condition } from "./models.ts";
 import {
   art,
+  button,
   describe,
   element,
   filters,
@@ -102,6 +104,41 @@ function nextAction(view: PageView, condition: Condition): HTMLElement {
   return node;
 }
 
+function showCelebration(
+  view: PageView,
+  badge: Badge,
+  display: HTMLElement,
+  status: HTMLElement,
+): void {
+  if (!badge.unlockedAt || badge.retired) return;
+  const { scope } = view;
+  const retry = button("重新核对庆祝", () => void check());
+
+  async function check(): Promise<void> {
+    retry.remove();
+    status.textContent = "";
+    try {
+      const show = await claimBadgeCelebration(scope, badge);
+      if (show && !scope.signal.aborted && display.isConnected) {
+        status.textContent = "新勋章已点亮！";
+        display.classList.add("rewards-celebrate");
+      }
+    } catch (error) {
+      if (scope.signal.aborted) return;
+      if (isForbidden(error)) {
+        view.fail(error);
+      } else if (claimUnavailable(error)) {
+        status.textContent = "这枚勋章的庆祝当前不可用。";
+      } else {
+        status.textContent = "首次庆祝的回执暂未核对。";
+        status.after(retry);
+      }
+    }
+  }
+
+  void check();
+}
+
 export function detail(view: PageView): void {
   const { scope, result, back, root } = view;
   const category = currentCategory();
@@ -155,15 +192,5 @@ export function detail(view: PageView): void {
     conditions.append(block);
   }
   root.append(conditions, link("返回勋章墙", "badges", scope, { category }));
-  if (badge.celebrationId) {
-    void claim(scope, badge.celebrationId)
-      .then((show) => {
-        if (!show || scope.signal.aborted) return;
-        celebration.textContent = "新勋章已点亮！";
-        display.classList.add("rewards-celebrate");
-      })
-      .catch((error: unknown) => {
-        if (!scope.signal.aborted && isForbidden(error)) view.fail(error);
-      });
-  }
+  showCelebration(view, badge, display, celebration);
 }

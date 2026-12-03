@@ -59,6 +59,7 @@ type Write = {
   readonly method: "POST" | "PUT";
   readonly body?: ExchangeInput | OutfitInput;
   readonly key?: string;
+  readonly verifyOperation?: boolean;
 };
 
 function resource(scope: RewardScope): string {
@@ -104,6 +105,7 @@ async function request<T>(
     !object(reply.meta) ||
     !isUuid(reply.meta.requestId) ||
     response.headers.get("X-Request-ID") !== reply.meta.requestId ||
+    (write?.verifyOperation && reply.meta.operationId !== write.key) ||
     !validate(reply.data)
   ) {
     throw new RewardError("暂时无法核对伙伴服务的回复。", 0);
@@ -171,12 +173,26 @@ export async function saveOutfit(scope: RewardScope, body: OutfitInput, key: str
   return data;
 }
 
-export async function claim(scope: RewardScope, identifier: string): Promise<boolean> {
+export async function claim(
+  scope: RewardScope,
+  identifier: string,
+  key?: string,
+): Promise<boolean> {
+  const operation = key?.toLowerCase();
+  if (operation !== undefined && !isUuid(operation)) {
+    throw new RewardError("无法核对首次庆祝的操作编号。", 0);
+  }
   const path = `/rewards/celebrations/${encodeURIComponent(identifier)}`;
   await boundChild(scope.signal, scope);
-  const { data } = await request(scope, path, 200, isCelebration, { method: "POST" });
+  const { data } = await request(scope, path, 200, isCelebration, {
+    method: "POST",
+    key: operation,
+    verifyOperation: operation !== undefined,
+  });
   await boundChild(scope.signal, scope);
-  return sameId(data.celebrationId, identifier) && data.celebrate;
+  if (sameId(data.celebrationId, identifier)) return data.celebrate;
+  if (operation) throw new RewardError("回执无法对应当前勋章庆祝。", 0);
+  return false;
 }
 
 export function isForbidden(error: unknown): boolean {

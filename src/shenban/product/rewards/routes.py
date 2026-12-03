@@ -109,8 +109,12 @@ def mount_rewards(
     def celebrate(
         child_id: UUID, celebration_id: UUID, request: Request, response: Response
     ) -> ApiReply[CelebrationReceipt]:
-        result = service.celebrate(access.write(request), child_id, celebration_id)
-        return ApiReply(data=result, meta=response_meta(response, access.clock))
+        session = access.write(request)
+        key = operation_id(request)
+        result = service.celebrate(session, child_id, celebration_id, key)
+        meta = response_meta(response, access.clock)
+        meta.operation_id = str(key) if key else None
+        return ApiReply(data=result, meta=meta)
 
     @router.get("/children/{child_id}/rewards/assets/{asset_id}", include_in_schema=False)
     def reward_asset(child_id: UUID, asset_id: Code, request: Request) -> Response:

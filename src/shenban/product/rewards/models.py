@@ -134,6 +134,11 @@ class TrainingReward(ApiModel):
     growth: Quantity | None = None
 
 
+class CelebrationClaim(ApiModel):
+    celebration_id: UUID
+    session_id: str
+
+
 class CelebrationReceipt(ApiModel):
     celebration_id: UUID
     celebrate: bool

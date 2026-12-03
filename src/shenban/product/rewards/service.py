@@ -14,6 +14,7 @@ from shenban.product.rewards import store
 from shenban.product.rewards.assets import MediaType, read_asset
 from shenban.product.rewards.catalog import catalog, slot_available, verify_outfit
 from shenban.product.rewards.models import (
+    CelebrationClaim,
     CelebrationReceipt,
     ExchangeReceipt,
     ExchangeRequest,
@@ -268,7 +269,9 @@ class Rewards:
             store.remember(conn, session, child_id, "outfit", key, body, saved)
             return saved
 
-    def celebrate(self, session: ActiveSession, child: UUID, celebration: UUID) -> CelebrationReceipt:
+    def celebrate(
+        self, session: ActiveSession, child: UUID, celebration: UUID, key: UUID | None = None
+    ) -> CelebrationReceipt:
         with store.transaction(self.access.settings, write=True) as conn:
             now = self.access.clock()
             child_id = str(child)
@@ -281,12 +284,18 @@ class Rewards:
             ).fetchone()
             if row is None or not visible_celebration(row, policy):
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "这项庆祝当前不可用")
+            claim = CelebrationClaim(celebration_id=celebration, session_id=session.session_id)
+            original = store.replay(conn, session, child_id, "celebration", key, claim, CelebrationReceipt)
+            if original is not None:
+                return original
             changed = conn.execute(
                 "UPDATE product_reward_celebrations SET seen_at=? "
                 "WHERE child_id=? AND celebration_id=? AND seen_at IS NULL",
                 (now.timestamp(), child_id, str(celebration)),
             ).rowcount
-            return CelebrationReceipt(celebration_id=celebration, celebrate=changed == 1)
+            receipt = CelebrationReceipt(celebration_id=celebration, celebrate=changed == 1)
+            store.remember(conn, session, child_id, "celebration", key, claim, receipt)
+            return receipt
 
     def asset(self, session: ActiveSession, child: UUID, asset_id: str) -> tuple[bytes, MediaType]:
         with store.transaction(self.access.settings) as conn:
