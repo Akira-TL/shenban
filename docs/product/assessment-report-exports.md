@@ -21,3 +21,7 @@
 从 H06 或 T07 的签发报告进入导出，先核对儿童和版本，再选择当前允许的格式、填写用途并确认。页面查到任务完成后才提供下载。网络结果未知时可用原操作重试。切换儿童或报告会中止在途请求并清除导出状态。
 
 使用虚构儿童、量表与审批材料，Chromium 在 T07 实际下载了第 1 版报告 PDF，并从文件提取到所选版本编号和原结论。H06 在 390 像素宽视口下载了同一版的 JSON，文件保留签发结论和来源，键盘取消弹层后焦点返回导出按钮。证据见 `logs/report-export-browser-proof-dec03.log`，文件及截图位于 `outputs/product/report-export-browser-dec03/`。正式资料、留存期和正式版式仍需第 66、76 号议题的实际批准与验收。
+
+## 授权撤回
+
+机构授权版本变更或基础服务同意撤回时，在同一事务中结束该授权范围内的排队或在途任务，并清空已有报告附件。下载重新验权，后来配置和启用的新授权不会恢复旧任务。已下载到用户设备的副本按实际保留和处置规则处理。隔离接口用例核对了机构撤权、重新授权及监护人撤回服务；原 H08 的筛选、下载和幂等重试也已复验。证据见 `logs/report-export-revocation-green-dec03.log`、`logs/report-export-consent-revocation-recheck-dec03.log` 和 `logs/report-export-h08-regression-dec03.log`。

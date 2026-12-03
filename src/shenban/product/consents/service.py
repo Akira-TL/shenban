@@ -18,6 +18,7 @@ from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.identity.store import IdentityStore
+from shenban.product.report_exports.repository import invalidate_consent
 
 
 class ConsentService:
@@ -114,6 +115,8 @@ class ConsentService:
                 "WHERE guardian_id = ? AND child_id = ? AND purpose = ? AND consent_id = ?",
                 (now.timestamp(), actor_id, previous.child_id, previous.purpose, consent_id),
             )
+            if previous.purpose == "service":
+                invalidate_consent(connection, previous.child_id, consent_id)
             job = ConsentImpactJob(
                 job_id=str(uuid4()),
                 child_id=previous.child_id,

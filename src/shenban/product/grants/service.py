@@ -24,6 +24,7 @@ from shenban.product.grants.projection import project
 from shenban.product.grants.schema import SCHEMA
 from shenban.product.grants.store import expire, load_record, operation, persist
 from shenban.product.identity.models import ActiveSession
+from shenban.product.report_exports.repository import invalidate_grant
 
 
 def narrowed(before: GrantConfiguration | None, after: GrantConfiguration) -> GrantConfiguration | None:
@@ -272,6 +273,8 @@ class GrantService:
             persist(
                 connection, previous, after, owner.identity.user_id, operation_id, request_id, f"grant.{body.status}"
             )
+            if previous is not None and previous.grant_version != after.grant_version:
+                invalidate_grant(connection, child_id, previous.grant_id)
             result = GrantOperation(
                 operation_id=operation_id,
                 child_id=child_id,
