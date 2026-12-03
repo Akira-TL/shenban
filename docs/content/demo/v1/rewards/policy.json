@@ -1,7 +1,7 @@
 {
   "policies": [
     {
-      "version": "synthetic-demo-rewards-v1",
+      "version": "synthetic-demo-rewards-v2",
       "approvalRef": "13257dc9-351c-4f1f-bdaa-508f2bd456a8",
       "dataOrigin": "synthetic",
       "validFrom": "2026-11-01T00:00:00Z",
@@ -16,7 +16,7 @@
       },
       "levels": [
         { "level": 1, "name": "初见伙伴", "minimumGrowth": 0 },
-        { "level": 2, "name": "一起练习", "minimumGrowth": 2 }
+        { "level": 2, "name": "一起练习", "minimumGrowth": 2, "unlockItemIds": ["demo-scarf"] }
       ],
       "assets": [
         {
