@@ -65,7 +65,7 @@ export interface RecognizedAudio extends AudioSource {
 const failures: Readonly<Record<string, string>> = {
   NO_TRANSCRIPT: "这次没有得到可核对的文字。你可以重试，也可以直接打字。",
   INFERENCE_TIMEOUT: "这次识别超过了处理时限。你可以重试这段录音。",
-  INFERENCE_ACCESS_LOST: "录音权限已变化，请由监护人重新核验。",
+  INFERENCE_ACCESS_LOST: "录音权限或个人识别档案已变化，请核对后重试。",
   INFERENCE_INPUT_UNAVAILABLE: "原录音已不可用。可以返回后重新录音，或直接打字。",
 };
 

@@ -8,7 +8,6 @@ from threading import Event
 from uuid import UUID, uuid4
 
 from shenban.api.models import ServiceResult
-from shenban.asr.personal.inference import PersonalInferenceTarget
 from shenban.product.adaptation.process import run_lock
 from shenban.product.child_workspace.access import ActivityAuthority
 from shenban.product.errors import ProductError
@@ -17,6 +16,7 @@ from shenban.product.expression_sessions.recognition.models import Failure, Infe
 from shenban.product.expression_sessions.recognition.repository import Work, audit, conflict, latest, lookup
 from shenban.product.expression_sessions.recognition.service import ExpressionRecognition
 from shenban.product.expression_sessions.repository import append_version, transaction
+from shenban.product.recognition_profiles.service import SelectedProfile
 from shenban.product.recording_uploads.authority import verify_worker
 from shenban.product.recordings.files import open_recording
 from shenban.product.recordings.limits import STANDARD_DURATION_MS, pcm_size
@@ -96,7 +96,7 @@ def failure_for(error: ProductError) -> Failure:
     return "INFERENCE_ACCESS_LOST" if error.status in (401, 403) else "INFERENCE_INPUT_UNAVAILABLE"
 
 
-def interpret(result: ServiceResult) -> Transcript | Failure:
+def interpret(result: ServiceResult, *, expected_model: str | None = None) -> Transcript | Failure:
     response = result.response
     if result.status_code >= 500:
         return "INFERENCE_UNAVAILABLE"
@@ -105,11 +105,13 @@ def interpret(result: ServiceResult) -> Transcript | Failure:
     candidates = tuple(candidate.text for candidate in response.transcript_candidates if candidate.text.strip())
     if response.decision != "needs_confirmation" or not candidates:
         return "NO_TRANSCRIPT"
+    if expected_model is not None and response.model_version != expected_model:
+        return "INFERENCE_UNAVAILABLE"
     return Transcript(response.model_version, candidates)
 
 
 def finish(
-    service: ExpressionRecognition, work: Work, result: Transcript | Failure, target: PersonalInferenceTarget | None
+    service: ExpressionRecognition, work: Work, result: Transcript | Failure, selected: SelectedProfile | None
 ) -> None:
     access = service.access
     with transaction(access.settings, write=True) as connection:
@@ -125,8 +127,8 @@ def finish(
             try:
                 _, record, workspace = verify_source(connection, service, work)
                 open_recording(access.settings, record).close()
-                if target is not None and (
-                    service.profiles is None or service.profiles.for_expression(connection, workspace, now) != target
+                if selected is not None and (
+                    service.profiles is None or service.profiles.for_expression(connection, workspace, now) != selected
                 ):
                     result = "INFERENCE_ACCESS_LOST"
             except ProductError as error:
@@ -166,7 +168,7 @@ def finish(
 def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine, stop: Event) -> None:
     access = service.access
     result: Transcript | Failure
-    target = None
+    selected = None
     if access.clock() >= work.deadline:
         result = "INFERENCE_TIMEOUT"
     else:
@@ -176,7 +178,7 @@ def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine,
                     return
                 _, recording, workspace = verify_source(connection, service, work)
                 if service.profiles is not None and service.personal_engine is not None:
-                    target = service.profiles.for_expression(connection, workspace, access.clock())
+                    selected = service.profiles.for_expression(connection, workspace, access.clock())
                 audio = open_recording(access.settings, recording)
                 try:
                     payload = os.pread(audio.descriptor, recording.view.byte_size, 0)
@@ -187,7 +189,8 @@ def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine,
                 result = "INFERENCE_INPUT_UNAVAILABLE"
             elif stop.is_set():
                 return
-            elif target is not None and service.personal_engine is not None:
+            elif selected is not None and service.personal_engine is not None:
+                target = selected.inference
                 with run_lock(target.adapter_directory.parent, shared=True) as held:
                     if held is None:
                         result = "INFERENCE_ACCESS_LOST"
@@ -200,8 +203,8 @@ def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine,
                                 connection, workspace, access.clock()
                             )
                         result = (
-                            interpret(service.personal_engine(payload, target))
-                            if eligible == target
+                            interpret(service.personal_engine(payload, target), expected_model=target.model_version)
+                            if eligible == selected
                             else "INFERENCE_ACCESS_LOST"
                         )
             else:
@@ -214,7 +217,7 @@ def execute(service: ExpressionRecognition, work: Work, engine: InferenceEngine,
             LOG.warning("表达识别执行异常，类型 %s", type(error).__name__)
             result = "INFERENCE_UNAVAILABLE"
     if not stop.is_set():
-        finish(service, work, result, target)
+        finish(service, work, result, selected)
 
 
 def maintain(service: ExpressionRecognition, engine: InferenceEngine, stop: Event) -> None:

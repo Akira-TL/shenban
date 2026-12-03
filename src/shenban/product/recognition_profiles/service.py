@@ -1,4 +1,5 @@
 import sqlite3
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
@@ -26,6 +27,12 @@ from shenban.product.recognition_profiles.repository import Activation, ProfileR
 
 def missing() -> ProductError:
     return ProductError(404, "RESOURCE_NOT_FOUND", "当前儿童没有可核对的个人识别档案。")
+
+
+@dataclass(frozen=True)
+class SelectedProfile:
+    inference: PersonalInferenceTarget
+    activation_changes: int
 
 
 class Profiles:
@@ -241,7 +248,7 @@ class Profiles:
 
     def for_expression(
         self, connection: sqlite3.Connection, workspace: ActivityAuthority, now: datetime
-    ) -> PersonalInferenceTarget | None:
+    ) -> SelectedProfile | None:
         activity = workspace.activity
         child = UUID(activity.child_id)
         state = repository.activation(connection, child)
@@ -255,6 +262,6 @@ class Profiles:
         )
         scope = CollectionScope(workspace, age_for(connection, activity, now), consents)
         try:
-            return self.eligible(connection, scope, candidate, now)
+            return SelectedProfile(self.eligible(connection, scope, candidate, now), state.changes)
         except ProductError:
             return None
