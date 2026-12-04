@@ -2,6 +2,7 @@ import { isRevision, isTimestamp, isUuid, sameId } from "../../grants/api/primit
 import { control } from "../../training-delivery/page.ts";
 import { PlanError, request } from "../api.ts";
 import { isDay, object } from "../contracts.ts";
+import type { ChildSummary } from "../contracts.ts";
 
 interface Count {
   readonly childCount: number;
@@ -25,7 +26,7 @@ interface Summary {
 interface Scope {
   readonly orgId: string;
   readonly childId: string | null;
-  readonly visibleChildCount: number;
+  readonly authorizedChildren: readonly ChildSummary[];
 }
 
 const metrics = control("therapist-metrics", HTMLDivElement);
@@ -40,6 +41,10 @@ const assessmentScope = control("therapist-assessment-count-scope", HTMLParagrap
 const reviewScope = control("therapist-review-count-scope", HTMLParagraphElement);
 const trainingScope = control("therapist-training-rate-scope", HTMLParagraphElement);
 const rate = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
+const demoMetrics = {
+  "7d": { assessments: 2, reviews: 1, completed: 3, scheduled: 4 },
+  "30d": { assessments: 4, reviews: 2, completed: 13, scheduled: 16 },
+} as const;
 
 function count(value: unknown, children: number): value is Count {
   return (
@@ -115,15 +120,22 @@ function show(value: Summary): void {
   showCount(value.reviews, reviews, reviewScope);
   const current = value.training;
   if (current) {
-    training.textContent = current.scheduled
-      ? rate.format(current.completed / current.scheduled)
-      : "暂无计划任务";
+    const { completed, scheduled } = current;
+    training.textContent = scheduled ? rate.format(completed / scheduled) : "暂无计划任务";
     const window = `${current.period.start} 至 ${current.period.end} · ${current.period.timezone}`;
-    const basis = `${current.completed} / ${current.scheduled} 项 · 纳入 ${current.childCount} 名儿童`;
+    const basis = `${completed} / ${scheduled} 项 · 纳入 ${current.childCount} 名儿童`;
     trainingScope.textContent = `${basis} · ${window}`;
   } else {
     training.textContent = "暂无可读数据";
   }
+}
+
+function showDemoMetrics(range: keyof typeof demoMetrics): void {
+  const sample = demoMetrics[range];
+  assessments.textContent = String(sample.assessments);
+  reviews.textContent = String(sample.reviews);
+  training.textContent = rate.format(sample.completed / sample.scheduled);
+  trainingScope.textContent = `${sample.completed} / ${sample.scheduled} 项`;
 }
 
 export function clearWorkspaceMetrics(): void {
@@ -150,11 +162,16 @@ export function showWorkspaceMetrics(scope: Scope, lifetime: AbortSignal): void 
     active = new AbortController();
     const signal = AbortSignal.any([lifetime, active.signal]);
     clearWorkspaceMetrics();
-    children.textContent = `${scope.visibleChildCount} 名`;
+    children.textContent = `${scope.authorizedChildren.length} 名`;
+    const range = period.value === "30d" ? "30d" : "7d";
+    if (document.body.hasAttribute("data-shenban-demo")) {
+      showDemoMetrics(range);
+      return;
+    }
     metrics.setAttribute("aria-busy", "true");
     status.textContent = "正在读取工作台指标…";
     try {
-      const summary = await read(scope, period.value === "30d" ? "30d" : "7d", signal);
+      const summary = await read(scope, range, signal);
       signal.throwIfAborted();
       show(summary);
       status.textContent = "";
