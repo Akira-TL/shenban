@@ -15,7 +15,7 @@
         </a>
         <nav aria-label="协同管理">
           <a href="/collaboration" aria-current="page" data-overview-link>
-            <i class="ph-duotone ph-squares-four" aria-hidden="true"></i><span>数据总览</span>
+            <i class="ph-duotone ph-house" aria-hidden="true"></i><span>数据总览</span>
           </a>
           <a role="link" aria-disabled="true" data-children-link>
             <i class="ph-duotone ph-users" aria-hidden="true"></i><span>班组儿童</span>
@@ -41,10 +41,15 @@
             <h1>数据总览</h1>
             <p id="overview-context" class="plan-caption" hidden></p>
           </div>
-          <a class="plan-button collaboration-account" href="/account">
-            <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
-            <span id="overview-account">账号</span>
-          </a>
+          <div class="collaboration-header-tools">
+            <a class="plan-button collaboration-account" href="/account">
+              <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+              <span id="overview-account">账号</span>
+            </a>
+            <a class="plan-button collaboration-account" id="overview-inbox" hidden>
+              <i class="ph-duotone ph-bell" aria-hidden="true"></i>通知
+            </a>
+          </div>
         </header>
 
         <div class="collaboration-filters" id="overview-filters" hidden>
@@ -79,55 +84,105 @@
           <button class="plan-button" id="overview-retry" type="button" hidden>重新读取</button>
         </div>
 
-        <div id="overview-results" hidden>
-          <section class="collaboration-metrics" aria-label="汇总指标">
-            <article class="plan-card collaboration-metric">
+        <div id="overview-results">
+          <section class="collaboration-metrics dashboard-metric-grid" aria-label="汇总指标">
+            <article class="dashboard-metric">
               <h2>在训儿童</h2>
-              <p id="overview-trainees" class="collaboration-value"></p>
+              <p id="overview-trainees" class="dashboard-metric-value" data-empty>暂无数据</p>
               <p id="overview-authorized" class="plan-caption"></p>
-              <a role="link" aria-disabled="true" data-children-link>
-                查看班组儿童 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+              <a
+                class="dashboard-metric-link"
+                role="link"
+                aria-disabled="true"
+                aria-label="查看班组儿童"
+                data-children-link
+              >
+                查看详情 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
               </a>
             </article>
-            <article class="plan-card collaboration-metric">
+            <article class="dashboard-metric">
               <h2>训练完成率</h2>
-              <p id="overview-completion" class="collaboration-value"></p>
+              <p id="overview-completion" class="dashboard-metric-value" data-empty>暂无数据</p>
               <p id="overview-stat-count" class="plan-caption"></p>
-              <a role="link" aria-disabled="true" data-trends-link>
-                查看趋势 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+              <a
+                class="dashboard-metric-link"
+                role="link"
+                aria-disabled="true"
+                aria-label="查看训练完成率趋势"
+                data-trends-link
+              >
+                查看详情 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
               </a>
             </article>
-            <article class="plan-card collaboration-metric">
+            <article class="dashboard-metric">
               <h2>待处理事项</h2>
-              <p id="overview-open-items" class="collaboration-value"></p>
-              <a role="link" aria-disabled="true" data-collaboration-tasks-link>
-                打开团队事项 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+              <p id="overview-open-items" class="dashboard-metric-value" data-empty>暂无数据</p>
+              <a
+                class="dashboard-metric-link"
+                role="link"
+                aria-disabled="true"
+                aria-label="查看待处理团队事项"
+                data-collaboration-tasks-link
+              >
+                查看详情 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
               </a>
             </article>
-            <article class="plan-card collaboration-metric">
+            <article class="dashboard-metric">
               <h2>有效训练计划</h2>
-              <p id="overview-active-plans" class="collaboration-value"></p>
-              <a role="link" aria-disabled="true" data-batches-link>
-                打开计划管理 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
+              <p id="overview-active-plans" class="dashboard-metric-value" data-empty>暂无数据</p>
+              <a
+                class="dashboard-metric-link"
+                role="link"
+                aria-disabled="true"
+                aria-label="查看有效训练计划"
+                data-batches-link
+              >
+                查看详情 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i>
               </a>
             </article>
           </section>
 
-          <div class="collaboration-panels">
-            <section class="plan-card" aria-labelledby="overview-chart-heading">
-              <header class="plan-card-heading">
-                <h2 id="overview-chart-heading">训练与评估趋势</h2>
-              </header>
+          <div class="collaboration-panels dashboard-panel-grid">
+            <section class="dashboard-panel" aria-labelledby="overview-chart-heading">
+              <h2 id="overview-chart-heading">训练与评估趋势</h2>
               <div id="overview-chart"></div>
+              <div class="dashboard-empty collaboration-chart-placeholder">
+                <i class="ph-duotone ph-chart-line" aria-hidden="true"></i>
+                <span>暂无可展示的趋势数据</span>
+              </div>
             </section>
-            <section class="plan-card" aria-labelledby="overview-actions-heading">
-              <header class="plan-card-heading">
-                <h2 id="overview-actions-heading">待办与预警</h2>
-              </header>
+            <section class="dashboard-panel" aria-labelledby="overview-actions-heading">
+              <h2 id="overview-actions-heading">待办与预警</h2>
+              <a
+                class="plan-button plan-primary collaboration-task-action"
+                role="link"
+                aria-disabled="true"
+                data-collaboration-tasks-link
+                >处理团队协同事项</a
+              >
               <ul class="collaboration-action-list">
-                <li><span>处理团队协同事项</span><span>暂不可用</span></li>
-                <li><span>计划确认</span><span>暂不可用</span></li>
-                <li><span>阶段趋势</span><span>暂不可用</span></li>
+                <li>
+                  <span>计划确认</span
+                  ><a
+                    class="plan-button"
+                    role="link"
+                    aria-disabled="true"
+                    aria-label="查看计划确认"
+                    data-batches-link
+                    >查看 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+                  ></a>
+                </li>
+                <li>
+                  <span>阶段趋势</span
+                  ><a
+                    class="plan-button"
+                    role="link"
+                    aria-disabled="true"
+                    aria-label="查看阶段趋势"
+                    data-trends-link
+                    >查看 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+                  ></a>
+                </li>
               </ul>
             </section>
           </div>

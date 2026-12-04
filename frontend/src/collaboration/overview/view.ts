@@ -3,11 +3,17 @@ import { element } from "../../grants/view/dom.ts";
 import type { Period } from "../../parent-overview/contracts.ts";
 import { number, periodText, valueText } from "../../parent-trends/format.ts";
 import { control } from "../../plans/navigation.ts";
+import { canOpenInbox } from "../notifications/api.ts";
 import { OverviewChart } from "./chart.ts";
 import type { Groups, OrganizationMetrics } from "./contracts.ts";
 
 function count(amount: number | null): string {
   return amount === null ? "暂无数据" : number.format(amount);
+}
+
+function metric(field: HTMLElement, value: string, empty: boolean): void {
+  field.textContent = value;
+  field.toggleAttribute("data-empty", empty);
 }
 
 export class OverviewView {
@@ -17,6 +23,7 @@ export class OverviewView {
   readonly retry = control("overview-retry", HTMLButtonElement);
 
   private readonly account = control("overview-account", HTMLElement);
+  private readonly inbox = control("overview-inbox", HTMLAnchorElement);
   private readonly context = control("overview-context", HTMLElement);
   private readonly filters = control("overview-filters", HTMLElement);
   private readonly orgField = control("overview-org-field", HTMLElement);
@@ -25,7 +32,6 @@ export class OverviewView {
   private readonly dateField = control("overview-date-field", HTMLElement);
   private readonly period = control("overview-period", HTMLElement);
   private readonly message = control("overview-status", HTMLElement);
-  private readonly results = control("overview-results", HTMLElement);
   private readonly trainees = control("overview-trainees", HTMLElement);
   private readonly authorized = control("overview-authorized", HTMLElement);
   private readonly completion = control("overview-completion", HTMLElement);
@@ -42,6 +48,7 @@ export class OverviewView {
     "[data-collaboration-tasks-link]",
   );
   private readonly overviewLink = document.querySelector<HTMLAnchorElement>("[data-overview-link]");
+  private canReadTasks = false;
 
   status(message: string, retry = false): void {
     this.message.textContent = message;
@@ -59,12 +66,8 @@ export class OverviewView {
     this.filters.hidden = members.length === 0;
   }
 
-  showGroups(
-    directory: Groups,
-    role: Membership["role"],
-    groupId: string | null | undefined,
-  ): void {
-    this.context.textContent = `${directory.name} · ${roleNames[role]}`;
+  showGroups(directory: Groups, member: Membership, groupId: string | null | undefined): void {
+    this.context.textContent = `${directory.name} · ${roleNames[member.role]}`;
     this.context.hidden = false;
     const option = this.organizations.selectedOptions[0];
     if (option) option.textContent = directory.name;
@@ -87,6 +90,13 @@ export class OverviewView {
     this.groupField.hidden = false;
     this.noGroups.hidden = directory.groups.length > 0;
     this.dateField.hidden = false;
+    this.canReadTasks = member.actions.includes("collaboration.read");
+    if (canOpenInbox(member)) {
+      this.inbox.href = `/collaboration/notifications?${new URLSearchParams({
+        orgId: directory.orgId,
+      })}`;
+      this.inbox.hidden = false;
+    }
   }
 
   showPeriod(period: Period | null): void {
@@ -105,7 +115,7 @@ export class OverviewView {
       [this.collaborationLinks, "/collaboration/tasks"],
     ] as const) {
       for (const link of links) {
-        if (query) {
+        if (query && (links !== this.collaborationLinks || this.canReadTasks)) {
           link.href = route + suffix;
           link.removeAttribute("aria-disabled");
         } else {
@@ -123,30 +133,26 @@ export class OverviewView {
     this.groupChoices.replaceChildren();
     this.dateField.hidden = true;
     this.period.textContent = "";
+    this.inbox.hidden = true;
+    this.inbox.removeAttribute("href");
+    this.canReadTasks = false;
     this.setLinks(null);
   }
 
   clearResults(): void {
-    this.results.hidden = true;
     this.chart.clear();
-    for (const field of [
-      this.trainees,
-      this.authorized,
-      this.completion,
-      this.completionCount,
-      this.activePlans,
-      this.openItems,
-    ]) {
-      field.textContent = "";
-    }
+    for (const field of [this.trainees, this.completion, this.activePlans, this.openItems])
+      metric(field, "暂无数据", true);
+    this.authorized.textContent = "";
+    this.completionCount.textContent = "";
   }
 
   showResults(data: OrganizationMetrics): void {
-    this.trainees.textContent = count(data.inTrainingChildCount);
+    metric(this.trainees, count(data.inTrainingChildCount), data.inTrainingChildCount === null);
     this.authorized.textContent = `训练进度授权儿童 ${count(data.authorizedChildCount)} 人`;
     const completion = data.metrics.find((metric) => metric.key === "trainingCompletionRate");
     if (completion) {
-      this.completion.textContent = valueText(completion);
+      metric(this.completion, valueText(completion), completion.value === null);
       const { numerator, denominator } = completion;
       if (denominator === null) this.completionCount.textContent = "分母暂无数据";
       else if (numerator === null)
@@ -154,9 +160,12 @@ export class OverviewView {
       else
         this.completionCount.textContent = `已完成 ${count(numerator)}／${count(denominator)} 项`;
     }
-    this.activePlans.textContent = count(data.activePlanCount);
-    this.openItems.textContent = count(data.openCollaborationCount);
-    this.results.hidden = false;
+    metric(this.activePlans, count(data.activePlanCount), data.activePlanCount === null);
+    metric(
+      this.openItems,
+      count(data.openCollaborationCount),
+      data.openCollaborationCount === null,
+    );
     this.chart.show(data);
   }
 }

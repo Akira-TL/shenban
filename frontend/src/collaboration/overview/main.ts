@@ -175,7 +175,7 @@ async function open(): Promise<void> {
     const groups = await readGroups(member.orgId, signal);
     signal.throwIfAborted();
     directory = groups;
-    view.showGroups(groups, member.role, currentGroup(groups));
+    view.showGroups(groups, member, currentGroup(groups));
     view.status("正在读取当前范围的统计…");
     await queryMetrics(signal, false);
   } catch (error) {

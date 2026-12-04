@@ -4,7 +4,7 @@
   justify-content: space-between;
   align-items: flex-end;
   gap: 0.85rem 1.4rem;
-  margin-block-start: 1.25rem;
+  margin-block-start: 1rem;
 }
 
 .collaboration-scope {
@@ -81,7 +81,7 @@
   padding: 0.45rem 0.65rem;
   border: 1px solid var(--plan-line);
   border-radius: 0.72rem;
-  background: #edf2ff;
+  background: #f4f7fe;
   color: #32457e;
   font-size: 0.88rem;
   font-weight: 650;
@@ -91,7 +91,7 @@
 
 .collaboration-group input:checked + span {
   border-color: transparent;
-  background: linear-gradient(115deg, #2765af, #5941a8);
+  background: var(--dashboard-active);
   color: #fff;
 }
 
@@ -115,78 +115,66 @@
 
 .collaboration-metrics,
 .collaboration-panels {
-  display: grid;
-  gap: 1rem;
   margin-block-start: 1rem;
 }
 
-.collaboration-metrics {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.collaboration-metric {
-  display: grid;
-  align-content: start;
-  gap: 0.32rem;
-  min-height: 8.8rem;
-  text-align: center;
-}
-
-.collaboration-metric h2,
-.collaboration-metric p {
+.collaboration-metrics .plan-caption {
   margin: 0;
+  font-size: 0.78rem;
 }
 
-.collaboration-metric h2 {
-  color: var(--plan-muted);
-  font-size: 0.88rem;
-  font-weight: 680;
+.collaboration-metrics .plan-caption:empty {
+  display: none;
 }
 
-.collaboration-value {
-  color: var(--plan-ink);
-  font-size: clamp(1.24rem, 2.72vw, 2rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 780;
-  overflow-wrap: anywhere;
+#overview-chart:not(:empty) + .collaboration-chart-placeholder {
+  display: none;
 }
 
-.collaboration-metric a[href] {
-  justify-self: center;
-  min-height: 1.65rem;
-  padding: 0.12rem 0.2rem;
-  border-radius: 0.3rem;
-  color: #226551;
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-underline-offset: 0.22em;
+.collaboration-chart-placeholder {
+  min-height: 12rem;
 }
 
-.collaboration-unavailable,
-.collaboration-action-list li span:last-child {
-  color: var(--plan-muted);
-  font-size: 0.82rem;
+.collaboration-task-action,
+.collaboration-action-list .plan-button {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.15rem;
+  text-decoration: none;
+}
+
+.collaboration-task-action[href] {
+  border-color: transparent;
+  background: var(--dashboard-active);
+}
+
+.collaboration-panels .plan-button[aria-disabled="true"] {
+  border-color: var(--dashboard-border);
+  background: #eef2fb;
+  color: var(--dashboard-muted);
 }
 
 .collaboration-action-list {
-  margin: 0;
+  margin: 0.45rem 0 0;
   padding: 0;
   list-style: none;
 }
 
 .collaboration-action-list li {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  padding-block: 0.85rem;
-  border-block-start: 1px solid var(--plan-line);
+  min-height: 4.3rem;
+  padding-block: 0.65rem;
   font-size: 0.92rem;
   font-weight: 650;
 }
 
-.collaboration-action-list li:first-child {
-  border-block-start: 0;
-  padding-block-start: 0;
+.collaboration-action-list li + li {
+  border-block-start: 1px solid var(--dashboard-border);
 }
 
 .collaboration-chart-controls {
@@ -194,7 +182,7 @@
 }
 
 .collaboration-chart-controls .plan-button {
-  min-height: 2.35rem;
+  min-height: 2.75rem;
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: start;
@@ -264,11 +252,11 @@
 }
 
 .collaboration-plot[data-metric="wordExpression"] {
-  --collaboration-chart-color: #2d7660;
+  --collaboration-chart-color: #147ca2;
 }
 
 .collaboration-plot[data-metric="sentenceExpression"] {
-  --collaboration-chart-color: #a44364;
+  --collaboration-chart-color: #2d7660;
 }
 
 .collaboration-gridline,
@@ -339,16 +327,6 @@
 
 .collaboration-point-detail .plan-caption {
   margin-block-start: 0.2rem;
-}
-
-@media (min-width: 64rem) {
-  .collaboration-metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .collaboration-panels {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 27rem) {
