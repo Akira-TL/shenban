@@ -337,6 +337,27 @@ class CollaborationTasks:
             )
         return chosen
 
+    def operation(
+        self,
+        session: ActiveSession,
+        organization: UUID | None,
+        group: UUID | None,
+        key: UUID,
+    ) -> CollaborationUpdate:
+        with transaction(self.access) as connection:
+            scope = self.authority.scope(connection, session, organization, group)
+            receipt = store.operation_receipt(connection, scope, key)
+            if receipt is None:
+                raise missing()
+            stored = receipt.collaboration
+            _, child = self.owned(connection, scope, stored.collaboration_id)
+            if child.child_id != stored.child_id:
+                raise missing()
+            owner_status = self.owner_status(connection, scope, child.child_id, stored.owner_id)
+            return receipt.model_copy(
+                update={"collaboration": stored.model_copy(update={"owner_status": owner_status})}
+            )
+
     def previous_operation(
         self,
         connection: sqlite3.Connection,

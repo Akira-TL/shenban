@@ -73,6 +73,13 @@ export interface Change {
 export interface Scope extends TaskAddress {
   readonly orgId: string;
   readonly csrf: string;
+  readonly userId: string;
+}
+
+export interface TaskOperationReference {
+  readonly operationId: string;
+  readonly childId: string;
+  readonly collaborationId: string | null;
 }
 
 export interface Create {
@@ -294,6 +301,38 @@ export function readHistory(scope: Scope, id: string, cursor: string | null, sig
     values.set("beforeRevision", cursor);
   }
   return readPage(`${base}/${id}/history?${values}`, scope, isChange, signal);
+}
+
+export async function readTaskOperation(
+  scope: Scope,
+  reference: TaskOperationReference,
+  signal: AbortSignal,
+): Promise<Collaboration> {
+  const { operationId, childId, collaborationId } = reference;
+  if (
+    !isUuid(operationId) ||
+    !isUuid(childId) ||
+    (collaborationId !== null && !isUuid(collaborationId)) ||
+    (scope.childId && !sameId(scope.childId, childId))
+  )
+    throw badReply();
+  const { data, meta } = await request(
+    `${base}/operations/${operationId}?${params(scope)}`,
+    scope.orgId,
+    signal,
+  );
+  if (
+    !object(data) ||
+    !isList(data.history, isChange) ||
+    !isCollaboration(data.collaboration) ||
+    !scoped(data.collaboration, { ...scope, childId }) ||
+    (collaborationId !== null && !sameId(data.collaboration.collaborationId, collaborationId)) ||
+    meta.hasMore ||
+    meta.operationId !== operationId ||
+    meta.revision !== data.collaboration.revision
+  )
+    throw badReply();
+  return data.collaboration;
 }
 
 async function write(

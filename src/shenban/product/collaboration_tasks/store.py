@@ -110,6 +110,21 @@ def instant(value: float) -> datetime:
     return datetime.fromtimestamp(value, UTC)
 
 
+def operation_receipt(connection: sqlite3.Connection, scope: Scope, key: UUID) -> CollaborationUpdate | None:
+    stored = connection.execute(
+        "SELECT collaboration_id,response_json FROM product_collaboration_operations "
+        "WHERE actor_id=? AND operation_id=? AND org_id=?",
+        (scope.identity.user_id, str(key), scope.org_id),
+    ).fetchone()
+    if stored is None:
+        return None
+    outcome = CollaborationUpdate.model_validate_json(stored["response_json"])
+    snapshot = outcome.collaboration
+    if (str(snapshot.collaboration_id), str(snapshot.org_id)) != (stored["collaboration_id"], scope.org_id):
+        return None
+    return outcome
+
+
 def replay(
     connection: sqlite3.Connection,
     scope: Scope,

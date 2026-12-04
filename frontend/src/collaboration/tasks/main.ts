@@ -9,9 +9,10 @@ import { isUuid, sameId } from "../../grants/api/primitives.ts";
 import { PlanError } from "../../plans/api.ts";
 import { control, sameSession, statusText } from "../../plans/navigation.ts";
 import { childrenPath, overviewPath } from "../children/routes.ts";
-import { isStatus, readContext, readTasks, statusLabels } from "./api.ts";
-import type { Collaboration, Context, Scope, Status } from "./api.ts";
+import { isStatus, readContext, readTaskOperation, readTasks, statusLabels } from "./api.ts";
+import type { Collaboration, Context, Scope, Status, TaskOperationReference } from "./api.ts";
 import { closeEditor, openEditor, updateEditorContext } from "./editor.ts";
+import { clearTaskOperation, pendingTaskOperations } from "./recovery.ts";
 import {
   readTaskEntry,
   tasksPath,
@@ -36,6 +37,10 @@ const ui = {
   rows: control("tasks-rows", HTMLTableSectionElement),
   more: control("tasks-more", HTMLButtonElement),
 };
+const recoveryActions = document.createElement("div");
+recoveryActions.className = "tasks-actions";
+recoveryActions.hidden = true;
+ui.create.before(recoveryActions);
 
 interface Active {
   readonly scope: Scope;
@@ -46,6 +51,7 @@ interface Active {
 let active: Active | null = null;
 let boot: AbortController | null = null;
 let read: AbortController | null = null;
+let checkingRecovery = false;
 let next: string | null = null;
 let filter: Status | "" = "";
 let rows = new Map<string, Collaboration>();
@@ -109,6 +115,8 @@ function stop(): void {
   clearTimeout(typing);
   closeEditor();
   active = null;
+  checkingRecovery = false;
+  renderRecovery();
   next = null;
   rows.clear();
   ui.rows.replaceChildren();
@@ -136,6 +144,69 @@ function saved(task: Collaboration): void {
   if (!active) return;
   ui.message.textContent = `已保存「${task.title}」。`;
   void loadRows(false);
+}
+
+function renderRecovery(): void {
+  const scope = active?.scope;
+  const operations = scope ? pendingTaskOperations(scope) : [];
+  recoveryActions.replaceChildren();
+  recoveryActions.hidden = operations.length === 0;
+  if (!scope) return;
+  for (const reference of operations) {
+    const button = document.createElement("button");
+    const kind = reference.collaborationId === null ? "新增" : "变更";
+    const suffix = operations.length > 1 ? ` · ${reference.operationId.slice(-8)}` : "";
+    button.type = "button";
+    button.className = "plan-button";
+    button.textContent = `核对原${kind}回执${suffix}`;
+    button.disabled = checkingRecovery;
+    button.addEventListener("click", () => void recover(scope, reference));
+    recoveryActions.append(button);
+  }
+}
+
+async function recover(scope: Scope, reference: TaskOperationReference): Promise<void> {
+  const binding = active;
+  const signal = boot?.signal;
+  if (!binding || binding.scope !== scope || !signal || signal.aborted || checkingRecovery) return;
+  const current = () => active?.scope === scope && !signal.aborted;
+  const verifySession = async () => {
+    const session = await restoreSession(AbortSignal.any([signal, AbortSignal.timeout(15_000)]));
+    if (!sameSession(session, binding.account))
+      throw new AccountError("会话已变化，请重新核对当前机构。", 401);
+  };
+  checkingRecovery = true;
+  ui.message.textContent = "正在查询原事项回执…";
+  renderRecovery();
+  try {
+    await verifySession();
+    if (!current()) return;
+    const task = await readTaskOperation(scope, reference, signal);
+    if (!current()) return;
+    await verifySession();
+    if (!current()) return;
+    clearTaskOperation(scope, reference);
+    ui.message.textContent = `已核对「${task.title}」的原提交回执，提交版本 ${task.revision}。`;
+    void loadRows(false);
+  } catch (error) {
+    if (!current()) return;
+    if (
+      (error instanceof AccountError && [401, 403].includes(error.status)) ||
+      (error instanceof PlanError && error.status === 401)
+    ) {
+      inaccessible(error);
+      return;
+    }
+    ui.message.textContent =
+      error instanceof PlanError && error.status === 404
+        ? "暂未查到原提交回执，结果仍待核对，可再次查询。"
+        : statusText(error);
+  } finally {
+    if (current()) {
+      checkingRecovery = false;
+      renderRecovery();
+    }
+  }
 }
 
 function drawing(): void {
@@ -263,7 +334,12 @@ async function initialize(): Promise<void> {
           : "当前账号没有所选机构的事项读取权限。";
       return;
     }
-    const scope: Scope = { ...address, orgId: picked.orgId, csrf: account.meta.csrfToken };
+    const scope: Scope = {
+      ...address,
+      orgId: picked.orgId,
+      csrf: account.meta.csrfToken,
+      userId: account.data.userId,
+    };
     const context = await readContext(scope, signal);
     signal.throwIfAborted();
     if (intent) history.replaceState(history.state, "", tasksPath(scope));
@@ -275,6 +351,7 @@ async function initialize(): Promise<void> {
     ui.workspace.hidden = false;
     ui.create.hidden = !context.canWrite;
     ui.message.textContent = "";
+    renderRecovery();
     const until = Math.min(Date.parse(account.meta.sessionExpiresAt), Date.parse(picked.expiresAt));
     const remaining = until - Date.parse(account.meta.serverTime);
     expiry = setTimeout(
@@ -296,6 +373,7 @@ async function initialize(): Promise<void> {
 ui.create.addEventListener("click", () => {
   if (active?.context.canWrite) openEditor(active.scope, active.context, null, saved, inaccessible);
 });
+control("tasks-dialog", HTMLDialogElement).addEventListener("close", renderRecovery);
 ui.organization.addEventListener("change", () => {
   if (isUuid(ui.organization.value)) location.assign(tasksPath({ orgId: ui.organization.value }));
 });
@@ -347,6 +425,7 @@ window.addEventListener("focus", () => {
       active = { ...binding, context };
       updateEditorContext(binding.scope, context);
       ui.create.hidden = !context.canWrite;
+      renderRecovery();
       await loadRows(false);
     })
     .catch((error: unknown) => {

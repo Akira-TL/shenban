@@ -15,6 +15,7 @@ import {
   statusLabels,
   updateTask,
 } from "./api.ts";
+import { clearTaskOperation, rememberTaskOperation } from "./recovery.ts";
 import type { TaskIntent } from "./routes.ts";
 import type {
   Change,
@@ -240,7 +241,8 @@ export function openEditor(
 
   function requestClose(): void {
     if (busy) return;
-    if (pending && !window.confirm("事项保存结果待核对。仍要关闭并放弃在此重试吗？")) return;
+    if (pending && !window.confirm("事项保存结果待核对。关闭后可从事项页查询原回执。仍要关闭吗？"))
+      return;
     close();
   }
 
@@ -544,6 +546,8 @@ export function openEditor(
     busy = true;
     ui.notice.textContent = retry ? "正在核对原提交…" : "正在保存…";
     saveState();
+    const reference = { operationId: key, childId, collaborationId: operation.id };
+    const persisted = rememberTaskOperation(scope, reference);
     let ownerMessage: string | undefined;
     try {
       const task =
@@ -551,6 +555,7 @@ export function openEditor(
           ? await createTask(scope, operation.body, key, signal)
           : await updateTask({ ...scope, childId }, operation.id, operation.body, key, signal);
       if (signal.aborted) return;
+      clearTaskOperation(scope, reference);
       close();
       saved(task);
     } catch (error) {
@@ -584,11 +589,13 @@ export function openEditor(
           await checkReadAccess(error, childId, signal);
         }
       }
+      if (!retry && !pending && !signal.aborted) clearTaskOperation(scope, reference);
       if (pending && !signal.aborted) {
         ui.notice.textContent +=
           error instanceof PlanError && error.status === 429
             ? " 已保留原提交，请稍后重试。"
             : " 保存结果待核对，可重试原提交。";
+        if (!persisted) ui.notice.textContent += " 当前浏览器无法跨刷新保留恢复编号。";
       }
     } finally {
       busy = false;

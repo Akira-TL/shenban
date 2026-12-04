@@ -140,6 +140,21 @@ def mount_collaboration_tasks(router: APIRouter, access: ProductAccess) -> None:
         meta.revision, meta.operation_id, meta.server_time = value.revision, str(key), access.clock()
         return ApiReply(data=value, meta=meta)
 
+    @tasks.get("/operations/{operation_id}")
+    def operation(
+        operation_id: UUID,
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+        group_id: Group = None,
+        organization: OrganizationHeader = None,
+    ) -> ApiReply[CollaborationUpdate]:
+        selected = selected_org(request, org_id, organization)
+        value = service.operation(access.session(request), selected, group_id, operation_id)
+        meta = response_meta(response, access.clock, revision=value.collaboration.revision)
+        meta.operation_id = str(operation_id)
+        return ApiReply(data=value, meta=meta)
+
     @tasks.get("/{collaboration_id}")
     def detail(
         collaboration_id: UUID,
