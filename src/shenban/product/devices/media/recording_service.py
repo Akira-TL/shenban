@@ -22,6 +22,7 @@ from shenban.product.devices.media.recording_contract import (
     StartCapture,
     StopCapture,
 )
+from shenban.product.devices.media.store import require_idle as require_playback_idle
 from shenban.product.devices.store import BindingRecord, audit_device, binding_claimed, conflict, mismatch, transaction
 from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
@@ -81,19 +82,7 @@ class DeviceRecordings:
             ensure_idle(conn, record)
             if not self.adapter.approved_capabilities(record.view, now).stop_recording:
                 raise unsupported()
-            playback_store = conn.execute(
-                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='product_device_playbacks'"
-            ).fetchone()
-            if (
-                playback_store is not None
-                and conn.execute(
-                    "SELECT 1 FROM product_device_playbacks WHERE device_id=? AND active=1 AND "
-                    "(start_dispatched=1 OR expires_at>?)",
-                    (str(record.view.device_id), now.timestamp()),
-                ).fetchone()
-                is not None
-            ):
-                raise ProductError(409, "DEVICE_OPERATION_IN_PROGRESS", "外设正在处理播报，请先停止或核对播报回执")
+            require_playback_idle(conn, record.view.device_id, now)
         return record
 
     def permissions(self, conn: sqlite3.Connection, session: ActiveSession, child_id: UUID) -> CaptureAuthority:
@@ -410,46 +399,61 @@ class DeviceRecordings:
             discard = (
                 body.discard or row["session_id"] != session.session_id or row["actor_id"] != session.identity.user_id
             )
-            if discard and not row["discarded"]:
-                conn.execute(
-                    "UPDATE product_device_captures SET discarded=1,revision=revision+1 WHERE capture_id=?",
-                    (str(capture),),
-                )
-            if row["state"] in store.TERMINAL or row["start_at"] is None:
-                if row["state"] == "reserved":
-                    conn.execute(
-                        "UPDATE product_device_captures SET state='cancelled',discarded=1,connection='unknown',"
-                        "revision=revision+1 WHERE capture_id=?",
-                        (str(capture),),
-                    )
+            wire = self.prepare_stop(conn, row, record, discard, session.identity.user_id, request_id)
+            if wire is None:
                 current, _ = self.owned(conn, session, capture)
                 return self.authorized_view(conn, session, current)
-            now = self.access.clock()
-            if row["stop_at"] is None:
-                conn.execute(
-                    "UPDATE product_device_captures SET state='stopping',connection='unknown',revision=revision+1,"
-                    "stop_at=?,stop_discards=? WHERE capture_id=?",
-                    (now.timestamp(), int(discard or row["discarded"]), str(capture)),
-                )
-                audit_device(
-                    conn,
-                    session.identity.user_id,
-                    record.view.child_id,
-                    capture,
-                    "device.capture_stop_requested",
-                    row["revision"] + 1,
-                    ("state",),
-                    request_id,
-                    now,
-                )
-            saved, _ = self.owned(conn, session, capture)
-            wire = EndRecording(
-                **self.target(record, saved["device_revision"]).model_dump(),
-                capture_id=capture,
-                command_id=body.command_id,
-                discard=bool(saved["stop_discards"]),
-            )
         return self.exchange(session, wire, "media/recording/stop")
+
+    def prepare_stop(
+        self,
+        conn: sqlite3.Connection,
+        row: sqlite3.Row,
+        record: BindingRecord,
+        discard: bool,
+        actor_id: str,
+        request_id: str,
+    ) -> EndRecording | None:
+        capture = UUID(row["capture_id"])
+        if discard and not row["discarded"]:
+            conn.execute(
+                "UPDATE product_device_captures SET discarded=1,revision=revision+1 WHERE capture_id=?",
+                (str(capture),),
+            )
+        if row["state"] in store.TERMINAL or row["start_at"] is None:
+            if row["state"] == "reserved":
+                conn.execute(
+                    "UPDATE product_device_captures SET state='cancelled',discarded=1,connection='unknown',"
+                    "revision=revision+1 WHERE capture_id=?",
+                    (str(capture),),
+                )
+            return None
+        stop_discards = bool(row["stop_discards"])
+        if row["stop_at"] is None:
+            now = self.access.clock()
+            stop_discards = discard or bool(row["discarded"])
+            revision = conn.execute(
+                "UPDATE product_device_captures SET state='stopping',connection='unknown',revision=revision+1,"
+                "stop_at=?,stop_discards=? WHERE capture_id=? RETURNING revision",
+                (now.timestamp(), int(stop_discards), str(capture)),
+            ).fetchone()[0]
+            audit_device(
+                conn,
+                actor_id,
+                record.view.child_id,
+                capture,
+                "device.capture_stop_requested",
+                revision,
+                ("state",),
+                request_id,
+                now,
+            )
+        return EndRecording(
+            **self.target(record, row["device_revision"]).model_dump(),
+            capture_id=capture,
+            command_id=store.command_id(capture, "stop"),
+            discard=stop_discards,
+        )
 
     def status(self, session: ActiveSession, capture: UUID) -> CaptureView:
         with transaction(self.access.settings) as conn:
@@ -519,6 +523,8 @@ class DeviceRecordings:
             receipt.observed_at < previous.observed_at or receipt.device_revision < previous.device_revision
         ):
             return
+        if row["discarded"] and receipt.audio is not None:
+            receipt = receipt.model_copy(update={"audio": None})
         if receipt.receipt_id is not None and receipt.physical_receipt:
             identifier = str(receipt.receipt_id)
             payload = receipt.model_dump_json(by_alias=True)
@@ -535,13 +541,14 @@ class DeviceRecordings:
                 (row["binding_id"], identifier, row["capture_id"], payload),
             )
         if receipt.state == "stopped":
-            duration_limit = round((row["capture_deadline"] - row["start_at"]) * 1000)
-            if receipt.audio is not None and (
-                row["max_chunk_bytes"] is None
-                or receipt.audio.duration_ms > duration_limit
-                or receipt.audio.expires_at > store.instant(row["audio_valid_until"])
-            ):
-                receipt = receipt.model_copy(update={"audio": None})
+            if receipt.audio is not None:
+                duration_limit = round((row["capture_deadline"] - row["start_at"]) * 1000)
+                if (
+                    row["max_chunk_bytes"] is None
+                    or receipt.audio.duration_ms > duration_limit
+                    or receipt.audio.expires_at > store.instant(row["audio_valid_until"])
+                ):
+                    receipt = receipt.model_copy(update={"audio": None})
             self.change(conn, row, "stopped", receipt.connection, receipt)
         elif (
             receipt.state == "recording"

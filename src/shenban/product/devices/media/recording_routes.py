@@ -1,7 +1,11 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from threading import Event, Thread
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Request, Response
+from fastapi import APIRouter, FastAPI, Header, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from shenban.product.database import connect
 from shenban.product.devices.bindings import DeviceBindings
@@ -15,6 +19,7 @@ from shenban.product.devices.media.recording_contract import (
 )
 from shenban.product.devices.media.recording_service import DeviceRecordings
 from shenban.product.devices.media.recording_store import initialize
+from shenban.product.devices.media.recording_withdrawal import WithdrawnRecordingStops
 from shenban.product.devices.models import Revision
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.recording_uploads.service import UploadService
@@ -40,17 +45,34 @@ def mount_device_recordings(router: APIRouter, bindings: DeviceBindings, uploads
     service = DeviceRecordings(bindings, uploads)
     audio = RecordedAudio(service)
 
-    @router.get("/device-bindings/{binding_id}/recording-capability")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if not bindings.adapter.configured:
+            yield
+            return
+        stop = Event()
+        stops = WithdrawnRecordingStops(service)
+        worker = Thread(target=stops.maintain, args=(stop,), name="device-recording-withdrawals", daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            await run_in_threadpool(worker.join)
+
+    routes = APIRouter(lifespan=lifespan)
+
+    @routes.get("/device-bindings/{binding_id}/recording-capability")
     def capability(binding_id: UUID, request: Request, response: Response) -> ApiReply[CaptureCapability]:
         data = service.capability(access.session(request), binding_id)
         return ApiReply(data=data, meta=response_meta(response, access.clock))
 
-    @router.get("/device-bindings/{binding_id}/recordings/current")
+    @routes.get("/device-bindings/{binding_id}/recordings/current")
     def current(binding_id: UUID, request: Request, response: Response) -> ApiReply[CaptureView | None]:
         data = service.current(access.session(request), binding_id)
         return ApiReply(data=data, meta=response_meta(response, access.clock))
 
-    @router.post("/device-bindings/{binding_id}/recordings", status_code=201)
+    @routes.post("/device-bindings/{binding_id}/recordings", status_code=201)
     def reserve(
         binding_id: UUID,
         body: ReserveCapture,
@@ -64,7 +86,7 @@ def mount_device_recordings(router: APIRouter, bindings: DeviceBindings, uploads
         meta.operation_id = str(key)
         return ApiReply(data=value, meta=meta)
 
-    @router.post("/device-recordings/{capture_id}/start", status_code=202)
+    @routes.post("/device-recordings/{capture_id}/start", status_code=202)
     def start(
         capture_id: UUID,
         body: StartCapture,
@@ -78,7 +100,7 @@ def mount_device_recordings(router: APIRouter, bindings: DeviceBindings, uploads
         meta.server_time, meta.revision, meta.operation_id = access.clock(), data.revision, str(key)
         return ApiReply(data=data, meta=meta)
 
-    @router.post("/device-recordings/{capture_id}/stop", status_code=202)
+    @routes.post("/device-recordings/{capture_id}/stop", status_code=202)
     def stop(
         capture_id: UUID,
         body: StopCapture,
@@ -92,12 +114,12 @@ def mount_device_recordings(router: APIRouter, bindings: DeviceBindings, uploads
         meta.server_time, meta.revision, meta.operation_id = access.clock(), data.revision, str(key)
         return ApiReply(data=data, meta=meta)
 
-    @router.get("/device-recordings/{capture_id}")
+    @routes.get("/device-recordings/{capture_id}")
     def status(capture_id: UUID, request: Request, response: Response) -> ApiReply[CaptureView]:
         data = service.status(access.session(request), capture_id)
         return ApiReply(data=data, meta=response_meta(response, access.clock, revision=data.revision))
 
-    @router.post("/device-recordings/{capture_id}/audio")
+    @routes.post("/device-recordings/{capture_id}/audio")
     def signed_wav(capture_id: UUID, body: ConfirmedAudio, request: Request) -> Response:
         data, manifest = audio.read(
             access.write(request),
@@ -111,4 +133,5 @@ def mount_device_recordings(router: APIRouter, bindings: DeviceBindings, uploads
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
 
+    router.include_router(routes)
     return service
