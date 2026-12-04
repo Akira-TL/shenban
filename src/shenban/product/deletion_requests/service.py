@@ -114,8 +114,8 @@ def submit(
             )
         models = adaptations.register(connection, scope, job_id) if scope.includes_models else 0
         registered = targets.register(connection, scope, job_id)
-        cancel_reserved_playbacks(connection, job_id)
         voice_erasure.register(connection, job_id, scope.child_id, voices.targets, now)
+        cancel_reserved_playbacks(connection, job_id)
         if scope.whole_child:
             whole_child.register(connection, scope, job_id, now)
         elif not (registered or models or voices.targets or removed_reuses):

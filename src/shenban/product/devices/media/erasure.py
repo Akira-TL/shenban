@@ -5,7 +5,18 @@ from shenban.product.errors import ProductError
 PLAYBACKS = "product_device_playbacks"
 CAPTURES = "product_device_captures"
 BINDINGS = "product_device_bindings"
+VOICE_TARGETS = "product_data_deletion_voices"
 PLAYBACK_DATA = ("product_device_playback_receipts", "product_device_playback_commands", PLAYBACKS)
+EXPRESSION_MATCH = (
+    "EXISTS (SELECT 1 FROM product_data_deletion_expressions e WHERE e.job_id=deletion.job_id "
+    "AND e.session_id=p.session_id AND e.actor_id=p.actor_id)"
+)
+VOICE_MATCH = (
+    "EXISTS (SELECT 1 FROM product_data_deletion_voices v WHERE v.job_id=deletion.job_id "
+    "AND json_extract(v.target_json,'$.voice_id')=json_extract(p.snapshot_json,'$.voiceId') "
+    "AND json_extract(v.target_json,'$.voice_version_id')=json_extract(p.snapshot_json,'$.voiceVersionId'))"
+)
+ERASURE_MATCH = f"({EXPRESSION_MATCH} OR {VOICE_MATCH})"
 
 
 def has_table(connection: sqlite3.Connection, table: str) -> bool:
@@ -37,13 +48,21 @@ def discard_child_captures(connection: sqlite3.Connection, child_id: str) -> Non
         )
 
 
+def playback_selection(connection: sqlite3.Connection) -> str:
+    match = ERASURE_MATCH if has_table(connection, VOICE_TARGETS) else EXPRESSION_MATCH
+    return (
+        "SELECT p.playback_id FROM product_data_deletion_jobs deletion "
+        "JOIN product_expression_sessions s ON s.child_id=deletion.child_id "
+        "JOIN product_playback_attempts p ON p.session_id=s.session_id AND p.actor_id=s.actor_id "
+        f"WHERE deletion.job_id=? AND {match}"
+    )
+
+
 def cancel_reserved_playbacks(connection: sqlite3.Connection, job_id: str) -> None:
     if has_table(connection, PLAYBACKS):
         connection.execute(
             "UPDATE product_device_playbacks SET active=0,delivery='cancelled' "
-            "WHERE active=1 AND start_dispatched=0 AND playback_id IN ("
-            "SELECT p.playback_id FROM product_playback_attempts p JOIN product_data_deletion_expressions e "
-            "ON e.session_id=p.session_id AND e.actor_id=p.actor_id WHERE e.job_id=?)",
+            "WHERE active=1 AND start_dispatched=0 AND playback_id IN (" + playback_selection(connection) + ")",
             (job_id,),
         )
 
@@ -62,10 +81,7 @@ def pending_captures(connection: sqlite3.Connection, child_id: str) -> int:
 def pending_playbacks(connection: sqlite3.Connection, job_id: str, child_id: str | None) -> int:
     if not has_table(connection, PLAYBACKS):
         return 0
-    selected = (
-        "EXISTS (SELECT 1 FROM product_playback_attempts p JOIN product_data_deletion_expressions e "
-        "ON e.session_id=p.session_id AND e.actor_id=p.actor_id WHERE p.playback_id=d.playback_id AND e.job_id=?)"
-    )
+    selected = "d.playback_id IN (" + playback_selection(connection) + ")"
     params = (job_id,)
     if child_id is not None and has_table(connection, BINDINGS):
         selected += (

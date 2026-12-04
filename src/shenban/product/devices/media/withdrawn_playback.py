@@ -8,6 +8,7 @@ from shenban.product.devices.action_store import in_progress
 from shenban.product.devices.adapter import Observation
 from shenban.product.devices.bindings import DeviceBindings, read_media_receipt
 from shenban.product.devices.media import store
+from shenban.product.devices.media.erasure import ERASURE_MATCH
 from shenban.product.devices.media.playback import PlaybackCommand, PlaybackResult, PlaybackTarget, ReadPlayback
 from shenban.product.devices.models import Telemetry
 from shenban.product.devices.store import BindingRecord, binding, binding_claimed, save_binding, transaction
@@ -22,10 +23,9 @@ PLAYBACKS_TO_STOP = (
     "JOIN product_expression_sessions s ON s.session_id=p.session_id AND s.actor_id=p.actor_id "
     "JOIN product_children child ON child.child_id=s.child_id AND child.owner_family_id=s.family_id "
     "AND child.data_origin=s.data_origin "
-    "LEFT JOIN product_data_deletion_expressions target ON target.session_id=s.session_id "
-    "AND target.actor_id=s.actor_id "
-    "LEFT JOIN product_data_deletion_jobs deletion ON deletion.job_id=target.job_id AND deletion.child_id=s.child_id "
+    "LEFT JOIN product_data_deletion_jobs deletion ON deletion.child_id=s.child_id "
     "AND deletion.actor_id=s.guardian_id AND deletion.status IN ('queued','failed','running') "
+    f"AND {ERASURE_MATCH} "
     "LEFT JOIN product_voice_profiles v ON deletion.job_id IS NULL AND v.child_id=s.child_id "
     "AND v.voice_id=json_extract(p.snapshot_json,'$.voiceId') "
     "AND v.version_id=json_extract(p.snapshot_json,'$.voiceVersionId') "

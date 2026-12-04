@@ -14,6 +14,7 @@ from shenban.product.deletion_requests.models import (
     VoiceReuseOperationKey,
 )
 from shenban.product.deletion_requests.proofs import local_disposal
+from shenban.product.devices.media.erasure import cancel_reserved_playbacks
 from shenban.product.errors import ProductError
 from shenban.product.grants.ownership import owner_scope
 from shenban.product.identity.models import Role
@@ -172,6 +173,7 @@ def prepare(
         selected = frozen.targets
         reuse_ids = frozen.reuse_ids
     voice_erasure.register(connection, identifier, scope.child_id, selected, now)
+    cancel_reserved_playbacks(connection, identifier)
     erase_reuses(
         connection,
         scope.child_id,
