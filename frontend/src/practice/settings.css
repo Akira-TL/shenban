@@ -50,22 +50,9 @@
   gap: 0.5rem;
 }
 
-.practice-dialog-actions,
-.training-header-actions {
+.practice-dialog-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem;
-}
-
-.training-header-actions {
-  justify-content: flex-end;
-}
-
-.delivery-header.training-header {
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-}
-
-.training-header-actions .delivery-icon-button {
-  flex: 0 0 auto;
 }

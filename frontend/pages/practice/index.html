@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f0f6ff" />
     <title>训练练习 · 声伴</title>
   </head>
-  <body class="delivery-body delivery-child">
+  <body class="delivery-body delivery-child training-body">
     <main id="practice-root" class="delivery-page practice-page" aria-labelledby="practice-title">
       <header class="delivery-header">
         <a
@@ -149,41 +149,6 @@
           <p id="practice-sentence-message" class="practice-message" role="status"></p>
         </section>
 
-        <section
-          id="practice-scenario"
-          class="practice-card practice-scenario"
-          aria-labelledby="practice-scenario-title"
-          hidden
-        >
-          <h3 id="practice-scenario-title">轮到你说啦</h3>
-          <div
-            id="practice-scenario-phrases"
-            class="practice-sentence-pool"
-            role="group"
-            aria-label="参考表达"
-          ></div>
-          <label for="practice-scenario-answer">我的回答</label>
-          <textarea
-            id="practice-scenario-answer"
-            rows="3"
-            maxlength="2000"
-            placeholder="可以用自己的话，也可以点选参考表达。"
-          ></textarea>
-          <div class="practice-actions">
-            <button id="practice-scenario-listen" type="button" class="delivery-button">
-              试听我的回答
-            </button>
-            <button
-              id="practice-scenario-confirm"
-              type="button"
-              class="delivery-button practice-primary"
-            >
-              确认回答
-            </button>
-          </div>
-          <p id="practice-scenario-message" class="practice-message" role="status"></p>
-        </section>
-
         <section class="practice-card practice-hint" aria-labelledby="practice-hint-title">
           <div id="practice-illustration" class="practice-illustration" hidden></div>
           <div id="practice-mouth" class="practice-mouth" hidden></div>
@@ -241,6 +206,41 @@
           </div>
         </div>
 
+        <section
+          id="practice-scenario"
+          class="practice-card practice-scenario"
+          aria-labelledby="practice-scenario-title"
+          hidden
+        >
+          <h3 id="practice-scenario-title">轮到你说啦</h3>
+          <div
+            id="practice-scenario-phrases"
+            class="practice-sentence-pool"
+            role="group"
+            aria-label="参考表达"
+          ></div>
+          <label for="practice-scenario-answer">我的回答</label>
+          <textarea
+            id="practice-scenario-answer"
+            rows="3"
+            maxlength="2000"
+            placeholder="可以用自己的话，也可以点选参考表达。"
+          ></textarea>
+          <div class="practice-actions">
+            <button id="practice-scenario-listen" type="button" class="delivery-button">
+              试听我的回答
+            </button>
+            <button
+              id="practice-scenario-confirm"
+              type="button"
+              class="delivery-button practice-primary"
+            >
+              确认回答
+            </button>
+          </div>
+          <p id="practice-scenario-message" class="practice-message" role="status"></p>
+        </section>
+
         <p id="practice-rest-reminder" class="practice-message" role="status" hidden></p>
 
         <p id="practice-attempt-status" class="practice-message" role="status"></p>
@@ -249,16 +249,14 @@
         >
 
         <nav class="practice-nav" aria-label="题目导航">
+          <div class="practice-actions practice-nav-secondary">
+            <button id="practice-skip" class="delivery-button" type="button">跳过本题</button>
+            <button id="practice-finish" class="delivery-button" type="button">结束训练</button>
+          </div>
           <div class="practice-actions">
             <button id="practice-previous" class="delivery-button" type="button">上一题</button>
             <button id="practice-next" class="delivery-button" type="button">下一题</button>
           </div>
-          <button id="practice-skip" class="delivery-button practice-quiet" type="button">
-            跳过本题
-          </button>
-          <button id="practice-finish" class="delivery-button practice-finish" type="button">
-            结束训练
-          </button>
         </nav>
       </section>
 
@@ -279,14 +277,16 @@
 
       <section
         id="practice-feedback"
-        class="practice-card practice-feedback"
+        class="practice-feedback"
         aria-labelledby="practice-feedback-status"
         hidden
       >
-        <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>
-        <h2 id="practice-feedback-status"></h2>
-        <p id="practice-feedback-item"></p>
-        <ul id="practice-feedback-reasons" hidden></ul>
+        <div class="practice-card practice-feedback-summary">
+          <i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>
+          <h2 id="practice-feedback-status"></h2>
+          <p id="practice-feedback-item"></p>
+          <ul id="practice-feedback-reasons" hidden></ul>
+        </div>
         <div id="practice-feedback-pronunciation" class="practice-feedback-extra" hidden>
           <p id="practice-evaluation-status" class="practice-message" role="status"></p>
           <div id="practice-feedback-score" hidden></div>
@@ -302,9 +302,15 @@
             </button>
           </div>
           <p id="practice-feedback-media" class="practice-message" role="status"></p>
-          <div id="practice-feedback-parts"></div>
+          <section
+            class="practice-card practice-feedback-parts"
+            aria-labelledby="practice-parts-title"
+          >
+            <h3 id="practice-parts-title">发音分析</h3>
+            <div id="practice-feedback-parts"></div>
+          </section>
         </div>
-        <div class="practice-actions">
+        <div class="practice-actions practice-feedback-actions">
           <a id="practice-feedback-again" class="delivery-button" href="/training" hidden
             >再练本题</a
           >
@@ -316,11 +322,7 @@
           >
             练下一题
           </a>
-          <a
-            id="practice-feedback-finish"
-            class="delivery-button practice-finish"
-            href="/training"
-            hidden
+          <a id="practice-feedback-finish" class="delivery-button" href="/training" hidden
             >结束训练</a
           >
         </div>
@@ -341,7 +343,14 @@
       >
         <div class="completion-intro practice-card">
           <div id="completion-hero" class="completion-hero" hidden>
-            <img src="/assets/brand/companion.png" alt="" loading="lazy" decoding="async" />
+            <img
+              src="/assets/brand/companion.png"
+              width="1536"
+              height="1024"
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
             <span class="completion-confetti" aria-hidden="true"></span>
           </div>
           <h2 id="completion-title" tabindex="-1">确认完成训练</h2>
@@ -350,17 +359,17 @@
 
         <div id="completion-summary" class="completion-summary" hidden>
           <dl class="completion-stats">
-            <div class="practice-card">
-              <dt>有效时长</dt>
-              <dd id="completion-duration"></dd>
-            </div>
-            <div class="practice-card">
-              <dt>完成题数</dt>
-              <dd id="completion-items"></dd>
+            <div class="practice-card completion-reward-stat">
+              <dt>训练奖励</dt>
+              <dd id="completion-reward" aria-live="polite"></dd>
             </div>
             <div class="practice-card">
               <dt>连续训练</dt>
               <dd id="completion-streak"></dd>
+            </div>
+            <div class="practice-card">
+              <dt>完成题数</dt>
+              <dd id="completion-items"></dd>
             </div>
           </dl>
 
@@ -395,8 +404,8 @@
                 <dd id="completion-skipped"></dd>
               </div>
               <div>
-                <dt>训练奖励</dt>
-                <dd id="completion-reward"></dd>
+                <dt>有效时长</dt>
+                <dd id="completion-duration"></dd>
               </div>
             </dl>
           </section>

@@ -1,18 +1,32 @@
-.practice-finish {
-  width: 100%;
+.practice-completion {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
 }
 
-.practice-completion,
 .completion-summary,
 .completion-actions {
   display: grid;
   gap: 0.75rem;
 }
 
+.completion-actions {
+  margin-block-start: auto;
+}
+
 .completion-intro {
   display: grid;
   gap: 0.5rem;
   text-align: center;
+}
+
+.completion-intro:has(.completion-hero:not([hidden])) {
+  padding: 0 0 0.3rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .completion-intro h2,
@@ -44,7 +58,7 @@
   place-items: center;
   overflow: hidden;
   margin-block-end: 0.15rem;
-  border-radius: 1rem;
+  border-radius: 1.6rem;
   background:
     radial-gradient(ellipse at 51% 68%, #fff0b8 0%, transparent 53%),
     linear-gradient(135deg, #cfefff, #e7e1ff 69%, #ffedf6);
@@ -52,6 +66,7 @@
 
 .completion-hero img {
   width: min(100%, 18rem);
+  height: auto;
   max-height: 13rem;
   object-fit: contain;
 }
@@ -126,6 +141,11 @@
   font-size: clamp(1.12rem, 4.2vw, 1.4rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+.completion-reward-stat dd {
+  font-size: 0.97rem;
+  line-height: 1.5;
 }
 
 .completion-details dl {
