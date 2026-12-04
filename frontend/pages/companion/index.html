@@ -26,12 +26,12 @@
       <nav class="companion-profiles" aria-label="建档入口">
         <a id="companion-b01" class="companion-entry" aria-disabled="true">
           <i class="ph-duotone ph-waveform companion-entry-icon" aria-hidden="true"></i>
-          <span>语音档案</span>
+          <span>语音档案<small>适配你的发音</small></span>
           <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
         </a>
         <a id="companion-g01" class="companion-entry" aria-disabled="true">
           <i class="ph-duotone ph-microphone companion-entry-icon" aria-hidden="true"></i>
-          <span>声线建档</span>
+          <span>声线建档<small>用于你的播报声音</small></span>
           <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
         </a>
       </nav>
@@ -41,33 +41,31 @@
         <a id="companion-activate" class="delivery-button" href="/children" hidden>打开孩子管理</a>
       </div>
 
-      <section
-        id="companion-hero"
-        class="delivery-hero companion-hero"
-        aria-labelledby="companion-child"
-        hidden
-      >
-        <div class="delivery-hero-copy">
-          <h2 id="companion-child"></h2>
-          <dl id="companion-stats" class="companion-stats" hidden>
-            <div>
-              <dt>今日完成</dt>
-              <dd id="companion-completed-today"></dd>
-            </div>
-            <div>
-              <dt>连续训练</dt>
-              <dd id="companion-streak"></dd>
-            </div>
-          </dl>
+      <section id="companion-hero" class="companion-hero" aria-labelledby="companion-child" hidden>
+        <div class="companion-artwork">
+          <div class="companion-greeting">
+            <h2 id="companion-child"></h2>
+            <p id="companion-greeting"></p>
+          </div>
+          <img
+            id="companion-brand"
+            src="/assets/brand/companion.png"
+            width="1536"
+            height="1024"
+            alt=""
+          />
+          <div id="companion-appearance" hidden></div>
         </div>
-        <img
-          id="companion-brand"
-          src="/assets/brand/companion.png"
-          width="1536"
-          height="1024"
-          alt=""
-        />
-        <div id="companion-appearance" hidden></div>
+        <dl id="companion-stats" class="companion-stats" hidden>
+          <div>
+            <dt>今日完成</dt>
+            <dd id="companion-completed-today"></dd>
+          </div>
+          <div>
+            <dt>连续训练</dt>
+            <dd id="companion-streak"></dd>
+          </div>
+        </dl>
       </section>
 
       <section
@@ -105,6 +103,7 @@
         <ul id="companion-history-list" class="delivery-list" hidden></ul>
       </section>
     </main>
+    <nav class="child-page-nav" aria-label="儿童导航" hidden></nav>
     <script type="module" src="/src/companion/main.ts"></script>
     <script type="module" src="/src/rewards/companion.ts"></script>
   </body>

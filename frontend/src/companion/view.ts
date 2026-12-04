@@ -4,6 +4,7 @@ import { completionHref } from "../practice/routes.ts";
 import { taskStatusLabels, type TaskInstance } from "../training-delivery/contracts.ts";
 import { control, icon } from "../training-delivery/page.ts";
 import type { TrainingCompletion, TrainingHistory } from "./api.ts";
+import { showChildNavigation } from "./navigation.ts";
 import { companionCollectionPath, companionVoicePath } from "./routes.ts";
 import "./style.css";
 
@@ -16,6 +17,7 @@ const message = control("companion-message", HTMLParagraphElement);
 const activate = control("companion-activate", HTMLAnchorElement);
 const hero = control("companion-hero", HTMLElement);
 const childName = control("companion-child", HTMLHeadingElement);
+const greeting = control("companion-greeting", HTMLElement);
 const stats = control("companion-stats", HTMLDListElement);
 const completedToday = control("companion-completed-today", HTMLElement);
 const streak = control("companion-streak", HTMLElement);
@@ -48,9 +50,11 @@ export function showGate(text = "正在核对儿童模式…", accessDenied = fa
   back.href = "/";
   setProfile(recognition, null);
   setProfile(voice, null);
+  showChildNavigation(null, "我的");
   training.removeAttribute("href");
   hero.hidden = stats.hidden = taskSection.hidden = historySection.hidden = true;
   childName.textContent = completedToday.textContent = streak.textContent = "";
+  greeting.textContent = "";
   taskDate.hidden = true;
   taskDate.dateTime = taskDate.textContent = "";
   taskList.replaceChildren();
@@ -66,8 +70,10 @@ export function showChild(child: ChildMode): void {
   back.href = selectionPath(childId);
   setProfile(recognition, companionCollectionPath(childId));
   setProfile(voice, companionVoicePath(childId));
+  showChildNavigation(childId, "我的");
   training.href = `/training?${new URLSearchParams({ childId })}`;
   childName.textContent = `${nickname}的训练记录`;
+  greeting.textContent = "想练习时，可以从今日任务开始。";
   gate.hidden = true;
   hero.hidden = taskSection.hidden = historySection.hidden = false;
   showList(taskList, taskStatus, [], "正在读取今日任务…");
@@ -156,6 +162,7 @@ function completionCard(completion: TrainingCompletion): HTMLLIElement {
 
 export function showHistory(snapshot: TrainingHistory | null): void {
   if (snapshot) {
+    if (snapshot.completedToday > 0) greeting.textContent = "今天的练习已经记下来了！";
     completedToday.textContent = `${snapshot.completedToday} 次`;
     streak.textContent = `${snapshot.consecutiveTrainingDays} 天`;
     stats.hidden = false;
