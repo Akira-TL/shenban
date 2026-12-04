@@ -125,11 +125,13 @@ def project(
 
 def validate(receipt: Evaluation, request: EvaluationRequest, policy: Policy, now: datetime) -> None:
     points = {item.target_id for item in policy.targets}
+    errors = receipt.error_breakdown
     if (
         receipt.request != request
         or not policy.verified_at <= receipt.observed_at < policy.valid_until
         or receipt.observed_at > now
         or (receipt.score is not None and not policy.scale_min <= receipt.score <= policy.scale_max)
+        or (errors is not None and errors.classification_version != policy.error_classification_version)
         or len({item.target_id for item in receipt.segments}) != len(receipt.segments)
         or any(item.target_id not in points or item.end_ms > request.source.duration_ms for item in receipt.segments)
     ):

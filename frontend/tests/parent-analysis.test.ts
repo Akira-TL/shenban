@@ -11,6 +11,7 @@ import {
   prefilledDates,
   type Analysis,
   type AnalysisExample,
+  type AnalysisVersion,
 } from "../src/parent-analysis/contracts.ts";
 
 const childId = "38000000-0000-4000-8000-000000000001";
@@ -105,6 +106,117 @@ test("默认读取家庭近七天，预填查询只接受同儿童和同日期�
   assert.equal(fetch.mock.calls[1]?.arguments[0], `${path}?start=2026-12-03&end=2026-12-03`);
   await assert.rejects(readAnalysis(childId, singleDay, signal), AnalysisError);
   await assert.rejects(readAnalysis(childId, singleDay, signal), AnalysisError);
+});
+
+test("错误类型仅报告所选版本中达到样本条件的实际次数", async (t) => {
+  const selected: AnalysisVersion = {
+    analysisVersion: "38000000-0000-4000-8000-000000000009",
+    calculationVersion: "arithmetic_mean_per_recording",
+    modelLabel: "测试模型",
+    algorithmVersion: "38000000-0000-4000-8000-000000000010",
+    policyVersionId: "38000000-0000-4000-8000-000000000011",
+    validationReportId: "38000000-0000-4000-8000-000000000012",
+    professionalApprovalId: "38000000-0000-4000-8000-000000000013",
+    analysisApprovalId: "38000000-0000-4000-8000-000000000014",
+    sampleCount: 3,
+    latestEvaluatedAt: updatedAt,
+  };
+  const classificationVersion = "38000000-0000-4000-8000-000000000015";
+  const empty = (["substitution", "omission", "addition"] as const).map((kind) => ({
+    kind,
+    count: null,
+    sampleCount: 0,
+    minimumSamples: 2,
+  }));
+  const insufficient = empty.map((item) => ({ ...item, sampleCount: 1 }));
+  const counted = empty.map((item) => ({
+    ...item,
+    count: item.kind === "omission" ? 4 : 0,
+    sampleCount: 2,
+  }));
+  const base: Partial<Analysis> = {
+    analysisVersion: selected.analysisVersion,
+    algorithmVersion: selected.algorithmVersion,
+    sampleCount: selected.sampleCount,
+    versions: [selected],
+    score: {
+      value: 3,
+      scaleLabel: "测试量表",
+      scaleMin: 0,
+      scaleMax: 5,
+      minimumSamples: 1,
+      reason: null,
+    },
+    reason: null,
+    errorReason: null,
+    errorClassificationVersion: classificationVersion,
+    errors: counted,
+  };
+  let overrides: Partial<Analysis> = {};
+  t.mock.method(globalThis, "fetch", async () => reply({ ...base, ...overrides }));
+  const { signal } = new AbortController();
+  const read = (version = selected.analysisVersion) => readAnalysis(childId, null, signal, version);
+
+  for (const expected of [
+    { errorReason: "NO_RESULTS", errors: empty },
+    { errorReason: "INSUFFICIENT_SAMPLES", errors: insufficient },
+    { errorReason: null, errors: counted },
+    { errorReason: "ERROR_TYPES_UNAVAILABLE", errors: [], errorClassificationVersion: null },
+  ] as const) {
+    overrides = expected;
+    const data = await read();
+    assert.deepEqual(data.errors, expected.errors);
+    assert.equal(data.errorReason, expected.errorReason);
+    assert.equal(
+      data.errorClassificationVersion,
+      "errorClassificationVersion" in expected ? null : classificationVersion,
+    );
+  }
+
+  const invalid: readonly [string, Partial<Analysis>][] = [
+    [
+      "无分类记录时冒填零次",
+      { errorReason: "NO_RESULTS", errors: empty.map((item) => ({ ...item, count: 0 })) },
+    ],
+    [
+      "样本不足时冒填零次",
+      {
+        errorReason: "INSUFFICIENT_SAMPLES",
+        errors: insufficient.map((item) => ({ ...item, count: 0 })),
+      },
+    ],
+    ["样本达标时仍缺计数", { errors: counted.map((item) => ({ ...item, count: null })) }],
+    ["重复错误类型", { errors: counted.map((item) => ({ ...item, kind: "addition" })) }],
+    [
+      "分类录音数不一致",
+      {
+        errors: counted.map((item) => ({ ...item, sampleCount: item.kind === "omission" ? 3 : 2 })),
+      },
+    ],
+    [
+      "样本门槛不一致",
+      {
+        errors: counted.map((item) => ({
+          ...item,
+          minimumSamples: item.kind === "omission" ? 1 : 2,
+        })),
+      },
+    ],
+    ["分类录音数超过版本样本数", { errors: counted.map((item) => ({ ...item, sampleCount: 4 })) }],
+    [
+      "错误次数超过安全整数范围",
+      { errors: counted.map((item) => ({ ...item, count: Number.MAX_SAFE_INTEGER + 1 })) },
+    ],
+    ["缺少分类版本", { errorClassificationVersion: undefined }],
+    ["无效分类版本", { errorClassificationVersion: "invalid" }],
+    ["未开放分类仍给出分类版本", { errorReason: "ERROR_TYPES_UNAVAILABLE", errors: [] }],
+  ];
+  for (const [description, change] of invalid) {
+    overrides = change;
+    await assert.rejects(read(), AnalysisError, description);
+  }
+  overrides = {};
+  await assert.rejects(read("38000000-0000-4000-8000-000000000016"), AnalysisError);
 });
 
 test("已取消的查询不采用迟到回执", async (t) => {

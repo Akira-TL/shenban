@@ -10,7 +10,7 @@ import {
   type AnalysisDates,
   type AnalysisExample,
 } from "./contracts.ts";
-import { overall, phonemeRow, proof, summary } from "./metrics.ts";
+import { errorRows, errorSummary, overall, phonemeRow, proof, summary } from "./metrics.ts";
 
 export type NoticeAction = "retry" | "account" | "versions";
 
@@ -59,6 +59,8 @@ export class AnalysisView {
   private readonly proofList = control("proof-list", HTMLUListElement);
   private readonly phonemeList = control("phoneme-list", HTMLUListElement);
   private readonly phonemeNote = control("phoneme-note", HTMLParagraphElement);
+  private readonly errorNote = control("error-note", HTMLParagraphElement);
+  private readonly errorList = control("error-list", HTMLUListElement);
   private readonly examples = control("example-list", HTMLUListElement);
   private readonly emptyExamples = control("example-empty", HTMLParagraphElement);
   private readonly exampleNote = control("example-note", HTMLParagraphElement);
@@ -201,6 +203,8 @@ export class AnalysisView {
     this.versionPicker.replaceChildren();
     this.proofList.replaceChildren();
     this.phonemeList.replaceChildren();
+    this.errorNote.textContent = "";
+    this.errorList.replaceChildren();
   }
 
   show(data: Analysis, excluded?: AudioClip, requestedVersion: string | null = null): void {
@@ -215,6 +219,14 @@ export class AnalysisView {
     this.updated.textContent = dates.format(new Date(data.updatedAt));
     const version = data.versions.find((item) => item.analysisVersion === data.analysisVersion);
     this.showMetrics(data, version, requestedVersion);
+    this.errorNote.textContent = errorSummary(data);
+    if (data.errorClassificationVersion) {
+      this.errorNote.append(
+        document.createElement("br"),
+        `错误分类版本 ${data.errorClassificationVersion}`,
+      );
+    }
+    this.errorList.replaceChildren(...errorRows(data.errors));
 
     const rows = data.examples
       .filter((example) => excluded?.path !== example.originalAudioUrl)

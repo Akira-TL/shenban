@@ -54,6 +54,7 @@ def compatible(policy: Policy) -> tuple[object, ...]:
         policy.scale_max,
         policy.min_age_years,
         policy.max_age_years,
+        policy.error_classification_version,
     )
 
 
@@ -68,6 +69,7 @@ class ApprovedVersion(ApprovalModel):
     valid_until: AwareDatetime
     minimum_samples: PositiveCount
     minimum_phoneme_samples: PositiveCount
+    minimum_error_samples: PositiveCount | None = Field(default=None, exclude_if=lambda count: count is None)
     items: Annotated[tuple[ApprovedItem, ...], Field(min_length=1)]
 
     @model_validator(mode="after")
@@ -78,6 +80,7 @@ class ApprovedVersion(ApprovalModel):
             or self.valid_from >= self.valid_until
             or len(keys) != 1
             or len({item.identity() for item in self.items}) != len(self.items)
+            or (self.minimum_error_samples is not None and self.items[0].policy.error_classification_version is None)
         ):
             raise ValueError("分析版本须经独立审核且只包含同口径材料")
         return self

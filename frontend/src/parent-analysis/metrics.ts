@@ -1,7 +1,24 @@
-import type { Analysis, AnalysisVersion, PhonemeMetric } from "./contracts.ts";
+import {
+  errorKinds,
+  type Analysis,
+  type AnalysisVersion,
+  type ErrorKind,
+  type ErrorMetric,
+  type PhonemeMetric,
+} from "./contracts.ts";
 
 const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 1 });
+const errorLabels: Record<ErrorKind, string> = {
+  substitution: "替换",
+  omission: "遗漏",
+  addition: "添加",
+};
+const missingErrorText = {
+  ERROR_TYPES_UNAVAILABLE: "当前暂无可用于统计下列错误类型的分类证据。",
+  NO_RESULTS: "所选周期内暂无该版本的分类记录。",
+  INSUFFICIENT_SAMPLES: "已分类录音数量不足，暂无法报告错误次数。",
+} as const;
 
 export function summary(data: Analysis): string {
   switch (data.reason) {
@@ -32,6 +49,30 @@ function entry(text: string): HTMLLIElement {
   const row = document.createElement("li");
   row.textContent = text;
   return row;
+}
+
+export function errorSummary({ errors, errorReason }: Analysis): string {
+  const message =
+    errorReason === null ? "次数按本期已分类录音中的记录汇总。" : missingErrorText[errorReason];
+  const first = errors[0];
+  if (!first) return message;
+  const samples = number.format(first.sampleCount);
+  const minimum = number.format(first.minimumSamples);
+  return `${message} 已分类录音 ${samples} 条，汇总至少需要 ${minimum} 条。`;
+}
+
+export function errorRows(errors: readonly ErrorMetric[]): readonly HTMLLIElement[] {
+  return errorKinds.map((kind) => {
+    const row = entry(errorLabels[kind]);
+    const metric = errors.find((item) => item.kind === kind);
+    if (metric) {
+      const occurrences = document.createElement("p");
+      occurrences.textContent =
+        metric.count === null ? "暂无可报告次数" : `实际记录 ${number.format(metric.count)} 次`;
+      row.append(occurrences);
+    }
+    return row;
+  });
 }
 
 export function proof(data: Analysis, version: AnalysisVersion): readonly HTMLLIElement[] {

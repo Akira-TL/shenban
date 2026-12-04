@@ -26,6 +26,7 @@ Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 Suggestion = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=320)]
 Bound = Annotated[float, Field(allow_inf_nan=False)]
 PositiveInt = Annotated[StrictInt, Field(gt=0)]
+ErrorCount = Annotated[StrictInt, Field(ge=0, le=(1 << 53) - 1)]
 
 
 class AttemptRef(FrozenModel):
@@ -68,6 +69,7 @@ class Policy(FrozenModel):
     scale_min: Bound
     scale_max: Bound
     targets: Annotated[tuple[Target, ...], Field(max_length=30)] = ()
+    error_classification_version: UUID | None = Field(default=None, exclude_if=lambda version: version is None)
 
     @model_validator(mode="after")
     def applicable(self) -> Self:
@@ -115,6 +117,13 @@ class Segment(FrozenModel):
         return self
 
 
+class ErrorBreakdown(FrozenModel):
+    classification_version: UUID
+    substitution: ErrorCount
+    omission: ErrorCount
+    addition: ErrorCount
+
+
 class Evaluation(FrozenModel):
     request: EvaluationRequest
     evaluation_id: UUID
@@ -133,13 +142,14 @@ class Evaluation(FrozenModel):
         | None
     ) = None
     segments: Annotated[tuple[Segment, ...], Field(max_length=30)] = ()
+    error_breakdown: ErrorBreakdown | None = Field(default=None, exclude_if=lambda breakdown: breakdown is None)
 
     @model_validator(mode="after")
     def coherent(self) -> Self:
         if self.status == "scored":
             if self.score is None or self.reason is not None:
                 raise ValueError("有效评估须包含实际分数")
-        elif self.score is not None or self.reason is None or self.segments:
+        elif self.score is not None or self.reason is None or self.segments or self.error_breakdown is not None:
             raise ValueError("未评分回执须提供原因")
         return self
 

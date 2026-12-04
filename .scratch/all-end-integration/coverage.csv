@@ -98,7 +98,7 @@
 接口,API-10,,"POST /family-invitations；childId,inviteeContact,role,expiresAt；201 invitationId,status=invited；邀请令牌一次性且限时；账号绑定后验证接受，日志不含令牌；H09",06,本机双账号创建与期限已验证，真实投递和渠道待65,docs/reviews/family-invitation-flow.md；5a75660、948cc98
 接口,API-11,,"POST /invitations/{invitationId}/accept；token,identityProofRef；relationshipId或membershipId,status；接受者身份匹配；重复同人幂等；过期410；H09 M08","06,57",家庭及机构接受与幂等有既有证据。机构重试和查询共用原接受证据核验，仅做语法检查，身份重绑与正式渠道待验,docs/reviews/family-invitation-flow.md；docs/product/member-invitations.md
 接口,API-12,,"GET /children/{childId}/overview；query start,end,timezone；metrics:Metric[],activePlan,recentReportId；统一真实口径，未采集返回null；H01 T01",37,已验证当前儿童和家庭日期、实际指标、今日任务和独立机构授权。H01 从 API 实际签发版本直达原报告；范围不足或恢复待核对时不返回报告标识。T01 联动和正式资料条件待验,docs/product/parent-trends-analysis.md；docs/product/parent-overview.md
-接口,API-13,,"GET /children/{childId}/analysis；query start,end,analysisVersion?；phonemes,errors,sampleCount,confidence,algorithmVersion,examples；原音单独验权，分数来源明确；H03",38,已接入真实评分依据、同口径家庭周期汇总；正式审批、样本和声韵归因来源待验,docs/product/parent-trends-analysis.md；docs/product/child-practice-and-growth.md
+接口,API-13,,"GET /children/{childId}/analysis；query start,end,analysisVersion?；phonemes,errors,sampleCount,confidence,algorithmVersion,examples；原音单独验权，分数来源明确；H03",38,接入评分回执的同口径周期汇总及三类错误。定向测试覆盖分类版本错配、缺测、样本不足和明确零次。真实儿童分类数据及置信度来源待验。,docs/product/parent-trends-analysis.md；docs/product/child-practice-and-growth.md
 接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,已有训练数据的日周月和等长比较证据。已接签发报告的能力分项与同量表对照；本次只做语法检查，真实能力数据及T01、T07完整页面待验。,docs/product/parent-trends-analysis.md
 接口,API-15,,"GET/POST /children/{childId}/scenes；POST name,phrases；GET无；Scene[]或201 Scene；系统八场景，自定义名不重复；1至4条短语；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
 接口,API-16,,"PATCH/DELETE /scenes/{sceneId}；PATCH name?,phrases?,expectedRevision；DELETE expectedRevision；Scene或204；只改本人自定义；系统场景只读；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
@@ -541,8 +541,8 @@
 来源追溯,REQ-H02/states,H02,列表选中、添加/编辑弹层、上传格式错误、归档确认、保存中、保存成功。取消不提交表单；选择孩子不需要保存表单。,04,原型来源，按统一规则取舍,
 来源追溯,REQ-H02/accept,H02,新增孩子后计划为空、授权为空；不能归档唯一档案；不支持的图片类型或超限图片不写入。归档当前孩子后切换到剩余孩子。,04,原型来源，按统一规则取舍,
 来源追溯,REQ-H02/gap,H02,归档只解除本机列表关联，原计划/授权记录保留，不等于删除儿童数据。监护关系验证、去空白昵称校验、照片裁剪、删除数据申请及摄像头入口尚未实现，属于生产版补齐项。,04,原型来源，按统一规则取舍,
-页面,REQ-H03,H03,音节分析报告,38,家长可按周期查看授权练习原音和题目示范；评分样本、能力图和典型发音错误待获准评估,docs/product/parent-trends-analysis.md
-来源追溯,REQ-H03/rules,H03,音节组包含 zh/ch/sh、z/c/s、n/l、b/p/m。替换、遗漏、添加分别呈现。试听明确标记为合成音，不冒充原始样本；练习频次由家长结合专业建议设置。,38,页面分列来源音节组及错误类型，试听分练习原音与题目示范；正式错误分类及典型合成示例待验,docs/product/parent-trends-analysis.md
+页面,REQ-H03,H03,音节分析报告,38,家长可按周期查看授权练习原音和题目示范。错误类型按选定版本和获准分类样本量呈现。真实儿童评分、图表与典型错误样本仍待验。,docs/product/parent-trends-analysis.md
+来源追溯,REQ-H03/rules,H03,音节组包含 zh/ch/sh、z/c/s、n/l、b/p/m。替换、遗漏、添加分别呈现。试听明确标记为合成音，不冒充原始样本；练习频次由家长结合专业建议设置。,38,页面分列来源音节组及三类错误次数和样本条件，试听区分练习原音与题目示范。分类质量及典型合成示例待正式联测。,docs/product/parent-trends-analysis.md
 来源追溯,REQ-H03/states,H03,标签高亮切换 280ms；图表线条绘制 750ms；数据点悬停半径 4→7，150ms；详情弹层 280ms。,38,浏览器验证三标签和键盘切换；正式图表及点详情待获准结果,docs/product/parent-trends-analysis.md
 来源追溯,REQ-H03/accept,H03,各标签内容可区分；点击识别率后可进入训练计划；试听可停止；进入另一页面停止媒体。,38,已验证独立标签、主动试听、停止和同儿童训练链接；识别率说明待真实评分,docs/product/parent-trends-analysis.md
 来源追溯,REQ-H03/gap,H03,当前能力图为通用折线示意，不是原稿雷达图；错误统计和识别率为固定样例。后续需接入样本量、置信度、算法版本和报告周期，缺少音频时不得标“原音试听”。,38,周期和评分样本数已接入接口；文件缺失和授权撤回不返回原音；能力图和正式版本待验,docs/product/parent-trends-analysis.md

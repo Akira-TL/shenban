@@ -31,10 +31,13 @@ class AnalysisTests(RecordedCompletionCase):
                 "updatedAt": "2026-12-01T08:00:00Z",
                 "phonemes": [],
                 "errors": [],
+                "errorReason": "ERROR_TYPES_UNAVAILABLE",
                 "sampleCount": 0,
                 "confidence": None,
                 "algorithmVersion": None,
                 "analysisVersion": None,
+                "versions": [],
+                "score": None,
                 "reason": "ASSESSMENT_UNAVAILABLE",
                 "examples": [],
             },
@@ -44,7 +47,7 @@ class AnalysisTests(RecordedCompletionCase):
         params = {"analysisVersion": "unreleased-v1"}
         result = self.owner.client.get(self.analysis_path, params=params)
         self.assertEqual(result.status_code, 404, result.text)
-        self.assertEqual(result.json()["error"]["code"], "RESOURCE_NOT_FOUND")
+        self.assertEqual(result.json()["error"]["code"], "ANALYSIS_VERSION_UNAVAILABLE")
         outsider = self.registered_child()
         ordinary = outsider.client.get(self.analysis_path)
         versioned = outsider.client.get(self.analysis_path, params=params)

@@ -9,7 +9,8 @@ from zoneinfo import ZoneInfo
 from pydantic import TypeAdapter
 
 from shenban.product.analysis.approvals import ApprovedItem, ApprovedVersion, active_versions
-from shenban.product.analysis.models import AnalysisVersion, MissingReason, PhonemeMetric, PracticeScore
+from shenban.product.analysis.errors import ErrorStatistics, summarize_errors
+from shenban.product.analysis.models import AnalysisVersion, MetricReason, MissingReason, PhonemeMetric, PracticeScore
 from shenban.product.child_workspace.access import ActivityAuthority
 from shenban.product.children.age import age_in_timezone
 from shenban.product.contents.catalog import ContentCatalog
@@ -59,6 +60,7 @@ class Scores:
     phonemes: tuple[PhonemeMetric, ...] = ()
     scored_attempts: frozenset[UUID] = frozenset()
     reason: MissingReason | None = "ASSESSMENT_UNAVAILABLE"
+    error_statistics: ErrorStatistics = ErrorStatistics()
 
 
 def fitted(
@@ -287,7 +289,7 @@ def read_scores(
     count = len(rows)
     policy = version.items[0].policy
     result = fsum(item.value / count for item in rows) if count >= version.minimum_samples else None
-    reason = "INSUFFICIENT_SAMPLES" if result is None else None
+    reason: MetricReason | None = "INSUFFICIENT_SAMPLES" if result is None else None
     overall = PracticeScore(
         value=max(policy.scale_min, min(policy.scale_max, result)) if result is not None else None,
         scale_label=policy.scale_label,
@@ -296,4 +298,12 @@ def read_scores(
         minimum_samples=version.minimum_samples,
         reason=reason,
     )
-    return Scores(eligible, selected, overall, phonemes(version, rows), assessed, reason)
+    return Scores(
+        versions=eligible,
+        selected=selected,
+        overall=overall,
+        phonemes=phonemes(version, rows),
+        scored_attempts=assessed,
+        reason=reason,
+        error_statistics=summarize_errors(version, (item.evidence for item in rows)),
+    )

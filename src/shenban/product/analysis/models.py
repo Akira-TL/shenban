@@ -6,6 +6,7 @@ from pydantic import AwareDatetime, Field
 
 from shenban.product.errors import ApiModel
 from shenban.product.overview.models import MetricPeriod
+from shenban.product.pronunciation.models import ErrorCount
 
 MissingReason = Literal[
     "ASSESSMENT_UNAVAILABLE",
@@ -14,6 +15,8 @@ MissingReason = Literal[
     "INCOMPARABLE_VERSIONS",
 ]
 MetricReason = Literal["NO_RESULTS", "INSUFFICIENT_SAMPLES"]
+ErrorReason = Literal["ERROR_TYPES_UNAVAILABLE", "NO_RESULTS", "INSUFFICIENT_SAMPLES"]
+ErrorKind = Literal["substitution", "omission", "addition"]
 Finite = Annotated[float, Field(allow_inf_nan=False)]
 Ratio = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
@@ -60,14 +63,22 @@ class PhonemeMetric(ApiModel):
     reason: MetricReason | None
 
 
+class ErrorMetric(ApiModel):
+    kind: ErrorKind
+    count: ErrorCount | None
+    sample_count: Annotated[int, Field(ge=0)]
+    minimum_samples: Annotated[int, Field(gt=0)]
+
+
 class ChildAnalysis(ApiModel):
     child_id: UUID
     today: date
     period: MetricPeriod
     updated_at: AwareDatetime
     phonemes: tuple[PhonemeMetric, ...] = ()
-    errors: tuple[()] = ()
-    error_reason: Literal["ERROR_TYPES_UNAVAILABLE"] = "ERROR_TYPES_UNAVAILABLE"
+    errors: tuple[ErrorMetric, ...] = ()
+    error_reason: ErrorReason | None = "ERROR_TYPES_UNAVAILABLE"
+    error_classification_version: UUID | None = Field(default=None, exclude_if=lambda version: version is None)
     sample_count: Annotated[int, Field(ge=0)] = 0
     confidence: None = None
     algorithm_version: UUID | None = None

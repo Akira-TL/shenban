@@ -1,5 +1,6 @@
 import {
   isList,
+  isPositiveInteger,
   isText,
   isTimestamp,
   isUuid,
@@ -58,14 +59,25 @@ export interface PhonemeMetric {
   readonly reason: MetricReason | null;
 }
 
+export const errorKinds = ["substitution", "omission", "addition"] as const;
+export type ErrorKind = (typeof errorKinds)[number];
+
+export interface ErrorMetric {
+  readonly kind: ErrorKind;
+  readonly count: number | null;
+  readonly sampleCount: number;
+  readonly minimumSamples: number;
+}
+
 export interface Analysis {
   readonly childId: string;
   readonly today: string;
   readonly period: Period;
   readonly updatedAt: string;
   readonly phonemes: readonly PhonemeMetric[];
-  readonly errors: readonly [];
-  readonly errorReason: "ERROR_TYPES_UNAVAILABLE";
+  readonly errors: readonly ErrorMetric[];
+  readonly errorReason: "ERROR_TYPES_UNAVAILABLE" | MetricReason | null;
+  readonly errorClassificationVersion?: string | null;
   readonly sampleCount: number;
   readonly confidence: null;
   readonly algorithmVersion: string | null;
@@ -188,6 +200,51 @@ function phoneme(value: unknown): value is PhonemeMetric {
   );
 }
 
+function errorMetric(value: unknown): value is ErrorMetric {
+  if (
+    !object(value) ||
+    !errorKinds.some((kind) => kind === value.kind) ||
+    !count(value.sampleCount) ||
+    !isPositiveInteger(value.minimumSamples)
+  ) {
+    return false;
+  }
+  return value.sampleCount < value.minimumSamples ? value.count === null : count(value.count);
+}
+
+function errorsMatchVersion(
+  errors: readonly ErrorMetric[],
+  reason: unknown,
+  classificationVersion: unknown,
+  selected: AnalysisVersion | undefined,
+): boolean {
+  if (reason === "ERROR_TYPES_UNAVAILABLE") {
+    return (
+      errors.length === 0 && (classificationVersion === undefined || classificationVersion === null)
+    );
+  }
+  const first = errors[0];
+  if (
+    !selected ||
+    !isUuid(classificationVersion) ||
+    !first ||
+    first.sampleCount > selected.sampleCount ||
+    errors.length !== errorKinds.length ||
+    !errorKinds.every((kind) => errors.some((item) => item.kind === kind))
+  ) {
+    return false;
+  }
+  const { sampleCount, minimumSamples } = first;
+  const expectedReason =
+    sampleCount === 0 ? "NO_RESULTS" : sampleCount < minimumSamples ? "INSUFFICIENT_SAMPLES" : null;
+  return (
+    reason === expectedReason &&
+    errors.every(
+      (item) => item.sampleCount === sampleCount && item.minimumSamples === minimumSamples,
+    )
+  );
+}
+
 export function isAnalysis(value: unknown): value is Analysis {
   if (
     !object(value) ||
@@ -197,9 +254,7 @@ export function isAnalysis(value: unknown): value is Analysis {
     !isTimestamp(value.updatedAt) ||
     !isList(value.phonemes, phoneme) ||
     new Set(value.phonemes.map((item) => item.phoneme)).size !== value.phonemes.length ||
-    !Array.isArray(value.errors) ||
-    value.errors.length !== 0 ||
-    value.errorReason !== "ERROR_TYPES_UNAVAILABLE" ||
+    !isList(value.errors, errorMetric) ||
     !count(value.sampleCount) ||
     value.confidence !== null ||
     !isList(value.versions, version) ||
@@ -208,7 +263,16 @@ export function isAnalysis(value: unknown): value is Analysis {
     !uniqueIds(value.examples.map((example) => example.attemptId))
   )
     return false;
-  if (value.analysisVersion === null) {
+  const expected = value.analysisVersion;
+  const selected = isUuid(expected)
+    ? value.versions.find((item) => sameId(item.analysisVersion, expected))
+    : undefined;
+  if (
+    !errorsMatchVersion(value.errors, value.errorReason, value.errorClassificationVersion, selected)
+  ) {
+    return false;
+  }
+  if (expected === null) {
     return (
       value.algorithmVersion === null &&
       value.score === null &&
@@ -219,10 +283,6 @@ export function isAnalysis(value: unknown): value is Analysis {
         value.reason === "INCOMPARABLE_VERSIONS")
     );
   }
-  const expected = value.analysisVersion;
-  const selected = isUuid(expected)
-    ? value.versions.find((item) => sameId(item.analysisVersion, expected))
-    : undefined;
   return (
     !!selected &&
     isUuid(value.algorithmVersion) &&
