@@ -136,3 +136,14 @@ class ReplayReceipt(ApiModel):
     state: Literal["queued"] = "queued"
     queued_at: AwareDatetime
     revision: int = Field(ge=1)
+
+
+class ReplayStatus(ApiModel):
+    event_id: UUID
+    operation_id: UUID
+    queued_at: AwareDatetime
+    revision: int = Field(ge=1)
+    delivery_revision: int = Field(ge=1)
+    delivery_state: Literal["queued", "retrying", "dead", "delivered"]
+    delivered_at: AwareDatetime | None = None
+    later_replayed: StrictBool

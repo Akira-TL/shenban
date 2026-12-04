@@ -14,7 +14,7 @@ from shenban.product.errors import ProductError
 from shenban.product.grants.access import ChildResource
 from shenban.product.identity.models import Role
 from shenban.product.notifications import collaboration_inbox
-from shenban.product.notifications.dead_letters import dead_letters, operator, queue_replay
+from shenban.product.notifications.dead_letters import dead_letters, operator, queue_replay, read_replay
 from shenban.product.notifications.inbox import acknowledge as acknowledge_inbox
 from shenban.product.notifications.inbox import inbox_checkpoint, mark_read, notification_target, page
 from shenban.product.notifications.models import (
@@ -31,6 +31,7 @@ from shenban.product.notifications.models import (
     NotificationPage,
     ReplayDelivery,
     ReplayReceipt,
+    ReplayStatus,
     StaffNotice,
 )
 from shenban.product.notifications.schema import RELIABLE_DELIVERY_SCHEMA, SCHEMA
@@ -391,6 +392,24 @@ def mount_notifications(router: APIRouter, access: ProductAccess) -> None:
                 now,
             )
         meta.operation_id, meta.revision = str(operation), value.revision
+        return ApiReply(data=value, meta=meta)
+
+    @routes.get("/notifications/dead-letters/{event_id}/replays/{operation_id}")
+    def inspect_replay(
+        event_id: UUID,
+        operation_id: UUID,
+        request: Request,
+        response: Response,
+        org_id: Organization = None,
+    ) -> ApiReply[ReplayStatus]:
+        org = organization_selection(request, org_id)
+        session = access.session(request)
+        with request_transaction(access.settings) as conn:
+            now = access.clock()
+            identity = access.identities.current_identity(conn, session, now)
+            value = read_replay(conn, access, operator(conn, identity, org, now), event_id, operation_id, now)
+        meta = response_meta(response, access.clock, revision=value.revision)
+        meta.operation_id = str(operation_id)
         return ApiReply(data=value, meta=meta)
 
     router.include_router(routes)

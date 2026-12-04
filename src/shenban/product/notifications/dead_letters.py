@@ -15,7 +15,7 @@ from shenban.product.errors import ApiModel, ProductError
 from shenban.product.grants.access import ChildResource
 from shenban.product.identity.models import IdentityView, MembershipView, Role
 from shenban.product.identity.store import secret_digest
-from shenban.product.notifications.models import DeadLetter, ReplayDelivery, ReplayReceipt
+from shenban.product.notifications.models import DeadLetter, ReplayDelivery, ReplayReceipt, ReplayStatus
 from shenban.product.notifications.report_events import REPORT_SIGNED
 from shenban.product.notifications.staging import PLAN_PUBLISHED
 from shenban.product.notifications.targets import (
@@ -32,7 +32,7 @@ from shenban.product.organizations.mutations.store import read_member
 INSPECT = "notifications.dead_letters.read"
 REPLAY = "notifications.dead_letters.retry"
 ROWS = """
-SELECT o.*, f.attempts,f.reason_code,f.last_failed_at,f.dead_at,f.revision,t.recipient_id
+SELECT o.*, f.attempts,f.reason_code,f.last_failed_at,f.dead_at,f.revision,f.cycle_attempts,t.recipient_id
 FROM product_notification_failures f JOIN product_outbox o USING(event_id)
 JOIN product_notification_targets t USING(event_id)
 """
@@ -271,3 +271,59 @@ def queue_replay(
         ),
     )
     return ReplayReceipt(event_id=identifier, queued_at=queued, revision=revision)
+
+
+def read_replay(
+    conn: sqlite3.Connection,
+    access: ProductAccess,
+    acting: Operator,
+    identifier: UUID,
+    operation: UUID,
+    now: datetime,
+) -> ReplayStatus:
+    event_id = str(identifier)
+    previous = conn.execute(
+        "SELECT request_digest,queued_at,revision FROM product_notification_replays "
+        "WHERE actor_id=? AND operation_id=? AND event_id=?",
+        (acting.identity.user_id, str(operation), event_id),
+    ).fetchone()
+    if previous is None or previous["request_digest"] != secret_digest(
+        f"{identifier}:{acting.org_id}:{previous['revision'] - 1}"
+    ):
+        raise missing()
+    row = conn.execute(ROWS + " WHERE o.event_id=?", (event_id,)).fetchone()
+    if row is None:
+        raise missing()
+    authorized_source(conn, access, acting, row, now)
+    latest = conn.execute(
+        "SELECT max(revision) FROM product_notification_replays WHERE event_id=?", (event_id,)
+    ).fetchone()[0]
+    if not 2 <= previous["revision"] <= latest <= row["revision"]:
+        raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法核对重发回执与当前投递修订")
+    delivered_at = None
+    state: Literal["queued", "retrying", "dead", "delivered"] = "queued"
+    if row["delivered_at"] is not None:
+        if (
+            conn.execute(
+                "SELECT 1 FROM product_notifications WHERE event_id=? AND recipient_id=?",
+                (event_id, row["recipient_id"]),
+            ).fetchone()
+            is None
+        ):
+            raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法核对原收件人的站内送达记录")
+        delivered_at = datetime.fromtimestamp(row["delivered_at"], UTC)
+        state = "delivered"
+    elif row["dead_at"] is not None:
+        state = "dead"
+    elif row["cycle_attempts"]:
+        state = "retrying"
+    return ReplayStatus(
+        event_id=identifier,
+        operation_id=operation,
+        queued_at=datetime.fromtimestamp(previous["queued_at"], UTC),
+        revision=previous["revision"],
+        delivery_revision=row["revision"],
+        delivery_state=state,
+        delivered_at=delivered_at,
+        later_replayed=latest > previous["revision"],
+    )

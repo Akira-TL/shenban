@@ -27,6 +27,7 @@ const replay = "notifications.dead_letters.retry";
 const eventNames = new Map([
   ["plan.published", "计划发布"],
   ["plan.withdrawn", "计划撤回"],
+  ["plan.derived", "派生计划"],
   ["report.signed", "报告签发"],
   ["collaboration.assigned", "协同事项分派"],
 ]);
@@ -63,6 +64,24 @@ interface ReplayReceipt {
   readonly revision: number;
 }
 
+const deliveryLabels = {
+  queued: "等待投递",
+  retrying: "等待自动重试",
+  dead: "自动重试已停止",
+  delivered: "已送达站内消息",
+} as const;
+
+interface ReplayStatus extends ReplayReceipt {
+  readonly deliveryState: keyof typeof deliveryLabels;
+  readonly deliveredAt: string | null;
+  readonly laterReplayed: boolean;
+}
+
+interface TrackedReplay {
+  readonly intent: ReplayIntent;
+  readonly awaitingReceipt: boolean;
+}
+
 function deadLetter(value: unknown): value is DeadLetter {
   return (
     isObject(value) &&
@@ -78,18 +97,74 @@ function deadLetter(value: unknown): value is DeadLetter {
   );
 }
 
-function receiptFor(value: unknown, intent: ReplayIntent): ReplayReceipt {
+function originalReceipt(value: unknown, intent: ReplayIntent): ReplayReceipt {
   if (
     !isObject(value) ||
     !isUuid(value.eventId) ||
     !sameId(value.eventId, intent.eventId) ||
-    value.state !== "queued" ||
     value.revision !== intent.expectedRevision + 1 ||
     !isTimestamp(value.queuedAt)
   ) {
     throw new OpsError("暂时无法核对该事件的重发回执。");
   }
   return { eventId: value.eventId, queuedAt: value.queuedAt, revision: value.revision };
+}
+
+function receiptFor(value: unknown, intent: ReplayIntent): ReplayReceipt {
+  if (!isObject(value) || value.state !== "queued")
+    throw new OpsError("暂时无法核对该事件的重发回执。");
+  return originalReceipt(value, intent);
+}
+
+function statusFor(value: unknown, intent: ReplayIntent): ReplayStatus {
+  const original = originalReceipt(value, intent);
+  if (
+    !isObject(value) ||
+    !isUuid(value.operationId) ||
+    !sameId(value.operationId, intent.key) ||
+    !isPositiveInteger(value.deliveryRevision) ||
+    value.deliveryRevision < original.revision ||
+    typeof value.laterReplayed !== "boolean" ||
+    typeof value.deliveryState !== "string" ||
+    !Object.hasOwn(deliveryLabels, value.deliveryState) ||
+    (value.deliveryState === "delivered"
+      ? !isTimestamp(value.deliveredAt)
+      : value.deliveredAt !== null)
+  )
+    throw new OpsError("暂时无法核对该事件的当前投递状态。");
+  return {
+    ...original,
+    deliveryState: value.deliveryState as ReplayStatus["deliveryState"],
+    deliveredAt: typeof value.deliveredAt === "string" ? value.deliveredAt : null,
+    laterReplayed: value.laterReplayed,
+  };
+}
+
+function storedReplay(key: string): TrackedReplay | null {
+  try {
+    const stored = sessionStorage.getItem(key);
+    if (stored === null) return null;
+    const value: unknown = JSON.parse(stored);
+    if (
+      !isObject(value) ||
+      typeof value.awaitingReceipt !== "boolean" ||
+      !isObject(value.intent) ||
+      !isUuid(value.intent.eventId) ||
+      !isUuid(value.intent.key) ||
+      !isPositiveInteger(value.intent.expectedRevision)
+    )
+      return null;
+    return {
+      awaitingReceipt: value.awaitingReceipt,
+      intent: {
+        eventId: value.intent.eventId,
+        key: value.intent.key,
+        expectedRevision: value.intent.expectedRevision,
+      },
+    };
+  } catch {
+    return null;
+  }
 }
 
 function denied(error: unknown): boolean {
@@ -125,24 +200,40 @@ export function mountDeadLetters(context: Context): void {
   const rows = element("div", "", "ops-stack");
   const refresh = button("刷新死信", () => void load());
   const more = button("加载更多死信", () => void load(true));
+  const check = button("核对原重发", () => void checkReplay());
   const retry = button("重试原请求", () => {
     if (pending) void submit(pending);
   });
-  panel.append(row(refresh, more, retry), status, feedback, result, rows);
+  panel.append(row(refresh, more, check, retry), status, feedback, result, rows);
   context.root.append(panel);
 
   const records = new Map<string, DeadLetter>();
   const visited = new Set<string>();
+  const storageKey = `shenban.dead-letter-replay.v1:${context.identity.data.userId}:${context.orgId}`;
+  const stored = storedReplay(storageKey);
   let cursor: string | null = null;
-  let pending: ReplayIntent | null = null;
+  let tracked = stored?.intent ?? null;
+  let pending = stored?.awaitingReceipt ? stored.intent : null;
   let allowed = false;
   let busy = false;
+
+  function remember(intent: ReplayIntent | null, awaitingReceipt: boolean): void {
+    tracked = intent;
+    pending = awaitingReceipt ? intent : null;
+    try {
+      if (intent) sessionStorage.setItem(storageKey, JSON.stringify({ intent, awaitingReceipt }));
+      else sessionStorage.removeItem(storageKey);
+    } catch {
+      return;
+    }
+  }
 
   function draw(): void {
     if (context.signal.aborted) return;
     rows.replaceChildren();
-    refresh.disabled = more.disabled = retry.disabled = busy;
+    refresh.disabled = more.disabled = check.disabled = retry.disabled = busy;
     more.hidden = cursor === null;
+    check.hidden = tracked === null;
     retry.hidden = !allowed || pending === null;
     for (const record of records.values()) {
       const item = element("details", "", "ops-fact");
@@ -194,6 +285,7 @@ export function mountDeadLetters(context: Context): void {
     clearList();
     allowed = false;
     pending = null;
+    tracked = null;
     result.textContent = feedback.textContent = "";
     status.textContent = "当前机构没有可用的死信查询权限。";
   }
@@ -219,6 +311,11 @@ export function mountDeadLetters(context: Context): void {
         return;
       }
       allowed = actions.includes(replay);
+      if (tracked === null) {
+        const original = storedReplay(storageKey);
+        tracked = original?.intent ?? null;
+        pending = original?.awaitingReceipt ? original.intent : null;
+      }
       const query = append && cursor ? `?${new URLSearchParams({ cursor })}` : "";
       const reply = await request(context, endpoint + query);
       context.signal.throwIfAborted();
@@ -245,8 +342,47 @@ export function mountDeadLetters(context: Context): void {
     }
   }
 
+  async function checkReplay(): Promise<void> {
+    const intent = tracked;
+    if (busy || intent === null || context.signal.aborted) return;
+    busy = true;
+    feedback.textContent = "正在核对原重发回执及投递状态…";
+    result.textContent = "";
+    draw();
+    try {
+      const actions = await currentActions(context);
+      if (!actions.includes(inspect)) {
+        accessLost();
+        return;
+      }
+      allowed = actions.includes(replay);
+      const url = `${endpoint}/${intent.eventId}/replays/${intent.key}`;
+      const { data } = await request(context, url);
+      context.signal.throwIfAborted();
+      const value = statusFor(data, intent);
+      remember(intent, false);
+      records.delete(value.eventId.toLowerCase());
+      const delivered = value.deliveredAt ? ` · ${date(value.deliveredAt)}` : "";
+      const later = value.laterReplayed ? "。该事件随后还有新的重发" : "";
+      const delivery = deliveryLabels[value.deliveryState];
+      feedback.textContent = "";
+      result.textContent = `原重发 ${date(value.queuedAt)} 已排队 · 当前${delivery}${delivered}${later}。`;
+    } catch (error: unknown) {
+      if (context.signal.aborted || expired(error)) return;
+      if (denied(error)) accessLost();
+      else if (error instanceof OpsError && error.status === 404)
+        feedback.textContent = "尚未查到可核对的原重发回执。";
+      else feedback.textContent = message(error);
+    } finally {
+      busy = false;
+      draw();
+    }
+  }
+
   async function submit(intent: ReplayIntent): Promise<void> {
     if (busy || !allowed || context.signal.aborted) return;
+    const priorAttempt = tracked?.key === intent.key;
+    let couldHaveSent = priorAttempt;
     busy = true;
     pending = intent;
     feedback.textContent = "正在核对重发权限和原事件修订…";
@@ -259,9 +395,12 @@ export function mountDeadLetters(context: Context): void {
       }
       if (!actions.includes(replay)) {
         allowed = false;
+        if (tracked?.key !== intent.key) pending = null;
         feedback.textContent = "当前机构未授予重发权限。";
         return;
       }
+      remember(intent, true);
+      couldHaveSent = true;
       const { data } = await request(context, `${endpoint}/${intent.eventId}/replay`, {
         id: intent.key,
         body: { expectedRevision: intent.expectedRevision },
@@ -269,23 +408,30 @@ export function mountDeadLetters(context: Context): void {
       const value = receiptFor(data, intent);
       context.signal.throwIfAborted();
       records.delete(value.eventId.toLowerCase());
-      pending = null;
+      remember(intent, false);
       feedback.textContent = "";
       result.textContent = `事件 ${value.eventId} · ${date(value.queuedAt)} 已排队 · 修订 ${value.revision}。送达状态待核对。`;
-      if (!records.size) status.textContent = "可刷新死信清单查看后续结果。";
+      if (!records.size) status.textContent = "可核对原重发的投递状态。";
     } catch (error: unknown) {
       if (context.signal.aborted || expired(error)) return;
       if (denied(error)) {
         allowed = false;
         pending = null;
+        tracked = null;
+        result.textContent = "";
         records.delete(intent.eventId.toLowerCase());
         feedback.textContent = message(error);
       } else if (error instanceof OpsError && [400, 404, 409, 410, 422].includes(error.status)) {
         records.delete(intent.eventId.toLowerCase());
+        remember(priorAttempt ? intent : null, false);
+        feedback.textContent = priorAttempt
+          ? `${message(error)} 可继续核对原重发。`
+          : `${message(error)} 请刷新死信清单。`;
+      } else if (!couldHaveSent) {
         pending = null;
-        feedback.textContent = `${message(error)} 请刷新死信清单。`;
+        feedback.textContent = message(error);
       } else {
-        feedback.textContent = "重发结果待核对。刷新可查看现有死信，也可用同一请求重试。";
+        feedback.textContent = "重发结果待核对。可以查原重发，也可以用同一请求重试。";
       }
     } finally {
       busy = false;

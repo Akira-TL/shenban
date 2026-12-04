@@ -100,6 +100,8 @@ CREATE TABLE IF NOT EXISTS product_notification_replays (
     revision INTEGER NOT NULL,
     PRIMARY KEY(actor_id,operation_id)
 );
+CREATE INDEX IF NOT EXISTS product_notification_replays_event_revision
+    ON product_notification_replays(event_id,revision);
 CREATE TABLE IF NOT EXISTS product_notification_client_receipts (
     notification_id TEXT PRIMARY KEY REFERENCES product_notifications(notification_id) ON DELETE CASCADE,
     received_at_us INTEGER NOT NULL
