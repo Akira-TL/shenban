@@ -1,0 +1,78 @@
+body[data-shenban-demo] {
+  --prd-blue: #26b8f7;
+  --prd-violet: #9b6cf4;
+  --prd-ink: #111d57;
+  --prd-muted: #7487ad;
+  --prd-line: #d8e4fb;
+  --prd-phone:
+    radial-gradient(circle at top right, #e2edff, transparent 45%),
+    linear-gradient(160deg, #f4fcff, #f9f5ff 60%, #e2efff);
+  --prd-primary: linear-gradient(110deg, var(--prd-blue), var(--prd-violet));
+}
+
+body[data-shenban-demo]:has(#screen-speak:not([hidden])) {
+  background: var(--prd-phone);
+  color: var(--prd-ink);
+}
+
+body[data-shenban-demo]:has(#screen-speak:not([hidden])) .app-content {
+  max-width: 450px;
+}
+
+body[data-shenban-demo]:has(#screen-speak:not([hidden])) .topbar {
+  min-height: 64px;
+  padding-block: 9px;
+}
+
+body[data-shenban-demo]:has(#screen-speak:not([hidden]))
+  .child-context[data-state="ready"]
+  .child-context-copy {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+body[data-shenban-demo] .scene-profiles a {
+  border-radius: 24px;
+  background: linear-gradient(145deg, #ffffffeb, #f1f6ffe8);
+  box-shadow: 0 6px 23px #8099d017;
+}
+
+body[data-shenban-demo] .scene-profiles small,
+body[data-shenban-demo] #screen-speak .record-hint,
+body[data-shenban-demo] .scene-guidance {
+  color: var(--prd-muted);
+}
+
+body[data-shenban-demo] #screen-speak .record-orb:not([aria-pressed="true"]) {
+  background: var(--prd-primary);
+}
+
+body[data-shenban-demo] .scene-nav {
+  border-top: 1px solid #dce5fc;
+  padding: 11px 5px max(15px, env(safe-area-inset-bottom));
+  background: #fcfdfff5;
+  backdrop-filter: blur(16px);
+}
+
+body[data-shenban-demo] .scene-nav :is(button, a) {
+  gap: 1px;
+  color: #697a9c;
+  font-size: 11px;
+}
+
+body[data-shenban-demo] .scene-nav [aria-current] {
+  color: #3e56d3;
+}
+
+body[data-shenban-demo] :is(.c02-dialog, .expression-stage) {
+  color: var(--prd-ink);
+  background: var(--prd-phone);
+}
+
+body[data-shenban-demo] :is(.c02-primary, .expression-primary) {
+  background: var(--prd-primary);
+}

@@ -13,6 +13,7 @@ import { mountSceneNavigation } from "./expression-scenes/navigation.ts";
 import { mountSceneView } from "./expression-scenes/view.ts";
 import { SceneWorkspace } from "./expression-scenes/workspace.ts";
 import "./expression-scenes/styles.css";
+import "./expression-scenes/prd-mobile.css";
 import { RecognitionDialog } from "./expression-recognition/dialog.ts";
 import { ConfirmationControls } from "./expression-confirmation/controls.ts";
 import { ExpressionEditor } from "./expression-confirmation/editor.ts";
