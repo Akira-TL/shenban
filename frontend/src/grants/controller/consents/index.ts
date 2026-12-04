@@ -4,12 +4,14 @@ import type { FamilyDialog } from "../dialog.ts";
 import type { ConsentForm, ConsentPending } from "./contracts.ts";
 import { ConsentFlow } from "./flow.ts";
 import { busy } from "./forms.ts";
+import { ConsentPlaybackStops } from "./playback-stops.ts";
 import { consentEditorView } from "./view.ts";
 import "./style.css";
 
 export type { ConsentPending } from "./contracts.ts";
 
 export class FamilyConsentEditor {
+  readonly playbackStops: ConsentPlaybackStops;
   private readonly flow: ConsentFlow;
   private readonly workspace: FamilyWorkspace;
   private readonly dialog: FamilyDialog;
@@ -21,6 +23,7 @@ export class FamilyConsentEditor {
     this.workspace = workspace;
     this.dialog = dialog;
     this.changed = changed;
+    this.playbackStops = new ConsentPlaybackStops(workspace, changed);
     this.flow = new ConsentFlow(
       workspace,
       () => {
@@ -36,6 +39,7 @@ export class FamilyConsentEditor {
               .querySelector<HTMLElement>('[data-action="consents-open"]')
               ?.focus({ preventScroll: true });
         }),
+      (scope, consentId, jobId) => this.playbackStops.record(scope, consentId, jobId),
     );
   }
 
@@ -104,6 +108,7 @@ export class FamilyConsentEditor {
   }
 
   suspend(): void {
+    this.playbackStops.suspend();
     this.close(false);
   }
 

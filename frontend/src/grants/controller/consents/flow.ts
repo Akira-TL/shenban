@@ -22,12 +22,19 @@ interface Ticket {
   readonly generation: number;
 }
 
+type ServiceRevoked = (
+  scope: FamilyScope,
+  consentId: string,
+  jobId?: string,
+) => (() => void) | undefined;
+
 export class ConsentFlow {
   private readonly host: ConsentHost;
   private readonly changed: () => void;
   private readonly store: ConsentPendingStore;
   private readonly visible: () => boolean;
   private readonly refreshed: (scope: FamilyScope) => void;
+  private readonly serviceRevoked: ServiceRevoked;
   private value: ConsentForm | null = null;
   private request: AbortController | null = null;
   private generation = 0;
@@ -39,12 +46,14 @@ export class ConsentFlow {
     store = new ConsentPendingStore(),
     visible: () => boolean = () => true,
     refreshed: (scope: FamilyScope) => void = () => {},
+    serviceRevoked: ServiceRevoked = () => undefined,
   ) {
     this.host = host;
     this.changed = changed;
     this.store = store;
     this.visible = visible;
     this.refreshed = refreshed;
+    this.serviceRevoked = serviceRevoked;
   }
 
   get state(): ConsentForm | null {
@@ -316,7 +325,7 @@ export class ConsentFlow {
       );
       if (!this.current(ticket)) return;
       this.host.observe(result.serverTime);
-      await this.finish(pending, result.message, result.consentId);
+      await this.finish(pending, result.message, result.consentId, result.impactJobId);
     } catch (error: unknown) {
       if (!this.current(ticket)) return;
       const uncertain =
@@ -389,6 +398,7 @@ export class ConsentFlow {
     pending: ConsentPending,
     message: string,
     consentId?: string,
+    impactJobId?: string,
   ): Promise<void> {
     const scope = this.value?.scope;
     if (!scope) return;
@@ -397,8 +407,13 @@ export class ConsentFlow {
     } catch {
       message += " 本机核对标识尚未清理，可再次查询原结果。";
     }
+    const readStops =
+      pending.action === "revoke" && pending.purpose === "service" && pending.consentId
+        ? this.serviceRevoked(scope, pending.consentId, impactJobId)
+        : undefined;
     this.close();
     await this.host.refreshConsents();
+    readStops?.();
     const current = this.host.scope();
     if (
       !current ||

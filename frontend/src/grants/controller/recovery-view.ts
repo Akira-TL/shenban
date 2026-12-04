@@ -18,11 +18,12 @@ export function renderFamilyRecovery(
   requests: GrantRequests,
   consents: FamilyConsentEditor,
 ): void {
-  if (!workspace.scope()) return;
-  const operation = requests.currentPending();
-  const pending = consents.pendingItems;
-  const problem = consents.storageProblem;
-  if (!operation && !pending.length && !problem) return;
+  const scope = workspace.scope();
+  const operation = scope && requests.currentPending();
+  const pending = scope ? consents.pendingItems : [];
+  const problem = scope && consents.storageProblem;
+  const stops = consents.playbackStops.status;
+  if (!operation && !pending.length && !problem && !stops) return;
   const panel = element("aside", "family-feedback");
   panel.setAttribute("role", "status");
   const busy = workspace.state.busy || consents.busy;
@@ -74,5 +75,11 @@ export function renderFamilyRecovery(
     panel.append(row);
   }
   if (problem) panel.append(element("p", "family-inline-warning", problem));
+  if (stops) {
+    const row = element("div");
+    if (stops.message) row.append(element("p", "", stops.message));
+    row.append(action("核对设备停播回执", "consent-playback-stops", busy || stops.reading));
+    panel.append(row);
+  }
   root.querySelector(".family-main")?.prepend(panel);
 }

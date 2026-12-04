@@ -79,6 +79,10 @@ export class FamilyActions {
       await consents.queryPending();
       return;
     }
+    if (action === "consent-playback-stops") {
+      await consents.playbackStops.read();
+      return;
+    }
     if (action === "consent-pending-query") {
       const selected = purpose(button.dataset.purpose);
       if (!selected || !(await this.host.prepare("核对原用途提交"))) return;

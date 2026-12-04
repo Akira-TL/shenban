@@ -8,6 +8,7 @@ interface ConfirmedWrite {
   readonly message: string;
   readonly serverTime: string;
   readonly consentId?: string;
+  readonly impactJobId?: string;
 }
 
 export async function sendConsent(
@@ -68,5 +69,6 @@ export async function sendConsent(
   return {
     message: "用途已撤回；后续处置任务已登记，进度未知，尚不能确认数据处置完成。",
     serverTime: reply.meta.serverTime,
+    impactJobId: reply.data.impactJobId,
   };
 }
