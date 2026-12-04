@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -13,6 +14,7 @@ from shenban.product.devices.actions import DeviceActions
 from shenban.product.devices.adapter import FirmwareRequest, PreflightReceipt, RecoveryRequest, UpgradeRequest
 from shenban.product.devices.authority import consume_proof, require_proof
 from shenban.product.devices.media.recording_store import require_idle as require_capture_idle
+from shenban.product.devices.media.store import require_idle as require_playback_idle
 from shenban.product.devices.models import (
     FirmwareApproval,
     GuardianScope,
@@ -29,6 +31,11 @@ from shenban.product.identity.store import secret_digest
 
 def upgrade_unavailable() -> ProductError:
     return ProductError(409, "FIRMWARE_NOT_APPROVED", "该型号、版本、签名或恢复方案未满足升级条件")
+
+
+def _require_media_idle(conn: sqlite3.Connection, device_id: UUID, now: datetime) -> None:
+    require_capture_idle(conn, device_id, now)
+    require_playback_idle(conn, device_id, now)
 
 
 class DeviceFirmware:
@@ -72,7 +79,7 @@ class DeviceFirmware:
             if cached is not None:
                 return cached.view
             ensure_idle(conn, record)
-            require_capture_idle(conn, record.view.device_id, self.access.clock())
+            _require_media_idle(conn, record.view.device_id, self.access.clock())
             intent = GuardianScope(
                 action="upgrade",
                 expected_revision=record.view.revision,
@@ -127,7 +134,7 @@ class DeviceFirmware:
             now = self.access.clock()
             self.authority.enable(conn, scope, now)
             ensure_idle(conn, current)
-            require_capture_idle(conn, current.view.device_id, now)
+            _require_media_idle(conn, current.view.device_id, now)
             if current.view.revision != intent.expected_revision:
                 raise conflict(current.view.revision)
             latest, policy_release, current_version = self._eligible(current, body.firmware_version_id, now)

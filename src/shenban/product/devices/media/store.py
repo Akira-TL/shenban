@@ -1,5 +1,6 @@
 import sqlite3
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from shenban.product.devices.bindings import DeviceMediaConfirmation
@@ -177,6 +178,23 @@ def expire_reservations(connection: sqlite3.Connection, binding: UUID, now: floa
         "WHERE binding_id=? AND active=1 AND start_dispatched=0 AND expires_at<=?",
         (str(binding), now),
     )
+
+
+def require_idle(connection: sqlite3.Connection, device_id: UUID, now: datetime) -> None:
+    if (
+        connection.execute(
+            "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_device_playbacks'"
+        ).fetchone()
+        is None
+    ):
+        return
+    occupied = connection.execute(
+        "SELECT 1 FROM product_device_playbacks WHERE device_id=? AND active=1 "
+        "AND (start_dispatched=1 OR expires_at>?) LIMIT 1",
+        (str(device_id), now.timestamp()),
+    ).fetchone()
+    if occupied is not None:
+        raise ProductError(409, "DEVICE_OPERATION_IN_PROGRESS", "外设正在处理播报，请先停止或核对播报回执")
 
 
 def view(connection: sqlite3.Connection, attempt: PlaybackAttempt) -> DevicePlaybackView:
