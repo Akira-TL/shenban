@@ -1,0 +1,207 @@
+:is(.expression-stage, .app-shell:has(.expression-page:not([hidden]))) {
+  --expression-ink: #171f46;
+  --expression-muted: #4c5c78;
+  --expression-line: #d3dff2;
+  --expression-radius: 22px;
+  --expression-gutter: clamp(14px, 5vw, 24px);
+  --expression-background:
+    radial-gradient(ellipse at 0% 57%, #ddf4ff, transparent 65%),
+    radial-gradient(ellipse at 100% 91%, #ebe1fc, transparent 69%), #f5f9fd;
+  --expression-accent: linear-gradient(105deg, #087eae, #4a63d9 58%, #7849d4);
+}
+
+.expression-stage {
+  color: var(--expression-ink);
+  font:
+    400 16px/1.5 "Noto Sans SC Variable",
+    system-ui,
+    sans-serif;
+}
+
+.expression-stage .expression-header {
+  display: grid;
+  flex: none;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  min-height: 56px;
+  text-align: center;
+}
+
+.expression-header > :last-child {
+  grid-column: 2;
+  margin: 0;
+  font-size: 22px;
+  font-weight: 760;
+  line-height: 1.3;
+}
+
+.expression-stage :is(.expression-back, .expression-primary, .expression-secondary) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.expression-stage .expression-back {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--expression-ink);
+  background: transparent;
+  font-size: 20px;
+}
+
+.expression-stage .expression-primary {
+  color: #fff;
+  background: var(--expression-accent);
+  box-shadow: 0 5px 14px #426cce32;
+}
+
+.expression-stage .expression-secondary {
+  border-color: var(--expression-line);
+  color: #2d4580;
+  background: #edf3ff;
+}
+
+.expression-stage .expression-panel {
+  min-width: 0;
+  border: 1px solid var(--expression-line);
+  border-radius: var(--expression-radius);
+  background: #fffffff2;
+  box-shadow: 0 10px 24px #516baf0d;
+}
+
+.expression-stage .expression-art {
+  aspect-ratio: 7 / 4.6;
+  overflow: hidden;
+  border-radius: var(--expression-radius);
+  background:
+    radial-gradient(ellipse at 50% 52%, #8bb8f6, transparent 82%),
+    linear-gradient(145deg, #d5e7fd, #eef5ff 62%, #e9e3fc);
+}
+
+.expression-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.expression-stage .expression-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.expression-stage .expression-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+dialog.expression-stage {
+  inset: var(--expression-offset, 0px) 0 auto;
+  width: min(480px, calc(100% - 32px));
+  max-width: 100%;
+  height: min(820px, calc(var(--expression-viewport, 100dvh) - 32px));
+  max-height: none;
+  margin: max(16px, calc((var(--expression-viewport, 100dvh) - 820px) / 2)) auto 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--expression-line);
+  border-radius: 26px;
+  background: var(--expression-background);
+  box-shadow: 0 18px 70px #24395936;
+}
+
+dialog.expression-stage[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.expression-stage::backdrop {
+  background: #17265273;
+}
+
+dialog.expression-stage > .expression-header {
+  padding-inline: var(--expression-gutter);
+}
+
+.expression-stage .expression-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px var(--expression-gutter) 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+dialog.expression-stage > .expression-actions {
+  flex: none;
+  padding: 8px var(--expression-gutter) max(14px, env(safe-area-inset-bottom));
+}
+
+.app-shell:has(.expression-page:not([hidden])) {
+  display: block;
+  background: var(--expression-background);
+}
+
+.app-shell:has(.expression-page:not([hidden])) :is(.sidebar, .topbar) {
+  display: none;
+}
+
+.app-content:has(> #main > .expression-page:not([hidden])) {
+  width: min(100%, 520px);
+  margin-inline: auto;
+  padding: 0 var(--expression-gutter);
+  background: transparent;
+}
+
+#main:has(> .expression-page:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+#main:has(> .expression-page:not([hidden])) > :is(#child-context, #notice) {
+  margin-block: 8px 0;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+#main:has(> .expression-page:not([hidden])) :is(#child-context-title, #child-context-detail) {
+  font-size: 14px;
+}
+
+.screen.expression-page {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
+
+.expression-page > .expression-actions {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+@media (max-width: 560px) {
+  dialog.expression-stage {
+    width: 100%;
+    height: var(--expression-viewport, 100dvh);
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}

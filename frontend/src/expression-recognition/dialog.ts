@@ -4,6 +4,12 @@ import {
   type AudioSource,
   type InferenceJob,
 } from "./api.ts";
+import {
+  expressionArt,
+  expressionBack,
+  expressionHeader,
+  expressionIcon,
+} from "../expression-confirmation/stage.ts";
 import "./style.css";
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string) {
@@ -70,13 +76,13 @@ const failures: Readonly<Record<string, string>> = {
 };
 
 export class RecognitionDialog {
-  private readonly dialog = element("dialog", "c03-dialog");
+  private readonly dialog = element("dialog", "expression-stage c03-dialog");
   private readonly title = element("h2", "c03-title");
   private readonly description = element("p", "c03-description");
   private readonly phase = element("p", "c03-stage");
-  private readonly typing = action("直接打字", "c03-primary");
-  private readonly cancel = action("取消识别", "c03-secondary");
-  private readonly retry = action("查询原任务", "c03-secondary");
+  private readonly typing = action("直接打字", "expression-primary");
+  private readonly retry = action("查询原任务", "expression-primary");
+  private readonly back = expressionBack("取消识别并返回");
   private attempt: Attempt | null = null;
   private request: AbortController | null = null;
   private retryAction: RetryAction | null = null;
@@ -88,24 +94,26 @@ export class RecognitionDialog {
   ) {
     this.title.id = "c03-title";
     this.title.tabIndex = -1;
-    this.phase.setAttribute("role", "status");
-    this.phase.setAttribute("aria-live", "polite");
     this.dialog.setAttribute("aria-labelledby", this.title.id);
-    const header = element("header", "c03-header");
-    const back = action("返回", "c03-back");
-    header.append(back, element("strong", "", "声伴"));
-    const star = element("img", "c03-companion");
-    star.src = "/assets/brand/companion.png";
-    star.alt = "";
-    const steps = element("section", "c03-steps");
-    steps.append(element("p", "c03-received", "录音已提交"), this.phase);
-    const controls = element("footer", "c03-actions");
-    controls.append(this.retry, this.typing, this.cancel);
-    this.dialog.append(header, star, this.title, this.description, steps, controls);
-    back.addEventListener("click", () => void this.stop(false));
-    this.cancel.addEventListener("click", () => void this.stop(false));
+    const received = element("p", "c03-received");
+    received.append(expressionIcon("check"), "录音已提交");
+    const current = element("div", "c03-current");
+    current.setAttribute("role", "status");
+    current.setAttribute("aria-atomic", "true");
+    current.append(this.phase, this.description);
+    const steps = element("section", "expression-panel c03-steps");
+    steps.append(received, current);
+    const body = element("div", "expression-scroll c03-body");
+    body.append(expressionArt(), this.title, steps);
+    const controls = element("footer", "expression-actions");
+    controls.append(this.retry, this.typing);
+    this.dialog.append(expressionHeader("声伴", this.back), body, controls);
+    this.back.addEventListener("click", () => void this.stop(false));
     this.typing.addEventListener("click", () => void this.stop(true));
-    this.retry.addEventListener("click", () => void this.run(this.retryAction === "retry"));
+    this.retry.addEventListener("click", () => {
+      this.title.focus();
+      void this.run(this.retryAction === "retry");
+    });
     this.dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
       void this.stop(false);
@@ -148,8 +156,10 @@ export class RecognitionDialog {
     this.retry.hidden = !options.retry;
     this.retryAction = options.retry ?? null;
     this.retry.textContent = options.retry === "retry" ? "重试识别" : "查询原任务";
+    this.typing.classList.toggle("expression-primary", !options.retry);
+    this.typing.classList.toggle("expression-secondary", Boolean(options.retry));
     this.typing.disabled = options.stopping === true;
-    this.cancel.disabled = options.stopping === true;
+    this.back.disabled = options.stopping === true;
     this.dialog.toggleAttribute("data-running", options.running === true);
   }
 
@@ -260,7 +270,7 @@ export class RecognitionDialog {
         const elapsed = performance.now() - started;
         phase = job.status === "queued" ? "等待识别" : "正在识别";
         this.show(
-          phase,
+          "正在理解你的表达…",
           elapsed >= 15_000 ? "本次需要更长时间，可以直接打字。" : "结果出来后，你可以先核对。",
           phase,
           { running: job.status === "running" },
@@ -277,6 +287,7 @@ export class RecognitionDialog {
   private async stop(toText: boolean): Promise<void> {
     const attempt = this.attempt;
     if (!attempt || this.typing.disabled) return;
+    this.title.focus();
     const signal = this.begin();
     this.show("正在取消", "稍候核对这次任务。", "提交取消", { stopping: true });
     try {
