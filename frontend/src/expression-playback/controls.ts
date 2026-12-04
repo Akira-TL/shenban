@@ -35,6 +35,8 @@ import {
   type Stage,
 } from "./presentation.ts";
 import "./style.css";
+import { expressionIcon } from "../expression-confirmation/stage.ts";
+import { mountPlaybackLayout } from "./layout.ts";
 import { readPlaybackWaveform, type PlaybackWaveform } from "./waveform.ts";
 
 interface Run {
@@ -82,7 +84,7 @@ export class PlaybackControls {
     "#product-playback-output-field",
   )!;
   private readonly phone = document.querySelector<HTMLButtonElement>("#product-playback-phone")!;
-  private readonly bars = Array.from({ length: 15 }, () => document.createElement("span"));
+  private readonly bars = Array.from({ length: 28 }, () => document.createElement("span"));
   private readonly reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private samples: PlaybackWaveform | null = null;
   private url: string | null = null;
@@ -93,8 +95,9 @@ export class PlaybackControls {
     private readonly model: () => Confirmed | null,
     private readonly context: () => ConfirmationContext | null,
   ) {
+    const card = mountPlaybackLayout(this.meter);
     this.meter.append(...this.bars);
-    elements.confirmed.addEventListener("click", () => this.toggleCard());
+    card.addEventListener("click", () => this.toggleCard());
     elements.confirmed.addEventListener("keydown", (event) => {
       if (
         (event.key === "Enter" || event.key === " ") &&
@@ -223,6 +226,7 @@ export class PlaybackControls {
     this.standard.hidden = true;
     this.outputField.hidden = true;
     this.phone.hidden = true;
+    elements.speak.removeAttribute("data-playing");
     this.showCardControl(false);
     if (!run) return;
     this.haltPolling(run);
@@ -774,11 +778,16 @@ export class PlaybackControls {
     elements.speak.hidden = false;
     elements.speak.disabled = display.speakDisabled;
     elements.speakLabel.textContent = display.speak;
+    const playing = display.controlsPlayback && run.stage === "playing";
+    const icon = playing ? "pause" : display.controlsPlayback ? "play" : "speaker-high";
+    if (!elements.speakIcon.firstElementChild?.classList.contains(`ph-${icon}`))
+      elements.speakIcon.replaceChildren(expressionIcon(icon));
+    elements.speak.toggleAttribute("data-playing", playing);
     this.stopButton.hidden = display.stopHidden;
     this.phone.hidden = display.phoneHidden;
     this.output.disabled = display.outputDisabled;
     this.standard.hidden = display.standardHidden;
     this.showCardControl(display.controlsPlayback, run);
-    this.draw(display.controlsPlayback && run.stage === "playing" && !run.deviceId);
+    this.draw(playing && !run.deviceId);
   }
 }
