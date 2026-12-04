@@ -1,5 +1,6 @@
 import type { MemberInvitation } from "../member-invitations/contracts.ts";
 import type { Member, MemberRole } from "../members/contracts.ts";
+import { navigation } from "../ops-models/navigation.ts";
 import type { TeamViewState } from "./contracts.ts";
 
 const roles: Readonly<Record<MemberRole, string>> = {
@@ -86,36 +87,27 @@ function button(action: string, label: string, options: ButtonOptions = {}): str
 }
 
 function sidebar(): string {
-  const pages = [
-    ["house", "模型总览"],
-    ["user", "模型版本管理"],
-    ["clipboard-text", "训练任务"],
-    ["chart-bar", "数据集管理"],
-    ["cube", "服务与识别监控"],
-    ["list-bullets", "模型发布与审核"],
-    ["calendar-blank", "运行日志"],
-  ] as const;
-  return `<aside class="team-sidebar" aria-label="运营工作台">
-    <div class="team-brand"><a href="/account" aria-label="声伴账号">
-      <img src="/assets/brand/logo.png" width="144" height="54" alt="声伴" /></a>
-      <p class="team-brand-caption"><span>运营工作台</span></p></div>
+  const { members, ...pages } = navigation;
+  return `<aside class="team-sidebar dashboard-sidebar" aria-label="运营工作台">
+    <a href="/account" class="dashboard-brand" aria-label="声伴账号">${icon("wave-sine")}声伴</a>
     <nav class="team-navigation" aria-label="运营页面"><ul>
-      ${pages
+      ${Object.values(pages)
         .map(
-          ([symbol, label]) => `<li><button type="button" disabled title="当前不可用">
+          ({ icon: symbol, label }) => `<li><button type="button" disabled title="当前不可用">
             ${icon(symbol)}<span>${label}</span></button></li>`,
         )
         .join("")}
-      <li><a href="#team-members" aria-current="page">${icon("user")}<span>权限与成员</span></a></li>
+      <li><a href="#team-members" aria-current="page">${icon(members.icon)}
+        <span>${members.label}</span></a></li>
     </ul></nav>
     <a class="team-account" href="/account">${icon("arrow-circle-left")}<span>返回账号</span>
       <span class="team-sr-only" data-team="account"></span></a></aside>`;
 }
 
 function createView(root: HTMLElement): TeamElements {
-  root.innerHTML = `<div class="team-shell">
+  root.innerHTML = `<div class="team-shell dashboard-shell">
     <a class="team-skip" href="#team-main">跳至成员管理</a>${sidebar()}
-    <main class="team-main" id="team-main" tabindex="-1">
+    <main class="team-main dashboard-main" id="team-main" tabindex="-1">
       <header class="team-page-heading"><div class="team-heading-copy">
         <h1>权限与成员</h1><p>管理团队访问范围，所有变更均可追溯。</p></div>
         <div class="team-heading-tools"><div class="team-organization-controls">

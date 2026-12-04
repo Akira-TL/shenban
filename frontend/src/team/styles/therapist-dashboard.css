@@ -1,0 +1,227 @@
+.therapist-dashboard {
+  --dashboard-sidebar-width: 13.875rem;
+}
+
+body[data-mode="therapist"] .therapist-dashboard > .dashboard-main {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  width: min(100%, 100rem);
+  padding: clamp(1.2rem, 2.1vw, 2rem) var(--dashboard-gutter) 2.25rem;
+}
+
+.therapist-dashboard .plan-top,
+.therapist-header-tools,
+.therapist-dashboard .plan-selectors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.therapist-dashboard .plan-top {
+  min-width: 0;
+  margin: 0;
+}
+
+.therapist-dashboard .plan-top h1 {
+  flex: 1 0 auto;
+  margin-inline-end: 0.75rem;
+  font-size: clamp(1.5rem, 2.1vw, 1.9rem);
+  text-align: start;
+}
+
+.therapist-dashboard .therapist-header-tools {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.therapist-dashboard .plan-selectors label {
+  grid-template-columns: max-content minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-width: min(100%, 13rem);
+  font-size: 0.86rem;
+}
+
+.therapist-dashboard :is(.plan-selectors, .therapist-overview-heading) select {
+  width: 100%;
+  max-width: 14rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #c2d0e8;
+  border-radius: 0.72rem;
+  background: #fbfdff;
+  color: var(--dashboard-ink);
+  font-weight: 550;
+  text-overflow: ellipsis;
+}
+
+.therapist-dashboard .therapist-overview-heading select {
+  width: auto;
+}
+
+.therapist-header-tools > a.plan-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-decoration: none;
+}
+
+.therapist-dashboard #therapist-scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: clamp(0.25rem, 2vw, 1.25rem);
+  min-height: clamp(6.75rem, 11vw, 10rem);
+  align-items: center;
+  padding: 0.9rem clamp(0.85rem, 1.75vw, 1.4rem);
+  border: 1px solid #fff;
+  border-radius: 1.45rem;
+  background: linear-gradient(108deg, #d9effb, #ede8fb);
+  box-shadow: none;
+}
+
+.therapist-dashboard .plan-scope-title .plan-symbol {
+  display: none;
+}
+
+.therapist-dashboard .plan-scope-title h2 {
+  font-size: clamp(1.15rem, 2vw, 1.58rem);
+  line-height: 1.35;
+}
+
+.therapist-welcome-image {
+  display: block;
+  width: clamp(4rem, 12vw, 11rem);
+  height: auto;
+}
+
+.therapist-dashboard .therapist-overview {
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.therapist-dashboard .therapist-overview-heading {
+  align-items: center;
+}
+
+.therapist-dashboard .therapist-overview-heading label {
+  font-size: 0.87rem;
+}
+
+.therapist-dashboard .dashboard-metric-value:empty::before {
+  content: "暂无数据";
+}
+
+.therapist-dashboard .therapist-metric-scope {
+  margin: 0;
+  font-size: 0.77rem;
+}
+
+.therapist-metrics-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.8rem;
+}
+
+.therapist-metrics-feedback:not(:has(:is(button:not([hidden]), p:not(:empty)))) {
+  display: none;
+}
+
+.therapist-metrics-feedback .plan-notice,
+.therapist-dashboard > .dashboard-main > .plan-notice {
+  margin: 0;
+}
+
+.therapist-dashboard > .dashboard-main > .plan-button {
+  justify-self: start;
+}
+
+.therapist-dashboard-panels .dashboard-panel {
+  min-height: 20rem;
+}
+
+#therapist-capability-trends:not([hidden]) + .therapist-trends-placeholder {
+  display: none;
+}
+
+.therapist-trends-placeholder {
+  min-height: 13rem;
+}
+
+.therapist-dashboard .capability-trends > .plan-notice:not(:empty) {
+  display: grid;
+  min-height: 8rem;
+  place-items: center;
+  margin: 0;
+  padding: 0.8rem;
+  border: 1px dashed var(--dashboard-border);
+  border-radius: 0.85rem;
+  background: #f6f8fe;
+  text-align: center;
+}
+
+.therapist-todo-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.therapist-todo-list li {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 4.05rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.55rem;
+  font-size: 0.94rem;
+  font-weight: 650;
+}
+
+.therapist-todo-list li + li {
+  border-block-start: 1px solid var(--dashboard-border);
+}
+
+.therapist-todo-list .plan-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  text-decoration: none;
+}
+
+.therapist-todo-list .plan-button[aria-disabled="true"] {
+  background: #eef2fb;
+  color: var(--dashboard-muted);
+}
+
+.therapist-todo-unavailable {
+  color: var(--dashboard-muted);
+  font-size: 0.82rem;
+}
+
+#therapist-overview-collaboration:not([hidden]) + .therapist-todo-unavailable {
+  display: none;
+}
+
+@media (min-width: 56rem) {
+  body[data-mode="therapist"] .therapist-dashboard.plan-shell {
+    grid-template-columns: var(--dashboard-sidebar-width) minmax(0, 1fr);
+  }
+
+  body[data-mode="therapist"] .therapist-dashboard > .dashboard-sidebar {
+    padding: 1.5rem 0.9rem;
+    background: var(--dashboard-sidebar);
+  }
+
+  .therapist-dashboard .dashboard-sidebar nav a[aria-current="page"] {
+    background: var(--dashboard-active);
+    color: #fff;
+  }
+}
+
+@media (min-width: 64rem) {
+  .therapist-dashboard-panels {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}

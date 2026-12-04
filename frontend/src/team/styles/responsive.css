@@ -9,43 +9,8 @@
 }
 
 @media (max-width: 1360px) {
-  .team-heading-copy {
-    padding-left: 0;
-  }
-
-  .team-heading-copy h1 {
-    font-size: 2.1em;
-  }
-
-  .team-heading-copy p {
-    font-size: 1em;
-  }
-
   .team-heading-tools {
     max-width: 398px;
-  }
-
-  .team-heading-actions {
-    gap: 12px;
-  }
-
-  .team-heading-actions .team-button {
-    padding-inline: 18px;
-    font-size: 1em;
-  }
-
-  .team-metric {
-    gap: 16px;
-    padding-inline: 20px;
-  }
-
-  .team-metric-icon {
-    width: 56px;
-    height: 56px;
-  }
-
-  .team-metric-icon .ph {
-    font-size: 30px;
   }
 
   .team-metric h2 {
@@ -61,10 +26,6 @@
   .team-page-heading {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
-  }
-
-  .team-heading-copy {
-    padding-top: 0;
   }
 
   .team-heading-tools {
@@ -93,66 +54,31 @@
   }
 }
 
-@media (max-width: 800px) {
-  .team-shell {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .team-sidebar {
-    position: relative;
+@media (width < 56rem) {
+  .team-shell > .team-sidebar {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    height: auto;
-    min-height: 76px;
-    padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
-    border-right: 0;
-    border-bottom: 1px solid #dce7f9;
-    background: #fbfdff;
+    gap: 0.4rem 1rem;
   }
 
-  .team-brand {
-    min-width: 0;
-    padding: 0;
+  .team-sidebar .dashboard-brand {
+    margin: 0;
   }
 
-  .team-brand a {
-    align-items: center;
-    min-height: 44px;
-  }
-
-  .team-brand img {
-    width: 110px;
-  }
-
-  .team-brand-caption,
-  .team-navigation {
+  .team-sidebar nav.team-navigation {
     display: none;
   }
 
   .team-account {
-    flex: 0 0 auto;
-    gap: 8px;
     margin: 0;
-    padding: 8px 0;
-    font-size: 0.94em;
   }
+}
 
+@media (max-width: 800px) {
   .team-main {
     padding: 24px 20px max(28px, env(safe-area-inset-bottom));
-  }
-
-  .team-heading-copy h1 {
-    font-size: 1.8em;
-  }
-
-  .team-heading-copy p {
-    font-size: 0.94em;
-  }
-
-  .team-page-heading {
-    min-height: 0;
   }
 
   .team-heading-tools,

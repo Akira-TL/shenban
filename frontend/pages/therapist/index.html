@@ -15,25 +15,28 @@
         >
         <nav>
           <a id="therapist-home" href="/therapist"
-            ><i class="ph-duotone ph-squares-four" aria-hidden="true"></i>工作台</a
+            ><i class="ph-duotone ph-house" aria-hidden="true"></i><span>工作台</span></a
           >
           <a id="therapist-directory" href="/therapist/children"
-            ><i class="ph-duotone ph-users" aria-hidden="true"></i>儿童档案</a
+            ><i class="ph-duotone ph-users" aria-hidden="true"></i><span>儿童档案管理</span></a
           >
           <a id="therapist-assessments" href="/therapist/assessments" hidden
-            ><i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i>评估任务</a
+            ><i class="ph-duotone ph-clipboard-text" aria-hidden="true"></i
+            ><span>评估任务列表</span></a
           >
           <a id="therapist-samples-link" href="/therapist/samples" hidden
-            ><i class="ph-duotone ph-waveform" aria-hidden="true"></i>语音样本</a
+            ><i class="ph-duotone ph-waveform" aria-hidden="true"></i><span>语音样本分析</span></a
           >
           <a id="therapist-annotations-link" href="/therapist/annotations" hidden
-            ><i class="ph-duotone ph-note-pencil" aria-hidden="true"></i>纠错与复核</a
+            ><i class="ph-duotone ph-note-pencil" aria-hidden="true"></i
+            ><span>人工标注与纠错</span></a
           >
           <a id="therapist-reports" href="/therapist/reports" hidden
-            ><i class="ph-duotone ph-file-text" aria-hidden="true"></i>评估报告</a
+            ><i class="ph-duotone ph-file-text" aria-hidden="true"></i><span>评估报告</span></a
           >
           <a id="therapist-plans" href="/therapist/plans" hidden
-            ><i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>训练计划</a
+            ><i class="ph-duotone ph-calendar-check" aria-hidden="true"></i
+            ><span>康复训练计划</span></a
           >
         </nav>
       </aside>
@@ -49,9 +52,14 @@
             <i class="ph-bold ph-arrow-left" aria-hidden="true"></i>
           </a>
           <h1 id="therapist-title">康复师工作台</h1>
-          <a id="therapist-account" class="plan-icon-link" href="/account" aria-label="账号">
-            <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
-          </a>
+          <div class="therapist-header-tools">
+            <a id="therapist-overview-notifications" class="plan-button" hidden>
+              <i class="ph-duotone ph-bell" aria-hidden="true"></i>通知
+            </a>
+            <a id="therapist-account" class="plan-icon-link" href="/account" aria-label="账号">
+              <i class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+            </a>
+          </div>
         </header>
         <section id="therapist-scope" class="plan-scope" aria-label="机构授权范围" hidden>
           <div class="plan-scope-title">
@@ -59,11 +67,14 @@
               ><i class="ph-duotone ph-identification-badge"></i
             ></span>
             <div>
-              <h2 id="therapist-name"></h2>
+              <h2>
+                <span class="therapist-greeting" hidden>您好，</span
+                ><span id="therapist-name"></span>
+              </h2>
               <p id="therapist-workspace-label">康复师工作区</p>
             </div>
           </div>
-          <div class="plan-selectors">
+          <div id="therapist-selectors" class="plan-selectors">
             <label
               >当前机构
               <select id="therapist-org"></select
@@ -73,13 +84,22 @@
               <select id="therapist-workspace-child"></select
             ></label>
           </div>
+          <img
+            class="therapist-welcome-image"
+            src="/assets/brand/companion.png"
+            width="1536"
+            height="1024"
+            alt=""
+            loading="lazy"
+            hidden
+          />
         </section>
         <p id="therapist-notice" class="plan-notice" role="status">正在核对机构和儿童授权…</p>
         <button type="button" class="plan-button" id="therapist-retry" hidden>重新读取</button>
 
         <section
           id="therapist-overview"
-          class="plan-card therapist-overview"
+          class="therapist-overview"
           aria-labelledby="therapist-overview-title"
           hidden
         >
@@ -93,46 +113,127 @@
               </select>
             </label>
           </header>
-          <div id="therapist-metrics" class="therapist-metrics">
-            <article class="therapist-metric">
-              <h3><a id="therapist-browse" href="/therapist/children">授权儿童</a></h3>
-              <p id="therapist-count" class="therapist-metric-value"></p>
+          <div id="therapist-metrics" class="dashboard-metric-grid">
+            <article class="dashboard-metric">
+              <h3>授权儿童</h3>
+              <p id="therapist-count" class="dashboard-metric-value"></p>
+              <a
+                id="therapist-browse"
+                class="dashboard-metric-link"
+                href="/therapist/children"
+                aria-label="查看授权儿童详情"
+                >查看详情 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+              ></a>
             </article>
-            <article class="therapist-metric">
-              <h3><a id="therapist-overview-assessment">评估待办</a></h3>
-              <p id="therapist-assessment-count" class="therapist-metric-value"></p>
+            <article class="dashboard-metric">
+              <h3>评估待办</h3>
+              <p id="therapist-assessment-count" class="dashboard-metric-value"></p>
               <p id="therapist-assessment-count-scope" class="therapist-metric-scope"></p>
+              <a
+                id="therapist-overview-assessment"
+                class="dashboard-metric-link"
+                role="link"
+                aria-disabled="true"
+                aria-label="查看评估待办详情"
+                >查看详情 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+              ></a>
             </article>
-            <article class="therapist-metric">
-              <h3><a id="therapist-overview-reports">训练完成率</a></h3>
-              <p id="therapist-training-rate" class="therapist-metric-value"></p>
+            <article class="dashboard-metric">
+              <h3>训练完成率</h3>
+              <p id="therapist-training-rate" class="dashboard-metric-value"></p>
               <p id="therapist-training-rate-scope" class="therapist-metric-scope"></p>
+              <a
+                id="therapist-overview-reports"
+                class="dashboard-metric-link"
+                role="link"
+                aria-disabled="true"
+                aria-label="查看评估报告详情"
+                >查看详情 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+              ></a>
             </article>
-            <article class="therapist-metric">
-              <h3><a id="therapist-overview-reviews">待复核标注</a></h3>
-              <p id="therapist-review-count" class="therapist-metric-value"></p>
+            <article class="dashboard-metric">
+              <h3>待复核标注</h3>
+              <p id="therapist-review-count" class="dashboard-metric-value"></p>
               <p id="therapist-review-count-scope" class="therapist-metric-scope"></p>
+              <a
+                id="therapist-overview-reviews"
+                class="dashboard-metric-link"
+                role="link"
+                aria-disabled="true"
+                aria-label="查看待复核标注详情"
+                >查看详情 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+              ></a>
             </article>
           </div>
-          <p id="therapist-metrics-status" class="plan-notice" role="status"></p>
-          <button id="therapist-metrics-retry" class="plan-button" type="button" hidden>
-            重试读取指标
-          </button>
-          <div class="therapist-overview-actions">
-            <a id="therapist-overview-collaboration" class="plan-button" hidden>家长协同事项</a>
-            <a id="therapist-overview-notifications" class="plan-button" hidden>查看协同消息</a>
+          <div class="therapist-metrics-feedback">
+            <p id="therapist-metrics-status" class="plan-notice" role="status"></p>
+            <button id="therapist-metrics-retry" class="plan-button" type="button" hidden>
+              重试读取指标
+            </button>
           </div>
         </section>
 
-        <section
-          id="therapist-capability-trends"
-          class="plan-card therapist-capabilities"
-          aria-labelledby="therapist-capability-title"
-          hidden
-        >
-          <h2 id="therapist-capability-title">能力趋势</h2>
-          <div id="therapist-capability-content"></div>
-        </section>
+        <div class="therapist-dashboard-panels dashboard-panel-grid" hidden>
+          <section class="dashboard-panel" aria-labelledby="therapist-capability-title">
+            <h2 id="therapist-capability-title">整体能力进步趋势</h2>
+            <div id="therapist-capability-trends" hidden>
+              <div id="therapist-capability-content"></div>
+            </div>
+            <div class="dashboard-empty therapist-trends-placeholder">
+              <i class="ph-duotone ph-chart-line" aria-hidden="true"></i>
+              <span>当前范围暂无可展示的能力趋势</span>
+            </div>
+          </section>
+          <section class="dashboard-panel" aria-labelledby="therapist-todo-title">
+            <h2 id="therapist-todo-title">待办事项</h2>
+            <ul class="therapist-todo-list">
+              <li>
+                <span>创建或继续评估</span>
+                <a
+                  class="plan-button"
+                  role="link"
+                  aria-disabled="true"
+                  aria-label="创建或继续评估"
+                  data-therapist-source="therapist-overview-assessment"
+                  >进入 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+                ></a>
+              </li>
+              <li>
+                <span>审核语音标注</span>
+                <a
+                  class="plan-button"
+                  role="link"
+                  aria-disabled="true"
+                  aria-label="审核语音标注"
+                  data-therapist-source="therapist-overview-reviews"
+                  >进入 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+                ></a>
+              </li>
+              <li>
+                <span>制定康复训练计划</span>
+                <a
+                  class="plan-button"
+                  role="link"
+                  aria-disabled="true"
+                  aria-label="制定康复训练计划"
+                  data-therapist-source="therapist-plans"
+                  >进入 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+                ></a>
+              </li>
+              <li>
+                <span>回复家长协同事项</span>
+                <a
+                  id="therapist-overview-collaboration"
+                  class="plan-button"
+                  hidden
+                  aria-label="回复家长协同事项"
+                  >进入 <i class="ph-duotone ph-caret-right" aria-hidden="true"></i
+                ></a>
+                <span class="therapist-todo-unavailable">暂不可用</span>
+              </li>
+            </ul>
+          </section>
+        </div>
 
         <div id="therapist-browser" class="plan-columns therapist-browser" hidden>
           <section
@@ -206,6 +307,6 @@
         </div>
       </main>
     </div>
-    <script type="module" src="/src/plans/therapist.ts"></script>
+    <script type="module" src="/src/team/therapist-dashboard.ts"></script>
   </body>
 </html>

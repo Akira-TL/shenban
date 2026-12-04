@@ -1,126 +1,52 @@
 .team-shell {
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
   width: 100%;
-  min-height: 100svh;
-  background: #edf4ff;
 }
 
-.team-sidebar {
-  position: sticky;
-  top: 0;
+.team-shell > .team-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  height: 100svh;
-  min-height: 820px;
-  padding: 32px 12px 24px;
-  border-right: 1px solid #dce7f9;
-  background: #f8fbff url("/assets/brand/team-sidebar.png") center bottom / 100% 100% no-repeat;
-}
-
-.team-brand {
-  padding: 0 20px 24px;
-  text-align: center;
-}
-
-.team-brand a {
-  display: inline-flex;
-  min-height: 54px;
-}
-
-.team-brand img {
-  display: block;
-  width: 144px;
-  height: auto;
-  max-width: 100%;
-  object-fit: contain;
-}
-
-.team-brand-caption {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-  color: #52648e;
-  font-size: 1.05em;
-  font-weight: 500;
-}
-
-.team-brand-caption::before,
-.team-brand-caption::after {
-  flex: 1;
-  border-top: 1px solid #9eafd0;
-  content: "";
 }
 
 .team-navigation ul {
   display: grid;
-  gap: 10px;
+  gap: 0.38rem;
   padding: 0;
   list-style: none;
 }
 
-.team-navigation :where(a, button) {
-  display: flex;
-  align-items: center;
-  gap: 16px;
+.team-navigation button {
   width: 100%;
-  min-height: 58px;
-  padding: 12px 20px;
-  border: 0;
-  border-radius: 16px;
-  color: #172448;
-  background: transparent;
-  box-shadow: none;
-  font-size: 1.08em;
-  font-weight: 500;
-  line-height: 1.5;
-  text-align: left;
 }
 
-.team-navigation button:disabled {
-  opacity: 1;
-  cursor: default;
-}
-
-.team-navigation [aria-current="page"] {
-  color: #163dff;
-  background: linear-gradient(110deg, #e1eaff, #d5cfff);
-  font-weight: 650;
+.team-sidebar .team-navigation {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .team-account {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-height: 48px;
-  margin-top: auto;
-  padding: 10px 20px;
-  font-size: 1.08em;
-}
-
-.team-main {
-  min-width: 0;
-  padding: 32px 28px 38px;
+  gap: 0.62rem;
+  min-height: 2.75rem;
+  margin-block-start: auto;
+  padding: 0.5rem 0.8rem;
+  color: #edf3ff;
+  font-size: 0.92rem;
 }
 
 .team-page-heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  gap: 24px;
-  min-height: 148px;
+  gap: 1rem;
 }
 
 .team-heading-copy {
   min-width: 0;
-  padding: 20px 12px 0;
 }
 
 .team-heading-copy h1 {
   color: #101c51;
-  font-size: 2.3em;
+  font-size: clamp(1.5rem, 2.05vw, 1.85rem);
   font-weight: 750;
   line-height: 1.35;
   letter-spacing: 0.015em;
@@ -129,14 +55,14 @@
 .team-heading-copy p {
   margin-top: 4px;
   color: #455681;
-  font-size: 1.12em;
+  font-size: 0.88rem;
 }
 
 .team-heading-tools {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 42px;
+  gap: 0.65rem;
   min-width: 0;
   max-width: 460px;
 }
@@ -218,14 +144,14 @@
 .team-heading-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  gap: 0.75rem;
   justify-content: flex-end;
 }
 
 .team-heading-actions .team-button {
-  min-height: 54px;
-  padding: 11px 22px;
-  font-size: 1.08em;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.88rem;
 }
 
 .team-metrics {
@@ -238,14 +164,13 @@
 .team-metric {
   display: flex;
   align-items: center;
-  gap: 26px;
+  gap: clamp(0.6rem, 1.25vw, 1.1rem);
   min-width: 0;
   min-height: 132px;
-  padding: 24px 30px;
-  border: 1px solid #e0e8fa;
-  border-radius: 18px;
-  background: #fbfcff;
-  box-shadow: 0 2px 4px #4e69ae0c;
+  padding: 1rem;
+  border: 1px solid var(--dashboard-border);
+  border-radius: 1.05rem;
+  background: #f8fbff;
 }
 
 .team-metric > div {
@@ -255,8 +180,8 @@
 .team-metric-icon {
   display: grid;
   flex: 0 0 auto;
-  width: 68px;
-  height: 68px;
+  width: 3rem;
+  height: 3rem;
   place-items: center;
   border-radius: 50%;
   color: var(--team-blue);
@@ -264,7 +189,7 @@
 }
 
 .team-metric-icon .ph {
-  font-size: 36px;
+  font-size: 1.65rem;
 }
 
 .team-metric h2 {
