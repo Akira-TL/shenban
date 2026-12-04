@@ -171,7 +171,26 @@ class NotificationHistoryTests(PlanCase):
         self.assertEqual(unread_history, history)
 
         self.withdraw(old_plan)
-        self.assertEqual(self.inbox(self.owner), (marked, history))
+        deadline = monotonic() + 5
+        notices = self.inbox(self.owner)
+        while not any(notice.event_type == "plan.withdrawn" for notice in notices):
+            self.assertLess(monotonic(), deadline, "已生效的撤回尚未送达家长收件箱")
+            sleep(0.05)
+            notices = self.inbox(self.owner)
+        withdrawal, current, older = notices
+        self.assertEqual((current, older), (marked, history))
+        self.assertEqual(withdrawal.event_type, "plan.withdrawn")
+        self.assertEqual(withdrawal.recipient_id, history.recipient_id)
+        self.assertEqual(
+            (withdrawal.child_id, withdrawal.resource_id, withdrawal.resource_version),
+            (history.child_id, history.resource_id, history.resource_version),
+        )
+        target_path = f"{NOTIFICATIONS}/{withdrawal.notification_id}/target"
+        target_query = {"eventId": str(withdrawal.event_id)}
+        target = self.owner.client.get(target_path, params=target_query)
+        self.assertEqual(target.status_code, 200, target.text)
+        self.assertEqual(ApiReply[Notification].model_validate_json(target.content).data, withdrawal)
+
         withdrawn = self.open_plan(history)
         self.assertEqual(withdrawn.status, "withdrawn")
         self.assertEqual((withdrawn.goal, withdrawn.tasks), (old_plan.goal, old_plan.tasks))
@@ -189,6 +208,7 @@ class NotificationHistoryTests(PlanCase):
         self.assertEqual(denied.status_code, 403, denied.text)
         self.assertEqual(denied.json()["error"]["code"], "GRANT_DENIED")
         self.assertNotIn("data", denied.json())
+        self.assertEqual(self.owner.client.get(target_path, params=target_query).status_code, 404)
         self.assertEqual(self.inbox(self.owner), ())
         self.assert_mark_read(self.owner, history, 0)
         self.assertEqual(self.inbox(other), (other_notice,))

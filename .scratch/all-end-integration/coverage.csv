@@ -215,7 +215,7 @@
 跨端验收,AT-18,,P0；T06；自己审批、其他说明空白、退回理由空白；全部拒绝；修订历史不可覆盖；通过不自动授予训练用途,77,未实现或未验收,标注审核、训练用途分别校验及实际批准事件已接入。本次只做语法检查。docs/product/sample-annotations.md
 跨端验收,AT-19,,P0；T07 H06；未复核签发；签发后编辑；家长修改专业结论；未复核拒绝；编辑新版本；家长仅增家庭观察,77,接口和浏览器已验证未复核拒签、独立复核和签发、更正生成新版本、家长仅单独记录观察。正式量表与签发资格待真实验收,docs/product/family-observations.md；docs/product/assessment-reports.md
 跨端验收,AT-20,,P1；H01 H04 K01 K04；分母0、样本不足、基期0、两个时区跨日；分别暂无安排/不足以评估/不算增长率；窗口边界不重计,77,H01零分母和缺测、H04训练等长比较已有实证；H04能力分项按家庭时区的原评估完成日期分组，本次只做语法检查，正式分项与双时区跨端仍待验。,docs/product/parent-trends-analysis.md
-跨端验收,AT-21,,P0；HMSG；插入新计划通知置顶再点击；撤权后打开历史通知；按类型和资源ID正确定位版本；失权不展示内容,77,计划消息置顶和旧版本仍可打开。签发报告也从原消息打开确切版本，已读及失权隐藏经工程接口实测,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md
+跨端验收,AT-21,,P0；HMSG；插入新计划通知置顶再点击；撤权后打开历史通知；按类型和资源ID正确定位版本；失权不展示内容,77,计划发布和撤回消息各自定位原版本，撤回必要授权后原目标返回404且其他家庭不变。签发报告原版本与已读已有工程接口及页面证据。,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md；logs/hardware-preflight-notifications-retest.log
 跨端验收,AT-22,,P1；K05；给无权限成员派单；关闭无结果；重开无原因；均阻止；合法转派保存前后值与操作者，儿童关联明确可见,77,未实现或未验收,docs/product/collaboration.md（负责人按当前儿童逐人核对；拒绝后保留表单与原提交；仅语法检查；真实失权、转派、关闭、重开和历史待验）
 跨端验收,AT-23,,P0；M03 M04；选validation/test训练；冻结后改split；跨说话人泄漏；均拒绝；修改新版本重新审；freeze需要自动隔离检测证据,77,未实现或未验收,docs/product/model-operations.md#数据和训练（冻结重查及持久隔离报告已接入；仅做语法检查；真实跨划分竞争和账号联动待验）
 跨端验收,AT-24,,P0；M03；任务运行中取消；撤销用途后重试；取消先cancel_requested，回执后cancelled；重试被授权门禁阻断,77,未实现或未验收,docs/product/model-operations.md#数据和训练（停止队列与输入阻断已接入；仅做语法检查；真实运行及调度回执待验）
