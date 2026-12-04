@@ -132,6 +132,30 @@ class PdfRenderingTests(unittest.TestCase):
                 self.assertIn(expected, text)
 
     @unittest.skipUnless(shutil.which("pdftotext"), "需要本地 pdftotext")
+    def test_pdf_marks_the_saved_capability_and_its_own_scoring_method(self) -> None:
+        report = signed_report("隔离测试中的专业观察。")
+        overall = report.scores[0]
+        scale_version = report.score_source.scale_version_id
+        word = ReportMetric(
+            key="wordExpression",
+            value=3,
+            sample_count=2,
+            period=overall.period,
+            calculation_version=f"assessment-capability-score/v1/{scale_version}/wordExpression/sum",
+            updated_at=overall.updated_at,
+            numerator=3,
+            denominator=1,
+            method="sum",
+        )
+        report = report.model_copy(update={"scores": (overall, word)})
+        report = report.model_copy(update={"snapshot_hash": content_hash(report)})
+        payload = render_pdf(report, font_path=FONT_PATH, generated_at=GENERATED_AT)
+        text = " ".join(pdf_text(payload).split())
+        self.assertIn("词语表达 3 分 计分方式 求和", text)
+        self.assertIn("有效评分 2 项 分子 3 分母 1", text)
+        self.assertIn(word.calculation_version, text)
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "需要本地 pdftotext")
     def test_preserves_order_and_text_across_pages(self) -> None:
         paragraph = "段首" + "虚构评估过程连续记录，保留每个汉字。" * 12 + "段末。"
         notes = [f"记录 {index:03d} 虚构观察" for index in range(110)]

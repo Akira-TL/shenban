@@ -5,11 +5,11 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from shenban.product.assessment_scales.models import ScaleSnapshot
-from shenban.product.assessments.completion import CompletionEvidence
+from shenban.product.assessments.completion import CompletionEvidence, ScoreSummary
 from shenban.product.errors import ProductError
 from shenban.product.grants.models import DataOrigin
 from shenban.product.overview.models import MetricPeriod
-from shenban.product.reports.models import ReportMetric, ReportPeriod, ReportScoreSource, ReportVersion
+from shenban.product.reports.models import ReportMetric, ReportMetricKey, ReportPeriod, ReportScoreSource, ReportVersion
 
 SOURCE = """
 SELECT d.report_draft_id,d.created_at,c.data_origin,a.report_id,a.assessment_id,a.child_id,a.org_id,a.scale_version_id,
@@ -24,6 +24,41 @@ JOIN product_families f ON f.family_id=c.owner_family_id
 
 def missing() -> ProductError:
     return ProductError(404, "RESOURCE_NOT_FOUND", "没有当前范围可访问的评估报告")
+
+
+def measurement(
+    score: ScoreSummary, completed: CompletionEvidence, period: MetricPeriod, key: ReportMetricKey
+) -> ReportMetric:
+    overall = key == "assessmentScore"
+    scale = completed.scale_version_id
+    version = (
+        f"assessment-score/v1/{scale}/{score.method}"
+        if overall
+        else f"assessment-capability-score/v1/{scale}/{key}/{score.method}"
+    )
+    return ReportMetric(
+        key=key,
+        value=score.numerator if score.denominator == 1 else score.numerator / score.denominator,
+        sample_count=score.sample_count,
+        period=period,
+        calculation_version=version,
+        updated_at=completed.completed_at,
+        numerator=score.numerator,
+        denominator=score.denominator,
+        method=None if overall else score.method,
+    )
+
+
+def matches_source(report: ReportVersion, baseline: ReportVersion) -> bool:
+    return (
+        report.report_id == baseline.report_id
+        and report.child_id == baseline.child_id
+        and report.org_id == baseline.org_id
+        and report.assessment_id == baseline.assessment_id
+        and report.period == baseline.period
+        and report.score_source == baseline.score_source
+        and report.scores in (baseline.scores, baseline.scores[:1])
+    )
 
 
 @dataclass(frozen=True)
@@ -43,6 +78,12 @@ class ReportSource:
             raise missing()
         scale, completed = self.scale, self.completion
         day = completed.completed_at.astimezone(ZoneInfo(self.timezone)).date()
+        metric_period = MetricPeriod(start=day, end=day, timezone=self.timezone)
+        overall = measurement(score, completed, metric_period, "assessmentScore")
+        capabilities = tuple(
+            measurement(capability, completed, metric_period, capability.metric)
+            for capability in completed.capability_scores
+        )
         return ReportVersion(
             report_id=self.report_id,
             report_version_id=self.report_id,
@@ -54,17 +95,7 @@ class ReportSource:
             revision=1,
             status="draft",
             updated_at=self.created_at,
-            scores=(
-                ReportMetric(
-                    value=score.numerator if score.denominator == 1 else score.numerator / score.denominator,
-                    sample_count=score.sample_count,
-                    period=MetricPeriod(start=day, end=day, timezone=self.timezone),
-                    calculation_version=f"assessment-score/v1/{scale.scale_version_id}/{score.method}",
-                    updated_at=completed.completed_at,
-                    numerator=score.numerator,
-                    denominator=score.denominator,
-                ),
-            ),
+            scores=(overall, *capabilities),
             score_source=ReportScoreSource(
                 scale_id=scale.scale_id,
                 scale_version_id=scale.scale_version_id,

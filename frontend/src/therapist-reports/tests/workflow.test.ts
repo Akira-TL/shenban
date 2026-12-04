@@ -133,6 +133,70 @@ test("精确读已签发版本时核对儿童、版本和机构，拒绝可编�
   assert.equal(fetch.mock.callCount(), 8);
 });
 
+test("报告读取兼容旧分数并校验能力分项的计分与来源", async (t) => {
+  const [total] = signed.scores;
+  const version = `assessment-capability-score/v1/${signed.scoreSource.scaleVersionId}`;
+  const pronunciation = {
+    ...total,
+    key: "pronunciationClarity",
+    method: "sum",
+    value: -3,
+    numerator: -3,
+    denominator: 1,
+    calculationVersion: `${version}/pronunciationClarity/sum`,
+  } as const;
+  const word = {
+    ...total,
+    key: "wordExpression",
+    method: "mean",
+    value: 1.5,
+    numerator: 3,
+    calculationVersion: `${version}/wordExpression/mean`,
+  } as const;
+  const sentence = {
+    ...word,
+    key: "sentenceExpression",
+    value: 1,
+    numerator: 2,
+    calculationVersion: `${version}/sentenceExpression/mean`,
+  } as const;
+  const valid = [
+    signed,
+    { ...signed, scores: [] },
+    { ...signed, scores: [total, word] },
+    { ...signed, scores: [total, pronunciation, word, sentence] },
+  ] as const satisfies readonly ReportVersion[];
+  let response: unknown = signed;
+  t.mock.method(globalThis, "fetch", async () => reply(response));
+  const options = { childId: signed.childId, signal: new AbortController().signal };
+  const read = () => readReportVersion(signed.reportVersionId, options);
+
+  for (const report of valid) {
+    response = report;
+    assert.deepEqual(await read(), report);
+  }
+
+  const wrongSource = `assessment-capability-score/v1/${id(99)}/wordExpression/mean`;
+  const invalid = [
+    ["分项在总分之前", [word, total]],
+    ["总分包含分项计分方式", [{ ...total, method: "mean" }]],
+    ["分项重复", [total, word, word]],
+    ["计分方式缺失", [total, { ...word, method: undefined }]],
+    ["计分方式错误", [total, { ...word, method: "max" }]],
+    ["求和分母错误", [total, { ...pronunciation, numerator: -6, denominator: 2 }]],
+    ["平均分母错误", [total, { ...word, value: 3, denominator: 1 }]],
+    ["分数与分子分母不符", [total, { ...word, value: 2 }]],
+    ["计分版本使用其他量表版本", [total, { ...word, calculationVersion: wrongSource }]],
+    ["日期窗口与总分不一致", [total, { ...word, period: { ...word.period, end: "2026-12-04" } }]],
+    ["时区与总分不一致", [total, { ...word, period: { ...word.period, timezone: "UTC" } }]],
+    ["更新时间与总分不一致", [total, { ...word, updatedAt: "2026-12-03T04:00:00Z" }]],
+  ] as const;
+  for (const [reason, scores] of invalid) {
+    response = { ...signed, scores };
+    await assert.rejects(read, /不一致/, reason);
+  }
+});
+
 test("取消儿童上下文后不接收迟到的报告结果", async (t) => {
   const controller = new AbortController();
   const fetch = t.mock.method(globalThis, "fetch", async (_url: string, request: RequestInit) => {

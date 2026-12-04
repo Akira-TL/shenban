@@ -10,7 +10,7 @@ from string import Formatter
 from threading import Lock
 from typing import TYPE_CHECKING
 
-from shenban.product.reports.models import ReportVersion
+from shenban.product.reports.models import ReportMetric, ReportVersion
 
 if TYPE_CHECKING:
     from matplotlib.backends.backend_pdf import PdfPages
@@ -34,11 +34,12 @@ _SCORE_SOURCE = """量表  {source.scale_title}
 量表版本编号  {source.scale_version_id}
 量表审核编号  {source.review_ref}
 评估完成时间  {source.completed_at}"""
-_SCORE_DETAILS = """评估分数  {score.value} 分
-有效评分  {score.sample_count} 项  分子 {score.numerator}  分母 {score.denominator}
-计算版本  {score.calculation_version}
+_SCORE_EVIDENCE = """有效评分  {score.sample_count} 项  分子 {score.numerator}  分母 {score.denominator}
+计算版本{version_separator}{score.calculation_version}
 计分周期  {score.period.start} 至 {score.period.end}  {score.period.timezone}
 分数更新时间  {score.updated_at}"""
+_SCORE_DETAILS = "评估分数  {score.value} 分\n" + _SCORE_EVIDENCE
+_CAPABILITY_DETAILS = "{label}  {score.value} 分  计分方式  {method}\n" + _SCORE_EVIDENCE
 _REVIEW_DETAILS = """作者编号  {report.author_id}
 复核人编号  {report.reviewed_by}
 复核时间  {report.reviewed_at}
@@ -47,7 +48,20 @@ _REVIEW_DETAILS = """作者编号  {report.author_id}
 内容快照哈希
 {report.snapshot_hash}"""
 _SCORE_METHODS = {"mean": "算术平均", "sum": "求和"}
-_TEMPLATE_PATTERNS = (_TITLE, _PAGE_NUMBER, *_SECTIONS, _REPORT_DETAILS, _SCORE_SOURCE, _SCORE_DETAILS, _REVIEW_DETAILS)
+_CAPABILITY_LABELS = {
+    "pronunciationClarity": "发音清晰度",
+    "wordExpression": "词语表达",
+    "sentenceExpression": "句子表达",
+}
+_TEMPLATE_PATTERNS = (
+    _TITLE,
+    _PAGE_NUMBER,
+    *_SECTIONS,
+    _REPORT_DETAILS,
+    _SCORE_SOURCE,
+    _SCORE_DETAILS,
+    _REVIEW_DETAILS,
+)
 _TEMPLATE_TEXT = (
     "".join(literal for literal, _, _, _ in Formatter().parse("".join(_TEMPLATE_PATTERNS)))
     + "".join(_SCORE_METHODS.values())
@@ -59,6 +73,7 @@ _PAGE_HEIGHT = 297 * 72 / 25.4
 _MARGIN = 44
 _BODY_TOP = _PAGE_HEIGHT - 88
 _BODY_SIZE = 11
+_IDENTIFIER_SIZE = 9
 _LINE_HEIGHT = 17
 _LINES_PER_PAGE = int((_BODY_TOP - 64) // _LINE_HEIGHT)
 _ASCII_WORD_END = re.compile(r"[!-~]+$")
@@ -166,13 +181,13 @@ def pdf_available(font_path: Path) -> bool:
     return True
 
 
-def _wrap(paragraph: str, fonts: _Fonts) -> Iterator[str]:
+def _wrap(paragraph: str, fonts: _Fonts, size: float) -> Iterator[str]:
     if not paragraph:
         yield ""
         return
 
     def fits(text: str) -> bool:
-        return sum(width for _, _, width in fonts.runs(text, _BODY_SIZE)) <= _PAGE_WIDTH - 2 * _MARGIN
+        return sum(width for _, _, width in fonts.runs(text, size)) <= _PAGE_WIDTH - 2 * _MARGIN
 
     while paragraph:
         low, high = 0, min(len(paragraph), 64)
@@ -200,19 +215,22 @@ def _wrap(paragraph: str, fonts: _Fonts) -> Iterator[str]:
         paragraph = paragraph[low:].lstrip(" ")
 
 
-def _paginate(sections: tuple[str, ...], fonts: _Fonts) -> list[list[tuple[str, bool]]]:
-    pages: list[list[tuple[str, bool]]] = [[]]
+def _paginate(
+    sections: tuple[str, ...], fonts: _Fonts, capability_versions: frozenset[str]
+) -> list[list[tuple[str, bool, float]]]:
+    pages: list[list[tuple[str, bool, float]]] = [[]]
     for heading, section in zip(_SECTIONS, sections, strict=True):
         if len(pages[-1]) > _LINES_PER_PAGE - 3:
             pages.append([])
         if pages[-1]:
-            pages[-1].append(("", False))
-        pages[-1].append((heading, True))
+            pages[-1].append(("", False, _BODY_SIZE))
+        pages[-1].append((heading, True, _BODY_SIZE))
         for paragraph in section.expandtabs(4).split("\n"):
-            for line in _wrap(paragraph, fonts):
+            size = _IDENTIFIER_SIZE if paragraph in capability_versions else _BODY_SIZE
+            for line in _wrap(paragraph, fonts, size):
                 if len(pages[-1]) == _LINES_PER_PAGE:
                     pages.append([])
-                pages[-1].append((line, False))
+                pages[-1].append((line, False, size))
     return pages
 
 
@@ -243,6 +261,15 @@ def _draw_line(
         x += width
 
 
+def _score_text(score: ReportMetric) -> str:
+    method = score.method
+    if method is None:
+        return _SCORE_DETAILS.format(score=score, version_separator="  ")
+    return _CAPABILITY_DETAILS.format(
+        score=score, label=_CAPABILITY_LABELS[score.key], method=_SCORE_METHODS[method], version_separator="\n"
+    )
+
+
 def render_pdf(report: ReportVersion, *, font_path: Path, generated_at: datetime) -> bytes:
     conclusion = _signed_conclusion(report)
     pdf_pages = _pdf_pages()
@@ -253,12 +280,13 @@ def render_pdf(report: ReportVersion, *, font_path: Path, generated_at: datetime
     score_source = _SCORE_SOURCE.format(source=report.score_source, method=_SCORE_METHODS[report.score_source.method])
     sections = (
         _REPORT_DETAILS.format(report=report, generated_at=generated_at),
-        "\n".join((score_source, *(_SCORE_DETAILS.format(score=score) for score in report.scores))),
+        "\n".join((score_source, *(_score_text(score) for score in report.scores))),
         _REVIEW_DETAILS.format(report=report),
         conclusion,
     )
     fonts.require_glyphs(_TEMPLATE_TEXT + "".join(sections))
-    pages = _paginate(sections, fonts)
+    capability_versions = frozenset(score.calculation_version for score in report.scores if score.method is not None)
+    pages = _paginate(sections, fonts, capability_versions)
     buffer = BytesIO()
     with (
         _RENDER_LOCK,
@@ -269,14 +297,14 @@ def render_pdf(report: ReportVersion, *, font_path: Path, generated_at: datetime
         figure.set_layout_engine("none")
         for number, page in enumerate(pages, 1):
             _draw_line(figure, fonts, _TITLE, y=_PAGE_HEIGHT - _MARGIN - 12, size=20)
-            for index, (line, heading) in enumerate(page):
+            for index, (line, heading, size) in enumerate(page):
                 if line:
                     _draw_line(
                         figure,
                         fonts,
                         line,
                         y=_BODY_TOP - index * _LINE_HEIGHT,
-                        size=_BODY_SIZE,
+                        size=size,
                         color="#21445c" if heading else "black",
                     )
             _draw_line(figure, fonts, _PAGE_NUMBER.format(number=number, total=len(pages)), y=36, size=9, centered=True)

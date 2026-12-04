@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, StrictInt, StringConstraints, field_validator, model_validator
 
+from shenban.product.assessment_scales.models import CapabilityMetric
 from shenban.product.assessments.models import Revision
 from shenban.product.errors import ApiModel, FieldError, ProductError
 from shenban.product.overview.models import MetricPeriod
@@ -14,6 +15,7 @@ ReportAction = Literal["edit", "submit", "approve", "return", "sign"]
 Digest = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Conclusion = Annotated[str, StringConstraints(min_length=1, max_length=10000)]
 Reason = Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+ReportMetricKey = Literal["assessmentScore"] | CapabilityMetric
 
 
 def invalid_field(field: str, message: str) -> ProductError:
@@ -38,7 +40,7 @@ class ReportPeriod(ApiModel):
 
 
 class ReportMetric(ApiModel):
-    key: Literal["assessmentScore"] = "assessmentScore"
+    key: ReportMetricKey = "assessmentScore"
     value: float | int
     unit: Literal["score"] = "score"
     sample_count: Revision
@@ -47,6 +49,17 @@ class ReportMetric(ApiModel):
     updated_at: AwareDatetime
     numerator: StrictInt
     denominator: Revision
+    method: Literal["mean", "sum"] | None = Field(default=None, exclude_if=lambda method: method is None)
+
+    @model_validator(mode="after")
+    def scoring_method(self) -> Self:
+        if (self.key == "assessmentScore") != (self.method is None):
+            raise ValueError("报告分项与计分方法不一致")
+        if self.method is not None:
+            expected = self.sample_count if self.method == "mean" else 1
+            if self.denominator != expected or self.value != self.numerator / expected:
+                raise ValueError("报告分项与原始计算值不一致")
+        return self
 
 
 class ReportScoreSource(ApiModel):
@@ -74,6 +87,13 @@ class ReportContent(ApiModel):
     score_source: ReportScoreSource
     conclusion: Conclusion | None = None
     author_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def unique_score_keys(self) -> Self:
+        keys = tuple(score.key for score in self.scores)
+        if keys and (keys[0] != "assessmentScore" or len(keys) != len(set(keys))):
+            raise ValueError("报告分数须从综合评分开始，并且每个分项唯一")
+        return self
 
 
 class ReportVersion(ReportContent):

@@ -7,6 +7,7 @@ from unittest.mock import patch
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from shenban.product.assessment_scales.models import (
+    CapabilityRule,
     ScaleAggregation,
     ScaleLicense,
     ScaleManifest,
@@ -340,6 +341,9 @@ class ReportCase(AssessmentCase):
         self.grant_gateway = _GrantGateway(binding, policy)
         self.enterContext(patch("shenban.product.grants.policy.GatewayTransport", return_value=self.grant_gateway))
 
+    def _capability_rules(self, snapshot: ScaleSnapshot) -> tuple[CapabilityRule, ...]:
+        return ()
+
     def _publish_scale(self) -> ScaleSnapshot:
         demonstration = engineering_scale("articulation")
         scale_id = uuid5(NAMESPACE_URL, "shenban:report-http-fixture:scale")
@@ -375,6 +379,7 @@ class ReportCase(AssessmentCase):
                 minimum_sample_count=2,
                 interpretation_limits="仅用于核对程序计算及来源追踪。",
                 aggregation=ScaleAggregation(method="mean", missing_optional="reject"),
+                capabilities=self._capability_rules(snapshot),
             ),
         )
         approval = engineering_approval(scale, self.now)

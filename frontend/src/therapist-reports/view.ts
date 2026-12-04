@@ -1,8 +1,11 @@
 import { control } from "../plans/navigation.ts";
-import type {
-  ReportScore,
-  ReportStatus,
-  ReportVersion,
+import {
+  reportScoreLabels,
+  reportScoreMethodLabel,
+  type ReportScore,
+  type ReportScoreSource,
+  type ReportStatus,
+  type ReportVersion,
 } from "../professional-reports/contracts.ts";
 
 const statusNames: Record<ReportStatus, string> = {
@@ -56,24 +59,27 @@ function definitions(element: HTMLElement, values: readonly [string, string | nu
   }
 }
 
-function scoreCard(score: ReportScore): HTMLElement {
+function scoreCard(score: ReportScore, scoreSource: ReportScoreSource): HTMLElement {
   const element = document.createElement("div");
+  const label = document.createElement("p");
   const value = document.createElement("p");
   const unit = document.createElement("small");
   const detail = document.createElement("dl");
   element.className = "report-score-summary";
+  label.textContent = reportScoreLabels[score.key];
   value.className = "report-score-value";
   unit.textContent = "分";
   value.append(String(score.value), unit);
   detail.className = "assessment-summary";
   definitions(detail, [
+    ["计分方式", reportScoreMethodLabel(score, scoreSource)],
     ["样本数", String(score.sampleCount)],
     ["计算分子 / 分母", `${score.numerator} / ${score.denominator}`],
     ["计分周期", periodLabel(score.period.start, score.period.end, score.period.timezone)],
     ["计算版本", score.calculationVersion],
     ["分数更新时间", reportTime(score.updatedAt, score.period.timezone)],
   ]);
-  element.append(value, detail);
+  element.append(label, value, detail);
   return element;
 }
 
@@ -85,8 +91,8 @@ export function paintReport(report: ReportVersion | null): void {
   const returnReason = report?.returnReason ?? null;
   returned.hidden = returnReason === null;
   reason.textContent = returnReason ?? "";
-  scores.replaceChildren(...(report?.scores.map(scoreCard) ?? []));
   if (!report) {
+    scores.replaceChildren();
     scale.textContent = "";
     source.replaceChildren();
     record.replaceChildren();
@@ -95,14 +101,14 @@ export function paintReport(report: ReportVersion | null): void {
   const { scoreSource, period } = report;
   const timestamp = (value: string | null) => (value ? reportTime(value, period.tz) : null);
   scale.textContent = `${scoreSource.scaleTitle} · 量表第 ${scoreSource.version} 版`;
-  if (!report.scores.length) scores.textContent = "该报告版本未返回量表分数。";
+  if (report.scores.length === 0) scores.textContent = "该报告版本未返回量表分数。";
+  else scores.replaceChildren(...report.scores.map((score) => scoreCard(score, scoreSource)));
   definitions(source, [
     ["评估编号", report.assessmentId],
     ["量表标识", scoreSource.scaleId],
     ["量表版本标识", scoreSource.scaleVersionId],
     ["量表审核凭据", scoreSource.reviewRef],
     ["评估完成时间", timestamp(scoreSource.completedAt)],
-    ["汇总方法", scoreSource.method === "sum" ? "求和" : "算术平均"],
   ]);
   definitions(record, [
     ["报告周期", periodLabel(period.start, period.end, period.tz)],

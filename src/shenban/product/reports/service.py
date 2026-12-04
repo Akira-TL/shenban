@@ -1,6 +1,7 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfoNotFoundError
 
@@ -155,8 +156,16 @@ class Reports:
             if previous is not None:
                 return self.current_view(scope, previous) if previous == report else previous
             check_revision(report, body.expected_revision)
+            baseline = replace(original, timezone=report.period.tz).initial_version()
+            if not source.matches_source(report, baseline):
+                raise state_error(report, "报告分数和评估完成凭据无法一致核对")
             new_version = report.status == "signed"
-            if report.status not in ("signed", "returned") and body.conclusion == report.conclusion:
+            update_scores = report.scores != baseline.scores
+            if (
+                report.status not in ("signed", "returned")
+                and body.conclusion == report.conclusion
+                and (report.status != "draft" or not update_scores)
+            ):
                 repository.remember(conn, scope, report, key, digest)
                 return self.current_view(scope, report)
             edited = report.model_copy(
@@ -166,6 +175,7 @@ class Reports:
                     "revision": report.revision + 1,
                     "status": "draft",
                     "conclusion": body.conclusion,
+                    "scores": baseline.scores,
                     "author_id": UUID(scope.identity.user_id),
                     "updated_at": scope.now,
                     "submitted_by": None,
@@ -182,7 +192,10 @@ class Reports:
                 repository.insert(conn, edited)
             else:
                 repository.replace(conn, repository.VersionRecord(edited), body.expected_revision)
-            write_outcome(conn, scope, edited, key, digest, "edited", request_id, ("conclusion", "status", "version"))
+            fields = (
+                ("conclusion", "status", "version", "scores") if update_scores else ("conclusion", "status", "version")
+            )
+            write_outcome(conn, scope, edited, key, digest, "edited", request_id, fields)
             return self.current_view(scope, edited)
 
     def review(

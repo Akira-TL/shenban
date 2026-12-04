@@ -5,13 +5,14 @@ from uuid import UUID
 from shenban.product.access import ProductAccess
 from shenban.product.assessment_scales.catalog import AssessmentScales
 from shenban.product.assessments.authority import AssessmentAuthority, TherapistScope
+from shenban.product.assessments.completion import capability_scores
 from shenban.product.errors import ProductError
 from shenban.product.identity.store import secret_digest
 from shenban.product.report_authority.policy import ReportAuthority
 from shenban.product.reports.access import ReportAccess, ReportScope
 from shenban.product.reports.models import ReportAction, ReportVersion, ReviewReport
 from shenban.product.reports.repository import ReviewEvidence, VersionRecord, content_hash
-from shenban.product.reports.source import ReportSource
+from shenban.product.reports.source import ReportSource, matches_source
 
 
 def state_error(view: ReportVersion, message: str) -> ProductError:
@@ -75,12 +76,11 @@ class ReportWorkflow:
         )
         if current.scale.snapshot != original.scale or current.review_ref != original.completion.review_ref:
             raise state_error(report, "报告引用的量表和审核依据已变化，请核对原评估")
+        completed = original.completion
+        if completed.capability_scores and completed.capability_scores != capability_scores(completed.answers, current):
+            raise state_error(report, "能力分项和获准量表的计分依据不一致")
         baseline = replace(original, timezone=report.period.tz).initial_version()
-        if (report.score_source, report.scores, report.period) != (
-            baseline.score_source,
-            baseline.scores,
-            baseline.period,
-        ):
+        if not matches_source(report, baseline):
             raise state_error(report, "报告分数和评估完成凭据无法一致核对")
 
     def review(

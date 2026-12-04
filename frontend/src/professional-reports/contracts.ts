@@ -1,17 +1,24 @@
 export const reportStatuses = ["draft", "in_review", "returned", "approved", "signed"] as const;
 export const reportActions = ["edit", "submit", "approve", "return", "sign"] as const;
+export const reportScoreLabels = {
+  assessmentScore: "评估分数",
+  pronunciationClarity: "发音清晰度",
+  wordExpression: "词语表达",
+  sentenceExpression: "句子表达",
+} as const;
+const reportScoreMethodLabels = { sum: "求和", mean: "算术平均" } as const;
 
 export type ReportStatus = (typeof reportStatuses)[number];
 export type ReportAction = (typeof reportActions)[number];
 export type ReviewAction = Extract<ReportAction, "submit" | "approve" | "return">;
+type ReportScoreMethod = keyof typeof reportScoreMethodLabels;
 
 interface Period {
   readonly start: string;
   readonly end: string;
 }
 
-export interface ReportScore {
-  readonly key: "assessmentScore";
+interface ScoreFields {
   readonly value: number;
   readonly unit: "score";
   readonly sampleCount: number;
@@ -22,6 +29,17 @@ export interface ReportScore {
   readonly denominator: number;
 }
 
+interface AssessmentScore extends ScoreFields {
+  readonly key: "assessmentScore";
+}
+
+interface CapabilityScore extends ScoreFields {
+  readonly key: Exclude<keyof typeof reportScoreLabels, "assessmentScore">;
+  readonly method: ReportScoreMethod;
+}
+
+export type ReportScore = AssessmentScore | CapabilityScore;
+
 export interface ReportScoreSource {
   readonly scaleId: string;
   readonly scaleVersionId: string;
@@ -29,10 +47,14 @@ export interface ReportScoreSource {
   readonly version: number;
   readonly reviewRef: string;
   readonly completedAt: string;
-  readonly method: "sum" | "mean";
+  readonly method: ReportScoreMethod;
   readonly numerator: number;
   readonly denominator: number;
   readonly sampleCount: number;
+}
+
+export function reportScoreMethodLabel(score: ReportScore, source: ReportScoreSource): string {
+  return reportScoreMethodLabels[score.key === "assessmentScore" ? source.method : score.method];
 }
 
 export interface ReportScope {
@@ -49,7 +71,7 @@ export interface ReportVersion extends ReportScope {
   readonly status: ReportStatus;
   readonly conclusion: string | null;
   readonly period: Period & { readonly tz: string };
-  readonly scores: readonly ReportScore[];
+  readonly scores: readonly [] | readonly [AssessmentScore, ...CapabilityScore[]];
   readonly scoreSource: ReportScoreSource;
   readonly authorId: string | null;
   readonly submittedBy: string | null;

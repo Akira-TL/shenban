@@ -9,7 +9,7 @@ import {
   onlyKeys,
 } from "../grants/api/primitives.ts";
 import { isDay, object } from "../plans/contracts.ts";
-import { reportActions, reportStatuses } from "./contracts.ts";
+import { reportActions, reportScoreLabels, reportStatuses } from "./contracts.ts";
 import type { ReportScore, ReportScoreSource, ReportVersion } from "./contracts.ts";
 
 const reportFields = [
@@ -49,6 +49,8 @@ const scoreFields = [
   "numerator",
   "denominator",
 ] as const satisfies readonly (keyof ReportScore)[];
+
+const capabilityScoreFields = [...scoreFields, "method"] as const;
 
 const sourceFields = [
   "scaleId",
@@ -92,18 +94,58 @@ function scoreNumbers(value: Record<string, unknown>): boolean {
   );
 }
 
+function isScoreMethod(value: unknown): value is ReportScoreSource["method"] {
+  return value === "sum" || value === "mean";
+}
+
 function isScore(value: unknown): value is ReportScore {
-  return (
-    object(value) &&
-    onlyKeys(value, scoreFields) &&
-    value.key === "assessmentScore" &&
-    finite(value.value) &&
-    value.unit === "score" &&
-    period(value.period, "timezone") &&
-    isText(value.calculationVersion) &&
-    isTimestamp(value.updatedAt) &&
-    scoreNumbers(value)
-  );
+  if (
+    !object(value) ||
+    !finite(value.value) ||
+    value.unit !== "score" ||
+    !period(value.period, "timezone") ||
+    !isText(value.calculationVersion) ||
+    !isTimestamp(value.updatedAt) ||
+    !scoreNumbers(value)
+  )
+    return false;
+  const { key } = value;
+  return key === "assessmentScore"
+    ? onlyKeys(value, scoreFields)
+    : typeof key === "string" &&
+        Object.hasOwn(reportScoreLabels, key) &&
+        onlyKeys(value, capabilityScoreFields) &&
+        isScoreMethod(value.method);
+}
+
+function isReportScores(
+  value: unknown,
+  source: ReportScoreSource,
+): value is ReportVersion["scores"] {
+  if (!isList(value, isScore)) return false;
+  if (value.length === 0) return true;
+  const [total, ...capabilities] = value;
+  if (total?.key !== "assessmentScore") return false;
+
+  const seen = new Set<ReportScore["key"]>();
+  for (const score of capabilities) {
+    if (
+      !score ||
+      score.key === "assessmentScore" ||
+      seen.has(score.key) ||
+      score.denominator !== (score.method === "sum" ? 1 : score.sampleCount) ||
+      score.value !== score.numerator / score.denominator ||
+      score.period.start !== total.period.start ||
+      score.period.end !== total.period.end ||
+      score.period.timezone !== total.period.timezone ||
+      score.updatedAt !== total.updatedAt ||
+      score.calculationVersion !==
+        `assessment-capability-score/v1/${source.scaleVersionId}/${score.key}/${score.method}`
+    )
+      return false;
+    seen.add(score.key);
+  }
+  return true;
 }
 
 function isScoreSource(value: unknown): value is ReportScoreSource {
@@ -116,7 +158,7 @@ function isScoreSource(value: unknown): value is ReportScoreSource {
     isPositiveInteger(value.version) &&
     isUuid(value.reviewRef) &&
     isTimestamp(value.completedAt) &&
-    (value.method === "sum" || value.method === "mean") &&
+    isScoreMethod(value.method) &&
     scoreNumbers(value)
   );
 }
@@ -135,8 +177,8 @@ export function isReportVersion(value: unknown): value is ReportVersion {
     reportStatuses.some((status) => status === value.status) &&
     nullable(value.conclusion, string) &&
     period(value.period, "tz") &&
-    isList(value.scores, isScore) &&
     isScoreSource(value.scoreSource) &&
+    isReportScores(value.scores, value.scoreSource) &&
     nullable(value.authorId, isUuid) &&
     nullable(value.submittedBy, isUuid) &&
     nullable(value.reviewedBy, isUuid) &&

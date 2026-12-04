@@ -146,9 +146,9 @@
 接口,API-58,,"POST /samples/{sampleId}/annotations；confirmedText,types,note?,action=save\|submit,expectedRevision?；201 AnnotationRevision；最多100字；other说明必填；submit生成不可变待复核修订；T06",45,人工修订及提交版本已接入；审核全路径待验,docs/product/sample-annotations.md
 接口,API-59,,"POST /annotations/{annotationId}/review；revision,decision=approve\|return,reason?；AnnotationRevision；reviewerId!=authorId；退回必填；不自动进入训练集；T06 M04",45,独立复核绑定确切修订，批准回执及同操作重试返回实际登记的事件标识。本次语法检查，正式分派、数据用途及联动待验。,docs/product/sample-annotations.md
 接口,API-60,,"GET /children/{childId}/reports；query start?,end?,status?,cursor?；ReportVersion[]；家长只见已签发和明确标注的非专业周期摘要；H06 T07 K02",46,已实测指定儿童的专业草稿、监护人签发版本、两周按期查询和空周。真实使用条件待76号,docs/product/assessment-reports.md
-接口,API-61,,"GET/PATCH /reports/{reportId}/draft；PATCH conclusion,scoresRef?,expectedRevision；ReportVersion；签发后修改新建version+1草稿；分数不允许手改伪造来源；T07",46,草稿实际读取完成量表与1.5分工程结果，伪造评分引用被拒。结论按修订保存及同操作复读，编辑已签发报告实际生成第2版新的草稿,docs/product/assessment-reports.md
+接口,API-61,,"GET/PATCH /reports/{reportId}/draft；PATCH conclusion,scoresRef?,expectedRevision；ReportVersion；签发后修改新建version+1草稿；分数不允许手改伪造来源；T07",46,隔离应用实测草稿读取原完成凭据的综合评分和获准分项。修改已签发报告生成带原分项的新版本，原签发件可继续读取。,docs/product/assessment-reports.md
 接口,API-62,,"POST /reports/{reportId}/review；version,expectedRevision,action=submit\|approve\|return,reason?；ReportVersion；提交与审核权限分离；退回理由必填；T07",46,已实测作者提交、自审拒绝、退回必填原因、独立批准、旧修订冲突和修改后批准失效。正式资格待76号,docs/product/assessment-reports.md
-接口,API-63,,"POST /reports/{reportId}/sign；version,expectedRevision,snapshotHash；ReportVersion+notificationEventId；approved才可签；签发资格和独立复核校验；不可变快照；T07 H06",46,隔离签发和通知事务有既有证据。签发与原复核使用同一份审批且重验办理会话。此次只做语法检查，资格换版和正式用途待验,docs/product/assessment-reports.md
+接口,API-63,,"POST /reports/{reportId}/sign；version,expectedRevision,snapshotHash；ReportVersion+notificationEventId；approved才可签；签发资格和独立复核校验；不可变快照；T07 H06",46,隔离应用复验独立复核、资格审批变更拒签、原版签发和更正版独立签发。分项随新版固定，旧签发版仍可按原标识读取。真实资格和用途待验。,docs/product/assessment-reports.md
 接口,API-64,,"GET/POST /children/{childId}/observations；POST date,text；GET start?,end?,cursor?；FamilyObservation[]或201 FamilyObservation；日期和内容校验，监护人不能修改专业结论；H06",39,已实测家庭日期、独立记录、本人修订、操作回执、分页、越权及必要授权撤销；正式共同监护按65号,docs/product/family-observations.md
 接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,批次受理及会话已绑定逐人待办。实际执行重验原机构、儿童权限、排程与预览冻结的发布政策。本次只做语法检查，正式审批、重启和逐人联动待验。,docs/product/collaboration.md
 接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,批次历史及逐人回执按当前权限读取。新增自动调度、等待原操作者续跑和待办已有回执的状态，仅语法检查。跨机构与实际队列待验。,docs/product/collaboration.md
@@ -618,8 +618,8 @@
 模块,TH-T06-02,T06,T06-F02 标注编辑；人工正确文本必填；类型替换、遗漏、添加、其他可多选；选择其他必须填写说明。；已实现,45,未实现或未验收,
 模块,TH-T06-03,T06,T06-F03 草稿与提交；保存草稿状态草稿；提交状态待复核；每次保存revision递增；渲染后显示最新稿。；已实现本机数据,45,未实现或未验收,
 模块,TH-T06-04,T06,T06-F04 复核处理；只有待复核可打开处理；通过→已入标注库；退回→已退回且必须填写理由。；已实现本机状态,45,未实现或未验收,
-页面,REQ-T07,T07,评估报告,46,已联动来源评分、草稿、退回、独立复核、确认签发、历史及所选版本 PDF 下载。真实资格、量表及正式版式待验,docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
-模块,TH-T07-01,T07,T07-F01 指标与趋势；综合78、发音72、词语68、语言清晰度82和趋势均为设计示例，不随五题分数自动计算。；已实现示例展示,46,按完成凭据读回来源量表、有效评分数和汇总结果。浏览器验证1.5分工程结果及来源。真实分群和能力趋势待验,docs/product/assessment-reports.md
+页面,REQ-T07,T07,评估报告,46,接入原评估已成立的能力分项以及各自方法和版本，同一分项随签发快照呈现及导出。隔离复验旧版与更正版签发。真实资格、量表及正式版式待验。,docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
+模块,TH-T07-01,T07,T07-F01 指标与趋势；综合78、发音72、词语68、语言清晰度82和趋势均为设计示例，不随五题分数自动计算。；已实现示例展示,46,按评估完成凭据展示综合评分及获准分项，保留实际样本与计算版本。真实量表分群和完整趋势待验。,docs/product/assessment-reports.md
 模块,TH-T07-02,T07,T07-F02 专业结论；编辑结论不可为空；保存为草稿。已签发版本再编辑，version递增。；已实现本机版本,46,专业结论经实际接口保存并读取，冲突时保留输入。签发后的更正实际创建第2版草稿,docs/product/assessment-reports.md
 模块,TH-T07-03,T07,T07-F03 复核签发；确认弹层展示儿童、版本、结论；确认后写已签发和signedAt，不自动发给家长。；已实现本机确认,46,已验证独立复核、原因退回、资格变化拒绝、签发确认或取消、服务端签发时间和实际家长通知。正式凭据待验,docs/product/assessment-reports.md
 模块,TH-T07-04,T07,T07-F04 导出当前版本；下载JSON，包含儿童名、版本、报告对象、该儿童家庭记录与本机示例标识。不是PDF。；已实现下载,46,从原签发的第1版实际下载 PDF，文件可提取相同版本及原专业结论。受控 JSON 接口已验。正式版式与留存待验,docs/product/assessment-reports.md；docs/product/assessment-report-exports.md

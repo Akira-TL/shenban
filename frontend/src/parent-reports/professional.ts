@@ -6,6 +6,7 @@ import {
   type ReportPage,
   type ReportVersion,
 } from "../professional-reports/api.ts";
+import { reportScoreLabels, reportScoreMethodLabel } from "../professional-reports/contracts.ts";
 import { ReportExportDialog } from "../professional-reports/export/dialog.ts";
 import type { ChildChoice } from "../recognition-profile/access.ts";
 import { weeks, type Week } from "./contracts.ts";
@@ -76,10 +77,11 @@ function reportCard(
   );
 
   for (const score of version.scores) {
-    const method = scoreSource.method === "sum" ? "求和" : "算术平均";
+    const label = reportScoreLabels[score.key];
+    const method = reportScoreMethodLabel(score, scoreSource);
     const details = document.createElement("details");
     const summary = document.createElement("summary");
-    summary.textContent = `评估分数 ${score.value} 分 · ${score.sampleCount} 条有效评分`;
+    summary.textContent = `${label} ${score.value} 分 · ${score.sampleCount} 条有效评分`;
     details.append(
       summary,
       paragraph(`量表第 ${scoreSource.version} 版 · ${method}`),

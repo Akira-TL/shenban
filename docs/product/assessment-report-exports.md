@@ -8,6 +8,8 @@
 
 应用支持 `rehabilitation-support-v1` 的分页版式。部署启用既有 `reporting` 可选依赖，并在批准材料中填写该版式批准引用和可嵌入的中文 TrueType 字体路径。版式从签发快照读取评估范围、量表和计算来源、结论、复核与签发记录。字体缺少报告所需字形时报告生成失败，应用按实际状态显示。已有本机测试核对四页中文文本、页序及字体子集嵌入。
 
+JSON 和 PDF 均读取所选签发版本中的分项。隔离应用实际下载了旧版和更正版 JSON，文件中的分数数组与各自签发快照一致。PDF 逐项显示分数、方法、有效题数和计算版本。较长的分项计算版本单独排版，可在文件中检索。隔离文件通过中文文本提取，并逐页核对了三个分项和签发记录。[版本导出](../../logs/report-capability-versions-export.log) · [PDF 回归](../../logs/report-capability-pdf.log)
+
 ## 申请、生成与下载
 
 `GET /api/v1/report-versions/{reportVersionId}/export-options` 返回当前已签发版本的可用格式。`POST /api/v1/exports` 提交 `resourceType=report_versions`、儿童标识、`filters.reportVersionId`、格式及用途。申请由当前监护人或该机构内有报告读取权限的康复师发起。康复师请求携带当前 `X-Organization-ID`。同一操作者用相同幂等键重试同一请求时返回该任务，使用同一键提交不同内容或资源类型时拒绝。
