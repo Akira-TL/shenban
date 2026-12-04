@@ -118,7 +118,7 @@ export class ReportsView {
   }
 
   setLinks(authorized: boolean, childId: string | null): void {
-    const selected = authorized ? childId : null;
+    const selected = authorized ? childId : (requestedChild(location.search) ?? null);
     mountParentTabs("reports", selected);
     bindParentBack(this.back, selected);
   }
