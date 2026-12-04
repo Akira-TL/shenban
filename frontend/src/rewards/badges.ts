@@ -9,6 +9,7 @@ import {
   element,
   filters,
   formatDay,
+  glyph,
   link,
   type PageView,
   progress,
@@ -23,10 +24,10 @@ function state(badge: Badge): string {
 
 function badgeArt(view: PageView, badge: Badge): HTMLElement {
   const face = element("div", undefined, "rewards-badge-art");
-  const icon = element("span", badge.unlockedAt ? "◆" : "◇");
-  icon.setAttribute("aria-hidden", "true");
+  const icon = glyph("medal");
+  face.classList.toggle("rewards-badge-pending", !badge.unlockedAt);
   if (badge.assetId) {
-    icon.className = "rewards-art-fallback";
+    icon.classList.add("rewards-art-fallback");
     face.append(icon, art(view.scope, badge.assetId));
   } else {
     face.append(icon);
@@ -94,7 +95,7 @@ export function wall(view: PageView): void {
     grid.replaceChildren(...cards);
   }
 
-  const count = element("p", `已获得 ${awarded} 枚勋章`, "rewards-balance");
+  const count = element("p", `已获得 ${awarded} 枚勋章`, "rewards-panel rewards-badge-count");
   count.hidden = !configured && !awarded;
   root.replaceChildren(count, categories, grid, empty);
   render();
@@ -218,36 +219,53 @@ export function detail(view: PageView): void {
     return;
   }
   const display = element("section", undefined, "rewards-badge-display");
-  display.append(badgeArt(view, badge), element("h2", badge.name), element("p", state(badge)));
+  display.append(badgeArt(view, badge), element("h2", badge.name), element("p", badge.description));
+  const award = element("section", undefined, "rewards-panel rewards-badge-status");
+  award.classList.toggle("rewards-awarded", Boolean(badge.unlockedAt));
+  award.append(element("h2", state(badge)));
   if (badge.unlockedAt) {
     const stamp = element("time", formatDay(badge.unlockedAt, result.data.timezone));
     stamp.dateTime = badge.unlockedAt;
     const date = element("p", "获得日期 ");
     date.append(stamp);
-    display.append(date);
+    award.append(date);
   }
   const celebration = element("p", "", "rewards-celebration");
   celebration.setAttribute("role", "status");
-  display.append(celebration, element("p", badge.description));
+  display.append(celebration);
   root.append(display);
+  const progressPanel = element("section", undefined, "rewards-panel");
+  progressPanel.append(element("h2", "达成进度"));
   const conditions = element("section", undefined, "rewards-panel");
   conditions.append(element("h2", "获得条件"));
   if (badge.retired) conditions.append(describe("该版本的勋章已停止解锁。"));
+  const requirements = element("ul", undefined, "rewards-badge-conditions");
   for (const condition of badge.conditions) {
     const block = element("div", undefined, "rewards-condition");
-    const title = element("p", condition.label);
-    block.append(title);
+    const readout = element("div", undefined, "rewards-condition-readout");
+    readout.append(element("p", condition.label));
+    block.append(readout);
+    const requirement = element("li");
+    requirement.append(element("span", condition.label));
     if (condition.current === null) {
-      block.append(element("p", `目标 ${condition.target}，当前进度不可用`));
+      readout.append(element("p", `目标 ${condition.target}，当前进度不可用`));
     } else {
       const reached = condition.current >= condition.target;
+      readout.append(element("p", `${condition.current} / ${condition.target}`));
       block.append(progress(condition.label, condition.current, condition.target));
-      block.append(element("p", `当前进度 ${condition.current} / ${condition.target}`));
-      if (!reached && !badge.unlockedAt) block.append(nextAction(view, condition));
+      if (reached) requirement.append(element("small", "已达成"));
+      if (!reached && !badge.unlockedAt) requirement.append(nextAction(view, condition));
     }
-    conditions.append(block);
+    progressPanel.append(block);
+    requirements.append(requirement);
   }
-  const returnToWall = link("返回勋章墙", "badges", scope, { category });
-  root.append(conditions, returnToWall);
+  const returnToWall = link("返回勋章墙", "badges", scope, { category }, "rewards-primary");
+  if (badge.conditions.length) {
+    root.append(progressPanel);
+    conditions.append(requirements);
+  }
+  root.append(award);
+  if (badge.conditions.length || badge.retired) root.append(conditions);
+  root.append(returnToWall);
   showCelebration(view, badge, display, celebration, returnToWall);
 }

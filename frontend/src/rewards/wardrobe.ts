@@ -182,8 +182,8 @@ export function wardrobe(view: PageView, preview: boolean): void {
     return itemButton;
   }
 
-  function controls(): HTMLElement {
-    const panel = element("section", undefined, "rewards-panel");
+  function controls(artwork: HTMLElement): HTMLElement {
+    const panel = element("section", undefined, "rewards-dressing");
     const viewport = element("div", undefined, "rewards-outfit-viewport");
     let current = outfitChoices();
 
@@ -205,7 +205,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
       "装扮分类",
     );
     viewport.append(current);
-    panel.append(tabs, viewport);
+    panel.append(tabs, artwork, viewport);
     return panel;
   }
 
@@ -256,7 +256,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
         ),
       );
     } else {
-      const actions = element("div", undefined, "rewards-actions");
+      const actions = element("div", undefined, "rewards-actions rewards-outfit-steps");
       const anchor =
         current < 0
           ? available.findIndex((item) => draft.slots[item.slot] === item.itemId)
@@ -282,7 +282,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
         change.disabled = !available.length || busy;
         actions.append(change);
       }
-      const grid = element("div", undefined, "rewards-grid");
+      const grid = element("div", undefined, "rewards-grid rewards-tiles");
       grid.append(...options.map(itemButton));
       content.append(actions, grid);
     }
@@ -388,17 +388,13 @@ export function wardrobe(view: PageView, preview: boolean): void {
     state.setAttribute("role", "status");
     state.hidden = !message;
     const artwork = stage(scope, data, draft.slots);
-    root.append(artwork, state);
+    root.append(preview ? artwork : controls(artwork), state);
     if (data.hasUnavailableEquipment && !dirty()) {
       root.append(describe("有些已保存的装扮已无法显示，可以移除后重新保存。"));
     }
     if (!preview) {
-      root.append(controls());
       const actions = element("div", undefined, "rewards-actions");
-      actions.append(
-        internal(link("查看完整搭配", "preview", scope, undefined, "rewards-primary")),
-        internal(link("去服饰商店", "shop", scope)),
-      );
+      actions.append(internal(link("去服饰商店", "shop", scope)));
       if (dirty())
         actions.append(
           button("取消试穿", () => {
@@ -407,7 +403,14 @@ export function wardrobe(view: PageView, preview: boolean): void {
             render();
           }),
         );
-      root.append(actions);
+      const previewLink = link(
+        "预览装扮",
+        "preview",
+        scope,
+        undefined,
+        "rewards-primary rewards-footer",
+      );
+      root.append(actions, internal(previewLink));
       return;
     }
     if (data.companionAssetId) {
@@ -417,33 +420,43 @@ export function wardrobe(view: PageView, preview: boolean): void {
         }),
       );
     }
-    const panel = element("section", undefined, "rewards-panel");
-    panel.append(element("h2", "当前搭配"));
-    for (const [slot, id] of Object.entries(draft.slots)) {
+    const equipped = Object.entries(draft.slots);
+    const panel = element("section", undefined, "rewards-equipped");
+    const heading = element("h2", `已搭配 ${equipped.length} 件`);
+    heading.tabIndex = -1;
+    const grid = element("div", undefined, "rewards-grid rewards-tiles");
+    panel.append(heading);
+    for (const [slot, id] of equipped) {
       const item = data.items.find((entry) => entry.itemId === id);
-      const row = element("div", undefined, "rewards-row");
-      row.append(element("span", item ? `${item.slotName} · ${item.name}` : "暂不可用的装扮"));
+      const row = element("div", undefined, "rewards-card");
+      if (item)
+        row.append(
+          itemArt(scope, item),
+          element("span", item.name),
+          element("small", item.slotName),
+        );
+      else row.append(element("span", "暂不可用的装扮"));
       const remove = button("移除", () => {
         const next = { ...draft.slots };
         delete next[slot];
         update(next);
         message = "已从预览移除。";
         render();
+        root.querySelector<HTMLElement>(".rewards-equipped h2")?.focus();
       });
       remove.setAttribute("aria-label", `移除${item?.name ?? slot}`);
       remove.disabled = busy;
       row.append(remove);
-      panel.append(row);
+      grid.append(row);
     }
-    if (!Object.keys(draft.slots).length) panel.append(describe("还没有选择装扮。"));
+    panel.append(equipped.length ? grid : describe("还没有选择装扮。"));
     root.append(panel);
     const conflict = data.outfit.revision !== draft.base.revision;
     if (conflict) root.append(rebasing());
-    const actions = element("div", undefined, "rewards-actions");
     const save = button(
       draft.key ? "重试原保存" : "保存装扮",
       () => void submit(),
-      "rewards-primary",
+      "rewards-primary rewards-footer",
     );
     save.disabled =
       busy || (!draft.key && (conflict || !dirty() || data.policyStatus === "unavailable"));
@@ -452,8 +465,7 @@ export function wardrobe(view: PageView, preview: boolean): void {
       go(rewardPath("outfit", scope.childId));
     });
     discard.disabled = busy;
-    actions.append(save, discard);
-    root.append(actions);
+    root.append(discard, save);
   }
 
   render();

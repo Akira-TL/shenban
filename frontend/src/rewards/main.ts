@@ -1,3 +1,5 @@
+import "@fontsource-variable/noto-sans-sc";
+import { showChildNavigation } from "../companion/navigation.ts";
 import { errorMessage, isForbidden } from "./api.ts";
 import { detail, wall } from "./badges.ts";
 import { type RewardPage, startRewardPage } from "./context.ts";
@@ -46,6 +48,7 @@ function mount(
     state.textContent = "正在核对儿童模式…";
     activate.hidden = true;
     refresh.disabled = true;
+    if (page === "badges") showChildNavigation(null, "成长");
   }
 
   function fail(error: unknown): void {
@@ -71,8 +74,10 @@ function mount(
       refresh.disabled = false;
       if (page === "outfit" || page === "preview") wardrobe(view, page === "preview");
       else if (page === "shop") shop(view);
-      else if (page === "badges") wall(view);
-      else detail(view);
+      else if (page === "badges") {
+        wall(view);
+        showChildNavigation(scope.childId, "成长");
+      } else detail(view);
     },
     fail,
   );

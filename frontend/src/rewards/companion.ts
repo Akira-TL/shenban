@@ -2,7 +2,7 @@ import { boundChild } from "../practice/api/transport.ts";
 import { errorMessage, isForbidden, snapshot } from "./api.ts";
 import { claimLevelCelebration } from "./badge-celebration.ts";
 import { type RewardSnapshot, startRewardPage } from "./context.ts";
-import { describe, button, element, formatDay, link, progress, stage } from "./view.ts";
+import { describe, button, element, formatDay, glyph, link, progress, stage } from "./view.ts";
 import "./style.css";
 
 const rewards = document.getElementById("companion-rewards");
@@ -42,15 +42,13 @@ function mount(
     reset,
     (scope, result, retry) => {
       const { data } = result;
-      const navigation = element("nav", undefined, "rewards-actions");
+      const navigation = element("nav", undefined, "rewards-companion-actions");
       navigation.setAttribute("aria-label", "伙伴与成长");
-      const outfit = link("伙伴装扮", "outfit", scope, undefined, "rewards-primary");
-      navigation.append(outfit, link("勋章墙", "badges", scope));
-      const title = element("h2", "成长记录");
-      const greeting = data.trainingCompletedToday
-        ? "今天的练习已经记下来了。你可以看看训练足迹。"
-        : "今天想练习时，可以从今日任务开始。";
-      rewards.append(title, element("p", greeting, "rewards-greeting"), navigation);
+      const outfit = link("装扮伙伴", "outfit", scope);
+      outfit.prepend(glyph("t-shirt"));
+      const badges = link("勋章成就", "badges", scope);
+      badges.prepend(glyph("medal"));
+      navigation.append(outfit, badges);
       if (data.companionAssetId) {
         appearance.append(stage(scope, data, data.outfit.slots));
         appearance.hidden = false;
@@ -60,14 +58,17 @@ function mount(
         rewards.append(describe("伙伴奖励规则暂未开放。今日任务和训练足迹仍可查看。"));
       } else if (data.level) {
         const level = element("section", undefined, "rewards-panel");
-        level.append(element("h3", `${data.level.name} · ${data.level.level} 级`));
+        level.append(element("h2", data.level.name));
         const { nextGrowth, growth, minimumGrowth, unlockedItemIds, celebrationId } = data.level;
-        level.append(
+        const readout = element("div", undefined, "rewards-level-readout");
+        readout.append(
+          element("strong", `${data.level.level} 级`, "rewards-level-number"),
           element(
             "p",
             nextGrowth === null ? `成长值 ${growth}` : `成长值 ${growth} / ${nextGrowth}`,
           ),
         );
+        level.append(readout);
         if (nextGrowth !== null)
           level.append(
             progress("本级成长进度", growth - minimumGrowth, nextGrowth - minimumGrowth),
@@ -112,6 +113,7 @@ function mount(
       } else {
         rewards.append(describe("等级规则暂未开放。"));
       }
+      rewards.append(navigation);
       if (data.balance !== null)
         rewards.append(element("p", `星星余额 ${data.balance}`, "rewards-balance"));
       if (data.settlementPending)

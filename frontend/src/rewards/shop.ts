@@ -277,7 +277,7 @@ export function shop(view: PageView): void {
 
   function merchandise(item: Item): HTMLElement {
     const owned = data.ownedItemIds.includes(item.itemId);
-    const card = element("article", undefined, "rewards-card");
+    const card = element("article", undefined, "rewards-card rewards-product");
     card.append(itemArt(scope, item), element("h2", item.name), element("p", item.slotName));
     const price = item.price;
     if (owned) {
@@ -341,7 +341,7 @@ export function shop(view: PageView): void {
     } else if (!items.length) {
       root.append(describe("这个分类暂时没有装扮。"));
     } else {
-      const grid = element("div", undefined, "rewards-grid");
+      const grid = element("div", undefined, "rewards-grid rewards-products");
       grid.append(...items.map(merchandise));
       root.append(grid);
     }

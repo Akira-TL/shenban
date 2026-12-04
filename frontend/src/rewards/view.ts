@@ -22,6 +22,12 @@ export function element<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+export function glyph(name: string): HTMLElement {
+  const node = element("i", undefined, `ph-duotone ph-${name}`);
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
+
 export function button(label: string, run: () => void, variant = ""): HTMLButtonElement {
   const node = element("button", label, `rewards-button ${variant}`);
   node.type = "button";
