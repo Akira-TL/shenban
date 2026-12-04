@@ -16,35 +16,18 @@ from shenban.product.grants.models import (
     GrantView,
     SaveGrant,
     SubjectType,
+    narrowed,
 )
 from shenban.product.grants.ownership import GrantOwner, require_owner, require_record_owner
 from shenban.product.grants.paging import GrantCursor, GrantPage, decode_cursor
 from shenban.product.grants.policy import GrantAuthority
 from shenban.product.grants.projection import project
-from shenban.product.grants.recovery import remember_revocation
+from shenban.product.grants.recovery import remember_restriction, remember_revocation
 from shenban.product.grants.schema import SCHEMA
 from shenban.product.grants.store import expire, load_record, operation, persist
 from shenban.product.identity.models import ActiveSession
 from shenban.product.recovery.ledger import deletion_transaction
 from shenban.product.report_exports.revocation import invalidate_grant
-
-
-def narrowed(before: GrantConfiguration | None, after: GrantConfiguration) -> GrantConfiguration | None:
-    if before is None or before.org_id != after.org_id or before.consent_id != after.consent_id:
-        return None
-    scopes = tuple(scope for scope in before.scopes if scope in after.scopes)
-    consents = tuple(item for item in before.purpose_consents if item in after.purpose_consents)
-    purposes = tuple(item.purpose for item in consents)
-    if not scopes or "service" not in purposes:
-        return None
-    return GrantConfiguration(
-        scopes=scopes,
-        purposes=purposes,
-        consent_id=before.consent_id,
-        purpose_consents=consents,
-        expires_at=min(before.expires_at, after.expires_at),
-        org_id=before.org_id,
-    )
 
 
 class GrantService:
@@ -299,6 +282,8 @@ class GrantService:
                     now.timestamp(),
                 ),
             )
+            if body.status == "configured" and previous is not None:
+                remember_restriction(connection, previous, after, operation_id)
             return result
 
     def operation(

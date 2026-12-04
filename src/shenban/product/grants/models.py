@@ -89,6 +89,27 @@ class GrantConfiguration(ApiModel):
     org_id: str
 
 
+def narrowed(before: GrantConfiguration | None, after: GrantConfiguration | None) -> GrantConfiguration | None:
+    if before is None or after is None or before.org_id != after.org_id or before.consent_id != after.consent_id:
+        return None
+    scopes = tuple(scope for scope in before.scopes if scope in after.scopes)
+    consents = tuple(
+        item
+        for item in before.purpose_consents
+        if item.purpose in before.purposes and item.purpose in after.purposes and item in after.purpose_consents
+    )
+    if not scopes or not any(item.purpose == "service" and item.consent_id == before.consent_id for item in consents):
+        return None
+    return GrantConfiguration(
+        scopes=scopes,
+        purposes=tuple(item.purpose for item in consents),
+        consent_id=before.consent_id,
+        purpose_consents=consents,
+        expires_at=min(before.expires_at, after.expires_at),
+        org_id=before.org_id,
+    )
+
+
 class SaveGrant(ApiModel):
     subject_type: SubjectType
     scopes: Annotated[tuple[GrantScope, ...], Field(min_length=1, max_length=6)]

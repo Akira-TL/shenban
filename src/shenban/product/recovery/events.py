@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, Field, RootModel
 from shenban.product.children.models import ConsentPurpose
 from shenban.product.deletion_requests.models import ImpactSummary, PreviewRequest
 from shenban.product.expression_sessions.models import FrozenModel
-from shenban.product.grants.models import DataOrigin, SubjectType
+from shenban.product.grants.models import DataOrigin, GrantConfiguration, SubjectType
 
 
 class AcceptedOwner(FrozenModel):
@@ -119,8 +119,7 @@ class VoiceDisabled(FrozenModel):
     disabled_at: AwareDatetime
 
 
-class GrantRevocation(FrozenModel):
-    kind: Literal["grant_revocation"] = "grant_revocation"
+class GrantTarget(FrozenModel):
     job_id: UUID
     grant_id: UUID
     child_id: UUID
@@ -133,11 +132,28 @@ class GrantRevocation(FrozenModel):
     revision: Annotated[int, Field(ge=2)]
     grant_version: Annotated[int, Field(ge=2)]
     grant_created_at: AwareDatetime
+
+
+class GrantRevocation(GrantTarget):
+    kind: Literal["grant_revocation"] = "grant_revocation"
     revoked_at: AwareDatetime
 
 
+class GrantRestriction(GrantTarget):
+    kind: Literal["grant_restriction"] = "grant_restriction"
+    operation_id: UUID
+    authorization: GrantConfiguration | None
+    restricted_at: AwareDatetime
+
+
 ErasureEntry = (
-    AcceptedErasure | ExpressionRecordErasure | RecordingErasure | ConsentWithdrawal | VoiceDisabled | GrantRevocation
+    AcceptedErasure
+    | ExpressionRecordErasure
+    | RecordingErasure
+    | ConsentWithdrawal
+    | VoiceDisabled
+    | GrantRevocation
+    | GrantRestriction
 )
 
 

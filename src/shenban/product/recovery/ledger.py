@@ -171,7 +171,7 @@ def remember_voice_disabled(connection: sqlite3.Connection, voice_id: UUID, revi
 
 def backfill_withdrawals(connection: sqlite3.Connection) -> None:
     from shenban.product.consents.recovery import capture_withdrawal
-    from shenban.product.grants.recovery import backfill_revocations
+    from shenban.product.grants.recovery import backfill_restrictions, backfill_revocations
     from shenban.product.personal_voice.consent_recovery import (
         capture_disabled_voice,
         seal_withdrawn_consent,
@@ -203,6 +203,7 @@ def backfill_withdrawals(connection: sqlite3.Connection) -> None:
         for (audit_id,) in audits:
             append(connection, capture_disabled_voice(connection, audit_id))
     backfill_revocations(connection)
+    backfill_restrictions(connection)
 
 
 def append(connection: sqlite3.Connection, command: ErasureEntry) -> None:

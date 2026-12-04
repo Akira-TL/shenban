@@ -82,6 +82,24 @@ def load_record(
     return value
 
 
+def update_record(connection: sqlite3.Connection, before: GrantRecord, after: GrantRecord) -> None:
+    changed = connection.execute(
+        "UPDATE product_grants SET status = ?, revision = ?, grant_version = ?, record_json = ?, "
+        "updated_at = ? WHERE grant_id = ? AND revision = ?",
+        (
+            after.status,
+            after.revision,
+            after.grant_version,
+            after.model_dump_json(by_alias=True),
+            after.updated_at.timestamp(),
+            after.grant_id,
+            before.revision,
+        ),
+    )
+    if changed.rowcount != 1:
+        raise ProductError(409, "REVISION_CONFLICT", "授权已经变化，请保留草稿后重新读取")
+
+
 def persist(
     connection: sqlite3.Connection,
     before: GrantRecord | None,
@@ -111,21 +129,7 @@ def persist(
             ),
         )
     else:
-        changed = connection.execute(
-            "UPDATE product_grants SET status = ?, revision = ?, grant_version = ?, record_json = ?, "
-            "updated_at = ? WHERE grant_id = ? AND revision = ?",
-            (
-                after.status,
-                after.revision,
-                after.grant_version,
-                after.model_dump_json(by_alias=True),
-                after.updated_at.timestamp(),
-                after.grant_id,
-                before.revision,
-            ),
-        )
-        if changed.rowcount != 1:
-            raise ProductError(409, "REVISION_CONFLICT", "授权已经变化，请保留草稿后重新读取")
+        update_record(connection, before, after)
     connection.execute(
         "INSERT INTO product_grant_history "
         "(grant_id, revision, actor_id, operation_id, before_json, after_json, occurred_at) "
