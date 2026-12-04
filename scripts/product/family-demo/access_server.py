@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from capture import SCANNER_VARIABLE, checked_scanner_socket
 from fastapi import FastAPI, Request, Response
 from portal import mount_demo_portal
+from prd_workspace import PrdWorkspace
 from pydantic import AwareDatetime, SecretStr
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -218,6 +219,7 @@ def app_for(
     )
     mount_demo_portal(app, settings, instance.directory, frontend)
     mount_web(app, unavailable_audio, frontend_dist=frontend)
+    prd_workspace = PrdWorkspace(settings, frontend)
 
     @app.middleware("http")
     async def access_boundary(request: Request, call_next: RequestResponseEndpoint) -> Response:
@@ -227,7 +229,9 @@ def app_for(
             key.casefold() in {"token", "credential", "identityproofref", "csrftoken"} for key in request.query_params
         ):
             return Response(status_code=400)
-        response = await call_next(request)
+        response = prd_workspace.response(request)
+        if response is None:
+            response = await call_next(request)
         response.headers["Referrer-Policy"] = "same-origin"
         return response
 

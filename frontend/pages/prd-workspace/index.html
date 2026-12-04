@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>声伴</title>
+    <link rel="stylesheet" href="/assets/prd-workspace/app.min.css" />
+    <link rel="stylesheet" href="/assets/prd-workspace/workspace.css" />
+    <script defer src="/assets/prd-workspace/data.min.js"></script>
+    <script defer src="/assets/prd-workspace/app.min.js"></script>
+    <script defer src="/assets/prd-workspace/parent.min.js"></script>
+    <script defer src="/assets/prd-workspace/therapist.min.js"></script>
+    <script defer src="/assets/prd-workspace/management.min.js"></script>
+    <script defer src="/assets/prd-workspace/workspace.js"></script>
+  </head>
+  <body class="prd-workspace">
+    <div class="workspace">
+      <div id="app"><p class="note" role="status">正在打开…</p></div>
+    </div>
+    <div id="modalRoot"></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+  </body>
+</html>

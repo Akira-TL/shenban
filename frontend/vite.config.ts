@@ -8,6 +8,7 @@ export default defineConfig({
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
         account: fileURLToPath(new URL("./account.html", import.meta.url)),
         demoPortal: fileURLToPath(new URL("./pages/demo-portal/index.html", import.meta.url)),
+        prdWorkspace: fileURLToPath(new URL("./pages/prd-workspace/index.html", import.meta.url)),
         guardianHome: fileURLToPath(new URL("./pages/guardian-home/index.html", import.meta.url)),
         parentOverview: fileURLToPath(
           new URL("./pages/parent-overview/index.html", import.meta.url),

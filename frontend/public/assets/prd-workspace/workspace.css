@@ -1,0 +1,12 @@
+.prd-workspace > .workspace {
+  max-width: none;
+  padding: 0;
+}
+
+.prd-workspace .desktop {
+  min-height: 100dvh;
+}
+
+.prd-workspace .desk-side > .brand {
+  text-decoration: none;
+}
