@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, RootModel
 
 from shenban.product.children.models import ConsentPurpose
-from shenban.product.deletion_requests.models import ImpactSummary, PreviewRequest
+from shenban.product.deletion_requests.models import DeviceBindingErasureTarget, ImpactSummary, PreviewRequest
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.grants.models import DataOrigin, GrantConfiguration, SubjectType
 
@@ -36,6 +36,7 @@ class ErasureTargets(FrozenModel):
     adaptations: tuple[UUID, ...]
     avatars: tuple[AvatarTarget, ...]
     exports: tuple[UUID, ...] = ()
+    device_bindings: tuple[DeviceBindingErasureTarget, ...] | None = None
 
 
 class AcceptedErasure(FrozenModel):
@@ -169,6 +170,8 @@ def ids(connection: sqlite3.Connection, table: str, key: str, job_id: str) -> tu
 
 
 def capture(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID, ...]) -> AcceptedErasure:
+    from shenban.product.devices.media.erasure_bindings import registered_targets
+
     cursor = connection.cursor()
     cursor.row_factory = sqlite3.Row
     job = cursor.execute(
@@ -191,6 +194,7 @@ def capture(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID,
         "USING(recording_id) WHERE r.job_id=? ORDER BY upload_id",
         (job_id, job_id),
     )
+    scope = PreviewRequest.model_validate_json(job["scope_json"])
     return AcceptedErasure(
         job_id=UUID(job_id),
         owner=AcceptedOwner(
@@ -199,7 +203,7 @@ def capture(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID,
             relationship_id=job["relationship_id"],
             relationship_revision=job["relationship_revision"],
         ),
-        scope=PreviewRequest.model_validate_json(job["scope_json"]),
+        scope=scope,
         impact=ImpactSummary.model_validate_json(job["impact_json"]),
         targets=ErasureTargets(
             expressions=tuple(
@@ -211,6 +215,7 @@ def capture(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID,
             adaptations=ids(connection, "product_data_deletion_adaptations", "adaptation_id", job_id),
             avatars=tuple(AvatarTarget(asset_id=asset, byte_size=size) for asset, size in avatars),
             exports=export_ids,
+            device_bindings=registered_targets(connection, job_id) if scope.whole_child else None,
         ),
         operation_id=job["operation_id"],
         request_digest=job["request_digest"],

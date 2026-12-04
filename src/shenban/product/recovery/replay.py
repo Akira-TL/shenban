@@ -11,6 +11,11 @@ from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, reports_remain
 from shenban.product.deletion_requests.worker import erase_step
 from shenban.product.devices.media.erasure import pending_captures, pending_playbacks
+from shenban.product.devices.media.erasure_bindings import (
+    pending_bindings,
+    register_device_bindings,
+    restore_device_releases,
+)
 from shenban.product.errors import ProductError
 from shenban.product.grants.recovery import apply_restriction, apply_revocation
 from shenban.product.personal_voice.consent_recovery import apply_disabled_voice
@@ -80,6 +85,8 @@ def require_removed(settings: ProductSettings, event: AcceptedErasure) -> None:
         ):
             raise RecoveryError("恢复副本仍有与删除申请关联的外设停止回执待核对")
         if child is not None:
+            if pending_bindings(connection, str(event.job_id), child):
+                raise RecoveryError("恢复副本仍有该儿童待确认的外设凭据")
             if FAMILY_OBSERVATIONS.remains(connection, child):
                 raise RecoveryError("恢复副本仍包含已删除儿童的家庭观察或提交回执")
             if ASSESSMENTS.remains(connection, child):
@@ -110,6 +117,8 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
         row = repository.by_id(connection, identifier)
         if row is None:
             register(connection, event, now)
+            if scope.whole_child:
+                restore_device_releases(connection, access.settings, identifier)
             return True
         if (
             row["child_id"] != str(scope.child_id)
@@ -125,6 +134,9 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
                 "updated_at=? WHERE job_id=?",
                 (now.timestamp(), identifier),
             )
+        if row["status"] != "succeeded" and scope.whole_child:
+            register_device_bindings(connection, identifier, str(scope.child_id), event.targets.device_bindings)
+            restore_device_releases(connection, access.settings, identifier)
         if row["status"] == "succeeded" and frozen is not None:
             voice.erase_reuses(
                 connection,

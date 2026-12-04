@@ -1,5 +1,26 @@
 import sqlite3
 
+BINDING_ERASURE_SCOPES = """
+CREATE TABLE IF NOT EXISTS product_data_deletion_device_scopes (
+    job_id TEXT PRIMARY KEY REFERENCES product_data_deletion_jobs(job_id)
+);
+"""
+
+BINDING_DISPOSITIONS = """
+CREATE TABLE IF NOT EXISTS product_data_deletion_device_bindings (
+    binding_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    target_json TEXT NOT NULL,
+    requested_at REAL,
+    released_at REAL
+);
+"""
+
+BINDING_DISPOSITIONS_INDEX = """
+CREATE INDEX IF NOT EXISTS product_data_deletion_device_bindings_job
+    ON product_data_deletion_device_bindings(job_id,released_at);
+"""
+
 VOICE_DISPOSITIONS = """
 CREATE TABLE IF NOT EXISTS product_data_deletion_voices (
     job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
@@ -120,6 +141,9 @@ CREATE TABLE IF NOT EXISTS product_data_deletion_avatars (
 CREATE INDEX IF NOT EXISTS product_data_deletion_avatars_job ON product_data_deletion_avatars(job_id,disposed_at);
 """
     + VOICE_DISPOSITIONS
+    + BINDING_ERASURE_SCOPES
+    + BINDING_DISPOSITIONS
+    + BINDING_DISPOSITIONS_INDEX
 )
 
 ERASURE_GUARD = """

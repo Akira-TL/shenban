@@ -11,15 +11,19 @@ from shenban.product.deletion_requests.disposal import erase_expressions
 from shenban.product.deletion_requests.media import child_origin, dispose_next, disposition, erase_samples
 from shenban.product.deletion_requests.models import DeletionResult, PreviewRequest
 from shenban.product.devices.media.erasure import pending_captures, pending_playbacks
+from shenban.product.devices.media.erasure_binding_worker import ErasureBindingWorker
+from shenban.product.devices.media.erasure_bindings import pending_bindings, register_device_bindings
 from shenban.product.errors import ProductError
 from shenban.product.personal_voice import deletion as voice_erasure
 
 
-def process(access: ProductAccess, identifier: str) -> None:
+def process(access: ProductAccess, identifier: str, bindings: ErasureBindingWorker | None = None) -> None:
     try:
         while True:
             voice.gateway_step(access, identifier)
-            if not advance(access, identifier):
+            if advance(access, identifier):
+                continue
+            if bindings is None or not bindings.advance(identifier):
                 break
     except ProductError as error:
         failed(access, identifier, error.code)
@@ -56,6 +60,8 @@ def erase_step(
         raise ProductError(409, "DELETION_TARGET_CHANGED", "受理回执的儿童与处置范围不一致")
     if restoring and child_origin(connection, child_id) != "synthetic":
         raise ProductError(409, "DELETION_TARGET_CHANGED", "旧快照重放仅适用于合成资料")
+    if scope.whole_child:
+        register_device_bindings(connection, identifier, child_id)
     voice.prepare(connection, access.settings, row, scope, now, restoring=restoring)
     step = (
         adaptations.dispose_next(connection, access.settings, identifier, child_id, now, restoring=restoring)
@@ -81,6 +87,8 @@ def erase_step(
     if (scope.whole_child and pending_captures(connection, child_id)) or pending_playbacks(
         connection, identifier, child_id if scope.whole_child else None
     ):
+        return False
+    if scope.whole_child and pending_bindings(connection, identifier, child_id):
         return False
     connection.execute("UPDATE product_data_deletion_jobs SET status='running' WHERE job_id=?", (identifier,))
     expressions = erase_expressions(connection, identifier, row["invalidated_exports"])
@@ -146,7 +154,7 @@ def failed(access: ProductAccess, identifier: str, code: str) -> None:
             )
 
 
-def maintain(access: ProductAccess, stop: Event, wake: Event) -> None:
+def maintain(access: ProductAccess, stop: Event, wake: Event, bindings: ErasureBindingWorker | None = None) -> None:
     batch_size = 16
     after: tuple[float, str] | None = None
     while not stop.is_set():
@@ -162,7 +170,7 @@ def maintain(access: ProductAccess, stop: Event, wake: Event) -> None:
             for _, identifier in jobs:
                 if stop.is_set():
                     return
-                process(access, str(identifier))
+                process(access, str(identifier), bindings)
         except (OSError, sqlite3.Error, ProductError):
             logging.getLogger(__name__).warning("资料删除队列暂不可执行，将再次检查")
         wake.wait(5)

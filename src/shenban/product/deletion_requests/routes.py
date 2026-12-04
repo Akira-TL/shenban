@@ -23,19 +23,24 @@ from shenban.product.deletion_requests.models import (
 from shenban.product.deletion_requests.proofs import available_types, scope_for, verify
 from shenban.product.deletion_requests.whole_child import is_closed, require_open
 from shenban.product.deletion_requests.worker import maintain
+from shenban.product.devices.adapter import DeviceAdapter
+from shenban.product.devices.media.erasure_binding_worker import ErasureBindingWorker
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.repository import transaction
 from shenban.product.grants.ownership import require_owner
 from shenban.product.responses import ApiReply, response_meta
 
 
-def mount_deletion_requests(router: APIRouter, access: ProductAccess) -> None:
+def mount_deletion_requests(router: APIRouter, access: ProductAccess, adapter: DeviceAdapter | None = None) -> None:
     wake = Event()
+    bindings = ErasureBindingWorker(access, adapter) if adapter is not None and adapter.configured else None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         stop = Event()
-        worker = Thread(target=maintain, args=(access, stop, wake), name="data-deletion-requests", daemon=True)
+        worker = Thread(
+            target=maintain, args=(access, stop, wake, bindings), name="data-deletion-requests", daemon=True
+        )
         worker.start()
         try:
             yield

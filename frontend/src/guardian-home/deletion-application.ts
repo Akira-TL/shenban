@@ -141,10 +141,13 @@ export class DeletionApplication {
       details.push(`待确认处置的声线任务 ${job.voiceDisposition.pendingGateway} 项`);
     if (devices?.pendingRecordings) details.push(`${devices.pendingRecordings} 次外设停录待核对`);
     if (devices?.pendingPlaybacks) details.push(`${devices.pendingPlaybacks} 次外设停播待核对`);
+    if (devices?.pendingBindings) details.push(`${devices.pendingBindings} 项外设绑定处置待核对`);
     const counts = details.length ? ` ${details.join("，")}。` : "";
     if (job.status === "queued") return "申请已受理，等待服务端处置。" + counts;
     if (!job.result) return "处置失败，受影响资料仍不可访问。" + counts;
-    const pendingDeviceMedia = Boolean(devices?.pendingRecordings || devices?.pendingPlaybacks);
+    const pendingDeviceMedia = Boolean(
+      devices?.pendingRecordings || devices?.pendingPlaybacks || devices?.pendingBindings,
+    );
     const completed = pendingDeviceMedia
       ? "已收到服务端资料处置结果。备份和保留例外仍待核对。"
       : "已完成服务端登记的处置。备份和保留例外仍待核对。";

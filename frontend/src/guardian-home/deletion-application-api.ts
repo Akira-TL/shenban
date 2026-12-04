@@ -55,6 +55,7 @@ interface MediaDisposition {
 interface DeviceMediaDisposition {
   readonly pendingRecordings: number;
   readonly pendingPlaybacks: number;
+  readonly pendingBindings?: number;
 }
 
 interface ModelDisposition {
@@ -178,8 +179,12 @@ function isMediaDisposition(value: unknown): value is MediaDisposition {
 }
 
 function isDeviceMediaDisposition(value: unknown): value is DeviceMediaDisposition {
-  const keys = ["pendingRecordings", "pendingPlaybacks"] as const;
-  return fields(value, keys) && keys.every((key) => count(value[key]));
+  return (
+    fields(value, ["pendingRecordings", "pendingPlaybacks"], ["pendingBindings"]) &&
+    count(value.pendingRecordings) &&
+    count(value.pendingPlaybacks) &&
+    (!("pendingBindings" in value) || count(value.pendingBindings))
+  );
 }
 
 function isModelDisposition(value: unknown): value is ModelDisposition {

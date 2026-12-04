@@ -211,6 +211,17 @@ class MediaDisposition(FrozenModel):
 class DeviceMediaDisposition(FrozenModel):
     pending_recordings: Count
     pending_playbacks: Count
+    pending_bindings: Count = Field(default=0, exclude_if=lambda value: value == 0)
+
+
+class DeviceBindingErasureTarget(FrozenModel):
+    binding_id: UUID
+    operation_id: UUID
+    device_id: UUID
+    child_id: UUID
+    guardian_id: UUID
+    protocol_version: str
+    binding_revision: Annotated[StrictInt, Field(ge=1)]
 
 
 class ModelDisposition(FrozenModel):

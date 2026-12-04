@@ -60,7 +60,9 @@ def require_action(conn: sqlite3.Connection, binding_id: UUID, operation_id: UUI
 
 
 def in_progress(conn: sqlite3.Connection, binding_id: UUID) -> ActionRecord | None:
-    row = conn.execute(
+    cursor = conn.cursor()
+    cursor.row_factory = sqlite3.Row
+    row = cursor.execute(
         "SELECT * FROM product_device_operations WHERE binding_id = ? "
         "AND status IN ('queued','sent','unknown','updating','verifying','recovery_required','recovering') "
         "ORDER BY (status = 'recovery_required'), operation_id LIMIT 1",

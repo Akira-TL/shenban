@@ -62,11 +62,18 @@ def _binding(row: sqlite3.Row) -> BindingRecord:
     return BindingRecord(value, telemetry, row["adapter_ref"])
 
 
+def find_binding(conn: sqlite3.Connection, binding_id: UUID) -> BindingRecord | None:
+    cursor = conn.cursor()
+    cursor.row_factory = sqlite3.Row
+    row = cursor.execute("SELECT * FROM product_device_bindings WHERE binding_id = ?", (str(binding_id),)).fetchone()
+    return _binding(row) if row is not None else None
+
+
 def binding(conn: sqlite3.Connection, binding_id: UUID) -> BindingRecord:
-    row = conn.execute("SELECT * FROM product_device_bindings WHERE binding_id = ?", (str(binding_id),)).fetchone()
-    if row is None:
+    record = find_binding(conn, binding_id)
+    if record is None:
         raise missing()
-    return _binding(row)
+    return record
 
 
 def active_binding(conn: sqlite3.Connection, device_id: UUID) -> BindingRecord | None:
