@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, StrictBool, StrictInt
+from pydantic import AwareDatetime, Field, StrictBool, StrictInt
 
 from shenban.product.devices.models import FirmwareApproval, Opaque, OperationView, Revision
 from shenban.product.devices.store import BindingRecord, binding_claimed, busy, mismatch, missing
@@ -15,6 +15,8 @@ FINISHED = frozenset(("acknowledged", "read_back", "failed", "succeeded", "recov
 
 class ActionDetails(ApiModel):
     submitted_at: AwareDatetime
+    unbind_binding_revision: Revision | None = Field(default=None, exclude_if=lambda value: value is None)
+    unbind_lease_until: AwareDatetime | None = Field(default=None, exclude_if=lambda value: value is None)
     expected_device_revision: Revision | None = None
     desired_value: StrictInt | StrictBool | None = None
     original_version_id: Opaque | None = None

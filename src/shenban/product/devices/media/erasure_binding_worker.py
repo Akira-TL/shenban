@@ -96,6 +96,9 @@ class ErasureBindingWorker:
                 )
                 if active is not None and not same_release:
                     continue
+                if active is not None and active.details.unbind_lease_until is not None:
+                    if now < active.details.unbind_lease_until:
+                        continue
                 try:
                     self.adapter.protocol(record.view, now)
                 except ProductError:

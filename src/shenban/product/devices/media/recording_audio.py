@@ -3,6 +3,7 @@ import binascii
 from dataclasses import dataclass
 from uuid import UUID
 
+from shenban.product.devices.action_store import in_progress
 from shenban.product.devices.media import recording_store as store
 from shenban.product.devices.media.recording_contract import RecordingTarget, WavChunk, WavChunkRequest, WavManifest
 from shenban.product.devices.media.recording_service import DeviceRecordings, unconfirmed
@@ -43,6 +44,9 @@ class RecordedAudio:
         with transaction(self.access.settings) as conn:
             row, record = self.capture.owned(conn, session, capture_id)
             self.capture.original(conn, session, row)
+            operation = in_progress(conn, record.view.binding_id)
+            if operation is not None and operation.view.kind == "unbind":
+                raise ProductError(409, "DEVICE_OPERATION_IN_PROGRESS", "已受理外设解绑，录音暂无法从该设备提交。")
             if row["revision"] != expected_revision:
                 raise ProductError(
                     409, "REVISION_CONFLICT", "录音状态已变化，请核对原停录回执", current_revision=row["revision"]

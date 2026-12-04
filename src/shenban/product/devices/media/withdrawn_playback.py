@@ -35,7 +35,14 @@ PLAYBACKS_TO_STOP = (
     "OR (c.purpose='voice_synthesis' AND c.consent_id=v.consent_id)) "
     "LEFT JOIN product_consent_jobs j ON j.consent_id=c.consent_id "
     "AND j.child_id=c.child_id AND j.actor_id=c.guardian_id "
-    "WHERE d.active=1 AND d.start_dispatched=1 AND (deletion.job_id IS NOT NULL OR j.job_id IS NOT NULL) "
+    "LEFT JOIN product_device_bindings b ON b.binding_id=d.binding_id AND b.device_id=d.device_id "
+    "AND b.child_id=s.child_id AND b.status='bound' "
+    "LEFT JOIN product_device_operations u ON u.binding_id=b.binding_id AND u.actor_id=s.guardian_id "
+    "AND u.kind='unbind' AND u.status='queued' "
+    "AND CASE WHEN json_valid(u.details_json) THEN json_type(u.details_json,'$.unbindBindingRevision')='integer' "
+    "AND json_extract(u.details_json,'$.unbindBindingRevision')=b.revision ELSE 0 END "
+    "WHERE d.active=1 AND d.start_dispatched=1 "
+    "AND (deletion.job_id IS NOT NULL OR j.job_id IS NOT NULL OR u.operation_id IS NOT NULL) "
     "AND (? OR s.data_origin='real') "
 )
 
@@ -48,6 +55,7 @@ class WithdrawnPlayback:
     guardian_id: str
     request_id: str
     stop_scope: str
+    unbind_operation_id: UUID | None = None
 
     def stop_id(self, sequence: int) -> UUID:
         return uuid5(self.attempt.playback_id, f"{self.stop_scope}:{sequence}")
@@ -82,9 +90,11 @@ class WithdrawnPlaybackStops:
 
     def owned(self, connection: sqlite3.Connection, identifier: UUID) -> WithdrawnPlayback | None:
         row = connection.execute(
-            "SELECT p.snapshot_json,s.session_id,s.child_id,s.guardian_id,COALESCE(deletion.job_id,j.job_id),"
+            "SELECT p.snapshot_json,s.session_id,s.child_id,s.guardian_id,"
+            "COALESCE(deletion.job_id,j.job_id,u.operation_id),"
             "CASE WHEN deletion.job_id IS NOT NULL THEN 'deletion:' || deletion.job_id "
-            "ELSE c.purpose || '-withdrawal:' || c.consent_id END"
+            "WHEN j.job_id IS NOT NULL THEN c.purpose || '-withdrawal:' || c.consent_id "
+            "ELSE 'unbind:' || u.operation_id END,u.operation_id,b.revision"
             + PLAYBACKS_TO_STOP
             + "AND d.playback_id=? ORDER BY (c.purpose='service') DESC LIMIT 1",
             (self.allow_synthetic, str(identifier)),
@@ -104,10 +114,19 @@ class WithdrawnPlaybackStops:
             or device.view.device_id != run.device_id
             or str(device.view.guardian_id) != row[3]
             or device.view.status != "bound"
+            or (row[6] is not None and device.view.revision != row[7])
             or binding_claimed(connection, run.device_id)
         ):
             return None
-        return WithdrawnPlayback(attempt, run, device, guardian_id=row[3], request_id=row[4], stop_scope=row[5])
+        return WithdrawnPlayback(
+            attempt,
+            run,
+            device,
+            guardian_id=row[3],
+            request_id=row[4],
+            stop_scope=row[5],
+            unbind_operation_id=UUID(row[6]) if row[6] is not None else None,
+        )
 
     @staticmethod
     def current_stop(connection: sqlite3.Connection, work: WithdrawnPlayback) -> store.Command | None:
@@ -140,7 +159,23 @@ class WithdrawnPlaybackStops:
             if item is not None and item.valid_until is not None and now.timestamp() < item.valid_until:
                 return None
             operation = in_progress(connection, latest.run.binding_id)
-            if operation is not None and operation.view.kind != "command":
+            if latest.unbind_operation_id is not None:
+                if (
+                    operation is None
+                    or operation.view.kind != "unbind"
+                    or operation.view.status != "queued"
+                    or operation.view.operation_id != latest.unbind_operation_id
+                    or operation.binding_id != latest.run.binding_id
+                    or operation.actor_id != latest.guardian_id
+                    or connection.execute(
+                        "SELECT 1 FROM product_device_operations WHERE binding_id=? "
+                        "AND kind<>'command' AND status='recovery_required' LIMIT 1",
+                        (str(latest.run.binding_id),),
+                    ).fetchone()
+                    is not None
+                ):
+                    return None
+            elif operation is not None and operation.view.kind != "command":
                 return None
             previous = latest.device.telemetry
             if previous is not None and (
