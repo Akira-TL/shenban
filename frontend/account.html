@@ -2,8 +2,8 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#edf6ff" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f9fc" />
     <meta name="referrer" content="same-origin" />
     <meta name="description" content="登录声伴，查看当前账号、可用身份与能力。" />
     <title>我的账号 · 声伴</title>
@@ -24,21 +24,12 @@
 
       <main id="main" tabindex="-1">
         <div class="page-heading">
-          <p class="eyebrow">陪你慢慢说</p>
           <h1>我的账号</h1>
           <p id="account-description">在这里登录，查看属于你的身份与能力。</p>
         </div>
 
         <div class="account-layout">
-          <aside class="companion-panel" aria-label="声伴陪伴提示">
-            <div class="companion-copy">
-              <span class="soft-label">
-                <i class="ph-duotone ph-chat-circle-text" aria-hidden="true"></i>
-                每一份表达，都值得被听见
-              </span>
-              <h2>按自己的节奏，<br />安心说一说。</h2>
-              <p id="companion-description">返回表达入口，继续录音、核对文字，或直接打字。</p>
-            </div>
+          <div class="companion-panel" aria-hidden="true">
             <img
               class="companion-art"
               src="/assets/brand/companion.png"
@@ -46,11 +37,7 @@
               width="1536"
               height="1024"
             />
-            <p class="companion-footnote">
-              <i class="ph-duotone ph-hand-heart" aria-hidden="true"></i>
-              你的表达，由你确认
-            </p>
-          </aside>
+          </div>
 
           <div id="account-workspace" class="account-workspace" aria-busy="true">
             <div id="account-notice" class="account-notice" role="alert" tabindex="-1" hidden>
@@ -237,7 +224,6 @@
           </div>
         </div>
       </main>
-      <footer class="account-footer">声伴 · 陪你慢慢说，让想表达的话被听见</footer>
     </div>
     <script type="module" src="/src/account/main.ts"></script>
   </body>

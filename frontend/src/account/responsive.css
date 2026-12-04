@@ -3,38 +3,13 @@
     padding-inline: 20px;
   }
   .account-header {
-    min-height: 86px;
+    min-height: 70px;
   }
   .account-layout {
     grid-template-columns: minmax(0, 1fr);
-    gap: 22px;
   }
   .companion-panel {
-    position: relative;
-    top: auto;
-    min-height: 0;
-    padding: 22px;
-  }
-  .companion-copy {
-    max-width: 68%;
-  }
-  .companion-copy h2 {
-    margin-block: 12px 0;
-    font-size: 1.25rem;
-  }
-  .companion-copy > p,
-  .companion-footnote {
     display: none;
-  }
-  .companion-art {
-    position: absolute;
-    right: -25px;
-    bottom: -14px;
-    width: 215px;
-    margin: 0;
-  }
-  .soft-label {
-    font-size: 0.7rem;
   }
   .account-card {
     padding: 26px;
@@ -55,19 +30,8 @@
     padding-inline: 12px;
     font-size: 0.83rem;
   }
-  .companion-art {
-    right: -38px;
-    width: 184px;
-  }
-  .companion-copy {
-    max-width: 78%;
-  }
-  .soft-label {
-    font-size: 0.63rem;
-  }
   .account-card {
     padding: 22px;
-    border-radius: 26px;
   }
   .identity-banner {
     padding: 18px;

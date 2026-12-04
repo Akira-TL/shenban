@@ -1,12 +1,13 @@
 :root {
   font-size: 17px;
+  --action-gradient: linear-gradient(105deg, #168ebc, #315fdb 50%, #7852d9);
 }
 body {
   min-width: 0;
   min-height: 100svh;
   background:
-    radial-gradient(ellipse at 3% 42%, #dff8ffb3, transparent 50%),
-    radial-gradient(ellipse at 100% 65%, #e9ddffb3, transparent 52%), #f5f9ff;
+    radial-gradient(ellipse at 0 59%, #def5fc, transparent 58%),
+    radial-gradient(ellipse at 100% 86%, #ede2fc, transparent 62%), #f6f9fc;
 }
 a {
   color: inherit;
@@ -21,7 +22,7 @@ button {
 }
 .account-shell {
   width: min(1180px, 100%);
-  padding: 0 32px;
+  padding: env(safe-area-inset-top) 32px max(24px, env(safe-area-inset-bottom));
   margin-inline: auto;
 }
 .account-header,
@@ -39,6 +40,7 @@ button {
 }
 .brand-link img {
   width: 134px;
+  mix-blend-mode: multiply;
 }
 .back-link {
   display: inline-flex;
@@ -80,49 +82,22 @@ h1 {
 .companion-panel {
   position: sticky;
   top: 24px;
-  min-height: 580px;
-  padding: 30px;
+  display: grid;
+  align-items: center;
+  aspect-ratio: 1.12;
   overflow: hidden;
   border: 1px solid white;
-  border-radius: 32px;
-  background: linear-gradient(145deg, #dff5ff, #e9eeff 56%, #ece4ff);
+  border-radius: 24px;
+  background: linear-gradient(145deg, #ddf4ff, #e9eeff 56%, #eee4fb);
 }
-.companion-copy {
-  position: relative;
-  z-index: 1;
-}
-.soft-label,
-.companion-footnote,
 .form-footnote,
 .identity-boundary {
   display: flex;
   align-items: flex-start;
   gap: 8px;
 }
-.soft-label {
-  color: #435a91;
-  font-size: 0.78rem;
-}
-.companion-copy h2 {
-  margin-block: 24px 16px;
-  font-size: clamp(1.55rem, 2.5vw, 2rem);
-  line-height: 1.55;
-}
-.companion-copy > p {
-  max-width: 270px;
-  color: #52618c;
-  line-height: 1.8;
-}
 .companion-art {
-  width: calc(100% + 60px);
-  max-width: none;
-  margin: 0 -30px;
-}
-.companion-footnote {
-  justify-content: center;
-  margin-top: 8px;
-  color: #53628d;
-  font-size: 0.85rem;
+  width: 100%;
 }
 .account-workspace {
   display: grid;
@@ -133,7 +108,7 @@ h1 {
   min-width: 0;
   padding: 32px;
   border: 1px solid white;
-  border-radius: 30px;
+  border-radius: 24px;
   background: linear-gradient(135deg, #fffffff5, #fcfdffd9);
   box-shadow: 0 8px 36px #40579008;
 }
@@ -225,7 +200,8 @@ h1 {
   font-weight: 650;
 }
 .primary-action {
-  background: linear-gradient(110deg, #1469d2, #5460dd 58%, #8240d0);
+  border-radius: 26px;
+  background: var(--action-gradient);
   color: white;
   box-shadow: 0 4px 14px #6268df20;
 }
@@ -412,12 +388,6 @@ h3 {
   margin-top: 8px;
   color: #56668b;
   font-size: 0.8rem;
-  text-align: center;
-}
-.account-footer {
-  padding: 36px 0 max(24px, env(safe-area-inset-bottom));
-  color: #5e6c92;
-  font-size: 0.75rem;
   text-align: center;
 }
 .spinner {

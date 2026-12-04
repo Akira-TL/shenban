@@ -257,12 +257,6 @@ function showReturn(state: AccountState): void {
       ? `登录后可点击“${label}”，继续先前的操作。`
       : "在这里登录，查看属于你的身份与能力。",
   );
-  setText(
-    "companion-description",
-    returnPath
-      ? `登录后点击“${label}”，继续先前的操作。`
-      : "返回表达入口，继续录音、核对文字，或直接打字。",
-  );
   setText("account-continue-label", label);
   required("account-continue-icon", HTMLElement).className = returnPath
     ? "ph-duotone ph-arrow-right"
