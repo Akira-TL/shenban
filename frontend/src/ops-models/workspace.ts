@@ -3,31 +3,12 @@ import "@phosphor-icons/web/duotone/style.css";
 import "../plans/style.css";
 import "./style.css";
 import { AccountError, restoreSession } from "../account/api.ts";
-import type { IdentityResponse } from "../account/contracts.ts";
+import { roleNames, type IdentityResponse } from "../account/contracts.ts";
 import { isObject, isUuid, sameId } from "../grants/api/primitives.ts";
 import { sameSession } from "../plans/navigation.ts";
+import { navigation, pathFor, type Page } from "./navigation.ts";
 
-export const paths = {
-  overview: "/ops",
-  models: "/ops/model-versions",
-  training: "/ops/training-runs",
-  datasets: "/ops/datasets",
-  monitoring: "/ops/monitoring",
-  releases: "/ops/releases",
-  logs: "/ops/logs",
-} as const;
-
-export const navigation = {
-  overview: "模型总览",
-  models: "模型版本管理",
-  training: "训练任务",
-  datasets: "数据集管理",
-  monitoring: "服务与识别监控",
-  releases: "模型发布与审核",
-  logs: "运行日志",
-} as const;
-
-export type Page = keyof typeof paths;
+export { pathFor, type Page } from "./navigation.ts";
 
 export interface Context {
   readonly orgId: string;
@@ -122,12 +103,6 @@ export function writer(context: Context) {
   };
 }
 
-export function pathFor(page: Page, orgId?: string, params?: URLSearchParams): string {
-  const query = new URLSearchParams(params);
-  if (orgId) query.set("orgId", orgId);
-  return query.size ? `${paths[page]}?${query}` : paths[page];
-}
-
 export function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   text?: string,
@@ -136,6 +111,12 @@ export function element<K extends keyof HTMLElementTagNameMap>(
   const item = document.createElement(tag);
   if (text) item.textContent = text;
   if (className) item.className = className;
+  return item;
+}
+
+export function icon(name: string): HTMLElement {
+  const item = element("i", "", `ph-duotone ph-${name}`);
+  item.setAttribute("aria-hidden", "true");
   return item;
 }
 
@@ -182,47 +163,80 @@ export function date(value: string): string {
   );
 }
 
-export function mount(page: Page, permission: string, display: (context: Context) => void): void {
+export function mount(
+  page: Page,
+  permission: string,
+  display: (context: Context) => void,
+  placeholder?: (root: HTMLElement) => void,
+): void {
   const target = document.getElementById("ops");
   if (!target) return;
-  const shell = element("div", "", "ops-shell");
-  const sidebar = element("aside", "", "ops-sidebar");
-  const brand = element("a", "声伴", "ops-brand");
-  brand.href = paths.overview;
+  const shell = element("div", "", "ops-shell dashboard-shell");
+  const sidebar = element("aside", "", "ops-sidebar dashboard-sidebar");
+  const brand = element("a", "", "dashboard-brand");
+  brand.append(icon("wave-sine"), "声伴");
   const nav = element("nav");
   nav.setAttribute("aria-label", "运营管理导航");
-  const content = element("main", "", "ops-main");
+  const content = element("main", "", "ops-main dashboard-main");
   content.id = "ops-main";
+  content.tabIndex = -1;
   const header = element("header", "", "ops-header");
+  const heading = element("div");
+  const role = element("p", "", "ops-note");
+  heading.append(element("h1", navigation[page].label), role);
   const picker = element("select");
   const label = labelled("当前机构", picker);
   label.hidden = true;
-  header.append(element("h1", navigation[page]), label);
+  const account = link("账号", "/account");
+  account.prepend(icon("user-circle"));
+  header.append(heading, row(label, account));
   const notice = live();
   const root = element("div", "", "ops-content");
-  const signIn = link("重新登录", "/account");
+  const signIn = link(
+    "重新登录",
+    `/account?${new URLSearchParams({ next: location.pathname + location.search })}`,
+  );
   const retry = button("重新读取", () => void load());
   const skip = element("a", "跳到主要内容", "plan-skip");
   skip.href = "#ops-main";
   sidebar.append(brand, nav);
-  content.append(header, notice, row(signIn, retry), root);
+  const feedback = row(notice, signIn, retry);
+  feedback.classList.add("ops-access");
+  content.append(header, feedback, root);
   shell.append(sidebar, content);
   target.replaceChildren(skip, shell);
   let controller: AbortController | null = null;
   let expiry: ReturnType<typeof setTimeout> | undefined;
 
-  function links(org?: string): void {
+  function links(org?: string, canReadMembers = false): void {
     brand.href = pathFor("overview", org);
     nav.replaceChildren(
-      ...(Object.keys(paths) as Page[]).map((key) => {
-        const item = element("a", navigation[key]);
-        item.href = pathFor(key, org);
+      ...(Object.keys(navigation) as Page[]).map((key) => {
+        const { icon: symbol, label } = navigation[key];
+        const item = element("a");
+        item.append(icon(symbol), element("span", label));
+        if (key !== "members" || canReadMembers) item.href = pathFor(key, org);
+        else {
+          item.setAttribute("role", "link");
+          item.setAttribute("aria-disabled", "true");
+        }
         if (key === page) item.setAttribute("aria-current", "page");
         return item;
       }),
     );
   }
-  links();
+  function clearView(): void {
+    role.textContent = "";
+    label.hidden = true;
+    picker.replaceChildren();
+    links();
+    clearContent();
+  }
+
+  function clearContent(): void {
+    root.replaceChildren();
+    placeholder?.(root);
+  }
 
   async function load(): Promise<void> {
     clearTimeout(expiry);
@@ -231,8 +245,7 @@ export function mount(page: Page, permission: string, display: (context: Context
     controller = task;
     retry.hidden = true;
     signIn.hidden = true;
-    label.hidden = true;
-    root.replaceChildren();
+    clearView();
     notice.textContent = "正在核对运营权限…";
     try {
       const identity = await restoreSession(
@@ -274,7 +287,17 @@ export function mount(page: Page, permission: string, display: (context: Context
         return;
       }
       const orgId = member.orgId;
-      links(orgId);
+      const canReadMembers = identity.data.memberships.some(
+        (item) =>
+          item.role === "admin" &&
+          item.status === "active" &&
+          sameId(item.userId, identity.data.userId) &&
+          item.actions.includes("members.read") &&
+          item.resources.some((resource) => sameId(resource, item.orgId)) &&
+          Date.parse(item.expiresAt) > now,
+      );
+      role.textContent = roleNames[member.role];
+      links(orgId, canReadMembers);
       history.replaceState(null, "", pathFor(page, orgId, query));
       notice.textContent = "";
       expiry = setTimeout(
@@ -303,7 +326,7 @@ export function mount(page: Page, permission: string, display: (context: Context
           )
             return false;
           task.abort();
-          root.replaceChildren();
+          clearContent();
           notice.textContent = message(error);
           retry.hidden = false;
           signIn.hidden = error.status !== 401;
@@ -327,7 +350,7 @@ export function mount(page: Page, permission: string, display: (context: Context
   window.addEventListener("pagehide", () => {
     clearTimeout(expiry);
     controller?.abort();
-    root.replaceChildren();
+    clearView();
   });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) void load();
