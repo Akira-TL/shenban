@@ -33,6 +33,17 @@
     radial-gradient(ellipse at 96% 89%, #e9e0ff 0%, transparent 58%), #f3f6fe;
 }
 
+.delivery-child.training-body {
+  --delivery-ink: #152554;
+  --delivery-muted: #506184;
+  --delivery-accent: #3d53b4;
+  --training-gradient: linear-gradient(107deg, #176da9, #4358ce 55%, #7048c6);
+  background:
+    radial-gradient(ellipse at 0% 69%, #dff4fc, transparent 62%),
+    radial-gradient(ellipse at 100% 90%, #eae0fc, transparent 64%),
+    linear-gradient(#f7fafc, #f1f4ff);
+}
+
 .delivery-page {
   width: min(100%, 37rem);
   margin: 0 auto;
@@ -54,6 +65,17 @@
   font-size: clamp(1.45rem, 5.8vw, 1.85rem);
   font-weight: 800;
   overflow-wrap: anywhere;
+}
+
+.training-body .delivery-header {
+  column-gap: 0.25rem;
+  margin-block-end: clamp(0.85rem, 4vw, 1.2rem);
+}
+
+.training-body .delivery-header h1 {
+  color: var(--delivery-ink);
+  font-size: clamp(1.35rem, 5.6vw, 1.65rem);
+  line-height: 1.35;
 }
 
 .delivery-icon-button,
@@ -278,20 +300,154 @@
   margin: 0;
 }
 
-.delivery-practice {
-  margin-block-start: 1.2rem;
+.training-center {
+  padding-block-end: calc(6.25rem + env(safe-area-inset-bottom));
 }
 
-.delivery-practice h2 {
-  margin: 0 0 0.6rem;
-  font-size: 1.12rem;
+.training-hero {
+  display: grid;
+  margin-block-end: 0.7rem;
+  border-radius: clamp(1.25rem, 6vw, 1.75rem);
+  background:
+    radial-gradient(ellipse at 67% 60%, #5f6ebc, transparent 68%),
+    linear-gradient(130deg, #182b61, #3d3985);
+  color: #fff;
+  box-shadow: 0 8px 20px rgb(56 73 142 / 13%);
+}
+
+.training-hero img,
+.training-theme {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.training-hero img {
+  display: block;
+  width: 100%;
+  height: clamp(10rem, 51vw, 14rem);
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.training-theme {
+  z-index: 1;
+  align-self: end;
+  justify-self: center;
+  max-width: calc(100% - 1.5rem);
+  margin: 0.65rem 0.75rem;
+  padding: 0.38rem 0.7rem;
+  border-radius: 1.5rem;
+  background: rgb(21 34 82 / 87%);
+  font-size: 0.86rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.training-theme:has(a) {
+  padding: 0;
+  background: transparent;
+}
+
+.training-theme .delivery-button {
+  padding-inline: 1rem;
+  border-radius: 2rem;
+  background: #f5f7ff;
 }
 
 .delivery-practice-link {
   min-height: 4.9rem;
+  padding-block: 0.65rem;
+  border-radius: 1.25rem;
   color: var(--delivery-ink);
-  font-weight: 760;
+  line-height: 1.35;
   text-decoration: none;
+}
+
+.delivery-practice-link strong {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.delivery-practice-link p {
+  font-size: 0.84rem;
+}
+
+.delivery-practice-link > i:last-child {
+  color: var(--delivery-accent);
+  font-size: 0.82rem;
+}
+
+.training-tasks {
+  margin-block-start: 0.9rem;
+}
+
+.training-tasks-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.training-tasks-header h2 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+
+#training-day {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.18rem 0.6rem;
+  margin: 0.15rem 0 0;
+  color: var(--delivery-muted);
+  font-size: 0.82rem;
+}
+
+.training-nav {
+  position: fixed;
+  z-index: 3;
+  inset-block-end: 0;
+  inset-inline-start: 50%;
+  display: grid;
+  width: min(100%, 37rem);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.12rem;
+  padding: 0.42rem 0.35rem max(0.6rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  border-radius: 1.4rem 1.4rem 0 0;
+  background: #fff;
+  box-shadow: 0 -3px 20px rgb(59 78 148 / 10%);
+}
+
+.training-nav a {
+  display: flex;
+  min-height: 3rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.14rem;
+  padding: 0.15rem;
+  border-radius: 0.8rem;
+  color: var(--delivery-muted);
+  font-size: 0.76rem;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.training-nav i {
+  font-size: 1.17rem;
+}
+
+.training-nav [aria-current="page"] {
+  color: var(--delivery-accent);
+  font-weight: 800;
+}
+
+.training-nav [aria-disabled="true"] {
+  opacity: 0.7;
 }
 
 .delivery-task-practice {

@@ -6,24 +6,45 @@
     <meta name="theme-color" content="#f0f6ff" />
     <title>训练中心 · 声伴</title>
   </head>
-  <body class="delivery-body delivery-child">
-    <main id="training-root" class="delivery-page" aria-labelledby="training-title">
-      <header class="delivery-header training-header">
-        <a id="training-back" class="delivery-icon-button" href="/" aria-label="返回对话">
+  <body class="delivery-body delivery-child training-body">
+    <main id="training-root" class="delivery-page training-center" aria-labelledby="training-title">
+      <header class="delivery-header">
+        <a id="training-back" class="delivery-icon-button" href="/" aria-label="返回">
           <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
         </a>
         <h1 id="training-title">训练中心</h1>
-        <div class="training-header-actions">
-          <button
-            id="training-settings"
-            class="delivery-icon-button"
-            type="button"
-            aria-label="本次训练设置"
-            aria-haspopup="dialog"
-            hidden
-          >
-            <i class="ph-bold ph-gear" aria-hidden="true"></i>
-          </button>
+        <button
+          id="training-settings"
+          class="delivery-icon-button"
+          type="button"
+          aria-label="本次训练设置"
+          aria-haspopup="dialog"
+          hidden
+        >
+          <i class="ph-bold ph-gear" aria-hidden="true"></i>
+        </button>
+      </header>
+
+      <div class="training-hero">
+        <img src="/assets/brand/companion.png" width="1536" height="1024" alt="" />
+        <div id="training-theme" class="training-theme" aria-live="polite" hidden></div>
+      </div>
+      <p id="training-options-saved" class="delivery-feedback" role="status"></p>
+
+      <nav id="training-practice" class="delivery-practice" aria-label="自由练习" hidden>
+        <div id="training-practice-links" class="delivery-list"></div>
+        <div id="training-first-practice" class="delivery-feedback" hidden></div>
+      </nav>
+
+      <section class="training-tasks" aria-labelledby="training-today">
+        <header class="training-tasks-header">
+          <div>
+            <h2 id="training-today">今天的任务</h2>
+            <p id="training-day" hidden>
+              <span id="training-child"></span>
+              <time id="training-date"></time>
+            </p>
+          </div>
           <button
             id="training-refresh"
             class="delivery-icon-button"
@@ -32,38 +53,14 @@
           >
             <i class="ph-bold ph-arrow-clockwise" aria-hidden="true"></i>
           </button>
+        </header>
+        <div id="training-status" class="delivery-status">
+          <i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>
+          <p id="training-message" role="status">正在核对儿童模式…</p>
+          <a id="training-activate" class="delivery-button" href="/children" hidden>打开孩子管理</a>
         </div>
-      </header>
-
-      <section class="delivery-hero" aria-labelledby="training-today">
-        <div class="delivery-hero-copy">
-          <h2 id="training-today">今天的任务</h2>
-          <div id="training-day" hidden>
-            <p id="training-child"></p>
-            <time id="training-date"></time>
-          </div>
-        </div>
-        <img src="/assets/brand/companion.png" width="1536" height="1024" alt="" />
-      </section>
-
-      <div id="training-status" class="delivery-status">
-        <i class="ph-duotone ph-calendar-check" aria-hidden="true"></i>
-        <p id="training-message" role="status">正在核对儿童模式…</p>
-        <a id="training-activate" class="delivery-button" href="/children" hidden>打开孩子管理</a>
-      </div>
-      <ul id="training-tasks" class="delivery-list" aria-label="当天的训练任务" hidden></ul>
-      <p id="training-receipt" class="delivery-feedback" role="status"></p>
-      <p id="training-options-saved" class="delivery-feedback" role="status"></p>
-
-      <section
-        id="training-practice"
-        class="delivery-practice"
-        aria-labelledby="training-practice-title"
-        hidden
-      >
-        <h2 id="training-practice-title">自由练习</h2>
-        <div id="training-practice-links" class="delivery-list delivery-practice-list"></div>
-        <div id="training-first-practice" class="delivery-feedback" hidden></div>
+        <ul id="training-tasks" class="delivery-list" aria-label="当天的训练任务" hidden></ul>
+        <p id="training-receipt" class="delivery-feedback" role="status"></p>
       </section>
 
       <dialog
@@ -108,6 +105,24 @@
           </div>
         </form>
       </dialog>
+
+      <nav id="training-nav" class="training-nav" aria-label="儿童导航">
+        <a href="/" data-destination="/">
+          <i class="ph-duotone ph-chat-circle" aria-hidden="true"></i>对话
+        </a>
+        <a href="/training" data-destination="/training" aria-current="page">
+          <i class="ph-bold ph-check" aria-hidden="true"></i>训练
+        </a>
+        <a data-destination="/books" aria-disabled="true">
+          <i class="ph-duotone ph-book-open" aria-hidden="true"></i>绘本
+        </a>
+        <a data-destination="/companion/badges" aria-disabled="true">
+          <i class="ph-duotone ph-star" aria-hidden="true"></i>成长
+        </a>
+        <a data-destination="/companion" aria-disabled="true">
+          <i class="ph-duotone ph-user" aria-hidden="true"></i>我的
+        </a>
+      </nav>
     </main>
     <script type="module" src="/src/training-delivery/training.ts"></script>
   </body>

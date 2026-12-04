@@ -19,7 +19,7 @@ import {
 const back = control("training-back", HTMLAnchorElement);
 const refresh = control("training-refresh", HTMLButtonElement);
 const calendar = control("training-day", HTMLElement);
-const childName = control("training-child", HTMLParagraphElement);
+const childName = control("training-child", HTMLSpanElement);
 const dateLabel = control("training-date", HTMLTimeElement);
 const status = control("training-status", HTMLDivElement);
 const message = control("training-message", HTMLParagraphElement);
@@ -30,9 +30,10 @@ const practice = control("training-practice", HTMLElement);
 const practiceLinks = control("training-practice-links", HTMLDivElement);
 const firstPractice = control("training-first-practice", HTMLDivElement);
 const settings = control("training-settings", HTMLButtonElement);
-const theme = document.createElement("p");
-theme.setAttribute("aria-live", "polite");
-calendar.after(theme);
+const theme = control("training-theme", HTMLDivElement);
+const destinations = control("training-nav", HTMLElement).querySelectorAll<HTMLAnchorElement>(
+  "a[data-destination]",
+);
 
 interface TrainingBinding {
   readonly childId: string;
@@ -62,22 +63,40 @@ function localDate(serverTime: string, timeZone: string): string {
 const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "full", timeZone: "UTC" });
 
 const trainingEntries = [
-  { kind: "initials", label: "发音练习" },
-  { kind: "words", label: practiceKinds.words.label },
-  { kind: "sentences", label: practiceKinds.sentences.label },
-  { kind: "scenarios", label: practiceKinds.scenarios.label },
+  { kind: "initials", label: "跟我学发音", description: "声母 · 韵母 · 音节" },
+  { kind: "words", label: "词语小达人", description: "看图说词 · 词汇拓展" },
+  { kind: "sentences", label: practiceKinds.sentences.label, description: "组合词语 · 说完整句" },
+  { kind: "scenarios", label: "社交小帮手", description: "情景对话 · 日常表达" },
 ] as const;
 
-for (const { kind, label } of trainingEntries) {
+for (const { kind, label, description } of trainingEntries) {
   const link = document.createElement("a");
   link.className = "delivery-card delivery-task delivery-practice-link";
   link.href = practicePath(kind);
   const symbol = icon(practiceKinds[kind].icon);
   symbol.classList.add("delivery-symbol");
-  const name = document.createElement("span");
+  const copy = document.createElement("div");
+  const name = document.createElement("strong");
   name.textContent = label;
-  link.append(symbol, name, icon("caret-right"));
+  const detail = document.createElement("p");
+  detail.textContent = description;
+  copy.append(name, detail);
+  link.append(symbol, copy, icon("caret-right"));
   practiceLinks.append(link);
+}
+
+function setTrainingNavigation(childId: string | null): void {
+  for (const link of destinations) {
+    const path = link.dataset.destination;
+    if (!path) continue;
+    if (childId || path === "/" || path === "/training") {
+      link.href = childId ? `${path}?${new URLSearchParams({ childId })}` : path;
+      link.removeAttribute("aria-disabled");
+    } else {
+      link.removeAttribute("href");
+      link.setAttribute("aria-disabled", "true");
+    }
+  }
 }
 
 function taskCard(task: TaskInstance): HTMLLIElement {
@@ -93,7 +112,7 @@ function taskCard(task: TaskInstance): HTMLLIElement {
   const name = document.createElement("h3");
   name.textContent = task.name;
   const duration = document.createElement("p");
-  duration.textContent = `${task.minutesPerDay} 分钟`;
+  duration.textContent = `计划 ${task.minutesPerDay} 分钟`;
   content.append(name, duration);
 
   const state = document.createElement("span");
@@ -153,6 +172,7 @@ async function connectPractice(
 }
 
 function clear(): void {
+  setTrainingNavigation(null);
   calendar.hidden = true;
   childName.textContent = "";
   dateLabel.textContent = dateLabel.dateTime = "";
@@ -320,7 +340,7 @@ async function acknowledgeShownTasks(
 async function load(pageSignal: AbortSignal): Promise<void> {
   refresh.disabled = true;
   let signal = pageSignal;
-  let verified = false;
+  let childId: string | null = null;
   let firstPracticeChoice: Promise<PracticeSuggestion | null> | undefined;
   const access = new AbortController();
   const deny = () => {
@@ -337,7 +357,8 @@ async function load(pageSignal: AbortSignal): Promise<void> {
     const child = mode.data;
     const date = localDate(mode.meta.serverTime, child.timezone);
     signal = sessionLifetime(mode.meta, AbortSignal.any([pageSignal, access.signal]), deny);
-    verified = true;
+    childId = child.childId;
+    setTrainingNavigation(childId);
     practice.hidden = false;
     const binding = {
       childId: child.childId,
@@ -360,21 +381,22 @@ async function load(pageSignal: AbortSignal): Promise<void> {
     await acknowledged;
     if (signal.aborted || calendar.hidden) return;
     refresh.disabled = false;
-    let recommendation = await taskTheme;
-    if (!recommendation) {
-      const first = await firstPracticeChoice;
-      if (first) recommendation = practiceLink(first.href, `自由练习 · ${first.title}`);
-    }
-    if (!signal.aborted && !calendar.hidden) {
-      theme.replaceChildren(recommendation ?? "暂无可推荐的训练主题。");
-    }
+    const taskRecommendation = await taskTheme;
+    const first = taskRecommendation ? null : await firstPracticeChoice;
+    if (signal.aborted || calendar.hidden) return;
+    if (taskRecommendation) theme.replaceChildren(taskRecommendation);
+    else if (first) {
+      theme.replaceChildren(practiceLink(first.href, `开始 ${first.title}`));
+      if (!firstPractice.contains(document.activeElement)) firstPractice.hidden = true;
+    } else theme.textContent = "暂无可推荐的训练主题。";
   } catch (error: unknown) {
     if (!signal.aborted) {
       const denied = isAccessError(error);
       if (denied) deny();
       else {
         showUnavailable(false);
-        if (verified) {
+        if (childId) {
+          setTrainingNavigation(childId);
           practice.hidden = false;
           settings.hidden = false;
           const first = await firstPracticeChoice;
@@ -387,7 +409,7 @@ async function load(pageSignal: AbortSignal): Promise<void> {
   }
 }
 
-bindReturn(back, ["/", "/reading"]);
+bindReturn(back, ["/", "/reading", "/books", "/companion", "/companion/badges"]);
 const reload = reloadablePage(clear, load);
 refresh.addEventListener("click", reload);
 reload();
