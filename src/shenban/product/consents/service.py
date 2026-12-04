@@ -10,6 +10,7 @@ from shenban.product.consents.models import (
     ConsentImpactInput,
     ConsentImpactJob,
     ConsentRevokedEvent,
+    DevicePlaybackStopCounts,
     RevokeConsent,
     RevokedConsent,
 )
@@ -22,6 +23,38 @@ from shenban.product.identity.store import IdentityStore
 from shenban.product.personal_voice.consent_recovery import seal_withdrawn_consent
 from shenban.product.recovery.ledger import deletion_transaction, remember_consent_withdrawal
 from shenban.product.report_exports.revocation import invalidate_consent
+
+
+def device_playback_stop_counts(
+    connection: sqlite3.Connection, job: ConsentImpactJob
+) -> DevicePlaybackStopCounts | None:
+    if (
+        job.input_snapshot.purpose != "service"
+        or connection.execute(
+            "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_device_playbacks'"
+        ).fetchone()
+        is None
+    ):
+        return None
+    confirmed, pending = connection.execute(
+        "SELECT COUNT(*) FILTER (WHERE d.active=0 AND d.delivery='confirmed' AND EXISTS ("
+        "SELECT 1 FROM product_device_playback_commands cmd JOIN product_device_playback_receipts receipt "
+        "ON receipt.playback_id=cmd.playback_id AND receipt.binding_id=d.binding_id "
+        "AND receipt.observed_at>=cmd.dispatched_at WHERE cmd.playback_id=d.playback_id "
+        "AND cmd.command_id=d.command_id AND cmd.request_id=? AND cmd.action='stop' AND cmd.state='confirmed' "
+        "AND cmd.dispatched_at>=?)), COUNT(*) FILTER (WHERE d.active=1) "
+        "FROM product_device_playbacks d JOIN product_playback_attempts p USING(playback_id) "
+        "JOIN product_expression_sessions s ON s.session_id=p.session_id AND s.actor_id=p.actor_id "
+        "WHERE d.start_dispatched=1 AND s.service_consent_id=? AND s.child_id=? AND s.guardian_id=?",
+        (
+            job.job_id,
+            job.input_snapshot.revoked_at.timestamp(),
+            job.input_snapshot.consent_id,
+            job.child_id,
+            job.created_by,
+        ),
+    ).fetchone()
+    return DevicePlaybackStopCounts(confirmed_count=confirmed, pending_count=pending) if confirmed or pending else None
 
 
 class ConsentService:
@@ -59,8 +92,15 @@ class ConsentService:
             ).fetchone()
             if row is None:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的处置任务")
-            self.consent(connection, session.identity.user_id, row[0], now)
-            return ConsentImpactJob.model_validate_json(row[1])
+            consent = self.consent(connection, session.identity.user_id, row[0], now)
+            job = ConsentImpactJob.model_validate_json(row[1])
+            if (job.job_id, job.child_id, job.created_by) != (job_id, consent.child_id, consent.guardian_id) or (
+                job.input_snapshot.consent_id,
+                job.input_snapshot.purpose,
+                job.input_snapshot.revoked_at,
+            ) != (consent.consent_id, consent.purpose, consent.revoked_at):
+                raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法核对撤回任务范围")
+            return job.model_copy(update={"device_playback_stops": device_playback_stop_counts(connection, job)})
 
     def policy(self, session: ActiveSession, consent_id: str) -> ConsentPolicySnapshot:
         with connect(self.settings) as connection:
