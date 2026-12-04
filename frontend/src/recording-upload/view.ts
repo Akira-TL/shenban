@@ -58,6 +58,10 @@ export class RecordingView {
     this.dialog.setAttribute("aria-labelledby", "c02-title");
     this.dialog.setAttribute("aria-describedby", "c02-help");
     const header = node("header", "c02-header");
+    this.back.setAttribute("aria-label", "返回");
+    const backIcon = node("i", "ph-duotone ph-caret-left");
+    backIcon.setAttribute("aria-hidden", "true");
+    this.back.replaceChildren(backIcon);
     header.append(this.back, node("strong", "", "声伴"));
     this.hold.setAttribute("aria-label", "按住录音，松开结束，上滑取消");
     const mic = node("i", "ph-duotone ph-microphone");
@@ -109,6 +113,7 @@ export class RecordingView {
 
   render(flow: RecordingFlow, sliding: boolean): void {
     const phase = flow.phase;
+    this.dialog.dataset.phase = phase;
     const setText = (element: HTMLElement, value: string) => {
       if (element.textContent !== value) element.textContent = value;
     };
@@ -146,6 +151,10 @@ export class RecordingView {
             ? "声音很轻，可以靠近麦克风。松开结束，上滑取消。"
             : "松开结束，上滑取消。";
     setText(this.help, help);
+    this.help.classList.toggle(
+      "c02-help--quiet",
+      phase === "recording" && help === "松开结束，上滑取消。",
+    );
     setText(
       this.action,
       canStart
