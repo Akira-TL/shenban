@@ -1,12 +1,28 @@
 import { roleNames, type Membership } from "../../account/contracts.ts";
 import { element } from "../../grants/view/dom.ts";
 import type { Metric, Period } from "../../parent-overview/contracts.ts";
-import { metricKeys, metricLabels } from "../../parent-trends/contracts.ts";
-import { number, periodText, valueText } from "../../parent-trends/format.ts";
+import { metricLabels } from "../../parent-trends/contracts.ts";
+import { number, periodText, scoreText, valueText } from "../../parent-trends/format.ts";
 import { control } from "../../plans/navigation.ts";
+import {
+  capabilityCountsText,
+  capabilityLabels,
+  capabilitySourceText,
+  type CapabilitySeries,
+} from "../overview/capabilities.ts";
 import { OverviewChart } from "../overview/chart.ts";
-import type { Groups, OrganizationMetrics } from "../overview/contracts.ts";
-import { changeText, completionText, metricDetails, taskCount } from "./comparison.ts";
+import {
+  trainingMetricKeys,
+  type Groups,
+  type OrganizationMetrics,
+} from "../overview/contracts.ts";
+import {
+  changeText,
+  compareCapabilities,
+  completionText,
+  metricDetails,
+  taskCount,
+} from "./comparison.ts";
 import { scopeQuery, trendsPath, type Mode } from "./scope.ts";
 
 function metricCell(metric: Metric): HTMLTableCellElement {
@@ -18,6 +34,16 @@ function metricCell(metric: Metric): HTMLTableCellElement {
       metric.key === "trainingCompletionRate" ? completionText(metric) : valueText(metric),
     ),
     element("p", "plan-caption", metricDetails(metric)),
+  );
+  return cell;
+}
+
+function capabilityCell(series: CapabilitySeries | null): HTMLTableCellElement {
+  if (!series) return element("td", "plan-caption", "暂无数据");
+  const cell = element("td");
+  cell.append(
+    element("strong", "", scoreText(series.summary.value)),
+    element("p", "plan-caption", capabilityCountsText(series.summary)),
   );
   return cell;
 }
@@ -55,6 +81,7 @@ export class TrendsView {
   private readonly currentPeriod = control("org-trends-current-period", HTMLElement);
   private readonly previousPeriod = control("org-trends-previous-period", HTMLElement);
   private readonly rows = control("org-trends-comparison-rows", HTMLElement);
+  private readonly capabilityRows = control("org-trends-capability-rows", HTMLElement);
 
   status(message: string, retry = false): void {
     this.message.textContent = message;
@@ -140,6 +167,7 @@ export class TrendsView {
     this.childCount.textContent = "";
     this.totals.replaceChildren();
     this.rows.replaceChildren();
+    this.capabilityRows.replaceChildren();
     this.currentPeriod.textContent = "本期";
     this.previousPeriod.textContent = "上期";
     this.comparison.hidden = true;
@@ -161,13 +189,13 @@ export class TrendsView {
         }),
       );
     }
-    this.childCount.textContent = `授权儿童 ${number.format(current.authorizedChildCount)} 人`;
+    this.childCount.textContent = `训练进度授权儿童 ${number.format(current.authorizedChildCount)} 人`;
     this.results.hidden = false;
     this.exportButton.disabled = false;
     const chart = (data: OrganizationMetrics): void => {
       this.currentChart.setAttribute("aria-pressed", String(data === current));
       this.previousChart.setAttribute("aria-pressed", String(data === previous));
-      this.chart.show(data);
+      this.chart.show(data, (data === current ? previous : current)?.capabilitySeries);
     };
     if (previous) {
       this.chartPeriods.hidden = false;
@@ -185,7 +213,7 @@ export class TrendsView {
   ): void {
     this.currentPeriod.textContent = `本期 ${periodText(current.period)}`;
     this.previousPeriod.textContent = `上期 ${periodText(previous.period)}`;
-    for (const key of metricKeys) {
+    for (const key of trainingMetricKeys) {
       const first = current.metrics.find((metric) => metric.key === key);
       const second = previous.metrics.find((metric) => metric.key === key);
       if (!first || !second) continue;
@@ -199,6 +227,37 @@ export class TrendsView {
         element("td", "", changeText(first, second, today)),
       );
       this.rows.append(row);
+    }
+    const capabilities = compareCapabilities(
+      current.capabilitySeries ?? [],
+      previous.capabilitySeries ?? [],
+      current.period.end <= today,
+    );
+    const divider = element("tr", "org-trends-comparison-divider");
+    const heading = element("th", "", "能力分项");
+    heading.scope = "rowgroup";
+    heading.colSpan = 4;
+    divider.append(heading);
+    this.capabilityRows.replaceChildren(divider);
+    for (const { series, current, previous, change } of capabilities) {
+      const row = element("tr");
+      const label = element("th", "", capabilityLabels[series.metric]);
+      label.scope = "row";
+      label.append(element("p", "plan-caption", capabilitySourceText(series)));
+      row.append(
+        label,
+        capabilityCell(current),
+        capabilityCell(previous),
+        element("td", "", change),
+      );
+      this.capabilityRows.append(row);
+    }
+    if (capabilities.length === 0) {
+      const row = element("tr");
+      const empty = element("td", "plan-caption", "两个周期均暂无可用的签发报告能力数据。");
+      empty.colSpan = 4;
+      row.append(empty);
+      this.capabilityRows.append(row);
     }
     this.comparison.hidden = false;
   }

@@ -1,6 +1,7 @@
 import type { Metric } from "../../parent-overview/contracts.ts";
 import type { Comparison } from "../../parent-trends/contracts.ts";
 import { deltaText, growthText, number, valueText } from "../../parent-trends/format.ts";
+import { capabilityKey, type CapabilitySeries } from "../overview/capabilities.ts";
 
 const percent = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 });
 
@@ -46,4 +47,50 @@ export function changeText(current: Metric, baseline: Metric, today: string): st
     reason: baseline.value === 0 ? "BASELINE_ZERO" : null,
   };
   return [deltaText(comparison), growthText(comparison)].join(" · ");
+}
+
+interface CapabilityComparison {
+  readonly series: CapabilitySeries;
+  readonly current: CapabilitySeries | null;
+  readonly previous: CapabilitySeries | null;
+  readonly change: string;
+}
+
+function capabilityChange(current: number, previous: number): string {
+  const delta = current - previous;
+  const difference = Number.isFinite(delta) ? delta : null;
+  let growthPercent = null;
+  if (previous > 0) {
+    const ratio = difference === null ? current / previous - 1 : difference / previous;
+    if (Number.isFinite(ratio * 100)) growthPercent = ratio * 100;
+  }
+  const reason = previous < 0 ? "BASELINE_NEGATIVE" : previous === 0 ? "BASELINE_ZERO" : null;
+  return [
+    deltaText({ delta: difference, deltaUnit: "score" }) ?? "分差超出可显示范围",
+    growthText({ reason, growthPercent }),
+  ].join(" · ");
+}
+
+export function compareCapabilities(
+  current: readonly CapabilitySeries[],
+  previous: readonly CapabilitySeries[],
+  complete: boolean,
+): readonly CapabilityComparison[] {
+  const remaining = new Map(previous.map((series) => [capabilityKey(series), series]));
+  const rows = current.map<CapabilityComparison>((series) => {
+    const key = capabilityKey(series);
+    const baseline = remaining.get(key) ?? null;
+    remaining.delete(key);
+    let change = "上期缺少同口径数据";
+    if (baseline) {
+      change = complete
+        ? capabilityChange(series.summary.value, baseline.summary.value)
+        : "本期尚未结束，暂不比较。";
+    }
+    return { series, current: series, previous: baseline, change };
+  });
+  for (const series of remaining.values()) {
+    rows.push({ series, current: null, previous: series, change: "本期缺少同口径数据" });
+  }
+  return rows;
 }

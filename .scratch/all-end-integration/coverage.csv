@@ -153,12 +153,12 @@
 接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,批次受理及会话已绑定逐人待办。实际执行重验原机构、儿童权限、排程与预览冻结的发布政策。本次只做语法检查，正式审批、重启和逐人联动待验。,docs/product/collaboration.md
 接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,批次历史及逐人回执按当前权限读取。新增自动调度、等待原操作者续跑和待办已有回执的状态，仅语法检查。跨机构与实际队列待验。,docs/product/collaboration.md
 接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,失败项重试与指定版本撤回共用持久待办。手动续跑核对原操作者及班组，已排队时沿用原调度。此次语法检查，部分失败及重启待验。,docs/product/collaboration.md
-接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,总览、单儿童进度和机构趋势共用实际授权、排程及统计口径；完整联测待验,docs/product/collaboration.md
+接口,API-68,,"GET /organizations/{orgId}/metrics；query groupId?,start,end,granularity；metrics,series,authorizedChildCount；成员权限及监护授权交集；总览和趋势同口径；K01 K04",47,总览、单儿童进度和机构趋势共用授权、排程及统计口径。群组接口已加经核验的签发报告能力分项，隔离接口验证班组边界及训练授权与报告授权的独立口径。,docs/product/collaboration.md；logs/group-capability-trends-api.log
 接口,API-69,,"GET/POST /collaborations；GET childId?,orgId?,q?,status?,cursor?；POST childId,orgId,title,ownerId,deadline,note?；Collaboration[]或201 Collaboration；负责人必须在可分配清单且有儿童访问权；创建不转移权限；K05 T02",50,实际查询创建及可分配核验已接入。新增表单保留字段错误后的输入；同一标签页恢复后可按原操作标识查回创建回执。仅做语法检查，真实机构联动待验。,docs/product/collaboration.md
 接口,API-70,,"PATCH /collaborations/{collaborationId}；ownerId?,deadline?,status?,result?,changeReason?,expectedRevision；Collaboration+history；关闭结果必填，重开原因必填，审计追加；K05",50,分派、关闭、重开及追加修订已接入。冲突后重查事项、历史和可分配人员；丢失响应可按原操作标识核对保存版本。仅做语法检查，真实联动待验。,docs/product/collaboration.md
 接口,API-71,,"GET/PATCH /notifications；GET cursor?,unreadOnly?；PATCH ids或allBefore,read=true；Notification[]或updatedCount；仅当前收件人；全已读限定查询快照时刻；HMSG T01",40,家长和机构收件使用同一查询与已读入口。专业派生绑定原收件人和机构，单条打开核对确切计划版本。本次语法检查，实际送达、撤权和断流待联测。,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md；docs/product/notification-recovery.md；docs/product/therapist-workspace.md
-接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 已验证当前儿童所有类别和同键重试。H06、T07 已按获准测试配置申请确切签发版本的 JSON 和 PDF，核对申请用途、留存条件和跨类型编号冲突。K04、M07 与真实审批待验。K04汇总导出已接入并待接口、页面及留存验收,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
-接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 实际下载和撤权已有证据。报告 JSON/PDF 已核验下载、到期清理和整档旧备份重放。交付前新增重验文件和授权，仅做语法检查。K04、M07、在途到期及正式环境待验,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
+接口,API-72,,"POST /exports；resourceType,childId?,filters,format,purpose；202 ExportRequest；H08导出默认当前孩子全部类别，明确预览范围；报告PDF仅正式已签发快照；H06 H08 K04 M07",13,H08 已验证当前儿童所有类别和同键重试。H06、T07 已按获准测试配置申请确切签发版 JSON 与 PDF。K04 在隔离留存条件下验证群组及能力口径的导出申请。M07、K04 正式审批及全端页面待验。,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
+接口,API-73,,GET /exports/{exportId}/download；无；鉴权文件流；导出完成且未过期；再验实时权限并审计；H06 H08 K04 M07,13,H08 实际下载和撤权已有证据。报告 JSON/PDF 已核验下载、到期清理和整档旧备份重放。K04 隔离实测汇总与查看数据一致，量表撤下及授权撤回拒绝旧下载。M07、在途到期及正式环境待验。,docs/product/expression-exports.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/collaboration.md
 接口,API-74,,"POST /deletion-requests；childId,resourceTypes,reason,guardianProofRef；202 Job+impactSummary；二次身份验证，衍生物处理及保留例外告知；不能以归档冒充删除；H02 H07 HME G01",14,合成资料有实际处置记录。正式核验和审批修订已接入。已发出采音或播报的原记录保留到核对实际停止，原处置回执返回待核对数量。整档解绑以签名凭据清除回执收尾，确认范围写入独立清单。在途配对沿原请求核对拒绝或已绑定后的解绑。新增逻辑仅语法检查，正式联动、外设和恢复待验。,docs/product/deletion-requests.md；docs/product/personal-adaptation.md；docs/product/family-observations.md；docs/product/assessment-tasks.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md；docs/product/personal-voice-erasure.md
 接口,API-75,,"POST /device-bindings；childId,deviceId,pairingProof,protocolVersion；201 DeviceBinding；物理配对凭据由协议确定；不接收客户端自报connected；G05",58,已接入物理确认、协议认证及真实绑定；协议资料和实际设备待验,docs/product/device-integration-checklist.md
 接口,API-76,,"GET/DELETE /device-bindings/{bindingId}；DELETE guardianProofRef,expectedRevision；binding+telemetry或202 unbindJobId；解绑阻断发送并清凭据；不默认删除语音档案；G06",59,设备权限、实际遥测和二次验证解绑任务已接入。主动解绑在核对原录音和播报停止后才清凭据，沿原任务续查。新增逻辑仅语法检查，真实设备待验。,docs/product/device-integration-checklist.md
@@ -629,7 +629,7 @@
 模块,TH-T08-03,T08,T08-F03 推荐资源；发音卡片、情景绘本、动画练习、家庭任务；选择后命名并加入计划，默认3天每次5分钟。不是资源库播放。；已实现任务模板,25,已从实际获准目录选取内容版本，正式课程与审核仍按74号验收,docs/product/training-plans.md
 模块,TH-T08-04,T08,T08-F04 进度追踪；展示计划版本、状态及示例趋势。；已实现示例,25,未实现或未验收,
 模块,TH-T08-05,T08,T08-F05 预览与发布；空任务禁止发布；弹层确认儿童、下个版本和任务列表；确认后版本加1并新增本机通知。；已实现本机联动,25,获授权康复师浏览器核对儿童、任务和生效范围后发布第2版，通过家长接口复验旧版与站内消息,docs/product/training-plans.md
-页面,REQ-K01,K01,数据总览,47,实际总览、机构和班组筛选、日期及数据点已接入；跨机构、撤权和跳转待联测,docs/product/collaboration.md
+页面,REQ-K01,K01,数据总览,47,班组和日期筛选读取实际训练统计及获准能力分项。能力与K04共用同一份报告统计口径。全端浏览器角色切换与正式数据待验。,docs/product/collaboration.md
 模块,CO-K01-01,K01,班组筛选；全部班组、一班、二班；点击切换高亮并重绘趋势；保存在本次会话 localUI.group。当前不查询真实班组统计。,47,实时机构和班组查询已接入；筛选、撤回和地区差异待联测,docs/product/collaboration.md
 模块,CO-K01-02,K01,统计周期；筛选日期；弹出开始与结束日期表单；结束早于开始时阻止提交。成功关闭并提示日期范围，示例图表不据此重算。,47,实际日期范围和粒度已接入；非法日期和日期计算边界待联测,docs/product/collaboration.md
 模块,CO-K01-03,K01,指标导航；在训学生／完成率／待处理事项／计划；分别直达 K02／K04／K05／K03。在训人数和计划数按 children.length，待办数排除已关闭事项；76% 为固定示例值。,47,授权儿童、训练完成率、活动计划已接入；K03、K04、K05联动待交付,docs/product/collaboration.md
@@ -645,11 +645,11 @@
 模块,CO-K03-03,K03,批量分发；预览并批量分发；默认勾选全部儿童；至少选择一位。复制任务快照到选中儿童，逐人版本号 +1，状态设为本机已发布。,48,按明确勾选及冻结模板逐人发布。同儿童保留已发布来源，跨儿童模板关系从批次追溯。本次语法检查，实际分发待验。,docs/product/collaboration.md
 模块,CO-K03-04,K03,批次结果；批次 ID、对象、状态；保存一份最新 batch，显示本机成功；没有远程回执、部分失败或批次历史界面。,48,展示实际历史、逐人状态及失败事件。待办无有效自动调度时停止轮询，并显示原操作的续跑动作。新增逻辑只做语法检查，部分失败和重放待联测。,docs/product/collaboration.md；frontend/src/collaboration/batches/view.ts
 模块,CO-K03-05,K03,撤回未来任务；确认弹窗；仅将当前 batch.results 状态改为未来安排已撤回；不修改已有 plans 状态或完成记录。没有批次时不会产生有效撤回。,48,单计划精确版本撤回已有接口实测。K03 只显示与原操作和对应版本匹配的逐人撤回结果，此次语法检查，批次跨端联动待验。,docs/product/training-plans.md；docs/product/collaboration.md
-页面,REQ-K04,K04,趋势分析,49,实际机构周期对照和受控汇总导出已接入；正式留存、能力分项及联测待验,docs/product/collaboration.md
+页面,REQ-K04,K04,趋势分析,49,机构周期对照与受控导出已接入真实签发报告能力分项。隔离验证导出内容、旧文件兼容、撤权与批准变更。正式留存与全端浏览器联测待验。,docs/product/collaboration.md；logs/group-capability-trends-api.log
 模块,CO-K04-01,K04,周期切换；近4周、近3个月、同长周期对比；切换 tab 并重绘示例图；当前曲线仍展示第1至第6周，没有真实时间序列查询。,49,未实现或未验收,
-模块,CO-K04-02,K04,能力趋势；发音清晰度、词语表达、句子表达；点击数据点弹出示例分值；能力评分不等于训练完成率，不作为诊断或疗效保证。,49,未实现或未验收,
+模块,CO-K04-02,K04,能力趋势；发音清晰度、词语表达、句子表达；点击数据点弹出示例分值；能力评分不等于训练完成率，不作为诊断或疗效保证。,49,按获准分项、量表版本及计分方式展示趋势与等长对照。点位保留评分题数、签发报告数及参与儿童数。正式量表及页面待验。,docs/product/collaboration.md
 模块,CO-K04-03,K04,覆盖指标；计划任务58、完成任务32、完成率55.2%；完成率=32÷58，四舍五入到1位小数；这些是当前固定设计示例，不与 K01 的76%互相替代。,49,未实现或未验收,
-模块,CO-K04-04,K04,导出当前汇总；JSON 文件下载；下载声伴群组汇总.json，包含 group、period、completed=32、total=58、completion=32/58 与 source=本机示例。,49,未实现或未验收,
+模块,CO-K04-04,K04,导出当前汇总；JSON 文件下载；下载声伴群组汇总.json，包含 group、period、completed=32、total=58、completion=32/58 与 source=本机示例。,49,隔离实际下载与所选机构、班组、周期及能力统计一致。量表撤下或监护撤权后拒绝旧下载。正式留存策略待接入和验证。,docs/product/collaboration.md；logs/group-capability-trends-api.log
 页面,REQ-K05,K05,团队协同,50,事项、分派、关闭重开和审计已接入；正式成员动作及收件联动待验,docs/product/collaboration.md
 模块,CO-K05-01,K05,搜索与筛选；事项标题或负责人；全部、待处理、处理中、已关闭；输入即过滤，搜索与状态组合生效；无结果展示空态。搜索词不会自动保存到本机业务数据。,50,未实现或未验收,
 模块,CO-K05-02,K05,新增协同事项；新增弹窗；标题、负责人、截止日期必填；说明可选；以当前儿童姓名关联，新建为待处理。,50,从授权儿童进入普通新增或康复师转交表单。转交锁定儿童并要求非空原因，保存调用真实新增接口。成员权限和实际写入联动待验。,frontend/src/collaboration/tasks/editor.ts、docs/product/collaboration.md

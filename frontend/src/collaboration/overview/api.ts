@@ -33,6 +33,7 @@ export async function readMetrics(
   if (
     !isOrganizationMetrics(data) ||
     !sameId(data.orgId, orgId) ||
+    data.childId != null ||
     (groupId === null ? data.groupId !== null : !data.groupId || !sameId(data.groupId, groupId)) ||
     !samePeriod(data.period, period) ||
     data.granularity !== granularity ||

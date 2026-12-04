@@ -12,6 +12,9 @@ import { samePeriod, type Metric, type Period } from "../../parent-overview/cont
 import { metricKeys } from "../../parent-trends/contracts.ts";
 import { isCalendarDay, type Granularity } from "../../parent-trends/dates.ts";
 import { object } from "../../plans/contracts.ts";
+import { isCapabilitySeries, type CapabilitySeries } from "./capabilities.ts";
+
+export const trainingMetricKeys = ["trainingCompletionRate", "trainingDuration"] as const;
 
 export interface Group {
   readonly groupId: string;
@@ -42,6 +45,7 @@ export interface OrganizationMetrics extends MetricBucket {
   readonly activePlanCount: number | null;
   readonly openCollaborationCount: number | null;
   readonly series: readonly MetricBucket[];
+  readonly capabilitySeries?: readonly CapabilitySeries[];
 }
 
 function isTimezone(value: unknown): value is string {
@@ -158,6 +162,9 @@ export function isOrganizationMetrics(value: unknown): value is OrganizationMetr
     return false;
   }
   const { period, series, metrics } = value;
+  if (value.capabilitySeries !== undefined && !isCapabilitySeries(value.capabilitySeries, period)) {
+    return false;
+  }
   const units = new Map(metrics.map((metric) => [metric.key, metric.unit]));
   return series.every((bucket, index) => {
     const previous = series[index - 1];

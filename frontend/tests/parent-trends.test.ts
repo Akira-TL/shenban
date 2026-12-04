@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../src/grants/controller/test-loader.ts";
+import type { OrganizationMetrics } from "../src/collaboration/overview/contracts.ts";
 import type { Metric, MetricKey, Period } from "../src/parent-overview/contracts.ts";
 import type { Comparison, Trends } from "../src/parent-trends/contracts.ts";
 import type { TrendQuery } from "../src/parent-trends/dates.ts";
 
 const { onboardingReturnPath } = await import("../src/account/return.ts");
+const { readMetrics } = await import("../src/collaboration/overview/api.ts");
+const { OverviewChart } = await import("../src/collaboration/overview/chart.ts");
+const { compareCapabilities } = await import("../src/collaboration/trends/comparison.ts");
+const { downloadExport } = await import("../src/collaboration/trends/export-api.ts");
 const { readGuardian } = await import("../src/parent-overview/access.ts");
 const { readScopedTrends, readTrends } = await import("../src/parent-trends/api.ts");
 const { chartMarks } = await import("../src/parent-trends/chart.ts");
@@ -27,6 +32,38 @@ const updatedAt = "2026-12-02T16:05:00Z";
 const timezone = "Asia/Shanghai";
 const path = `/api/v1/children/${childId}/trends`;
 const lastWeek = { start: "2026-11-27", end: today, timezone };
+const orgId = id(20);
+const groupId = id(21);
+const orgPeriod = { start: "2026-11-06", end: today, timezone };
+const clarity = {
+  metric: "pronunciationClarity",
+  scaleVersionId: id(23),
+  scaleVersion: 1,
+  scaleTitle: "发音量表",
+  aggregation: "mean",
+  calculationVersion: "arithmetic-mean-per-report-v1",
+  summary: { value: -4, sampleCount: 4, reportCount: 2, childCount: 1 },
+  points: [
+    {
+      start: "2026-11-09",
+      end: "2026-11-15",
+      value: -6,
+      sampleCount: 2,
+      reportCount: 1,
+      childCount: 1,
+      reportVersionId: null,
+    },
+    {
+      start: "2026-11-23",
+      end: "2026-11-29",
+      value: -2,
+      sampleCount: 2,
+      reportCount: 1,
+      childCount: 1,
+      reportVersionId: null,
+    },
+  ],
+} as const;
 
 function metric(key: MetricKey, period: Period, value: number | null = null): Metric {
   const rate = key === "trainingCompletionRate";
@@ -49,6 +86,21 @@ function metric(key: MetricKey, period: Period, value: number | null = null): Me
     calculationVersion: rate ? "training-completion-v1" : duration ? "training-duration-v1" : null,
     numerator: rate ? (value ?? 0) / 100 : null,
     denominator: rate ? (value !== null ? 1 : 0) : null,
+  };
+}
+
+function organizationMetrics(period = orgPeriod): OrganizationMetrics {
+  return {
+    orgId,
+    groupId,
+    granularity: "week",
+    period,
+    authorizedChildCount: 0,
+    inTrainingChildCount: 0,
+    activePlanCount: null,
+    openCollaborationCount: null,
+    metrics: metricKeys.map((key) => metric(key, period)),
+    series: [],
   };
 }
 
@@ -383,4 +435,236 @@ test("旧儿童请求取消后即使返回成功也不交付数据", async (t) =
   release(reply(noData()));
   await discarded;
   assert.equal(data.childId, otherChild);
+});
+
+test("班组能力统计接受负分和稀疏周点，并核对班组、个人范围和合法分桶", async (t) => {
+  const legacy = organizationMetrics();
+  const answer = { ...legacy, capabilitySeries: [clarity] };
+  let data: unknown = answer;
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    const url = new URL(input, "https://test.invalid");
+    assert.equal(url.pathname, `/api/v1/organizations/${orgId}/metrics`);
+    assert.equal(url.searchParams.get("groupId"), groupId);
+    assert.equal(url.searchParams.get("granularity"), "week");
+    assert.equal(new Headers(init.headers).get("X-Organization-ID"), orgId);
+    return reply(data);
+  });
+  const read = () => readMetrics(orgId, groupId, orgPeriod, new AbortController().signal);
+  assert.deepEqual(await read(), answer);
+  data = legacy;
+  assert.deepEqual(await read(), legacy);
+  for (const invalid of [
+    { ...answer, groupId: id(22) },
+    { ...answer, childId },
+    { ...answer, capabilitySeries: [clarity, clarity] },
+    ...[
+      { ...clarity, scaleVersion: 0 },
+      { ...clarity, calculationVersion: undefined },
+      { ...clarity, calculationVersion: "arithmetic-mean-per-report-v2" },
+      { ...clarity, summary: { ...clarity.summary, reportCount: 0 } },
+      { ...clarity, summary: { ...clarity.summary, reportCount: 5 } },
+      { ...clarity, points: [{ ...clarity.points[0], childCount: 2 }] },
+      { ...clarity, points: [] },
+      { ...clarity, points: [...clarity.points].reverse() },
+      { ...clarity, points: [{ ...clarity.points[0], start: "2026-11-05" }] },
+      { ...clarity, points: [{ ...clarity.points[0], reportVersionId: id(24) }] },
+    ].map((entry) => ({ ...answer, capabilitySeries: [entry] })),
+  ]) {
+    data = invalid;
+    await assert.rejects(read(), { status: 0 });
+  }
+});
+
+test("能力图沿用答复粒度和桶数，切组清除点详情及旧能力选项", (t) => {
+  class ChartNode extends EventTarget {
+    readonly attributes = new Map<string, string>();
+    readonly children: ChartNode[] = [];
+    readonly dataset: { metric?: string } = {};
+    readonly style: { minWidth?: string } = {};
+    className = "";
+    textContent = "";
+
+    setAttribute(key: string, value: string): void {
+      this.attributes.set(key, value);
+    }
+    append(...nodes: ChartNode[]): void {
+      this.children.push(...nodes);
+    }
+    prepend(...nodes: ChartNode[]): void {
+      this.children.unshift(...nodes);
+    }
+    replaceChildren(...nodes: ChartNode[]): void {
+      this.children.splice(0, this.children.length, ...nodes);
+    }
+    getBoundingClientRect() {
+      return { width: 0, height: 0 };
+    }
+  }
+  const browser = {
+    document: { createElement: () => new ChartNode() },
+    ResizeObserver: class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  };
+  for (const [key, value] of Object.entries(browser)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+  const nodes = (node: ChartNode): ChartNode[] => [node, ...node.children.flatMap(nodes)];
+  const host = new ChartNode();
+  const chart = new OverviewChart(host as unknown as HTMLElement);
+  const period = { start: "2026-12-01", end: today, timezone };
+  const days = ["2026-12-01", "2026-12-02", today];
+  const daily = { ...organizationMetrics(period), granularity: "day" } as const;
+  chart.show({
+    ...daily,
+    series: days.map((day) => organizationMetrics({ start: day, end: day, timezone })),
+    capabilitySeries: [
+      {
+        ...clarity,
+        points: [
+          { ...clarity.points[0], start: period.start, end: period.start },
+          { ...clarity.points[1], start: today, end: today },
+        ],
+      },
+    ],
+  });
+  assert(nodes(host).some((node) => node.textContent === "按日 · 单位 分"));
+  assert.equal(
+    nodes(host).find((node) => node.className === "collaboration-chart-frame")?.style.minWidth,
+    "144px",
+  );
+  const points = nodes(host).filter((node) => node.className === "collaboration-point");
+  assert.equal(points.length, 2);
+  points[0]?.dispatchEvent(new Event("click"));
+  assert.equal(points[0]?.attributes.get("aria-pressed"), "true");
+  assert(nodes(host).some((node) => node.textContent === "2026-12-01 · -6 分"));
+  assert(
+    nodes(host).some((node) => node.textContent === "有效评分题 2 道 · 签发报告 1 份 · 儿童 1 人"),
+  );
+
+  chart.clear();
+  assert.deepEqual(host.children, []);
+  chart.show({ ...daily, groupId: id(22) });
+  assert(nodes(host).some((node) => node.textContent.includes("暂无可用的签发报告能力数据")));
+  assert.equal(
+    nodes(host).some((node) => node.className === "collaboration-point"),
+    false,
+  );
+});
+
+test("班组等长对比按分项、量表版本和计分方式配对，保留负分和零基期分差", () => {
+  const word = { ...clarity, metric: "wordExpression", aggregation: "sum" } as const;
+  const sentence = { ...clarity, metric: "sentenceExpression" } as const;
+  const priorClarity = { ...clarity, summary: { ...clarity.summary, value: -8 } };
+  const priorWord = { ...word, summary: { ...word.summary, value: 0 } };
+  const priorSentence = { ...sentence, summary: { ...sentence.summary, value: 2 } };
+  const otherScale = { ...clarity, scaleVersionId: id(25), scaleVersion: 2 };
+  const otherMethod = { ...sentence, aggregation: "sum" } as const;
+  const comparisons = compareCapabilities(
+    [clarity, word, sentence, otherMethod],
+    [priorWord, otherScale, priorClarity, priorSentence],
+    true,
+  );
+  assert.deepEqual(
+    comparisons.map(({ current, previous, change }) => [
+      current?.metric ?? null,
+      previous?.metric ?? null,
+      change,
+    ]),
+    [
+      ["pronunciationClarity", "pronunciationClarity", "+4 分 · 上期分数为负，未计算增长率"],
+      ["wordExpression", "wordExpression", "−4 分 · 上期为 0，无法计算增长率"],
+      ["sentenceExpression", "sentenceExpression", "−6 分 · 增长率 −300%"],
+      ["sentenceExpression", null, "上期缺少同口径数据"],
+      [null, "pronunciationClarity", "本期缺少同口径数据"],
+    ],
+  );
+  assert.equal(
+    compareCapabilities([clarity], [priorClarity], false)[0]?.change,
+    "本期尚未结束，暂不比较。",
+  );
+});
+
+test("群组汇总下载核对本期和上期的能力摘要与数据点，并兼容旧文件", async (t) => {
+  const period = previousPeriod(orgPeriod);
+  assert(period);
+  const priorClarity = {
+    ...clarity,
+    points: [{ ...clarity.points[0], start: "2026-10-12", end: "2026-10-18" }],
+  };
+  const current = { ...organizationMetrics(), capabilitySeries: [clarity] };
+  const previous = { ...organizationMetrics(period), capabilitySeries: [priorClarity] };
+  const scope = { current, previous };
+  const exportId = id(26);
+  const receipt = { exportId, status: "completed", deadline: performance.now() + 30_000 } as const;
+  const payload = {
+    version: 1,
+    generatedAt: updatedAt,
+    filterSnapshot: {
+      orgId,
+      groupId,
+      start: orgPeriod.start,
+      end: orgPeriod.end,
+      granularity: "week",
+      comparisonStart: period.start,
+      comparisonEnd: period.end,
+    },
+    current,
+    comparison: previous,
+  };
+  let answer: unknown = payload;
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    assert.equal(input, `/api/v1/exports/${exportId}/download?orgId=${orgId}`);
+    assert.equal(init.cache, "no-store");
+    return Response.json(answer, { headers: { "Content-Disposition": "attachment" } });
+  });
+  const signal = new AbortController().signal;
+  assert.deepEqual(
+    JSON.parse(await (await downloadExport(receipt, scope, signal)).text()),
+    payload,
+  );
+
+  for (const changed of [
+    { ...payload, current: organizationMetrics() },
+    {
+      ...payload,
+      current: {
+        ...current,
+        capabilitySeries: [{ ...clarity, summary: { ...clarity.summary, value: -3.999 } }],
+      },
+    },
+    {
+      ...payload,
+      comparison: {
+        ...previous,
+        capabilitySeries: [
+          { ...priorClarity, points: [{ ...priorClarity.points[0]!, sampleCount: 3 }] },
+        ],
+      },
+    },
+  ]) {
+    answer = changed;
+    await assert.rejects(downloadExport(receipt, scope, signal), { status: 409 });
+  }
+  answer = {
+    ...payload,
+    current: {
+      ...current,
+      capabilitySeries: [{ ...clarity, calculationVersion: "arithmetic-mean-per-report-v2" }],
+    },
+  };
+  await assert.rejects(downloadExport(receipt, scope, signal), { status: 0 });
+
+  const legacy = { current: organizationMetrics(), previous: organizationMetrics(period) };
+  answer = { ...payload, current: legacy.current, comparison: legacy.previous };
+  assert.deepEqual(
+    JSON.parse(await (await downloadExport(receipt, legacy, signal)).text()),
+    answer,
+  );
 });

@@ -41,13 +41,17 @@ class ExportBinding:
     receipt: OrganizationExportReceipt
     payload_digest: str
     generated_at: datetime
+    binds_report_scope: bool
 
 
-def scope_digest(conn: sqlite3.Connection, scope: MetricsScope) -> str:
+def scope_digest(conn: sqlite3.Connection, scope: MetricsScope, *, include_capabilities: bool = False) -> str:
     group_state = group(conn, str(scope.org_id), scope.group_id) if scope.group_id is not None else None
     children = sorted((str(child.child_id), child.timezone, child.scopes) for child in scope.children)
     authority = (scope.member.membership_id, scope.member.revision, scope.zone.key, scope.origin)
-    return secret_digest(json.dumps((authority, group_state.revision if group_state else None, children)))
+    legacy = (authority, group_state.revision if group_state else None, children)
+    if not include_capabilities:
+        return secret_digest(json.dumps(legacy))
+    return secret_digest(json.dumps((*legacy, sorted(str(child) for child in scope.report_children))))
 
 
 def audit(
@@ -84,12 +88,22 @@ class OrganizationExports:
             conn.executescript(SCHEMA)
 
     def snapshot(
-        self, conn: sqlite3.Connection, scope: MetricsScope, filters: OrganizationExportFilters, now: datetime
+        self,
+        conn: sqlite3.Connection,
+        scope: MetricsScope,
+        filters: OrganizationExportFilters,
+        now: datetime,
+        *,
+        include_capabilities: bool = True,
     ) -> str:
-        current = self.metrics.project(conn, scope, filters.start, filters.end, filters.granularity, now)
+        current = self.metrics.project(
+            conn, scope, filters.start, filters.end, filters.granularity, now, include_capabilities=include_capabilities
+        )
         start, end = filters.comparison_start, filters.comparison_end
         comparison = (
-            self.metrics.project(conn, scope, start, end, filters.granularity, now)
+            self.metrics.project(
+                conn, scope, start, end, filters.granularity, now, include_capabilities=include_capabilities
+            )
             if start is not None and end is not None
             else None
         )
@@ -117,7 +131,7 @@ class OrganizationExports:
             reject_other_export_key(conn, "product_report_exports", requester, key)
             reject_other_export_key(conn, "product_ops_log_exports", requester, key)
             request_digest = secret_digest(body.model_dump_json())
-            scope_key = scope_digest(conn, scope)
+            scope_key = scope_digest(conn, scope, include_capabilities=True)
             prior = conn.execute(
                 "SELECT request_digest, scope_digest, receipt FROM product_organization_metric_exports "
                 "WHERE requester_id=? AND operation_id=?",
@@ -126,7 +140,7 @@ class OrganizationExports:
             if prior is not None:
                 if prior[0] != request_digest:
                     raise ProductError(409, "IDEMPOTENCY_MISMATCH", "原操作编号已用于不同的导出请求")
-                if prior[1] != scope_key:
+                if prior[1] not in (scope_key, scope_digest(conn, scope)):
                     raise self.metrics.directory.grants.denied()
                 return self.visible(OrganizationExportReceipt.model_validate_json(prior[2]), now)
             expires_at = min(retention_deadline(scope.origin, now), scope.member.expires_at)
@@ -167,9 +181,10 @@ class OrganizationExports:
         if org_id != filters.org_id:
             raise self.metrics.directory.grants.denied()
         scope = self.metrics.scope(conn, session, filters.org_id, filters.group_id)
-        if scope_digest(conn, scope) != row[1]:
+        binds_report_scope = scope_digest(conn, scope, include_capabilities=True) == row[1]
+        if not binds_report_scope and scope_digest(conn, scope) != row[1]:
             raise self.metrics.directory.grants.denied()
-        return ExportBinding(receipt, row[2], datetime.fromisoformat(row[3])), scope
+        return ExportBinding(receipt, row[2], datetime.fromisoformat(row[3]), binds_report_scope), scope
 
     def status(self, session: ActiveSession, export_id: UUID, org_id: UUID | None) -> OrganizationExportReceipt | None:
         with self.metrics.transaction() as conn:
@@ -185,7 +200,13 @@ class OrganizationExports:
             now = self.metrics.access.clock()
             if self.visible(binding.receipt, now).status == "expired":
                 raise expired()
-            payload = self.snapshot(conn, scope, binding.receipt.filter_snapshot, binding.generated_at)
+            payload = self.snapshot(
+                conn,
+                scope,
+                binding.receipt.filter_snapshot,
+                binding.generated_at,
+                include_capabilities=binding.binds_report_scope,
+            )
             if secret_digest(payload) != binding.payload_digest:
                 raise ProductError(409, "REVISION_CONFLICT", "统计资料已经变化，请重新确认范围并生成文件")
             audit(conn, scope, export_id, "downloaded", request_id, now)

@@ -49,7 +49,9 @@ class CapabilityObservation:
     sample_count: int
 
 
-def confirmed_approval(conn: sqlite3.Connection, version: UUID, now: datetime) -> ScaleApproval | None:
+def confirmed_approval(
+    conn: sqlite3.Connection, version: UUID, now: datetime, *, eligibility_at: datetime | None = None
+) -> ScaleApproval | None:
     rows = read_versions(conn, "WHERE v.version_id=? AND v.origin='real'", (str(version),))
     if not rows:
         return None
@@ -57,7 +59,7 @@ def confirmed_approval(conn: sqlite3.Connection, version: UUID, now: datetime) -
     if stored.withdrawn_at is not None or stored.published_at > now.timestamp():
         return None
     approval = stored.approval()
-    return approval if now < approval.expires_at else None
+    return approval if max(now, eligibility_at or now) < approval.expires_at else None
 
 
 def project_report(
@@ -94,10 +96,19 @@ def project_report(
 
 
 class CapabilityEvidence:
-    def __init__(self, reports: ReportAccess, conn: sqlite3.Connection, period: MetricPeriod, now: datetime) -> None:
+    def __init__(
+        self,
+        reports: ReportAccess,
+        conn: sqlite3.Connection,
+        period: MetricPeriod,
+        now: datetime,
+        *,
+        eligibility_at: datetime | None = None,
+    ) -> None:
         self.reports = reports
         self.conn = conn
         self.now = now
+        self.eligibility_at = eligibility_at
         self.zone = ZoneInfo(period.timezone)
         self.first = datetime.combine(period.start, time.min, self.zone).timestamp()
         self.following = (
@@ -135,7 +146,9 @@ class CapabilityEvidence:
                 continue
             version = original.scale.scale_version_id
             if version not in self.approvals:
-                self.approvals[version] = confirmed_approval(self.conn, version, self.now)
+                self.approvals[version] = confirmed_approval(
+                    self.conn, version, self.now, eligibility_at=self.eligibility_at
+                )
             approval = self.approvals[version]
             if approval is not None:
                 yield from project_report(record, original, approval, self.zone)

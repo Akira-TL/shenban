@@ -5,6 +5,7 @@ import "../shared.css";
 import "./style.css";
 import { AccountError, restoreSession } from "../../account/api.ts";
 import type { IdentityResponse, Membership } from "../../account/contracts.ts";
+import { watchOfflineInvalidation } from "../../child-context/offline-access.ts";
 import { isUuid, sameId } from "../../grants/api/primitives.ts";
 import { periodFor, type Period } from "../../parent-overview/contracts.ts";
 import { datesFromSearch, type DateEntry } from "../../parent-trends/dates.ts";
@@ -234,5 +235,5 @@ window.addEventListener("pagehide", () => {
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) void open();
 });
-
+watchOfflineInvalidation(() => void open());
 void open();

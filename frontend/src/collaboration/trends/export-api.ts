@@ -4,6 +4,11 @@ import { samePeriod } from "../../parent-overview/contracts.ts";
 import type { Granularity } from "../../parent-trends/dates.ts";
 import { PlanError, request } from "../../plans/api.ts";
 import { object } from "../../plans/contracts.ts";
+import {
+  capabilityKey,
+  type CapabilitySeries,
+  type CapabilitySummary,
+} from "../overview/capabilities.ts";
 import { isOrganizationMetrics, type OrganizationMetrics } from "../overview/contracts.ts";
 
 interface ExportFilters {
@@ -162,18 +167,55 @@ export async function downloadExport(
   return file;
 }
 
+function sameScores(left: CapabilitySummary, right: CapabilitySummary): boolean {
+  return (
+    left.value === right.value &&
+    left.sampleCount === right.sampleCount &&
+    left.reportCount === right.reportCount &&
+    left.childCount === right.childCount
+  );
+}
+
+function sameCapabilities(
+  actual: readonly CapabilitySeries[] = [],
+  confirmed: readonly CapabilitySeries[] = [],
+): boolean {
+  if (actual.length !== confirmed.length) return false;
+  const expected = new Map(confirmed.map((series) => [capabilityKey(series), series]));
+  return actual.every((series) => {
+    const match = expected.get(capabilityKey(series));
+    return (
+      !!match &&
+      series.scaleTitle === match.scaleTitle &&
+      sameScores(series.summary, match.summary) &&
+      series.points.length === match.points.length &&
+      series.points.every((point, index) => {
+        const original = match.points[index];
+        return (
+          !!original &&
+          point.start === original.start &&
+          point.end === original.end &&
+          sameScores(point, original)
+        );
+      })
+    );
+  });
+}
+
 function verifySummary(value: unknown, expected: OrganizationMetrics): void {
   if (
     !isOrganizationMetrics(value) ||
     !sameId(value.orgId, expected.orgId) ||
     value.groupId !== expected.groupId ||
+    value.childId != null ||
     value.granularity !== expected.granularity ||
     !samePeriod(value.period, expected.period)
   )
     throw new PlanError("无法核对群组汇总文件的机构、班组或周期。");
   if (
     taskDenominator(value) !== taskDenominator(expected) ||
-    value.authorizedChildCount !== expected.authorizedChildCount
+    value.authorizedChildCount !== expected.authorizedChildCount ||
+    !sameCapabilities(value.capabilitySeries, expected.capabilitySeries)
   )
-    throw new PlanError("统计数据已有变化，请重新核对导出范围和分母。", 409);
+    throw new PlanError("统计数据已有变化，请重新核对导出范围、任务分母和能力统计。", 409);
 }

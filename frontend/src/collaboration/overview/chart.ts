@@ -1,115 +1,278 @@
 import { element } from "../../grants/view/dom.ts";
-import type { Metric, MetricKey } from "../../parent-overview/contracts.ts";
+import type { Metric, Period } from "../../parent-overview/contracts.ts";
 import { chartMarks } from "../../parent-trends/chart.ts";
-import { metricKeys, metricLabels } from "../../parent-trends/contracts.ts";
-import { number, periodText, updateText, valueText } from "../../parent-trends/format.ts";
-import type { OrganizationMetrics } from "./contracts.ts";
+import { metricLabels } from "../../parent-trends/contracts.ts";
+import { daysInRange, type Granularity } from "../../parent-trends/dates.ts";
+import {
+  number,
+  periodText,
+  scoreText,
+  updateText,
+  valueText,
+} from "../../parent-trends/format.ts";
+import {
+  capabilityCountsText,
+  capabilityKey,
+  capabilityLabels,
+  capabilitySourceText,
+  type CapabilitySeries,
+} from "./capabilities.ts";
+import { trainingMetricKeys, type OrganizationMetrics } from "./contracts.ts";
 
 const granularityNames = { day: "按日", week: "按周", month: "按月" } as const;
+const scientific = new Intl.NumberFormat("zh-CN", {
+  notation: "scientific",
+  maximumFractionDigits: 2,
+});
+const noCapabilityData = "该周期暂无可用的签发报告能力数据。";
 
-function axis(metrics: readonly Metric[], unit: Metric["unit"]) {
-  if (unit === "percent") return { max: 100, divisor: 1, label: "%" };
-  const largest = metrics.reduce((max, metric) => Math.max(max, metric.value ?? 0), 1);
-  if (unit === "score") return { max: Math.ceil(largest), divisor: 1, label: "分" };
-  if (largest < 1_000) return { max: largest, divisor: 1, label: "毫秒" };
-  return largest < 60_000
-    ? { max: Math.ceil(largest / 1_000) * 1_000, divisor: 1_000, label: "秒" }
-    : { max: Math.ceil(largest / 60_000) * 60_000, divisor: 60_000, label: "分钟" };
+type Detail = readonly [heading: string, ...facts: string[]];
+
+interface Axis {
+  readonly min: number;
+  readonly max: number;
+  readonly divisor: number;
+  readonly label: string;
 }
 
-function details(metric: Metric, showValue = true): HTMLElement[] {
+interface PlotMark {
+  readonly x: number;
+  readonly y: number;
+  readonly startsSegment: boolean;
+  readonly detail: Detail;
+}
+
+interface ChartPlot {
+  readonly period: Pick<Period, "start" | "end">;
+  readonly granularity: Granularity;
+  readonly columns: number;
+  readonly axis: Axis;
+  readonly marks: readonly PlotMark[];
+  readonly empty: string;
+  readonly summary: Detail;
+}
+
+interface ChartChoice {
+  readonly metric: (typeof trainingMetricKeys)[number] | CapabilitySeries["metric"];
+  readonly label: string;
+  readonly source?: string;
+  readonly plot: () => ChartPlot | null;
+}
+
+function trainingAxis(metrics: readonly Metric[], unit: Metric["unit"]): Axis {
+  if (unit === "percent") return { min: 0, max: 100, divisor: 1, label: "%" };
+  const largest = metrics.reduce((max, metric) => Math.max(max, metric.value ?? 0), 1);
+  if (largest < 1_000) return { min: 0, max: largest, divisor: 1, label: "毫秒" };
+  return largest < 60_000
+    ? { min: 0, max: Math.ceil(largest / 1_000) * 1_000, divisor: 1_000, label: "秒" }
+    : { min: 0, max: Math.ceil(largest / 60_000) * 60_000, divisor: 60_000, label: "分钟" };
+}
+
+function trainingDetails(metric: Metric): Detail {
   const { numerator, denominator, sampleCount, calculationVersion, period } = metric;
   const counts = [`样本量 ${number.format(sampleCount)}`];
   if (numerator !== null) counts.push(`分子 ${number.format(numerator)}`);
   counts.push(denominator === null ? "分母不适用" : `分母 ${number.format(denominator)}`);
   return [
-    element(
-      "strong",
-      "",
-      showValue ? `${periodText(period)} · ${valueText(metric)}` : periodText(period),
-    ),
-    element("p", "plan-caption", counts.join(" · ")),
-    element(
-      "p",
-      "plan-caption",
-      [calculationVersion && `统计版本 ${calculationVersion}`, updateText(metric)]
-        .filter(Boolean)
-        .join(" · "),
-    ),
+    metric.value === null ? periodText(period) : `${periodText(period)} · ${valueText(metric)}`,
+    counts.join(" · "),
+    [calculationVersion && `统计版本 ${calculationVersion}`, updateText(metric)]
+      .filter(Boolean)
+      .join(" · "),
   ];
+}
+
+function trainingPlot(data: OrganizationMetrics, aggregate: Metric): ChartPlot {
+  const metrics = data.series.flatMap(({ metrics }) =>
+    metrics.filter(({ key }) => key === aggregate.key),
+  );
+  const axis = trainingAxis(metrics, aggregate.unit);
+  return {
+    period: {
+      start: metrics[0]?.period.start ?? data.period.start,
+      end: metrics.at(-1)?.period.end ?? data.period.end,
+    },
+    granularity: data.granularity,
+    columns: metrics.length,
+    axis,
+    marks: chartMarks(metrics, axis.max).map(({ metric, x, y, startsSegment }) => ({
+      x,
+      y,
+      startsSegment,
+      detail: trainingDetails(metric),
+    })),
+    empty: aggregate.value === null ? valueText(aggregate) : "该周期暂无趋势数据",
+    summary: trainingDetails(aggregate),
+  };
+}
+
+function capabilityPlot(data: OrganizationMetrics, series: CapabilitySeries): ChartPlot {
+  const { period, granularity } = data;
+  const { summary, points } = series;
+  let min = 0;
+  let max = 0;
+  for (const point of points) {
+    min = Math.min(min, point.value);
+    max = Math.max(max, point.value);
+  }
+  if (min === max) max = 1;
+  const ratio = Number.isFinite(max - min) ? 1 : 0.5;
+  const bottom = min * ratio;
+  const span = max * ratio - bottom;
+  const days = daysInRange(period.start, period.end);
+  const marks = points.map<PlotMark>((point, index) => {
+    const previous = points[index - 1];
+    const offset = daysInRange(period.start, point.start) - 1;
+    const midpoint = offset + (daysInRange(point.start, point.end) - 1) / 2;
+    return {
+      x: days === 1 ? 0.5 : 0.06 + (0.88 * midpoint) / (days - 1),
+      y: 0.14 + 0.72 * (1 - (point.value * ratio - bottom) / span),
+      startsSegment: !previous || daysInRange(previous.end, point.start) !== 2,
+      detail: [`${periodText(point)} · ${scoreText(point.value)}`, capabilityCountsText(point)],
+    };
+  });
+  return {
+    period,
+    granularity,
+    columns: data.series.length,
+    axis: { min, max, divisor: 1, label: "分" },
+    marks,
+    empty: "该周期暂无可绘制的能力数据。",
+    summary: [`周期汇总 ${scoreText(summary.value)}`, capabilityCountsText(summary)],
+  };
+}
+
+function detailElements([heading, ...facts]: Detail): HTMLElement[] {
+  return [
+    element("strong", "", heading),
+    ...facts.map((fact) => element("p", "plan-caption", fact)),
+  ];
+}
+
+function controls(label: string): HTMLDivElement {
+  const group = element("div", "collaboration-chart-controls");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", label);
+  return group;
 }
 
 export class OverviewChart {
   private observer: ResizeObserver | null = null;
-  private selected: MetricKey | undefined;
+  private selected: string | undefined;
 
   constructor(private readonly host: HTMLElement) {}
 
   clear(): void {
-    this.observer?.disconnect();
-    this.observer = null;
+    this.stopObserving();
+    if (!trainingMetricKeys.some((key) => key === this.selected)) this.selected = undefined;
     this.host.replaceChildren();
   }
 
-  show(data: OrganizationMetrics): void {
-    this.clear();
-    const choices = element("div", "collaboration-chart-controls");
-    choices.setAttribute("role", "group");
-    choices.setAttribute("aria-label", "趋势指标");
+  show(data: OrganizationMetrics, otherPeriod: readonly CapabilitySeries[] = []): void {
+    this.stopObserving();
     const area = element("div", "collaboration-chart-area");
-    const buttons = new Map<MetricKey, HTMLButtonElement>();
-    const select = (key: MetricKey): void => {
-      for (const [candidate, button] of buttons) {
-        button.setAttribute("aria-pressed", String(candidate === key));
+    const training = controls("训练趋势指标");
+    const capabilities = controls("能力趋势分项");
+    const choices = new Map<string, { button: HTMLButtonElement; choice: ChartChoice }>();
+    const select = (id: string): void => {
+      const selected = choices.get(id);
+      if (!selected) return;
+      for (const [key, { button }] of choices) {
+        button.setAttribute("aria-pressed", String(key === id));
       }
-      const metric = data.metrics.find((item) => item.key === key);
-      if (metric) this.plot(area, data, metric);
+      this.showPlot(area, selected.choice);
     };
-    for (const key of metricKeys) {
-      const button = element("button", "plan-button", metricLabels[key]);
+    const addChoice = (group: HTMLElement, id: string, choice: ChartChoice): void => {
+      const button = element("button", "plan-button");
       button.type = "button";
+      button.setAttribute("aria-pressed", "false");
+      const label = element("span", "", choice.label);
+      if (choice.source)
+        label.append(element("small", "collaboration-chart-source", choice.source));
+      button.append(label);
       button.addEventListener("click", () => {
-        this.selected = key;
-        select(key);
+        this.selected = id;
+        select(id);
       });
-      choices.append(button);
-      buttons.set(key, button);
+      group.append(button);
+      choices.set(id, { button, choice });
+    };
+
+    for (const key of trainingMetricKeys) {
+      const aggregate = data.metrics.find((metric) => metric.key === key);
+      if (!aggregate) continue;
+      addChoice(training, key, {
+        metric: key,
+        label: metricLabels[key],
+        plot: () => trainingPlot(data, aggregate),
+      });
     }
-    this.host.append(choices, area);
-    const measured = metricKeys.find((key) =>
+
+    const series = data.capabilitySeries ?? [];
+    const observed = new Map(series.map((item) => [capabilityKey(item), item]));
+    const available = new Map(observed);
+    for (const item of otherPeriod) {
+      const key = capabilityKey(item);
+      if (!available.has(key)) available.set(key, item);
+    }
+    for (const [id, item] of available) {
+      addChoice(capabilities, id, {
+        metric: item.metric,
+        label: capabilityLabels[item.metric],
+        source: capabilitySourceText(item),
+        plot: () => {
+          const candidate = observed.get(id);
+          return candidate ? capabilityPlot(data, candidate) : null;
+        },
+      });
+    }
+    this.host.replaceChildren(
+      training,
+      ...(available.size
+        ? [element("p", "plan-caption", "按核验通过的签发报告等权平均"), capabilities]
+        : [element("p", "plan-caption", noCapabilityData)]),
+      area,
+    );
+    const preferred = series[0];
+    const measured = trainingMetricKeys.find((key) =>
       data.series.some(({ metrics }) =>
-        metrics.some((metric) => metric.key === key && metric.value !== null),
+        metrics.some((item) => item.key === key && item.value !== null),
       ),
     );
-    select(this.selected ?? measured ?? "trainingCompletionRate");
+    const first = measured ?? (preferred ? capabilityKey(preferred) : "trainingCompletionRate");
+    select(this.selected && choices.has(this.selected) ? this.selected : first);
   }
 
-  private plot(area: HTMLElement, data: OrganizationMetrics, aggregate: Metric): void {
+  private stopObserving(): void {
     this.observer?.disconnect();
     this.observer = null;
-    const { key, unit } = aggregate;
-    const metrics = data.series.flatMap(({ metrics: bucket }) =>
-      bucket.filter((metric) => metric.key === key),
-    );
-    const scale = axis(metrics, unit);
-    const marks = chartMarks(metrics, scale.max);
+  }
+
+  private showPlot(area: HTMLElement, choice: ChartChoice): void {
+    this.stopObserving();
+    const plot = choice.plot();
+    if (!plot) {
+      area.replaceChildren(element("p", "plan-empty", "该周期暂无同口径能力数据。"));
+      return;
+    }
+
+    const { axis, marks } = plot;
     const detail = element("div", "collaboration-point-detail");
     detail.id = "overview-point-detail";
     detail.setAttribute("aria-live", "polite");
     if (marks.length === 0) {
-      const empty = aggregate.value === null ? valueText(aggregate) : "该周期暂无趋势数据";
-      detail.append(...details(aggregate, aggregate.value !== null));
-      area.replaceChildren(element("p", "plan-empty", empty), detail);
+      detail.append(...detailElements(plot.summary));
+      area.replaceChildren(element("p", "plan-empty", plot.empty), detail);
       return;
     }
 
     const viewport = element("div", "collaboration-chart-scroll");
     const frame = element("div", "collaboration-chart-frame");
-    frame.style.minWidth = `${Math.max(0, metrics.length - 1) * 32 + 80}px`;
-    const plot = element("div", "collaboration-plot");
-    plot.dataset.metric = key;
-    plot.setAttribute("role", "group");
-    plot.setAttribute("aria-label", `${metricLabels[key]}数据点`);
+    frame.style.minWidth = `${Math.max(0, plot.columns - 1) * 32 + 80}px`;
+    const track = element("div", "collaboration-plot");
+    track.dataset.metric = choice.metric;
+    track.setAttribute("role", "group");
+    track.setAttribute("aria-label", `${choice.label}数据点`);
     const scaleLabels = element("div", "collaboration-scale");
     scaleLabels.setAttribute("aria-hidden", "true");
     for (const fraction of [1, 0.5, 0]) {
@@ -117,70 +280,82 @@ export class OverviewChart {
       const gridline = element("div", "collaboration-gridline");
       gridline.style.top = top;
       gridline.setAttribute("aria-hidden", "true");
-      plot.append(gridline);
-      const tick = element("span", "", number.format((scale.max * fraction) / scale.divisor));
+      track.append(gridline);
+      const tickValue = (axis.max * fraction + axis.min * (1 - fraction)) / axis.divisor;
+      const magnitude = Math.abs(tickValue);
+      const formatter =
+        magnitude >= 10_000_000 || (magnitude > 0 && magnitude < 0.01) ? scientific : number;
+      const tick = element("span", "", formatter.format(tickValue));
       tick.style.top = top;
       scaleLabels.append(tick);
     }
     const canvas = element("canvas", "collaboration-lines");
     canvas.setAttribute("aria-hidden", "true");
-    plot.append(canvas);
+    track.append(canvas);
 
     const buttons: HTMLButtonElement[] = [];
-    const activate = (button: HTMLButtonElement, metric: Metric): void => {
-      for (const point of buttons) point.setAttribute("aria-pressed", String(point === button));
-      detail.replaceChildren(...details(metric));
+    const activate = (button: HTMLButtonElement, point: Detail): void => {
+      for (const candidate of buttons)
+        candidate.setAttribute("aria-pressed", String(candidate === button));
+      detail.replaceChildren(...detailElements(point));
     };
-    for (const { metric, x, y } of marks) {
-      const point = element("button", "collaboration-point");
-      point.type = "button";
-      point.style.left = `${x * 100}%`;
-      point.style.top = `${y * 100}%`;
-      const label = `${metricLabels[key]}，${periodText(metric.period)}，${valueText(metric)}`;
-      point.setAttribute("aria-label", label);
-      point.setAttribute("aria-controls", detail.id);
-      point.setAttribute("aria-pressed", "false");
-      point.addEventListener("click", () => activate(point, metric));
-      plot.append(point);
-      buttons.push(point);
+    for (const { detail: point, x, y } of marks) {
+      const button = element("button", "collaboration-point");
+      button.type = "button";
+      button.style.left = `${x * 100}%`;
+      button.style.top = `${y * 100}%`;
+      button.setAttribute("aria-label", `${choice.label}，${point[0]}`);
+      button.setAttribute("aria-controls", detail.id);
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => activate(button, point));
+      track.append(button);
+      buttons.push(button);
     }
     const dates = element("div", "collaboration-chart-dates");
     dates.setAttribute("aria-hidden", "true");
-    const first = metrics[0]?.period.start;
-    const last = metrics.at(-1)?.period.end;
-    if (first) dates.append(element("span", "", first.slice(5)));
-    if (last && last !== first) dates.append(element("span", "", last.slice(5)));
-    frame.append(scaleLabels, plot, dates);
+    const { start, end } = plot.period;
+    dates.append(element("span", "", start.slice(5)));
+    if (end !== start) dates.append(element("span", "", end.slice(5)));
+    frame.append(scaleLabels, track, dates);
     viewport.append(frame);
-    const caption = `${granularityNames[data.granularity]} · 单位 ${scale.label}`;
+    const caption = `${granularityNames[plot.granularity]} · 单位 ${axis.label}`;
     area.replaceChildren(element("p", "plan-caption", caption), viewport, detail);
+    if (choice.source) {
+      const summary = element("div", "collaboration-capability-summary");
+      summary.append(...detailElements(plot.summary));
+      area.prepend(summary);
+    }
     const latest = marks.at(-1);
     const lastButton = buttons.at(-1);
-    if (latest && lastButton) activate(lastButton, latest.metric);
+    if (latest && lastButton) activate(lastButton, latest.detail);
 
-    const paint = (): void => {
-      const { width, height } = plot.getBoundingClientRect();
-      if (!width || !height) return;
-      const ratio = Math.min(window.devicePixelRatio || 1, 3, 16_384 / width, 16_384 / height);
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return;
-      ctx.scale(ratio, ratio);
-      ctx.strokeStyle = getComputedStyle(plot)
-        .getPropertyValue("--collaboration-chart-color")
-        .trim();
-      ctx.lineWidth = 2;
-      ctx.lineJoin = "round";
-      ctx.beginPath();
-      for (const { x, y, startsSegment } of marks) {
-        if (startsSegment) ctx.moveTo(x * width, y * height);
-        else ctx.lineTo(x * width, y * height);
-      }
-      ctx.stroke();
-    };
+    const paint = (): void => paintTrend(track, canvas, marks);
     paint();
     this.observer = new ResizeObserver(paint);
-    this.observer.observe(plot);
+    this.observer.observe(track);
   }
+}
+
+function paintTrend(
+  track: HTMLElement,
+  canvas: HTMLCanvasElement,
+  marks: readonly PlotMark[],
+): void {
+  const { width, height } = track.getBoundingClientRect();
+  if (!width || !height) return;
+  const ratio = Math.min(window.devicePixelRatio || 1, 3, 16_384 / width, 16_384 / height);
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.scale(ratio, ratio);
+  ctx.strokeStyle = getComputedStyle(track).getPropertyValue("--collaboration-chart-color").trim();
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (const { x, y, startsSegment } of marks) {
+    if (startsSegment) ctx.moveTo(x * width, y * height);
+    else ctx.lineTo(x * width, y * height);
+  }
+  ctx.stroke();
 }

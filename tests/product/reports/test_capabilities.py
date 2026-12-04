@@ -12,7 +12,7 @@ from tests.product.report_exports.support import ReportExportCase
 from tests.product.reports.test_review import install_qualifications
 
 
-class ReportCapabilityTests(ReportExportCase):
+class ReportCapabilityCase(ReportExportCase):
     initial_time = datetime(2026, 12, 1, 15, 59, 59, tzinfo=UTC)
 
     def _capability_rules(self, snapshot: ScaleSnapshot) -> tuple[CapabilityRule, ...]:
@@ -96,6 +96,8 @@ class ReportCapabilityTests(ReportExportCase):
         self.assertEqual(snapshot["reportVersionId"], str(report.report_version_id))
         self.assertEqual(snapshot["scores"], [score.model_dump(mode="json", by_alias=True) for score in report.scores])
 
+
+class ReportCapabilityTests(ReportCapabilityCase):
     def test_approved_capabilities_are_frozen_in_the_new_version_and_legacy_signatures_stay_readable(self) -> None:
         initial = self.staff.client.get(self.report_path + "/draft", headers=self.org_headers)
         self.assertEqual(initial.status_code, 200, initial.text)

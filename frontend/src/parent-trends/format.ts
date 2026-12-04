@@ -4,7 +4,7 @@ import { metricLabels, type Comparison, type TrendMetric } from "./contracts.ts"
 
 export const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
-export function periodText({ start, end }: Period): string {
+export function periodText({ start, end }: Pick<Period, "start" | "end">): string {
   return start === end ? start : `${start} 至 ${end}`;
 }
 
@@ -26,10 +26,15 @@ export function valueText(metric: TrendMetric): string {
   if (metric.reason === "NO_DURATION_DATA") return "暂无时长数据";
   if (metric.reason === "ASSESSMENT_UNAVAILABLE") return "不足以评估";
   const { unit, value } = metric;
-  if (unit === "score" && value !== null && value !== 0 && Math.abs(value) < 0.01) {
+  if (unit === "score" && value !== null) return scoreText(value);
+  return metricText(metric);
+}
+
+export function scoreText(value: number): string {
+  if (value !== 0 && Math.abs(value) < 0.01) {
     return value > 0 ? "小于 0.01 分" : "介于 −0.01 和 0 分之间";
   }
-  return metricText(metric);
+  return `${number.format(value)} 分`;
 }
 
 export function sampleText(metric: TrendMetric): string {
@@ -62,7 +67,10 @@ function signed(amount: number, unit: string): string {
   return `${sign}${number.format(absolute)}${unit}`;
 }
 
-export function deltaText({ delta, deltaUnit }: Comparison): string | null {
+export function deltaText({
+  delta,
+  deltaUnit,
+}: Pick<Comparison, "delta" | "deltaUnit">): string | null {
   if (delta === null) return null;
   if (deltaUnit === "percentage_points") return signed(delta, " 个百分点");
   if (deltaUnit === "score") return signed(delta, " 分");
@@ -72,7 +80,9 @@ export function deltaText({ delta, deltaUnit }: Comparison): string | null {
   return signed(delta / 1_000, " 秒");
 }
 
-export function growthText(item: Comparison): string {
+export function growthText<T extends Pick<Comparison, "reason" | "growthPercent">>(
+  item: T,
+): string {
   switch (item.reason) {
     case "BASELINE_ZERO":
       return "上期为 0，无法计算增长率";

@@ -195,12 +195,29 @@
 
 .collaboration-chart-controls .plan-button {
   min-height: 2.35rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .collaboration-chart-controls .plan-button[aria-pressed="true"] {
   border-color: #a9b8e5;
   background: #e9efff;
   color: #263e88;
+}
+
+.collaboration-chart-source {
+  display: block;
+  font-size: 0.75rem;
+}
+
+.collaboration-capability-summary {
+  margin-block-start: 0.7rem;
+  overflow-wrap: anywhere;
+}
+
+.collaboration-capability-summary .plan-caption {
+  margin-block-start: 0.15rem;
 }
 
 .collaboration-chart-scroll {
@@ -220,14 +237,17 @@
 }
 
 .collaboration-scale {
+  display: grid;
+  align-items: start;
   min-width: 2rem;
   color: var(--plan-muted);
   font-size: 0.72rem;
+  text-align: end;
 }
 
 .collaboration-scale span {
-  position: absolute;
-  right: 0;
+  position: relative;
+  grid-area: 1 / 1;
   transform: translateY(-50%);
 }
 
@@ -243,8 +263,12 @@
   --collaboration-chart-color: #714ca5;
 }
 
-.collaboration-plot[data-metric="expressionAbility"] {
+.collaboration-plot[data-metric="wordExpression"] {
   --collaboration-chart-color: #2d7660;
+}
+
+.collaboration-plot[data-metric="sentenceExpression"] {
+  --collaboration-chart-color: #a44364;
 }
 
 .collaboration-gridline,

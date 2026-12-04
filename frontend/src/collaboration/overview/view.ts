@@ -143,7 +143,7 @@ export class OverviewView {
 
   showResults(data: OrganizationMetrics): void {
     this.trainees.textContent = count(data.inTrainingChildCount);
-    this.authorized.textContent = `授权儿童 ${count(data.authorizedChildCount)} 人`;
+    this.authorized.textContent = `训练进度授权儿童 ${count(data.authorizedChildCount)} 人`;
     const completion = data.metrics.find((metric) => metric.key === "trainingCompletionRate");
     if (completion) {
       this.completion.textContent = valueText(completion);

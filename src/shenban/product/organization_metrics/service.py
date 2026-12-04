@@ -12,14 +12,17 @@ from shenban.product.collaboration_tasks.service import count_open_collaboration
 from shenban.product.database import connect
 from shenban.product.errors import ProductError
 from shenban.product.grants.models import DataOrigin
-from shenban.product.identity.models import ActiveSession, MembershipView
+from shenban.product.identity.models import ActiveSession, IdentityView, MembershipView
 from shenban.product.organization_groups.store import organization_timezone
-from shenban.product.organization_metrics.models import OrganizationMetricBucket, OrganizationMetrics
+from shenban.product.organization_metrics.aggregation import capability_series
+from shenban.product.organization_metrics.models import CapabilitySeries, OrganizationMetricBucket, OrganizationMetrics
 from shenban.product.overview.access import OverviewScope
 from shenban.product.overview.metrics import TrainingFacts, read_training_facts
 from shenban.product.overview.models import MetricPeriod
 from shenban.product.overview.service import active_plan, overview_metrics, window_error
 from shenban.product.recovery.ledger import RecoveryError, attach, binding, require_current
+from shenban.product.reports.access import ReportAccess
+from shenban.product.reports.capabilities import CapabilityEvidence
 from shenban.product.trends.models import Granularity
 from shenban.product.trends.windows import period_buckets
 
@@ -32,6 +35,8 @@ class MetricsScope:
     children: tuple[AuthorizedTrainingChild, ...]
     zone: ZoneInfo
     origin: DataOrigin
+    identity: IdentityView
+    report_children: tuple[UUID, ...]
 
 
 def cohort_facts(
@@ -85,12 +90,14 @@ class OrganizationMetricsService:
     def __init__(self, access: ProductAccess) -> None:
         self.access = access
         self.directory = StaffChildDirectory(access)
+        self.reports = ReportAccess(access)
 
     @contextmanager
     def transaction(self, *, write: bool = False) -> Iterator[sqlite3.Connection]:
         settings = self.access.settings
         try:
             with connect(settings) as connection:
+                connection.row_factory = sqlite3.Row
                 if settings.erasure_ledger_path is not None:
                     attach(connection, settings)
                 connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -107,10 +114,25 @@ class OrganizationMetricsService:
     def scope(
         self, connection: sqlite3.Connection, session: ActiveSession, org_id: UUID, group_id: UUID | None
     ) -> MetricsScope:
-        member, children = self.directory.training_children(connection, session, str(org_id), group_id)
-        origin: DataOrigin = "synthetic" if session.identity.identity_provider == "local_research" else "real"
+        member, authorized = self.directory.authorized_children(
+            connection,
+            session,
+            str(org_id),
+            group_id=group_id,
+            requested=("progress.read", "plan.read", "plan.write", "report.read"),
+        )
+        identity = self.access.identities.current_identity(connection, session, self.access.clock())
+        origin: DataOrigin = "synthetic" if identity.identity_provider == "local_research" else "real"
         zone = ZoneInfo(organization_timezone(connection, str(org_id)))
-        return MetricsScope(org_id, group_id, member, children, zone, origin)
+        children = []
+        report_children = []
+        for child in authorized:
+            training_scopes = tuple(action for action in child.scopes if action != "report.read")
+            if training_scopes:
+                children.append(replace(child, scopes=training_scopes))
+            if "report.read" in child.scopes:
+                report_children.append(child.child_id)
+        return MetricsScope(org_id, group_id, member, tuple(children), zone, origin, identity, tuple(report_children))
 
     def project(
         self,
@@ -120,6 +142,8 @@ class OrganizationMetricsService:
         end: date,
         granularity: Granularity,
         now: datetime,
+        *,
+        include_capabilities: bool = True,
     ) -> OrganizationMetrics:
         if start > end:
             raise window_error("end", "结束日期不得早于起始日期")
@@ -132,6 +156,15 @@ class OrganizationMetricsService:
             bucket = facts if window == period else cohort_facts(connection, trainees, window, scope.zone, now)[0]
             series.append(OrganizationMetricBucket(period=window, metrics=overview_metrics(bucket, window, now)))
         plans = visible_plans(connection, scope.member, scope.children, now)
+        capabilities: tuple[CapabilitySeries, ...] = ()
+        if include_capabilities and scope.origin == "real" and scope.report_children:
+            evidence = CapabilityEvidence(self.reports, connection, period, now, eligibility_at=self.access.clock())
+            observations = (
+                observation
+                for child_id in scope.report_children
+                for observation in evidence.for_child(scope.identity, child_id, scope.org_id)
+            )
+            capabilities = capability_series(observations, windows, include_summary=True)
         return OrganizationMetrics(
             org_id=scope.org_id,
             group_id=scope.group_id,
@@ -142,6 +175,7 @@ class OrganizationMetricsService:
             active_plan_count=plans,
             metrics=overview_metrics(facts, period, now),
             series=tuple(series),
+            capability_series=capabilities,
         )
 
     def read(
@@ -163,7 +197,8 @@ class OrganizationMetricsService:
                 )
                 if not children:
                     raise ProductError(404, "RESOURCE_NOT_FOUND", "没有当前班组内可读取的儿童训练进度")
-                scope = replace(scope, children=children)
+                report_children = tuple(item for item in scope.report_children if item == child_id)
+                scope = replace(scope, children=children, report_children=report_children)
             result = self.project(connection, scope, start, end, granularity, self.access.clock())
             open_items = (
                 count_open_collaborations(connection, self.access, session, org_id, group_id)

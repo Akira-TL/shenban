@@ -127,7 +127,8 @@
   min-width: 8rem;
 }
 
-.org-trends-table-scroll thead {
+.org-trends-table-scroll thead,
+.org-trends-comparison-divider {
   background: #eef3ff;
 }
 
@@ -150,6 +151,18 @@
 .org-trends-export-scope dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.org-trends-export-capabilities {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.org-trends-export-capabilities p {
+  margin: 0.12rem 0 0;
 }
 
 #org-trends-export-status:empty {

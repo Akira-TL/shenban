@@ -6,6 +6,7 @@ import "../overview/style.css";
 import "./style.css";
 import { AccountError, restoreSession } from "../../account/api.ts";
 import type { IdentityResponse, Membership } from "../../account/contracts.ts";
+import { watchOfflineInvalidation } from "../../child-context/offline-access.ts";
 import { isUuid, sameId } from "../../grants/api/primitives.ts";
 import { previousPeriod } from "../../parent-trends/dates.ts";
 import { PlanError } from "../../plans/api.ts";
@@ -283,5 +284,8 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) suspend("正在核对账号和机构…");
   else if (!request) void open();
 });
-
+watchOfflineInvalidation(() => {
+  if (document.hidden) suspend("正在核对账号和机构…");
+  else void open();
+});
 void open();

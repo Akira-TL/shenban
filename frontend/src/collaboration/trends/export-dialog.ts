@@ -1,7 +1,13 @@
 import { element } from "../../grants/view/dom.ts";
-import { periodText } from "../../parent-trends/format.ts";
+import { periodText, scoreText } from "../../parent-trends/format.ts";
 import { control } from "../../plans/navigation.ts";
 import { responseStatus } from "../children/api.ts";
+import {
+  capabilityCountsText,
+  capabilityLabels,
+  capabilitySourceText,
+} from "../overview/capabilities.ts";
+import type { OrganizationMetrics } from "../overview/contracts.ts";
 import { taskCount } from "./comparison.ts";
 import {
   createExport,
@@ -19,6 +25,32 @@ export interface ExportPreview extends ExportScope {
 }
 
 const granularityNames = { day: "按日", week: "按周", month: "按月" } as const;
+
+function capabilityPreview(title: string, data: OrganizationMetrics): HTMLElement[] {
+  const label = element("dt", "", title);
+  const value = element("dd");
+  const series = data.capabilitySeries ?? [];
+  if (series.length === 0) {
+    value.textContent = "暂无可用的签发报告能力数据";
+  } else {
+    const list = element("ul", "org-trends-export-capabilities");
+    for (const entry of series) {
+      const item = element("li");
+      item.append(
+        element(
+          "strong",
+          "",
+          `${capabilityLabels[entry.metric]} ${scoreText(entry.summary.value)}`,
+        ),
+        element("p", "plan-caption", capabilitySourceText(entry)),
+        element("p", "plan-caption", capabilityCountsText(entry.summary)),
+      );
+      list.append(item);
+    }
+    value.append(list);
+  }
+  return [label, value];
+}
 
 export class ExportDialog {
   private readonly dialog = control("org-trends-export-dialog", HTMLDialogElement);
@@ -95,6 +127,8 @@ export class ExportDialog {
     }
     this.scope.replaceChildren(
       ...fields.flatMap(([name, value]) => [element("dt", "", name), element("dd", "", value)]),
+      ...capabilityPreview("本期能力", current),
+      ...(previous ? capabilityPreview("对照期能力", previous) : []),
     );
     this.render();
     this.dialog.showModal();
@@ -237,7 +271,7 @@ export class ExportDialog {
           status === 409
             ? creating
               ? "原导出申请状态无法核对，请重新读取。"
-              : "统计数据已有变化，请重新读取后核对导出范围与分母。"
+              : "统计数据已有变化，请重新读取后核对导出范围、任务分母和能力统计。"
             : "当前授权范围无法导出或下载。";
       } else if (creating && (status === 0 || status === 408 || status === 429 || status >= 500)) {
         this.status.textContent = "未能确认导出结果，可用原用途重试。";
