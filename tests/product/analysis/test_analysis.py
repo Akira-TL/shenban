@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from shenban.product.contents.models import PracticeItem
+from shenban.product.contents.models import AgeRange, CompletionPolicy, PracticeItem
 from shenban.product.contents.package import Withdrawal
 from shenban.product.database import connect
 from shenban.product.recording_uploads.models import PracticeRecordingRef
@@ -158,7 +158,7 @@ class AnalysisTests(RecordedCompletionCase):
         demonstration = self.owner.client.get(reference)
         self.assertEqual((demonstration.status_code, demonstration.headers.get("content-type")), (200, "audio/wav"))
 
-    def test_omits_an_attempt_with_a_mismatched_receipt_or_missing_file(self) -> None:
+    def test_omits_a_mismatched_receipt_but_keeps_the_approved_audio_example_when_the_file_is_missing(self) -> None:
         course, (first, second) = self.course()
         child, training = self.begin(course)
         attempt, recording = self.submit_recorded(child, training, first)
@@ -175,11 +175,65 @@ class AnalysisTests(RecordedCompletionCase):
 
         result = self.owner.client.get(self.analysis_path)
         self.assertEqual(result.status_code, 200, result.text)
-        self.assertEqual(result.json()["data"]["examples"], [])
+        (remaining,) = result.json()["data"]["examples"]
+        self.assertEqual(remaining["attemptId"], other_attempt)
+        self.assertIsNone(remaining["originalAudioUrl"])
+        self.assertNotIn("syntheticReferenceText", remaining)
+        self.assertEqual(
+            remaining["referenceAudioUrl"], f"/api/v1/contents/{course.version_id}/assets/{second.audio_asset_id}"
+        )
         media = self.owner.client.get(
             f"/api/v1/recordings/{recording}/media?purpose=service", headers={"Range": "bytes=0-43"}
         )
         self.assertEqual(media.status_code, 206)
+
+    def test_missing_word_audio_allows_synthesis_of_the_still_published_item_text(self) -> None:
+        base = self.material("word", number=84)
+        image, audio = self.media(85, "image"), self.media(85, "audio")
+        item = PracticeItem(
+            kind="word",
+            item_id=uuid4(),
+            text="喝水",
+            pinyin="hē shuǐ",
+            phonemes=("h", "sh"),
+            mouth_hint="测试词卡提示",
+            audio_asset_id=audio.asset_id,
+            image_asset_id=image.asset_id,
+        )
+        course = base.model_copy(
+            update={
+                "age_range": AgeRange(min_years=5, max_years=12),
+                "items": (item,),
+                "files": (*base.files, image, audio),
+                "completion_policy": CompletionPolicy(
+                    completion_policy_id=uuid4(),
+                    required_item_ids=(item.item_id,),
+                    skippable_item_ids=(),
+                    condition="完成测试词语练习",
+                ),
+            }
+        )
+        self.publish(course)
+        child, training = self.begin(course)
+        attempt, recording = self.submit_recorded(child, training, item)
+        initial = self.owner.client.get(self.analysis_path)
+        self.assertEqual(initial.status_code, 200, initial.text)
+        (before,) = initial.json()["data"]["examples"]
+        self.assertEqual(before["attemptId"], attempt)
+        self.assertNotIn("syntheticReferenceText", before)
+
+        (storage_root(self.settings) / f"{recording}.wav").unlink()
+        confirmed = self.owner.client.get(self.analysis_path)
+        self.assertEqual(confirmed.status_code, 200, confirmed.text)
+        self.assertEqual(
+            confirmed.json()["data"]["examples"],
+            [{**before, "originalAudioUrl": None, "syntheticReferenceText": item.text}],
+        )
+        self.assertEqual(self.owner.client.get(before["originalAudioUrl"]).status_code, 404)
+        self.importer.withdraw(Withdrawal(version_id=course.version_id, withdrawn_by=self.author, reason="测试下架"))
+        revoked = self.owner.client.get(self.analysis_path)
+        self.assertEqual(revoked.status_code, 200, revoked.text)
+        self.assertEqual(revoked.json()["data"]["examples"], [])
 
     def test_withdrawn_reference_and_revoked_capture_do_not_expose_audio(self) -> None:
         course, (first, _) = self.course()

@@ -1,8 +1,9 @@
 import { onboardingReturnPath } from "../account/return.ts";
+import type { GuardianSession } from "../parent-overview/access.ts";
 import { childPath } from "../parent-overview/selection.ts";
 import { isDay } from "../plans/contracts.ts";
 import type { ChildChoice } from "../recognition-profile/access.ts";
-import { audioLabels, type AudioClip } from "./api.ts";
+import { audioLabels, type AnalysisAudioScope, type AudioClip, type ExampleClip } from "./api.ts";
 import {
   validDates,
   type AnalysisVersion,
@@ -20,7 +21,7 @@ interface Actions {
   readonly version: (version: string | null) => void;
   readonly retry: () => void;
   readonly stop: () => void;
-  readonly toggle: (clip: AudioClip, control: (stoppable: boolean) => void) => void;
+  readonly toggle: (clip: ExampleClip, control: (stoppable: boolean) => void) => void;
 }
 
 function control<T extends HTMLElement>(name: string, type: { new (): T }): T {
@@ -63,7 +64,6 @@ export class AnalysisView {
   private readonly errorList = control("error-list", HTMLUListElement);
   private readonly examples = control("example-list", HTMLUListElement);
   private readonly emptyExamples = control("example-empty", HTMLParagraphElement);
-  private readonly exampleNote = control("example-note", HTMLParagraphElement);
   private readonly playback = control("audio-status", HTMLParagraphElement);
   private readonly plan = control("plan", HTMLAnchorElement);
   private readonly links = [
@@ -207,7 +207,12 @@ export class AnalysisView {
     this.errorList.replaceChildren();
   }
 
-  show(data: Analysis, excluded?: AudioClip, requestedVersion: string | null = null): void {
+  show(
+    data: Analysis,
+    session: GuardianSession,
+    excluded?: AudioClip,
+    requestedVersion: string | null = null,
+  ): void {
     const { start, end, timezone } = data.period;
     this.period.textContent = `练习提交日 ${start} 至 ${end} · ${timezone}`;
     const dates = new Intl.DateTimeFormat("zh-CN", {
@@ -228,11 +233,18 @@ export class AnalysisView {
     }
     this.errorList.replaceChildren(...errorRows(data.errors));
 
+    const scope = {
+      childId: data.childId,
+      period: data.period,
+      analysisVersion: data.analysisVersion,
+      session,
+    };
     const rows = data.examples
-      .filter((example) => excluded?.path !== example.originalAudioUrl)
-      .map((example) => this.example(example, dates, excluded));
+      .filter(
+        (example) => excluded?.kind !== "original" || excluded.path !== example.originalAudioUrl,
+      )
+      .map((example) => this.example(example, dates, scope, excluded));
     this.examples.replaceChildren(...rows);
-    this.exampleNote.hidden = !rows.length;
     this.emptyExamples.hidden = !!rows.length;
     this.report.hidden = this.plan.hidden = false;
   }
@@ -276,6 +288,7 @@ export class AnalysisView {
   private example(
     example: AnalysisExample,
     dates: Intl.DateTimeFormat,
+    scope: AnalysisAudioScope,
     excluded?: AudioClip,
   ): HTMLLIElement {
     const row = document.createElement("li");
@@ -291,18 +304,41 @@ export class AnalysisView {
     time.textContent = dates.format(new Date(example.submittedAt));
     const group = document.createElement("div");
     group.className = "analysis-audio-buttons";
-    group.append(
-      this.audioButton({ kind: "original", path: example.originalAudioUrl }, example.itemLabel),
-    );
-    const reference = example.referenceAudioUrl;
-    if (reference && reference !== excluded?.path) {
+    const { originalAudioUrl, referenceAudioUrl, syntheticReferenceText } = example;
+    if (originalAudioUrl !== null) {
+      group.append(
+        this.audioButton({ kind: "original", path: originalAudioUrl }, example.itemLabel),
+      );
+    } else {
+      const unavailable = document.createElement("span");
+      unavailable.textContent = "练习原音不可用";
+      group.append(unavailable);
+    }
+    const reference = referenceAudioUrl !== excluded?.path ? referenceAudioUrl : null;
+    if (reference) {
       group.append(
         this.audioButton(
           { kind: "reference", path: reference, contentVersionId: example.contentVersionId },
           example.itemLabel,
         ),
       );
-    } else {
+    }
+    if (originalAudioUrl === null && syntheticReferenceText !== undefined) {
+      const { attemptId, itemId, contentVersionId, itemLabel } = example;
+      group.append(
+        this.audioButton(
+          {
+            kind: "synthetic",
+            attemptId,
+            itemId,
+            contentVersionId,
+            text: syntheticReferenceText,
+            scope,
+          },
+          itemLabel,
+        ),
+      );
+    } else if (!reference) {
       const unavailable = document.createElement("span");
       unavailable.textContent = "暂无题目示范";
       group.append(unavailable);
@@ -311,7 +347,7 @@ export class AnalysisView {
     return row;
   }
 
-  private audioButton(clip: AudioClip, itemLabel: string): HTMLButtonElement {
+  private audioButton(clip: ExampleClip, itemLabel: string): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "analysis-button";

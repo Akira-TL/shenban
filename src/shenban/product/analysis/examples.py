@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from pydantic import ValidationError
 
 from shenban.product.access import ProductAccess
-from shenban.product.analysis.material import CourseMaterial, course_material, item_label_and_audio, reference_url
+from shenban.product.analysis.material import CourseMaterial, course_material, example_material, reference_url
 from shenban.product.analysis.models import AnalysisExample
 from shenban.product.child_workspace.access import ChildActivity
 from shenban.product.contents.catalog import ContentCatalog
@@ -16,6 +16,7 @@ from shenban.product.overview.models import MetricPeriod
 from shenban.product.recording_uploads.models import PracticeRecordingRef, ReserveUpload
 from shenban.product.recordings.access import RecordingMediaAccess
 from shenban.product.recordings.files import open_recording
+from shenban.product.recordings.models import RecordingRecord
 
 ATTEMPT_RECORDINGS = """
 SELECT a.attempt_id, a.training_session_id, a.item_id, a.created_at, a.recording_id,
@@ -37,9 +38,9 @@ class PracticeExamples:
         self.catalog = ContentCatalog(access.settings, access.clock)
         self.media = RecordingMediaAccess(access)
 
-    def original_url(
+    def authorized_recording(
         self, conn: sqlite3.Connection, session: ActiveSession, child_id: str, row: sqlite3.Row
-    ) -> str | None:
+    ) -> RecordingRecord | None:
         try:
             request = ReserveUpload.model_validate_json(row["request_json"])
             expected = PracticeRecordingRef(
@@ -51,11 +52,17 @@ class PracticeExamples:
             return None
         try:
             record = self.media.authorize_in(conn, session, row["recording_id"], "service", None).record
-            if str(request.consent_id) not in record.view.consent_ids:
-                return None
-            open_recording(self.media.settings, record).close()
         except ProductError as error:
             if error.status not in (403, 404, 410):
+                raise
+            return None
+        return record if str(request.consent_id) in record.view.consent_ids else None
+
+    def original_url(self, record: RecordingRecord) -> str | None:
+        try:
+            open_recording(self.media.settings, record).close()
+        except ProductError as error:
+            if error.status != 404:
                 raise
             return None
         return record.view.media_path
@@ -78,8 +85,8 @@ class PracticeExamples:
         versions: dict[UUID, CourseMaterial | None] = {}
         examples: list[AnalysisExample] = []
         for row in rows:
-            original = self.original_url(conn, session, child.child_id, row)
-            if original is None:
+            record = self.authorized_recording(conn, session, child.child_id, row)
+            if record is None:
                 continue
             version_id = UUID(row["content_version_id"])
             if version_id not in versions:
@@ -88,19 +95,24 @@ class PracticeExamples:
             if course is None:
                 continue
             item_id = UUID(row["item_id"])
-            item = item_label_and_audio(course.snapshot, item_id)
+            item = example_material(course, item_id)
             if item is None:
                 continue
-            label, audio = item
+            original = self.original_url(record)
+            reference = reference_url(self.catalog, course, item.audio_asset_id)
+            synthetic = item.synthetic_reference_text if original is None else None
+            if original is None and reference is None and synthetic is None:
+                continue
             examples.append(
                 AnalysisExample(
                     attempt_id=row["attempt_id"],
                     item_id=item_id,
                     content_version_id=version_id,
-                    item_label=label,
+                    item_label=item.label,
                     submitted_at=datetime.fromtimestamp(row["created_at"], UTC),
                     original_audio_url=original,
-                    reference_audio_url=reference_url(self.catalog, course, audio),
+                    reference_audio_url=reference,
+                    synthetic_reference_text=synthetic,
                 )
             )
         return tuple(examples)

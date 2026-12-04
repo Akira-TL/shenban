@@ -1,6 +1,7 @@
 import { isTimestamp, isUuid, sameId } from "../grants/api/primitives.ts";
 import { isErrorResponse } from "../account/contracts.ts";
-import { periodFor } from "../parent-overview/contracts.ts";
+import { confirmGuardian, type GuardianSession } from "../parent-overview/access.ts";
+import { periodFor, samePeriod } from "../parent-overview/contracts.ts";
 import { object } from "../plans/contracts.ts";
 import {
   authorizedExamples,
@@ -9,13 +10,36 @@ import {
   isReferenceAudio,
   type Analysis,
   type AnalysisDates,
+  type AnalysisExample,
 } from "./contracts.ts";
 
 export type AudioClip =
   | { readonly kind: "original"; readonly path: string }
   | { readonly kind: "reference"; readonly path: string; readonly contentVersionId: string };
 
-export const audioLabels = { original: "练习原音", reference: "题目示范" } as const;
+export interface AnalysisAudioScope extends Pick<
+  Analysis,
+  "childId" | "period" | "analysisVersion"
+> {
+  readonly session: GuardianSession;
+}
+
+export interface SyntheticClip extends Pick<
+  AnalysisExample,
+  "attemptId" | "itemId" | "contentVersionId"
+> {
+  readonly kind: "synthetic";
+  readonly text: string;
+  readonly scope: AnalysisAudioScope;
+}
+
+export type ExampleClip = AudioClip | SyntheticClip;
+
+export const audioLabels = {
+  original: "练习原音",
+  reference: "题目示范",
+  synthetic: "合成参考音",
+} as const;
 
 export class AnalysisError extends Error {
   readonly status: number;
@@ -109,6 +133,32 @@ export async function readAnalysis(
     throw new AnalysisError();
   }
   return { ...data, examples: authorizedExamples(data) };
+}
+
+export async function readSyntheticReference(
+  clip: SyntheticClip,
+  signal: AbortSignal,
+): Promise<string> {
+  const { childId, period, analysisVersion, session } = clip.scope;
+  const current = await confirmGuardian(session, signal);
+  const report = await readAnalysis(childId, period, signal, analysisVersion);
+  await confirmGuardian(current, signal);
+  if (
+    !samePeriod(report.period, period) ||
+    report.analysisVersion?.toLowerCase() !== analysisVersion?.toLowerCase()
+  ) {
+    throw new AnalysisError(410);
+  }
+  const example = report.examples.find(
+    (candidate) =>
+      candidate.originalAudioUrl === null &&
+      sameId(candidate.attemptId, clip.attemptId) &&
+      sameId(candidate.itemId, clip.itemId) &&
+      sameId(candidate.contentVersionId, clip.contentVersionId) &&
+      candidate.syntheticReferenceText === clip.text,
+  );
+  if (!example?.syntheticReferenceText) throw new AnalysisError(410);
+  return example.syntheticReferenceText;
 }
 
 export async function readAudio(clip: AudioClip, signal: AbortSignal): Promise<Blob> {

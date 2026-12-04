@@ -28,8 +28,9 @@ class AnalysisExample(ApiModel):
     item_label: str
     submitted_at: AwareDatetime
     status: Literal["unscored", "scored"] = "unscored"
-    original_audio_url: str
+    original_audio_url: str | None
     reference_audio_url: str | None = None
+    synthetic_reference_text: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class AnalysisVersion(ApiModel):

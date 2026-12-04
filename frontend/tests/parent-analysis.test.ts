@@ -1,18 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  AnalysisError,
-  readAnalysis,
-  readAudio,
-  type AudioClip,
-} from "../src/parent-analysis/api.ts";
-import { AnalysisAudio } from "../src/parent-analysis/audio.ts";
+import "../src/grants/controller/test-loader.ts";
+import type { AudioClip } from "../src/parent-analysis/api.ts";
 import {
   prefilledDates,
   type Analysis,
   type AnalysisExample,
   type AnalysisVersion,
 } from "../src/parent-analysis/contracts.ts";
+
+const { readGuardian } = await import("../src/parent-overview/access.ts");
+const { AnalysisError, readAnalysis, readAudio } = await import("../src/parent-analysis/api.ts");
+const { AnalysisAudio } = await import("../src/parent-analysis/audio.ts");
 
 const childId = "38000000-0000-4000-8000-000000000001";
 const otherChild = "38000000-0000-4000-8000-000000000002";
@@ -44,6 +43,33 @@ const example: AnalysisExample = {
   referenceAudioUrl: reference.path,
   status: "unscored",
 };
+const selected: AnalysisVersion = {
+  analysisVersion: "38000000-0000-4000-8000-000000000009",
+  calculationVersion: "arithmetic_mean_per_recording",
+  modelLabel: "测试模型",
+  algorithmVersion: "38000000-0000-4000-8000-000000000010",
+  policyVersionId: "38000000-0000-4000-8000-000000000011",
+  validationReportId: "38000000-0000-4000-8000-000000000012",
+  professionalApprovalId: "38000000-0000-4000-8000-000000000013",
+  analysisApprovalId: "38000000-0000-4000-8000-000000000014",
+  sampleCount: 3,
+  latestEvaluatedAt: updatedAt,
+};
+const selectedAnalysis = {
+  analysisVersion: selected.analysisVersion,
+  algorithmVersion: selected.algorithmVersion,
+  sampleCount: selected.sampleCount,
+  versions: [selected],
+  score: {
+    value: 3,
+    scaleLabel: "测试量表",
+    scaleMin: 0,
+    scaleMax: 5,
+    minimumSamples: 1,
+    reason: null,
+  },
+  reason: null,
+} satisfies Partial<Analysis>;
 
 function reply(overrides: Partial<Analysis> = {}): Response {
   const data: Analysis = {
@@ -109,18 +135,6 @@ test("默认读取家庭近七天，预填查询只接受同儿童和同日期�
 });
 
 test("错误类型仅报告所选版本中达到样本条件的实际次数", async (t) => {
-  const selected: AnalysisVersion = {
-    analysisVersion: "38000000-0000-4000-8000-000000000009",
-    calculationVersion: "arithmetic_mean_per_recording",
-    modelLabel: "测试模型",
-    algorithmVersion: "38000000-0000-4000-8000-000000000010",
-    policyVersionId: "38000000-0000-4000-8000-000000000011",
-    validationReportId: "38000000-0000-4000-8000-000000000012",
-    professionalApprovalId: "38000000-0000-4000-8000-000000000013",
-    analysisApprovalId: "38000000-0000-4000-8000-000000000014",
-    sampleCount: 3,
-    latestEvaluatedAt: updatedAt,
-  };
   const classificationVersion = "38000000-0000-4000-8000-000000000015";
   const empty = (["substitution", "omission", "addition"] as const).map((kind) => ({
     kind,
@@ -135,19 +149,7 @@ test("错误类型仅报告所选版本中达到样本条件的实际次数", as
     sampleCount: 2,
   }));
   const base: Partial<Analysis> = {
-    analysisVersion: selected.analysisVersion,
-    algorithmVersion: selected.algorithmVersion,
-    sampleCount: selected.sampleCount,
-    versions: [selected],
-    score: {
-      value: 3,
-      scaleLabel: "测试量表",
-      scaleMin: 0,
-      scaleMax: 5,
-      minimumSamples: 1,
-      reason: null,
-    },
-    reason: null,
+    ...selectedAnalysis,
     errorReason: null,
     errorClassificationVersion: classificationVersion,
     errors: counted,
@@ -335,4 +337,194 @@ test("播放由主动操作开始，停止后释放音频且不接收迟到媒�
   assert.equal(audio, first);
   assert.equal(status, "");
   assert.equal(stopAvailable, false);
+});
+
+test("示例过滤旧媒体地址，合成参考音重验授权并响应撤权和取消", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const period = { ...defaultPeriod, ...singleDay };
+  const syntheticReferenceText = "我想和你一起读书。";
+  const synthetic = {
+    ...example,
+    attemptId: "38000000-0000-4000-8000-000000000017",
+    originalAudioUrl: null,
+    syntheticReferenceText,
+  };
+  const unavailable = {
+    ...example,
+    attemptId: requestId,
+    originalAudioUrl: null,
+    referenceAudioUrl: `/api/v1/contents/${otherChild}/assets/${assetId}`,
+  };
+  const scopedReply = (examples: readonly AnalysisExample[]) =>
+    reply({ ...selectedAnalysis, period, examples });
+  const authorized = () => scopedReply([example, synthetic]);
+  let analysisResponse: () => Response | Promise<Response> = () =>
+    scopedReply([
+      example,
+      synthetic,
+      unavailable,
+      {
+        ...example,
+        attemptId: assetId,
+        originalAudioUrl: `https://external.invalid${original.path}`,
+      },
+    ]);
+  let sessionId = "38000000-0000-4000-8000-000000000020";
+  let analysisReads = 0;
+  t.mock.method(globalThis, "fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/v1/me") {
+      return Response.json({
+        data: {
+          userId: "38000000-0000-4000-8000-000000000021",
+          displayName: "测试监护人",
+          status: "active",
+          identityProvider: "local_research",
+          identitySubject: "synthetic-guardian",
+          roles: ["guardian"],
+          verifiedAt: updatedAt,
+          memberships: [],
+          guardianChildIds: [childId],
+          capabilities: [],
+        },
+        meta: {
+          requestId,
+          serverTime: updatedAt,
+          sessionId,
+          sessionExpiresAt: "2026-12-06T00:00:00Z",
+          csrfToken: "csrf",
+        },
+      });
+    }
+    const query = `start=2026-12-03&end=2026-12-03&analysisVersion=${selected.analysisVersion}`;
+    assert.equal(path, `/api/v1/children/${childId}/analysis?${query}`);
+    assert.equal(init?.cache, "no-store");
+    assert.equal(init?.credentials, "same-origin");
+    analysisReads += 1;
+    return analysisResponse();
+  });
+  const { signal } = new AbortController();
+  const session = await readGuardian(signal);
+  const report = await readAnalysis(childId, singleDay, signal, selected.analysisVersion);
+  assert.deepEqual(report.examples, [example, synthetic]);
+
+  class FakeUtterance {
+    readonly text: string;
+    voice?: { lang: string; localService: boolean };
+    onstart?: () => void;
+    onend?: () => void;
+    constructor(text: string) {
+      this.text = text;
+    }
+  }
+  const remote = { lang: "zh-CN", localService: false };
+  const local = { lang: "zh-CN", localService: true };
+  let voices = [remote, local];
+  const spoken: FakeUtterance[] = [];
+  const cancel = t.mock.fn();
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      SpeechSynthesisUtterance: FakeUtterance,
+      speechSynthesis: {
+        getVoices: () => voices,
+        speak: (utterance: FakeUtterance) => spoken.push(utterance),
+        cancel,
+      },
+    },
+  });
+  const clip = {
+    kind: "synthetic" as const,
+    attemptId: synthetic.attemptId,
+    itemId: synthetic.itemId,
+    contentVersionId: synthetic.contentVersionId,
+    text: syntheticReferenceText,
+    scope: {
+      childId: report.childId,
+      period: report.period,
+      analysisVersion: report.analysisVersion,
+      session,
+    },
+  };
+  let status = "";
+  let stoppable = false;
+  const denied: number[] = [];
+  const player = new AnalysisAudio(
+    (message) => (status = message),
+    (code) => denied.push(code),
+  );
+  t.after(() => {
+    player.stop();
+    if (descriptor) Object.defineProperty(globalThis, "window", descriptor);
+    else Reflect.deleteProperty(globalThis, "window");
+  });
+  const toggle = () => player.toggle(clip, (available) => (stoppable = available));
+  assert.equal(spoken.length, 0);
+
+  analysisResponse = authorized;
+  await toggle();
+  const [utterance] = spoken;
+  assert.ok(utterance);
+  assert.equal(analysisReads, 2);
+  assert.equal(utterance.text, syntheticReferenceText);
+  assert.equal(utterance.voice, local);
+  assert.doesNotMatch(status, /正在播放|播放结束/);
+  utterance.onstart?.();
+  assert.equal(status, "正在播放合成参考音");
+  assert.equal(stoppable, true);
+
+  const beforeRevocation = cancel.mock.callCount();
+  analysisResponse = () => scopedReply([example]);
+  t.mock.timers.tick(2000);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(denied, [410]);
+  assert.ok(cancel.mock.callCount() > beforeRevocation);
+  assert.equal(stoppable, false);
+  utterance.onend?.();
+  assert.equal(status, "");
+
+  for (const changed of [
+    { ...synthetic, attemptId: assetId },
+    { ...synthetic, itemId: assetId },
+    { ...synthetic, contentVersionId: otherChild },
+    { ...synthetic, syntheticReferenceText: "已修改的题目" },
+  ]) {
+    const beforeReplay: number = analysisReads;
+    analysisResponse = () => scopedReply([changed]);
+    await toggle();
+    assert.equal(analysisReads, beforeReplay + 1);
+    assert.equal(denied.at(-1), 410);
+    assert.equal(spoken.length, 1);
+  }
+
+  let respond!: (response: Response) => void;
+  const pendingResponse = new Promise<Response>((resolve) => (respond = resolve));
+  let reached!: () => void;
+  const requestReached = new Promise<void>((resolve) => (reached = resolve));
+  analysisResponse = () => {
+    reached();
+    return pendingResponse;
+  };
+  const pending = toggle();
+  await requestReached;
+  player.stop();
+  respond(authorized());
+  await pending;
+  assert.equal(spoken.length, 1);
+  assert.equal(status, "");
+
+  analysisResponse = authorized;
+  voices = [remote];
+  await toggle();
+  assert.equal(spoken.length, 1);
+  assert.match(status, /无法播放本地合成参考音/);
+
+  voices = [remote, local];
+  analysisResponse = () => {
+    sessionId = otherChild;
+    return authorized();
+  };
+  await toggle();
+  assert.deepEqual(denied, [410, 410, 410, 410, 410, 401]);
+  assert.equal(spoken.length, 1);
 });

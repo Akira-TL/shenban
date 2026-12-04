@@ -19,8 +19,9 @@ export interface AnalysisExample {
   readonly itemLabel: string;
   readonly submittedAt: string;
   readonly status: "unscored" | "scored";
-  readonly originalAudioUrl: string;
+  readonly originalAudioUrl: string | null;
   readonly referenceAudioUrl: string | null;
+  readonly syntheticReferenceText?: string;
 }
 
 export type MissingReason =
@@ -126,8 +127,10 @@ function isExample(value: unknown): value is AnalysisExample {
     isText(value.itemLabel) &&
     isTimestamp(value.submittedAt) &&
     (value.status === "unscored" || value.status === "scored") &&
-    typeof value.originalAudioUrl === "string" &&
-    (typeof value.referenceAudioUrl === "string" || value.referenceAudioUrl === null)
+    (typeof value.originalAudioUrl === "string" || value.originalAudioUrl === null) &&
+    (typeof value.referenceAudioUrl === "string" || value.referenceAudioUrl === null) &&
+    (value.syntheticReferenceText === undefined ||
+      (value.originalAudioUrl === null && isText(value.syntheticReferenceText)))
   );
 }
 
@@ -319,7 +322,9 @@ export function authorizedExamples(data: Analysis): readonly AnalysisExample[] {
   const { start, end, timezone } = data.period;
   return data.examples
     .filter((example) => {
-      if (!isOriginalAudio(example.originalAudioUrl)) return false;
+      if (example.originalAudioUrl !== null && !isOriginalAudio(example.originalAudioUrl)) {
+        return false;
+      }
       const day = dayInZone(Date.parse(example.submittedAt), timezone);
       return day >= start && day <= end;
     })
@@ -328,5 +333,11 @@ export function authorizedExamples(data: Analysis): readonly AnalysisExample[] {
       return referenceAudioUrl && isReferenceAudio(referenceAudioUrl, contentVersionId)
         ? example
         : { ...example, referenceAudioUrl: null };
-    });
+    })
+    .filter(
+      (example) =>
+        example.originalAudioUrl !== null ||
+        example.referenceAudioUrl !== null ||
+        example.syntheticReferenceText !== undefined,
+    );
 }

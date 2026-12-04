@@ -2,6 +2,7 @@ import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/duotone/style.css";
 import "@phosphor-icons/web/bold/style.css";
 import "./style.css";
+import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import {
   confirmGuardian,
@@ -16,7 +17,7 @@ import {
   selectVisibleChild,
 } from "../parent-overview/selection.ts";
 import { childChoices, type ChildChoice } from "../recognition-profile/access.ts";
-import { accessDenied, AnalysisError, audioLabels, readAnalysis, type AudioClip } from "./api.ts";
+import { accessDenied, AnalysisError, audioLabels, readAnalysis, type ExampleClip } from "./api.ts";
 import { AnalysisAudio } from "./audio.ts";
 import { prefilledDates, prefilledVersion, type AnalysisDates } from "./contracts.ts";
 import { AnalysisView, type NoticeAction } from "./view.ts";
@@ -44,6 +45,7 @@ class AnalysisPage {
     (message) => this.view.audioStatus(message),
     (status, clip) => {
       if (status === 401) this.suspend(expired, "account");
+      else if (status === 409) this.suspend("监护权限已变化，请重新读取。", "retry");
       else void this.load(clip);
     },
   );
@@ -69,6 +71,12 @@ class AnalysisPage {
     this.channel?.addEventListener("message", (event: MessageEvent<unknown>) => {
       if (event.origin !== location.origin || !parseChildSelection(event.data)) return;
       this.suspend(checking);
+      void this.load();
+    });
+    watchOfflineInvalidation((childId) => {
+      const selected = this.childId ?? requestedChild(location.search);
+      if (childId !== null && childId.toLowerCase() !== selected) return;
+      if (childId === null || document.hidden) this.suspend(checking);
       void this.load();
     });
     this.restore();
@@ -172,7 +180,7 @@ class AnalysisPage {
     }
   }
 
-  private async load(excluded?: AudioClip, publish = false): Promise<void> {
+  private async load(excluded?: ExampleClip, publish = false): Promise<void> {
     if (document.hidden) return;
     if (!navigator.onLine) {
       this.suspend(offline, "retry");
@@ -245,7 +253,8 @@ class AnalysisPage {
       rememberChild(renewed.sessionId, child.childId);
       if (publish) this.channel?.postMessage({ type: "child-selection", childId: child.childId });
       this.view.dateIssue("");
-      this.view.show(report, excluded, version);
+      const media = excluded?.kind === "synthetic" ? undefined : excluded;
+      this.view.show(report, renewed, media, version);
       this.view.notice(excluded ? `所选${audioLabels[excluded.kind]}已无法访问。` : "");
     } catch (error) {
       if (current()) this.failure(error, session);

@@ -26,7 +26,12 @@ export class StandardSpeech {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
   }
 
-  async play(text: string, ended: () => void, failed: (message: string) => void): Promise<void> {
+  async play(
+    text: string,
+    ended: () => void,
+    failed: (message: string) => void,
+    started?: () => void,
+  ): Promise<void> {
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
       throw new Error("当前设备暂时不能播放标准语音，仍可以把大字给对方看");
     }
@@ -35,10 +40,13 @@ export class StandardSpeech {
     const voice = selectLocalVoice(await availableVoices(window.speechSynthesis));
     if (generation !== this.generation) return;
     if (!voice) throw new Error("这台设备暂无可用的本地中文音色，仍可以把大字给对方看");
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new window.SpeechSynthesisUtterance(text);
     utterance.voice = voice;
     utterance.lang = voice.lang;
     utterance.rate = 0.9;
+    utterance.onstart = () => {
+      if (generation === this.generation) started?.();
+    };
     utterance.onend = () => {
       if (generation === this.generation) ended();
     };
