@@ -1,5 +1,7 @@
+import argparse
 import fcntl
 import os
+import re
 import sqlite3
 import stat
 import sys
@@ -38,9 +40,7 @@ from shenban.product.report_authority.models import ApprovalModel
 from shenban.product.report_authority.policy import load_approval_document
 
 ROOT = Path(__file__).resolve().parents[3]
-INSTANCE = ROOT / "outputs/family-demo/dec04-showcase"
-BOOTSTRAP = uuid5(NAMESPACE_URL, "shenban:dec04-showcase:ops:bootstrap-v1")
-POLICY = uuid5(NAMESPACE_URL, "shenban:dec04-showcase:ops:readonly-policy-v1")
+DEFAULT_RUN = "dec04-showcase"
 Names = Literal["admin", "installer", "viewer"]
 
 
@@ -259,6 +259,7 @@ def invited_member(
 
 
 def prepare(private: Path, settings: ProductSettings, deadline: datetime) -> Path:
+    operation_scope = f"shenban:{private.parent.name}:ops"
     access = ProductAccess(settings)
     accounts = Accounts(access, private / "ops-preparation.json", deadline)
     expires = accounts.state.expires_at
@@ -268,7 +269,7 @@ def prepare(private: Path, settings: ProductSettings, deadline: datetime) -> Pat
         OPS_DEMO_ORGANIZATION,
         bootstrap,
         expires,
-        BOOTSTRAP,
+        uuid5(NAMESPACE_URL, f"{operation_scope}:bootstrap-v1"),
         clock=access.clock,
     ).organization
     org_id = organization.org_id
@@ -287,7 +288,7 @@ def prepare(private: Path, settings: ProductSettings, deadline: datetime) -> Pat
             SyntheticMemberPolicyRequest(
                 actor_id=UUID(installer),
                 org_id=UUID(org_id),
-                operation_id=POLICY,
+                operation_id=uuid5(NAMESPACE_URL, f"{operation_scope}:readonly-policy-v1"),
                 expected_revision=0,
                 enabled=True,
                 readonly_operations=True,
@@ -309,21 +310,25 @@ def prepare(private: Path, settings: ProductSettings, deadline: datetime) -> Pat
 
 
 def main() -> int:
-    if sys.argv[1:] != ["--synthetic-only"]:
-        print("请通过 ops.sh 显式使用合成演示模式。", file=sys.stderr)
-        return 2
-    private = INSTANCE / "private"
+    parser = argparse.ArgumentParser(prog="bash scripts/product/demo/ops.sh", allow_abbrev=False)
+    parser.add_argument("--synthetic-only", action="store_true", required=True)
+    parser.add_argument("--run", default=DEFAULT_RUN, help="已准备的私有合成演示实例名（默认 %(default)s）")
+    args = parser.parse_args()
+    if re.fullmatch(r"[a-z][a-z0-9-]{0,31}", args.run) is None:
+        parser.error("实例名须以小写字母开头，最多 32 位，仅允许小写字母、数字和连字符。")
+    instance = ROOT / "outputs/family-demo" / args.run
+    private = instance / "private"
     try:
-        private_path(INSTANCE, directory=True)
+        private_path(instance, directory=True)
         private_path(private, directory=True)
         with preparation_lock(private / "ops-preparation.lock"):
-            settings, deadline = demo_settings(INSTANCE, private)
+            settings, deadline = demo_settings(instance, private)
             output = prepare(private, settings, deadline)
     except ProductError as error:
         print(f"合成运营准备未完成，错误代码 {error.code}。", file=sys.stderr)
         return 1
     except (OSError, ValueError, RecoveryError, sqlite3.Error):
-        print("合成运营准备未完成，请核对 dec04-showcase 的私有路径、有效期或当前成员政策。", file=sys.stderr)
+        print(f"合成运营准备未完成，请核对 {args.run} 的私有路径、有效期或当前成员政策。", file=sys.stderr)
         return 1
     print(f"一次性运营凭证私有文件 {output}")
     return 0
