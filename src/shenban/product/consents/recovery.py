@@ -11,6 +11,30 @@ from shenban.product.recovery.events import ConsentWithdrawal
 from shenban.product.report_exports.revocation import invalidate_consent
 
 
+def seal_service_withdrawal(connection: sqlite3.Connection, child_id: str, guardian_id: str, consent_id: str) -> None:
+    invalidate_consent(connection, child_id, consent_id)
+    if (
+        connection.execute(
+            "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_device_playbacks'"
+        ).fetchone()
+        is None
+    ):
+        return
+    cancelled = connection.execute(
+        "UPDATE product_device_playbacks SET active=0,delivery='cancelled' "
+        "WHERE active=1 AND start_dispatched=0 AND playback_id IN ("
+        "SELECT p.playback_id FROM product_playback_attempts p JOIN product_expression_sessions s "
+        "ON s.session_id=p.session_id AND s.actor_id=p.actor_id "
+        "WHERE s.child_id=? AND s.guardian_id=? AND s.service_consent_id=?) RETURNING playback_id",
+        (child_id, guardian_id, consent_id),
+    ).fetchall()
+    connection.executemany(
+        "UPDATE product_device_playback_commands SET state='cancelled' WHERE playback_id=? "
+        "AND dispatched_at IS NULL AND state IN ('queued','working')",
+        cancelled,
+    )
+
+
 def capture_withdrawal(
     connection: sqlite3.Connection, job_id: str, current_revision_before: int | None = None
 ) -> ConsentWithdrawal:
@@ -197,10 +221,8 @@ def restore_withdrawal(settings: ProductSettings, event: ConsentWithdrawal) -> N
         seal_withdrawn_consent(connection, event, superseded)
         if present:
             _restore_impact(connection, event)
-        exports = connection.execute(
-            "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='product_report_exports'"
-        ).fetchone()
-        if event.purpose == "service" and exports is not None:
-            invalidate_consent(connection, child, str(event.consent_id))
+        if event.purpose == "service":
+            guardian = str(event.guardian_id)
+            seal_service_withdrawal(connection, child, guardian, str(event.consent_id))
             if superseded is not None:
-                invalidate_consent(connection, child, superseded)
+                seal_service_withdrawal(connection, child, guardian, superseded)

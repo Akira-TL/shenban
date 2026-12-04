@@ -14,7 +14,7 @@ from shenban.product.consents.models import (
     RevokeConsent,
     RevokedConsent,
 )
-from shenban.product.consents.recovery import capture_withdrawal
+from shenban.product.consents.recovery import capture_withdrawal, seal_service_withdrawal
 from shenban.product.consents.schema import SCHEMA
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
@@ -22,7 +22,6 @@ from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.identity.store import IdentityStore
 from shenban.product.personal_voice.consent_recovery import seal_withdrawn_consent
 from shenban.product.recovery.ledger import deletion_transaction, remember_consent_withdrawal
-from shenban.product.report_exports.revocation import invalidate_consent
 
 
 def device_playback_stop_counts(
@@ -163,7 +162,7 @@ class ConsentService:
                 (now.timestamp(), actor_id, previous.child_id, previous.purpose, consent_id),
             )
             if previous.purpose == "service":
-                invalidate_consent(connection, previous.child_id, consent_id)
+                seal_service_withdrawal(connection, previous.child_id, actor_id, consent_id)
             job = ConsentImpactJob(
                 job_id=str(uuid4()),
                 child_id=previous.child_id,
