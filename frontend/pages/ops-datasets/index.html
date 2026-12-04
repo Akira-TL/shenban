@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f6f7fb" />
     <title>数据集管理 · 声伴</title>
   </head>
-  <body class="ops-body">
+  <body class="ops-body" data-ops-page="datasets">
     <a class="ops-skip" href="#ops-main">跳到主要内容</a>
     <div class="ops-shell">
       <aside class="ops-nav">
@@ -33,6 +33,24 @@
         <div id="ops-content" class="ops-content"></div>
       </main>
     </div>
-    <script type="module" src="/src/ops-datasets/main.ts"></script>
+    <template id="ops-demo-samples" data-filter-label="审核状态">
+      <article data-ops-group="已冻结">
+        <h2>合成训练集 v2</h2>
+        <p>已冻结 · 训练划分</p>
+        <p class="ops-note">1,160 条样例 · 冻结于 2026-12-03</p>
+        <a class="plan-button" href="/ops/training">查看关联训练</a>
+      </article>
+      <article data-ops-group="已冻结">
+        <h2>合成测试集 v2</h2>
+        <p>已冻结 · 独立测试划分</p>
+        <p class="ops-note">120 条样例 · 用于识别模型 1.1 和 1.2 的同口径评测</p>
+      </article>
+      <article data-ops-group="待复核">
+        <h2>合成短句补充批次</h2>
+        <p>待复核 · 未分配划分</p>
+        <p class="ops-note">80 条样例 · 等待标签一致性复核</p>
+      </article>
+    </template>
+    <script type="module" src="/src/ops-demo/entry.ts"></script>
   </body>
 </html>

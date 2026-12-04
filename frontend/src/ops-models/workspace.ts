@@ -163,14 +163,7 @@ export function date(value: string): string {
   );
 }
 
-export function mount(
-  page: Page,
-  permission: string,
-  display: (context: Context) => void,
-  placeholder?: (root: HTMLElement) => void,
-): void {
-  const target = document.getElementById("ops");
-  if (!target) return;
+export function workspaceShell(target: HTMLElement, page: Page) {
   const shell = element("div", "", "ops-shell dashboard-shell");
   const sidebar = element("aside", "", "ops-sidebar dashboard-sidebar");
   const brand = element("a", "", "dashboard-brand");
@@ -184,38 +177,27 @@ export function mount(
   const heading = element("div");
   const role = element("p", "", "ops-note");
   heading.append(element("h1", navigation[page].label), role);
-  const picker = element("select");
-  const label = labelled("当前机构", picker);
-  label.hidden = true;
   const account = link("账号", "/account");
   account.prepend(icon("user-circle"));
-  header.append(heading, row(label, account));
-  const notice = live();
+  const actions = row(account);
+  header.append(heading, actions);
   const root = element("div", "", "ops-content");
-  const signIn = link(
-    "重新登录",
-    `/account?${new URLSearchParams({ next: location.pathname + location.search })}`,
-  );
-  const retry = button("重新读取", () => void load());
   const skip = element("a", "跳到主要内容", "plan-skip");
   skip.href = "#ops-main";
   sidebar.append(brand, nav);
-  const feedback = row(notice, signIn, retry);
-  feedback.classList.add("ops-access");
-  content.append(header, feedback, root);
+  content.append(header, root);
   shell.append(sidebar, content);
   target.replaceChildren(skip, shell);
-  let controller: AbortController | null = null;
-  let expiry: ReturnType<typeof setTimeout> | undefined;
 
-  function links(org?: string, canReadMembers = false): void {
-    brand.href = pathFor("overview", org);
+  function setLinks(destination: (page: Page) => string | undefined): void {
+    brand.href = destination("overview") ?? navigation.overview.path;
     nav.replaceChildren(
       ...(Object.keys(navigation) as Page[]).map((key) => {
         const { icon: symbol, label } = navigation[key];
         const item = element("a");
+        const href = destination(key);
         item.append(icon(symbol), element("span", label));
-        if (key !== "members" || canReadMembers) item.href = pathFor(key, org);
+        if (href) item.href = href;
         else {
           item.setAttribute("role", "link");
           item.setAttribute("aria-disabled", "true");
@@ -224,6 +206,38 @@ export function mount(
         return item;
       }),
     );
+  }
+
+  return { actions, role, root, setLinks };
+}
+
+export function mount(
+  page: Page,
+  permission: string,
+  display: (context: Context) => void,
+  placeholder?: (root: HTMLElement) => void,
+): void {
+  const target = document.getElementById("ops");
+  if (!target) return;
+  const { actions, role, root, setLinks } = workspaceShell(target, page);
+  const picker = element("select");
+  const label = labelled("当前机构", picker);
+  label.hidden = true;
+  actions.prepend(label);
+  const notice = live();
+  const signIn = link(
+    "重新登录",
+    `/account?${new URLSearchParams({ next: location.pathname + location.search })}`,
+  );
+  const retry = button("重新读取", () => void load());
+  const feedback = row(notice, signIn, retry);
+  feedback.classList.add("ops-access");
+  root.before(feedback);
+  let controller: AbortController | null = null;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+
+  function links(org?: string, canReadMembers = false): void {
+    setLinks((key) => (key === "members" && !canReadMembers ? undefined : pathFor(key, org)));
   }
   function clearView(): void {
     role.textContent = "";

@@ -6,8 +6,27 @@
     <meta name="theme-color" content="#eef2ff" />
     <title>服务与识别监控 · 声伴</title>
   </head>
-  <body>
+  <body data-ops-page="monitoring">
     <div id="ops"></div>
-    <script type="module" src="/src/ops-monitoring/service.ts"></script>
+    <template id="ops-demo-samples" data-filter-label="服务状态">
+      <article data-ops-group="正常">
+        <h2>识别质量监控</h2>
+        <p>正常 · 识别模型 1.2</p>
+        <p class="ops-note">字符错误率 8.4% · 120 条合成测试样例</p>
+        <a class="plan-button" href="/ops/model-versions">查看评测版本</a>
+      </article>
+      <article data-ops-group="观察中">
+        <h2>识别请求服务</h2>
+        <p>观察中 · 12 月 4 日请求超时告警</p>
+        <p class="ops-note">成功率 99.7% · 8,614 / 8,640 次样例请求</p>
+        <a class="plan-button" href="/ops/logs?requestId=req-sample-703">查看关联日志</a>
+      </article>
+      <article data-ops-group="正常">
+        <h2>语音合成服务</h2>
+        <p>正常 · 语音合成模型 0.4</p>
+        <p class="ops-note">第 95 百分位延迟 182 毫秒 · 240 次样例调用</p>
+      </article>
+    </template>
+    <script type="module" src="/src/ops-demo/entry.ts"></script>
   </body>
 </html>

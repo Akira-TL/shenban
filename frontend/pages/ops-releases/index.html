@@ -6,8 +6,30 @@
     <meta name="theme-color" content="#eef2ff" />
     <title>模型发布与审核 · 声伴</title>
   </head>
-  <body>
+  <body data-ops-page="releases">
     <div id="ops"></div>
-    <script type="module" src="/src/ops-releases/main.ts"></script>
+    <template id="ops-demo-samples" data-filter-label="审核状态">
+      <article data-ops-group="待审核">
+        <h2>识别模型 1.2</h2>
+        <p>待审核 · REL-012</p>
+        <p class="ops-note">当前基线为 1.1 · 提交于 2026-12-04</p>
+        <details>
+          <summary>查看审核摘要</summary>
+          <p>候选与基线均使用合成测试集 v2，等待独立复核。</p>
+        </details>
+        <a class="plan-button" href="/ops/model-versions">查看模型版本</a>
+      </article>
+      <article data-ops-group="已退回">
+        <h2>语音合成模型 0.5</h2>
+        <p>已退回 · REL-005</p>
+        <p class="ops-note">待补充高并发延迟评测记录。</p>
+      </article>
+      <article data-ops-group="待执行">
+        <h2>发音分析模型 0.2</h2>
+        <p>待执行 · REL-002</p>
+        <p class="ops-note">观察窗口为 24 小时 · 当前流量 0%</p>
+      </article>
+    </template>
+    <script type="module" src="/src/ops-demo/entry.ts"></script>
   </body>
 </html>

@@ -6,8 +6,40 @@
     <meta name="theme-color" content="#eef2ff" />
     <title>模型版本管理 · 声伴</title>
   </head>
-  <body>
+  <body data-ops-page="models">
     <div id="ops"></div>
-    <script type="module" src="/src/ops-models/versions.ts"></script>
+    <template id="ops-demo-samples" data-filter-label="模型家族">
+      <article data-ops-group="共用识别模型">
+        <h2>识别模型 1.2</h2>
+        <p>共用识别模型 · 待审核</p>
+        <p class="ops-note">字符错误率 8.4% · 120 条合成测试样例</p>
+        <details>
+          <summary>查看版本证据</summary>
+          <p>合成测试集 v2 · 210 个错误 / 2,500 个参考字符</p>
+          <p class="ops-note">评测协议 zh-demo-v1 · 训练任务 RUN-003</p>
+        </details>
+        <a class="plan-button" href="/ops/releases">查看发布申请</a>
+      </article>
+      <article data-ops-group="共用识别模型">
+        <h2>识别模型 1.1</h2>
+        <p>共用识别模型 · 运行基线</p>
+        <p class="ops-note">字符错误率 10.8% · 120 条合成测试样例</p>
+        <details>
+          <summary>查看版本证据</summary>
+          <p>合成测试集 v2 · 270 个错误 / 2,500 个参考字符</p>
+          <p class="ops-note">评测协议 zh-demo-v1</p>
+        </details>
+      </article>
+      <article data-ops-group="语音合成">
+        <h2>语音合成模型 0.4</h2>
+        <p>语音合成 · 运行基线</p>
+        <p class="ops-note">第 95 百分位延迟 182 毫秒 · 240 次样例调用</p>
+        <details>
+          <summary>查看版本证据</summary>
+          <p>文本到语音样例集 v1 · 独立延迟评测</p>
+        </details>
+      </article>
+    </template>
+    <script type="module" src="/src/ops-demo/entry.ts"></script>
   </body>
 </html>

@@ -6,8 +6,25 @@
     <meta name="theme-color" content="#f1f5fd" />
     <title>模型总览 · 声伴</title>
   </head>
-  <body>
+  <body data-ops-page="overview">
     <div id="ops"></div>
-    <script type="module" src="/src/ops-models/overview.ts"></script>
+    <template id="ops-demo-members" data-filter-label="成员状态">
+      <article data-ops-group="有效">
+        <h2>研发查看员</h2>
+        <p>有效 · 普通话识别项目</p>
+        <p class="ops-note">可查看模型版本、评测和训练任务。</p>
+      </article>
+      <article data-ops-group="有效">
+        <h2>发布审核员</h2>
+        <p>有效 · 模型发布范围</p>
+        <p class="ops-note">可查看发布申请和关联评测证据。</p>
+      </article>
+      <article data-ops-group="待接受">
+        <h2>监控查看员</h2>
+        <p>待接受 · 识别服务范围</p>
+        <p class="ops-note">邀请有效期至 2026-12-11。</p>
+      </article>
+    </template>
+    <script type="module" src="/src/ops-demo/entry.ts"></script>
   </body>
 </html>

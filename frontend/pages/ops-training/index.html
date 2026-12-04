@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#f6f7fb" />
     <title>训练任务 · 声伴</title>
   </head>
-  <body class="ops-body">
+  <body class="ops-body" data-ops-page="training">
     <a class="ops-skip" href="#ops-main">跳到主要内容</a>
     <div class="ops-shell">
       <aside class="ops-nav">
@@ -33,6 +33,26 @@
         <div id="ops-content" class="ops-content"></div>
       </main>
     </div>
-    <script type="module" src="/src/ops-training/main.ts"></script>
+    <template id="ops-demo-samples" data-filter-label="任务状态">
+      <article data-ops-group="运行中">
+        <h2>普通话识别扩充训练</h2>
+        <p>运行中 · RUN-004</p>
+        <p class="ops-note">执行阶段 2 / 3 · 当前阶段为训练</p>
+        <p>输入数据为合成训练集 v2。</p>
+        <a class="plan-button" href="/ops/datasets">查看数据集</a>
+      </article>
+      <article data-ops-group="排队中">
+        <h2>短句识别参数试验</h2>
+        <p>排队中 · RUN-005</p>
+        <p class="ops-note">等待训练资源 · 提交于 2026-12-04 10:20</p>
+      </article>
+      <article data-ops-group="已完成">
+        <h2>普通话识别候选训练</h2>
+        <p>已完成 · RUN-003</p>
+        <p class="ops-note">产物为识别模型 1.2 · 用时 42 分钟</p>
+        <a class="plan-button" href="/ops/model-versions">查看模型版本</a>
+      </article>
+    </template>
+    <script type="module" src="/src/ops-demo/entry.ts"></script>
   </body>
 </html>

@@ -6,8 +6,25 @@
     <meta name="theme-color" content="#eef2ff" />
     <title>运行日志 · 声伴</title>
   </head>
-  <body>
+  <body data-ops-page="logs">
     <div id="ops"></div>
-    <script type="module" src="/src/ops-monitoring/logs.ts"></script>
+    <template id="ops-demo-samples" data-filter-label="日志级别" data-search-label="请求标识">
+      <article data-ops-group="错误" data-request-id="req-sample-703">
+        <h2>识别请求超时</h2>
+        <p>错误 · 识别请求服务</p>
+        <p class="ops-note">2026-12-04 10:42:08 · req-sample-703 · 耗时 1,500 毫秒</p>
+      </article>
+      <article data-ops-group="警告" data-request-id="req-sample-702">
+        <h2>识别请求延迟偏高</h2>
+        <p>警告 · 识别请求服务</p>
+        <p class="ops-note">2026-12-04 10:38:21 · req-sample-702 · 耗时 580 毫秒</p>
+      </article>
+      <article data-ops-group="信息" data-request-id="req-sample-701">
+        <h2>语音合成请求结束</h2>
+        <p>信息 · 语音合成服务</p>
+        <p class="ops-note">2026-12-04 10:31:56 · req-sample-701 · 耗时 171 毫秒</p>
+      </article>
+    </template>
+    <script type="module" src="/src/ops-demo/entry.ts"></script>
   </body>
 </html>
