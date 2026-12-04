@@ -200,7 +200,9 @@ def mount_voice_playback(
 
     routes = APIRouter(lifespan=lifespan)
 
-    def device_service() -> DevicePlayback:
+    def device_service(session: ActiveSession) -> DevicePlayback:
+        if session.demo_portal:
+            raise ProductError(403, "GRANT_DENIED", "直达演示会话无法使用外设播报。")
         if devices is None:
             raise not_configured()
         return devices
@@ -230,7 +232,7 @@ def mount_voice_playback(
         meta = response_meta(response, access.clock)
         value: PlaybackReceipt | DevicePlaybackView
         if body.target == "device":
-            value = device_service().reserve(session, session_id, body, idempotency_key, meta.request_id)
+            value = device_service(session).reserve(session, session_id, body, idempotency_key, meta.request_id)
             meta.revision = value.revision
         else:
             value = service.create(session, session_id, body, idempotency_key, meta.request_id)
@@ -259,7 +261,7 @@ def mount_voice_playback(
         with transaction(access.settings) as connection:
             attempt = service.owned_record(connection, session, playback_id)
         if attempt.target == "device":
-            value = device_service().event(session, playback_id, body, meta.request_id)
+            value = device_service(session).event(session, playback_id, body, meta.request_id)
         else:
             value = service.event(session, playback_id, body, meta.request_id)
         meta.revision, meta.operation_id = value.revision, str(body.event_id)
@@ -275,7 +277,7 @@ def mount_voice_playback(
         background: BackgroundTasks,
     ) -> ApiReply[DevicePlaybackView]:
         session = access.write(request)
-        target = device_service()
+        target = device_service(session)
         meta = response_meta(response, access.clock)
         value, queued = target.queue(session, playback_id, body, meta.request_id)
         if queued:
@@ -285,7 +287,8 @@ def mount_voice_playback(
 
     @routes.get("/playbacks/{playback_id}/device-status")
     def device_status(playback_id: UUID, request: Request, response: Response) -> ApiReply[DevicePlaybackView]:
-        value = device_service().status(access.session(request), playback_id)
+        session = access.session(request)
+        value = device_service(session).status(session, playback_id)
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
 
     router.include_router(routes)

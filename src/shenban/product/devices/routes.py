@@ -1,3 +1,4 @@
+import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from threading import Event, Thread
@@ -12,7 +13,7 @@ from shenban.product.children.onboarding.service import require_key
 from shenban.product.database import connect
 from shenban.product.devices.actions import DeviceActions
 from shenban.product.devices.adapter import DeviceAdapter, DeviceSettings
-from shenban.product.devices.authority import DeviceAuthority
+from shenban.product.devices.authority import AuthorityIdentity, DeviceAuthority
 from shenban.product.devices.bindings import DeviceBindings
 from shenban.product.devices.discovery import DiscoveryService
 from shenban.product.devices.firmware import DeviceFirmware
@@ -35,6 +36,7 @@ from shenban.product.devices.models import (
 )
 from shenban.product.devices.schema import SCHEMA
 from shenban.product.errors import ProductError
+from shenban.product.identity.models import ActiveSession
 from shenban.product.responses import ApiReply, response_meta
 
 RequestKey = Annotated[str | None, Header(alias="Idempotency-Key")]
@@ -56,6 +58,15 @@ class RecoverySubmission(OperationView):
     recovery_job_id: UUID
 
 
+class BrowserDeviceAuthority(DeviceAuthority):
+    def child(
+        self, conn: sqlite3.Connection, session: ActiveSession, child_id: UUID, *, guardian: bool = False
+    ) -> AuthorityIdentity:
+        if session.demo_portal:
+            raise ProductError(403, "GRANT_DENIED", "直达演示会话无法访问实体设备")
+        return super().child(conn, session, child_id, guardian=guardian)
+
+
 def request_key(request: Request, value: str | None, default: str | None = None) -> str:
     if len(request.headers.getlist("idempotency-key")) > 1:
         raise ProductError(422, "VALIDATION_FAILED", "每次设备提交只能提供一个幂等标识")
@@ -72,7 +83,7 @@ def mount_devices(
     with connect(access.settings) as conn:
         conn.executescript(SCHEMA)
     driver = adapter if adapter is not None else DeviceAdapter(config if config else DeviceSettings.from_environment())
-    authority = DeviceAuthority(access, driver)
+    authority = BrowserDeviceAuthority(access, driver)
     bindings = DeviceBindings(authority)
     discovery = DiscoveryService(authority)
     actions = DeviceActions(bindings)

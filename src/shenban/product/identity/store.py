@@ -9,7 +9,13 @@ from uuid import uuid4
 from shenban.product.audit_schema import SCHEMA as AUDIT_SCHEMA
 from shenban.product.database import ProductSettings, connect
 from shenban.product.errors import ProductError
-from shenban.product.identity.models import ActiveSession, IdentityView, IssuedCredential, Role
+from shenban.product.identity.models import (
+    DEMO_PORTAL_TOKEN_PREFIX,
+    ActiveSession,
+    IdentityView,
+    IssuedCredential,
+    Role,
+)
 from shenban.product.organizations.roster import memberships
 from shenban.product.organizations.schema import SCHEMA as ORGANIZATION_SCHEMA
 
@@ -49,6 +55,11 @@ CREATE TABLE IF NOT EXISTS identity_login_attempts (
 
 def secret_digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def new_session_token(*, demo_portal: bool) -> str:
+    prefix = DEMO_PORTAL_TOKEN_PREFIX if demo_portal else ""
+    return prefix + secrets.token_urlsafe(32)
 
 
 def csrf_token(token: str) -> str:
@@ -210,8 +221,7 @@ class IdentityStore:
             capabilities=capabilities(roles),
         )
 
-    def exchange(self, credential: str, now: datetime) -> ActiveSession:
-        token = secrets.token_urlsafe(32)
+    def exchange(self, credential: str, now: datetime, *, demo_portal: bool = False) -> ActiveSession:
         session_id = str(uuid4())
         expires_at = now + timedelta(seconds=self.settings.session_ttl_seconds)
         with connect(self.settings) as connection:
@@ -220,6 +230,11 @@ class IdentityStore:
             if user_id is None:
                 raise expired()
             identity = self.identity(connection, user_id, now=now)
+            if demo_portal and (
+                not self.settings.allow_synthetic_data or identity.identity_provider != "local_research"
+            ):
+                raise ProductError(403, "GRANT_DENIED", "直达演示仅适用于启用合成数据的本地研究身份")
+            token = new_session_token(demo_portal=demo_portal)
             connection.execute(
                 "INSERT INTO identity_sessions VALUES (?, ?, ?, ?, NULL)",
                 (session_id, secret_digest(token), user_id, expires_at.timestamp()),

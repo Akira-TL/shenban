@@ -1,4 +1,3 @@
-import secrets
 import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -14,7 +13,7 @@ from shenban.product.child_workspace.access import (
 )
 from shenban.product.database import Clock, ProductSettings, connect
 from shenban.product.identity.models import ActiveSession, IdentityView, Role
-from shenban.product.identity.store import IdentityStore, expired, secret_digest
+from shenban.product.identity.store import IdentityStore, expired, new_session_token, secret_digest
 
 
 @dataclass(frozen=True)
@@ -90,7 +89,7 @@ class ChildWorkspace:
             if int((expires_at - now).total_seconds()) < 1:
                 raise expired()
             child = child_identity(connection, self.identities, scope, now)
-            token = secrets.token_urlsafe(32)
+            token = new_session_token(demo_portal=session.demo_portal)
             restricted = ActiveSession(str(uuid4()), expires_at, child, token)
             connection.execute(
                 "INSERT INTO identity_sessions (session_id,digest,user_id,expires_at,revoked_at) VALUES (?,?,?,?,NULL)",

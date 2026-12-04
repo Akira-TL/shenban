@@ -7,6 +7,8 @@ from pydantic import Field
 
 from shenban.product.errors import ApiModel
 
+DEMO_PORTAL_TOKEN_PREFIX = "portal."
+
 
 class Role(StrEnum):
     CHILD = "child"
@@ -84,3 +86,7 @@ class ActiveSession:
     expires_at: datetime
     identity: IdentityView
     token: str = field(repr=False)
+
+    @property
+    def demo_portal(self) -> bool:
+        return self.token.startswith(DEMO_PORTAL_TOKEN_PREFIX)

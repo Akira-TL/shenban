@@ -25,7 +25,7 @@ from shenban.product.devices.atom_lab.remote import (
     wav,
 )
 from shenban.product.errors import ApiModel, ProductError
-from shenban.product.identity.models import ActiveSession, Role
+from shenban.product.identity.models import DEMO_PORTAL_TOKEN_PREFIX, ActiveSession, Role
 
 Action = Literal["play", "record"]
 ONLINE_WINDOW = timedelta(seconds=10)
@@ -289,7 +289,8 @@ def mount_atom_lab(
     def guardian(session: ActiveSession) -> None:
         user = session.identity
         if (
-            user.user_id != str(guardian_id)
+            session.demo_portal
+            or user.user_id != str(guardian_id)
             or user.identity_provider != "local_research"
             or Role.GUARDIAN not in user.roles
             or Role.CHILD in user.roles
@@ -302,7 +303,10 @@ def mount_atom_lab(
             raise ProductError(401, "DEVICE_AUTH_REQUIRED", "无法核验联测设备。")
 
     @app.get("/atom-lab", include_in_schema=False)
-    def lab_page() -> FileResponse:
+    def lab_page(request: Request) -> FileResponse:
+        cookie = request.cookies.get(settings.cookie_name, "")
+        if cookie.startswith(DEMO_PORTAL_TOKEN_PREFIX):
+            guardian(access.session(request))
         return FileResponse(page, headers=NO_STORE)
 
     @router.get("/state")
