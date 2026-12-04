@@ -106,7 +106,8 @@ class PlaybackTests(ExpressionCase):
             json={**body, "target": "device", "deviceId": str(uuid4())},
             headers=self.owner.headers(),
         )
-        self.assertEqual(device.status_code, 503)
+        self.assertEqual(device.status_code, 404)
+        self.assertEqual(device.json()["error"]["code"], "RESOURCE_NOT_FOUND")
         accepted = self.owner.client.post(target, json=body, headers=self.owner.headers())
         self.assertEqual(accepted.status_code, 202, accepted.text)
         result = accepted.json()["data"]
