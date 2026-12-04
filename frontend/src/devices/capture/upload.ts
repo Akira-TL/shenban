@@ -37,7 +37,7 @@ export class CapturedUpload {
       if (!manifest) throw new DeviceError("当前没有通过停录确认的外设录音。", 409);
       if (!this.clip) {
         const wav = await this.api.audio(this.capture, signal);
-        const clip = await prepareUpload(wav, scope);
+        const clip = await prepareUpload(wav, scope, signal);
         if (clip.sha256 !== manifest.sha256 || clip.durationMs !== manifest.durationMs)
           throw new DeviceError("外设音频与签名清单不符。", 422);
         this.clip = clip;

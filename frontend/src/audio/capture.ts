@@ -45,7 +45,7 @@ function release(input: Input): void {
 
 export class AudioCapture {
   private input: Input | null = null;
-  private generation = 0;
+  private encoding: AbortController | null = null;
   private prepared: { context: AudioContext; resumed: Promise<void> } | null = null;
 
   prepare(): void {
@@ -230,19 +230,28 @@ export class AudioCapture {
     const input = this.input;
     if (!input) throw new Error("没有可提交的录音。");
     this.input = null;
-    const generation = this.generation;
+    const encoding = new AbortController();
+    this.encoding = encoding;
     release(input);
     try {
-      const wav = await recordedWave(input.samples, input.frames, input.context.sampleRate);
-      if (generation !== this.generation) throw new Error("本次录音已取消。");
+      const encoded = recordedWave(
+        input.samples,
+        input.frames,
+        input.context.sampleRate,
+        encoding.signal,
+      );
+      input.samples.length = 0;
+      const wav = await encoded;
+      encoding.signal.throwIfAborted();
       return wav;
     } finally {
-      input.samples.length = 0;
+      if (this.encoding === encoding) this.encoding = null;
     }
   }
 
   cancel(): void {
-    this.generation++;
+    this.encoding?.abort(new Error("本次录音已取消。"));
+    this.encoding = null;
     if (this.prepared) {
       void this.prepared.context.close().catch(() => {});
       this.prepared = null;

@@ -18,6 +18,11 @@ export interface ChildRecordingOptions {
   }) => void;
 }
 
+interface DeviceMode {
+  readonly lifetime: AbortController;
+  readonly access: AbortController;
+}
+
 export class ChildRecordingDialog {
   private readonly view = new RecordingView();
   private readonly flow: RecordingFlow;
@@ -26,7 +31,7 @@ export class ChildRecordingDialog {
   private opener: HTMLElement | null = null;
   private sceneId: string | null = null;
   private readonly hold = new RecordingHold();
-  private deviceMode: AbortController | null = null;
+  private deviceMode: DeviceMode | null = null;
   private confirming = false;
   private opening: Promise<void> = Promise.resolve();
 
@@ -36,8 +41,12 @@ export class ChildRecordingDialog {
       if (this.flow.phase === "closed") this.hide();
       else {
         view.render(this.flow, this.hold.sliding);
-        if (this.flow.phase === "succeeded" && options.onReady)
-          queueMicrotask(() => this.deliver());
+        if (this.flow.phase === "succeeded" && options.onReady) {
+          const job = this.flow.job;
+          queueMicrotask(() => {
+            if (this.flow.job === job) this.deliver();
+          });
+        }
       }
     });
     const events = this.lifetime;
@@ -222,17 +231,30 @@ export class ChildRecordingDialog {
   private openDevice(): void {
     const childId = this.options.currentChildId();
     if (!childId || this.hold.active || this.flow.needsConfirmation || this.deviceMode) return;
-    const controller = new AbortController();
-    this.deviceMode = controller;
+    const mode = { lifetime: new AbortController(), access: new AbortController() };
+    this.deviceMode = mode;
     this.view.setDeviceMode(true);
-    void selectRecordingDevice(this.view.devicePanel, childId, controller.signal, {
+    void selectRecordingDevice(this.view.devicePanel, childId, mode.lifetime.signal, {
+      recordingAccess: mode.access.signal,
+      onAccessLost: (message) => {
+        if (this.deviceMode === mode) this.invalidateAccess(message);
+      },
       beforeStart: () => {
-        if (this.options.currentChildId() !== childId || !this.view.dialog.open)
+        if (
+          mode.access.signal.aborted ||
+          this.options.currentChildId() !== childId ||
+          !this.view.dialog.open
+        )
           throw new Error("当前儿童工作区已变化。");
         this.options.beforeOpen?.();
       },
       onRecordingReady: (recordingId) => {
-        if (controller.signal.aborted || this.options.currentChildId() !== childId) return;
+        if (
+          mode.lifetime.signal.aborted ||
+          mode.access.signal.aborted ||
+          this.options.currentChildId() !== childId
+        )
+          return;
         const result = { childId, sceneId: this.sceneId, recordingId };
         const opener = this.opener;
         this.suspend();
@@ -278,7 +300,7 @@ export class ChildRecordingDialog {
 
   private hide(): void {
     this.hold.clear();
-    this.deviceMode?.abort();
+    this.deviceMode?.lifetime.abort();
     this.deviceMode = null;
     this.view.setDeviceMode(false);
     if (this.view.dialog.open) this.view.dialog.close();
@@ -289,6 +311,18 @@ export class ChildRecordingDialog {
 
   suspend(): void {
     this.flow.suspend();
+  }
+
+  invalidateAccess(message: string): void {
+    const mode = this.deviceMode;
+    if (!mode) {
+      this.suspend();
+      return;
+    }
+    if (mode.access.signal.aborted) return;
+    this.hold.clear();
+    mode.access.abort();
+    this.flow.unavailable(message);
   }
 
   dispose(): void {

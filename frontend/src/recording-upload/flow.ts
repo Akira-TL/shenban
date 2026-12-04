@@ -170,7 +170,7 @@ export class RecordingFlow {
     this.show("closed");
   }
 
-  private unavailable(message: string): void {
+  unavailable(message: string): void {
     this.clean();
     this.show("unavailable", message);
   }
@@ -216,7 +216,7 @@ export class RecordingFlow {
     }
     const request = this.begin();
     this.show("checking", "正在核对儿童工作区和录音用途…");
-    if (await this.authorize(request)) this.show("ready");
+    if ((await this.authorize(request)) && this.current(request)) this.show("ready");
   }
 
   prepare(): void {
@@ -346,7 +346,7 @@ export class RecordingFlow {
     try {
       if (item.payload && !item.completing && !this.fitsUpload)
         throw new RecordingError("这段录音已不符合当前服务的时长或大小要求。", 422);
-      item.payload ??= await prepareUpload(wav, scope);
+      item.payload ??= await prepareUpload(wav, scope, request.signal);
       if (!this.current(request)) return;
       item.reservation ??= await reserveUpload(
         scope,

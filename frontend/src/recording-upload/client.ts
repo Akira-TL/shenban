@@ -199,10 +199,16 @@ export function fitsUploadLimits(wav: Blob, context: UploadContext): boolean {
   );
 }
 
-export async function prepareUpload(wav: Blob, scope: UploadScope): Promise<UploadPayload> {
+export async function prepareUpload(
+  wav: Blob,
+  scope: UploadScope,
+  signal?: AbortSignal,
+): Promise<UploadPayload> {
+  signal?.throwIfAborted();
   if (!fitsUploadLimits(wav, scope.context))
     throw new RecordingError("录音不符合当前服务的时长或大小要求，请重新录制。");
   const bytes = await wav.arrayBuffer();
+  signal?.throwIfAborted();
   const header = new DataView(bytes);
   if (
     header.getUint32(0) !== 0x52494646 ||
@@ -223,6 +229,7 @@ export async function prepareUpload(wav: Blob, scope: UploadScope): Promise<Uplo
   if (!new Uint8Array(bytes, wavHeaderBytes).some((sample) => sample !== 0))
     throw new RecordingError("本段录音只有静音，请重新录制。");
   const digest = await crypto.subtle.digest("SHA-256", bytes);
+  signal?.throwIfAborted();
   return {
     wav,
     durationMs: Math.round((wav.size - wavHeaderBytes) / (bytesPerFrame * framesPerMs)),

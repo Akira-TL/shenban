@@ -6,6 +6,8 @@ import { recordingScope } from "./client.ts";
 interface Hooks {
   readonly beforeStart: () => void;
   readonly onRecordingReady: (recordingId: string) => void;
+  readonly recordingAccess: AbortSignal;
+  readonly onAccessLost: (message: string) => void;
 }
 
 export async function selectRecordingDevice(
@@ -20,11 +22,24 @@ export async function selectRecordingDevice(
   status.textContent = "正在核对录音许可和当前儿童的外接设备。";
   root.replaceChildren(status);
   status.focus({ preventScroll: true });
+  const available = AbortSignal.any([signal, hooks.recordingAccess]);
+  let mounted = false;
+  const showUnavailable = () => {
+    if (mounted || signal.aborted) return;
+    status.textContent = "录音权限已失效，本页无法继续外设录音。";
+    root.replaceChildren(status);
+  };
+  hooks.recordingAccess.addEventListener("abort", showUnavailable, { once: true, signal });
+  if (hooks.recordingAccess.aborted) showUnavailable();
 
   try {
-    const scope = await recordingScope(childId, signal);
-    const workspace = await new DeviceApi(scope.csrf, signal).workspace(childId);
-    signal.throwIfAborted();
+    const scope = await recordingScope(childId, available);
+    available.throwIfAborted();
+    const delay = Math.min(Math.max(0, scope.expires - performance.now()), 2147483647);
+    const expiry = setTimeout(() => hooks.onAccessLost("儿童会话已到期。"), delay);
+    available.addEventListener("abort", () => clearTimeout(expiry), { once: true });
+    const workspace = await new DeviceApi(scope.csrf, available).workspace(childId);
+    available.throwIfAborted();
     if (!sameId(workspace.childId, childId)) throw new Error("设备与当前儿童不一致。");
     const options = workspace.configured
       ? workspace.bindings.filter(
@@ -45,7 +60,12 @@ export async function selectRecordingDevice(
       entry.addEventListener(
         "click",
         () => {
-          if (signal.aborted) return;
+          if (available.aborted) return;
+          if (scope.expires <= performance.now()) {
+            hooks.onAccessLost("儿童会话已到期。");
+            return;
+          }
+          mounted = true;
           status.textContent = `已选择 ${entry.textContent}。`;
           root.replaceChildren(status);
           const { sessionId, csrf } = scope;
@@ -56,11 +76,11 @@ export async function selectRecordingDevice(
           );
           status.focus({ preventScroll: true });
         },
-        { signal },
+        { signal: available },
       );
       root.append(entry);
     }
   } catch (error: unknown) {
-    if (!signal.aborted) status.textContent = message(error, "暂时无法核对外接麦克风。");
+    if (!available.aborted) status.textContent = message(error, "暂时无法核对外接麦克风。");
   }
 }
