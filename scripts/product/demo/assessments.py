@@ -1,7 +1,7 @@
 import argparse
 import os
+import re
 import sqlite3
-import stat
 import sys
 from contextlib import closing
 from datetime import datetime
@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import Annotated
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from ops import DEFAULT_RUN, ROOT, DemoAccess, private_path
 from pydantic import Field, StrictInt, StringConstraints, TypeAdapter, ValidationError
 
 from shenban.product.assessment_scales.models import (
@@ -31,9 +32,6 @@ from shenban.product.errors import ProductError
 from shenban.product.recovery.lease import store_lease
 from shenban.product.recovery.ledger import RecoveryError, require_synthetic_store
 
-ROOT = Path(__file__).resolve().parents[3]
-INSTANCE = ROOT / "outputs/family-demo/dec04-showcase"
-DATABASE = INSTANCE / "product.sqlite3"
 SOURCE = ROOT / "docs/content/demo/v1/assessments/questions.json"
 ASSESSMENTS: frozenset[AssessmentType] = frozenset(("articulation", "expression_social", "reassessment"))
 AUTHORIZATION = "用户授权为 dec04-showcase 准备原创非临床题，范围限当前私有合成演示库。"
@@ -58,6 +56,7 @@ class AuthoredObservations(FrozenScaleModel):
 
 
 class Arguments(argparse.Namespace):
+    run: str
     synthetic_only: bool
     confirm_engineering_review: bool
     reviewed_by: UUID
@@ -65,29 +64,42 @@ class Arguments(argparse.Namespace):
     expires_at: datetime
 
 
-def identity(label: str) -> UUID:
-    return uuid5(NAMESPACE_URL, f"urn:shenban:dec04-showcase:engineering-assessment:{label}")
+def identity(run: str, label: str) -> UUID:
+    return uuid5(NAMESPACE_URL, f"urn:shenban:{run}:engineering-assessment:{label}")
 
 
-def private_store() -> ProductSettings:
-    for path, expected_mode in ((INSTANCE, 0o700), (DATABASE, 0o600)):
-        if path.resolve(strict=True) != path:
-            raise ValueError("演示库路径须是实例内的实际路径")
-        info = path.lstat()
-        if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != expected_mode:
-            raise ValueError("演示目录与资料库必须归当前账号所有，权限分别为 0700 和 0600")
-        if path == INSTANCE and not stat.S_ISDIR(info.st_mode):
-            raise ValueError("演示实例须为私有目录")
-        if path == DATABASE and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1):
-            raise ValueError("演示资料库须为单链接的私有普通文件")
-    return ProductSettings(database_path=DATABASE, allow_synthetic_data=True)
+def private_store(run: str) -> ProductSettings:
+    if re.fullmatch(r"[a-z][a-z0-9-]{0,31}", run) is None:
+        raise ValueError("实例名须以小写字母开头，最多 32 位，仅允许小写字母、数字和连字符。")
+    instance = ROOT / "outputs/family-demo" / run
+    database = instance / "product.sqlite3"
+    private_path(instance, directory=True)
+    private_path(database)
+    return ProductSettings(database_path=database, allow_synthetic_data=True)
 
 
-def verify_store(settings: ProductSettings, reviewer: UUID) -> None:
+def verify_store(settings: ProductSettings, args: Arguments) -> None:
+    prepared = None
+    if args.run != DEFAULT_RUN:
+        instance = settings.database_path.parent
+        private_path(instance / "private", directory=True)
+        marker = instance / "access.json"
+        private_path(marker)
+        prepared = DemoAccess.model_validate_json(read_file(marker, MANIFEST_LIMIT))
+        if args.expires_at > prepared.role_expires_at:
+            raise ValueError("演示观察题的许可截止时间不得晚于实例的角色有效期")
     address = settings.database_path.as_uri()
     with closing(sqlite3.connect(f"{address}?mode=ro", uri=True)) as connection:
         connection.execute("BEGIN")
         require_synthetic_store(connection)
+        if (
+            prepared is not None
+            and not connection.execute(
+                "SELECT 1 FROM product_organizations WHERE org_id=? AND data_origin='synthetic' AND status='active'",
+                (str(prepared.organization_id),),
+            ).fetchone()
+        ):
+            raise ValueError("演示清单与合成资料库不一致")
         child = connection.execute(
             "SELECT 1 FROM product_children WHERE data_origin='synthetic' AND status='active' LIMIT 1"
         ).fetchone()
@@ -107,7 +119,7 @@ def verify_store(settings: ProductSettings, reviewer: UUID) -> None:
             "SELECT 1 FROM identity_users u WHERE u.user_id=? AND u.identity_provider='local_research' "
             "AND u.status='active' AND NOT EXISTS ("
             "SELECT 1 FROM identity_roles r WHERE r.user_id=u.user_id AND r.role='child')",
-            (str(reviewer),),
+            (str(args.reviewed_by),),
         ).fetchone()
         if operator is None:
             raise ValueError("审核人须使用本实例已登记的有效合成工程操作账号")
@@ -121,16 +133,21 @@ def approvals(args: Arguments) -> tuple[ScaleApproval, ...]:
     original = AuthoredObservations.model_validate_json(read_file(SOURCE, MANIFEST_LIMIT))
     if {item.type for item in original.sets} != ASSESSMENTS:
         raise ValueError("请分别提供构音观察、表达观察和复评观察")
-    author = identity("original-observation-author")
+    author = identity(args.run, "original-observation-author")
     if args.reviewed_by == author:
         raise ValueError("演示内容编写人与工程审核人须独立")
+    authorization = (
+        AUTHORIZATION
+        if args.run == DEFAULT_RUN
+        else f"用户授权在 {args.run} 私有合成实例通过受登录保护的网站联测使用原创非临床题。"
+    )
     result = []
     for item in original.sets:
         key = f"{item.type}/v{original.version}"
-        version = identity(f"version/{key}")
+        version = identity(args.run, f"version/{key}")
         scale = ScaleManifest(
             snapshot=ScaleSnapshot(
-                scale_id=identity(f"scale/{item.type}"),
+                scale_id=identity(args.run, f"scale/{item.type}"),
                 scale_version_id=version,
                 version=original.version,
                 title=item.title,
@@ -138,7 +155,7 @@ def approvals(args: Arguments) -> tuple[ScaleApproval, ...]:
                 kind="demonstration",
                 questions=tuple(
                     ScaleQuestion(
-                        question_id=identity(f"question/{key}/{question.key}"),
+                        question_id=identity(args.run, f"question/{key}/{question.key}"),
                         prompt=question.prompt,
                         target=question.target,
                         required=True,
@@ -150,19 +167,19 @@ def approvals(args: Arguments) -> tuple[ScaleApproval, ...]:
             age_range=AgeRange(min_years=1, max_years=17),
             created_by=author,
             scoring=None,
-            source=f"{AUTHORIZATION}题目为项目原创文字观察。范围限界面与工作流演示，年龄字段只用于合成档案筛选。",
+            source=f"{authorization}题目为项目原创文字观察。范围限界面与工作流演示，年龄字段只用于合成档案筛选。",
             license=ScaleLicense(
-                license_ref=f"dec04-showcase-engineering-observation-v{original.version}",
+                license_ref=f"{args.run}-engineering-observation-v{original.version}",
                 rights_holder="声伴项目原创演示素材",
                 scope="engineering_demonstration",
-                terms=f"{AUTHORIZATION}允许无录音文字观察，演示完成只表示已保存指定题目的观察。",
+                terms=f"{authorization}允许无录音文字观察，演示完成只表示已保存指定题目的观察。",
                 expires_at=args.expires_at,
             ),
         )
         result.append(
             ScaleApproval(
                 scale=scale,
-                review_ref=identity(f"review/{version}/{args.reviewed_by}/{args.reviewed_at.isoformat()}"),
+                review_ref=identity(args.run, f"review/{version}/{args.reviewed_by}/{args.reviewed_at.isoformat()}"),
                 review_version=f"engineering-demo-v{original.version}",
                 reviewed_by=args.reviewed_by,
                 reviewed_at=args.reviewed_at,
@@ -174,13 +191,13 @@ def approvals(args: Arguments) -> tuple[ScaleApproval, ...]:
 
 
 def publish(args: Arguments) -> tuple[ScaleOption, ...]:
+    settings = private_store(args.run)
     selected = approvals(args)
-    settings = private_store()
     with store_lease(settings):
-        verify_store(settings, args.reviewed_by)
+        verify_store(settings, args)
         publisher = LocalAssessmentScalePublisher(settings)
         published = []
-        with TemporaryDirectory(dir=INSTANCE, prefix=".assessment-packages-") as scratch:
+        with TemporaryDirectory(dir=settings.database_path.parent, prefix=".assessment-packages-") as scratch:
             directory = Path(scratch)
             for item in selected:
                 kind = item.scale.snapshot.type
@@ -199,7 +216,8 @@ def instant(value: str) -> datetime:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="发布 dec04-showcase 的原创工程演示观察题")
+    parser = argparse.ArgumentParser(description="发布私有合成实例的原创工程演示观察题", allow_abbrev=False)
+    parser.add_argument("--run", default=DEFAULT_RUN, help="已准备的私有合成演示实例名（默认 %(default)s）")
     parser.add_argument("--synthetic-only", required=True, action="store_true")
     parser.add_argument("--confirm-engineering-review", required=True, action="store_true")
     parser.add_argument("--reviewed-by", required=True, type=UUID)
@@ -219,7 +237,7 @@ def main() -> int:
     except (ValueError, RecoveryError) as error:
         print(str(error), file=sys.stderr)
     except (OSError, sqlite3.Error):
-        print("演示发布未完成，请核对 dec04-showcase 私有资料库及来源文件。", file=sys.stderr)
+        print(f"演示发布未完成，请核对 {args.run} 的私有资料库、演示清单及来源文件。", file=sys.stderr)
     return 1
 
 
