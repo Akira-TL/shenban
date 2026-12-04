@@ -14,7 +14,7 @@ bash scripts/product/family-demo/demo.sh access-credential --run public-7676 gua
 
 ## 实物验证
 
-使用适用于 ESP32-PICO-D4 经典 Atom Echo 的 [板端固件项目](../../firmware/atom-echo-lab/)。现场完成一次固件更新与配网后，手机在联测页登录即可执行各项操作。
+使用 ESP-IDF 5.4.1 编译的 [经典 Atom Echo 合并镜像](../../outputs/product/atom-echo-lab-release/atom-echo-lab-esp32-merged.bin)，写入起始地址为 `0x0`。现场完成一次固件更新后，可用手机浏览器配网。配网时通过私密渠道向设备负责人提供 `outputs/family-demo/public-7676/private/atom-lab-token` 中的专用设备密钥。[编译与配网步骤](../../firmware/atom-echo-lab/README.md)
 
 - 设备发起有效轮询后，页面才显示在线。
 - 点击「播放测试音」后核对设备结束回执，并由设备旁人员确认实际听到测试音。
@@ -22,3 +22,5 @@ bash scripts/product/family-demo/demo.sh access-credential --run public-7676 gua
 - 录音过程中点击「停止」。页面在收到同一操作号的设备停止回执后显示停止。超时保留未确认状态。
 
 隔离应用测试已核对监护会话、写入保护、设备独立验证、实际 HTTP 采音回传及状态更新，并覆盖超时、重复回执和录音过期。远端实机证据以设备上线后的回执和现场观察为准。[接口测试记录](../../logs/atom-lab-api-tests.log)
+
+2026-12-04，已部署到公网 `7676`。使用 Android 与 iPhone Chrome 的标识请求均返回联测页，未登录的状态查询返回 401。[公网核对记录](../../logs/atom-lab-public.log)

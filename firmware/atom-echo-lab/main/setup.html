@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Atom Echo 联网设置</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; color: #182227; background: #eef2f3; margin: 0; }
+    main { width: min(28rem, calc(100% - 2rem)); margin: 2rem auto; }
+    h1 { font-size: 1.6rem; margin-bottom: 0.5rem; }
+    form { display: grid; gap: 1rem; background: white; padding: 1.25rem; border-radius: 0.75rem; }
+    label { display: grid; gap: 0.3rem; font-weight: 600; }
+    input, button { min-width: 0; padding: 0.7rem; font: inherit; border: 1px solid #6f8189; border-radius: 0.35rem; }
+    button { background: #174756; color: white; font-weight: 600; }
+    small { font-weight: 400; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Atom Echo 联网设置</h1>
+    <form method="post" action="/configure" autocomplete="off">
+      <input type="hidden" name="nonce" value="@NONCE@">
+      <label>2.4 GHz Wi-Fi 名称
+        <input name="ssid" maxlength="32" required autocapitalize="none" spellcheck="false">
+      </label>
+      <label>Wi-Fi 密码
+        <input name="password" type="password" maxlength="64" autocapitalize="none" spellcheck="false">
+        <small>开放网络留空。</small>
+      </label>
+      <label>设备密钥
+        <input name="key" type="password" maxlength="256" required autocapitalize="none" spellcheck="false">
+      </label>
+      <button type="submit">保存并重启</button>
+    </form>
+  </main>
+</body>
+</html>
