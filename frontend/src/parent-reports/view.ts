@@ -1,5 +1,6 @@
 import { sameId } from "../grants/api/primitives.ts";
-import { childPath, requestedChild } from "../parent-overview/selection.ts";
+import { bindParentBack, mountParentTabs } from "../parent-navigation/index.ts";
+import { requestedChild } from "../parent-overview/selection.ts";
 import type { ChildChoice } from "../recognition-profile/access.ts";
 import {
   reportsPath,
@@ -9,7 +10,7 @@ import {
   type ObservationPage,
   type Week,
 } from "./contracts.ts";
-import { reportReturn, reportVersionPath, requestedReportVersion } from "./navigation.ts";
+import { reportVersionPath, requestedReportVersion } from "./navigation.ts";
 
 export function control<T extends HTMLElement>(id: string, kind: new () => T): T {
   const element = document.getElementById(`reports-${id}`);
@@ -59,8 +60,6 @@ interface Actions {
 
 export class ReportsView {
   private readonly back = control("back", HTMLAnchorElement);
-  private readonly nav = control("nav", HTMLElement);
-  private readonly routes = this.nav.querySelectorAll<HTMLAnchorElement>("a[data-reports-route]");
   private readonly child = control("child", HTMLSelectElement);
   private readonly directory = control("directory", HTMLLabelElement);
   private readonly weeks = control("weeks", HTMLDivElement);
@@ -77,6 +76,8 @@ export class ReportsView {
   private readonly add = control("add", HTMLButtonElement);
 
   constructor(actions: Actions) {
+    mountParentTabs("reports");
+    bindParentBack(this.back);
     this.child.addEventListener("change", () => actions.selectChild(this.child.value));
     for (const button of this.weeks.querySelectorAll<HTMLButtonElement>("button[data-week]")) {
       const week = button.dataset.week;
@@ -117,16 +118,9 @@ export class ReportsView {
   }
 
   setLinks(authorized: boolean, childId: string | null): void {
-    const back = authorized
-      ? reportReturn(document.referrer, location.origin, childId)
-      : { href: "/", label: "首页" };
-    this.back.href = back.href;
-    this.back.setAttribute("aria-label", `返回${back.label}`);
-    for (const link of this.routes) {
-      const path = link.dataset.reportsRoute;
-      if (path) link.href = childPath(path, authorized ? childId : null);
-    }
-    this.nav.hidden = !authorized;
+    const selected = authorized ? childId : null;
+    mountParentTabs("reports", selected);
+    bindParentBack(this.back, selected);
   }
 
   notice(message: string, action?: "retry" | "account"): void {

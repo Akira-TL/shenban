@@ -1,0 +1,52 @@
+@import "@phosphor-icons/web/duotone";
+
+.parent-tabs-page {
+  padding-block-end: calc(72px + env(safe-area-inset-bottom, 0px));
+}
+
+.parent-tabs {
+  position: fixed;
+  z-index: 12;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  inline-size: min(100%, 480px);
+  margin-inline: auto;
+  padding: 6px 6px max(6px, env(safe-area-inset-bottom));
+  border: 1px solid #e0e8f4;
+  border-block-end: 0;
+  border-radius: 18px 18px 0 0;
+  background: #f8faff;
+  box-shadow: 0 -4px 20px #28487b0d;
+}
+
+.parent-tabs a {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-block-size: 50px;
+  border-radius: 12px;
+  color: #576988;
+  font-size: 12px;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.parent-tabs i {
+  font-size: 21px;
+}
+
+.parent-tabs a:is(:hover, [aria-current="page"]) {
+  color: #2659bc;
+}
+
+.parent-tabs a[aria-current="page"] {
+  background: #eaf1ff;
+  font-weight: 700;
+}
+
+.parent-tabs a:focus-visible {
+  outline: 2px solid #315eb8;
+  outline-offset: -2px;
+}

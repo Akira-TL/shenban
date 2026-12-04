@@ -275,24 +275,3 @@ body:has(> .overview-page) {
 .overview-service .overview-action:hover {
   background: #edf4ff;
 }
-
-.overview-nav {
-  padding: 0.28rem 0.24rem max(0.28rem, env(safe-area-inset-bottom));
-  border-radius: 0.82rem 0.82rem 0 0;
-  background: #f8faff;
-}
-
-.overview-nav > :is(a, span) {
-  min-height: 2.9rem;
-  color: #627391;
-  font-size: 0.74rem;
-}
-
-.overview-nav i {
-  font-size: 1.28rem;
-}
-
-.overview-nav a[aria-current="page"] {
-  background: transparent;
-  color: var(--overview-accent);
-}

@@ -1,4 +1,4 @@
-import { guardianHomePath } from "../guardian-home/routes.ts";
+import { mountParentTabs } from "../parent-navigation/index.ts";
 import { reportVersionPath } from "../parent-reports/navigation.ts";
 import { workspacePath } from "../plans/navigation.ts";
 import type { ChildChoice } from "../recognition-profile/access.ts";
@@ -75,20 +75,17 @@ export class OverviewView {
   private readonly report = control("report", HTMLAnchorElement);
   private readonly reportLabel = control("report-label", HTMLSpanElement);
   private readonly reportNote = serviceNote(this.report, "记录孩子的日常表现");
-  private readonly reports = control("reports", HTMLAnchorElement);
   private readonly trends = control("trends", HTMLAnchorElement);
   private readonly expressionTrends = control("expression-trends", HTMLAnchorElement);
   private readonly analysis = control("analysis", HTMLAnchorElement);
-  private readonly home = control("home", HTMLAnchorElement);
-  private readonly training = control("training", HTMLAnchorElement);
-  private readonly messages = control("messages", HTMLAnchorElement);
-  private readonly me = control("me", HTMLAnchorElement);
+  private childId: string | null = null;
 
   constructor(
     choose: (childId: string) => void,
     change: (range: Range) => void,
     reload: () => void,
   ) {
+    mountParentTabs("home");
     const greetingNote = document.createElement("p");
     greetingNote.className = "overview-greeting-note";
     greetingNote.textContent = "一起陪伴孩子更好表达！";
@@ -145,6 +142,8 @@ export class OverviewView {
 
   setChild(child: ChildChoice | null): void {
     const childId = child?.childId ?? null;
+    this.childId = childId;
+    mountParentTabs("home", childId);
     const childText = child ? `当前儿童 · ${child.nickname}` : "";
     this.childName.textContent = childText || "选择孩子";
     this.completionChild.textContent = childText;
@@ -153,13 +152,8 @@ export class OverviewView {
       else option.removeAttribute("aria-current");
     }
     this.filters.hidden = childId === null;
-    this.home.href = childPath("/parent", childId);
     const training = childPath("/parent/training", childId);
-    this.training.href = training;
-    this.reports.href = childPath("/parent/reports", childId);
     this.showFeedbackReport();
-    this.messages.href = childPath("/parent/messages", childId);
-    this.me.href = guardianHomePath(childId);
     this.manage.href = childPath("/children", childId);
     if (childId) {
       this.todayLink.href = training;
@@ -231,7 +225,7 @@ export class OverviewView {
     const available = data?.reportStatus === "available";
     this.report.href = available
       ? reportVersionPath(data.childId, data.recentReportId)
-      : (this.reports.getAttribute("href") ?? "/parent/reports");
+      : childPath("/parent/reports", this.childId);
     this.reportLabel.textContent = available ? "查看已签发报告" : "查看家庭观察";
     this.reportNote.textContent = available ? "本周期成长报告已签发" : "记录孩子的日常表现";
   }
