@@ -10,6 +10,7 @@ from shenban.product.deletion_requests import repository, voice
 from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, reports_remain
 from shenban.product.deletion_requests.worker import erase_step
+from shenban.product.devices.erasure_pairings import register_device_pairings, restore_pairing_dispositions
 from shenban.product.devices.media.erasure import pending_captures, pending_playbacks
 from shenban.product.devices.media.erasure_bindings import (
     pending_bindings,
@@ -118,6 +119,9 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
         if row is None:
             register(connection, event, now)
             if scope.whole_child:
+                restore_pairing_dispositions(
+                    connection, access.settings, identifier, legacy=event.targets.device_pairings is None
+                )
                 restore_device_releases(
                     connection, access.settings, identifier, legacy=event.targets.device_bindings is None
                 )
@@ -138,6 +142,10 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
             )
         if row["status"] != "succeeded" and scope.whole_child:
             register_device_bindings(connection, identifier, str(scope.child_id), event.targets.device_bindings)
+            register_device_pairings(connection, identifier, str(scope.child_id), event.targets.device_pairings)
+            restore_pairing_dispositions(
+                connection, access.settings, identifier, legacy=event.targets.device_pairings is None
+            )
             restore_device_releases(
                 connection, access.settings, identifier, legacy=event.targets.device_bindings is None
             )

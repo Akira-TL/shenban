@@ -14,7 +14,7 @@ from shenban.product.deletion_requests.models import (
     PreviewRequest,
 )
 from shenban.product.devices.media.erasure import pending_captures, pending_playbacks
-from shenban.product.devices.media.erasure_bindings import pending_bindings
+from shenban.product.devices.media.erasure_bindings import pending_device_counts
 from shenban.product.errors import ProductError
 from shenban.product.grants.ownership import GrantOwner
 from shenban.product.personal_voice import deletion as voice_erasure
@@ -89,10 +89,15 @@ def receipt(connection: sqlite3.Connection, row: sqlite3.Row) -> DeletionReceipt
         whole_child_id = row["child_id"] if scope.whole_child else None
         recordings = pending_captures(connection, whole_child_id) if whole_child_id is not None else 0
         playbacks = pending_playbacks(connection, row["job_id"], whole_child_id)
-        bindings = pending_bindings(connection, row["job_id"], whole_child_id) if whole_child_id is not None else 0
-        if recordings or playbacks or bindings:
+        bindings, pairings = (
+            pending_device_counts(connection, row["job_id"], whole_child_id) if whole_child_id is not None else (0, 0)
+        )
+        if recordings or playbacks or bindings or pairings:
             devices = DeviceMediaDisposition(
-                pending_recordings=recordings, pending_playbacks=playbacks, pending_bindings=bindings
+                pending_recordings=recordings,
+                pending_playbacks=playbacks,
+                pending_bindings=bindings,
+                pending_pairings=pairings,
             )
     job = DeletionJob(
         job_id=row["job_id"],

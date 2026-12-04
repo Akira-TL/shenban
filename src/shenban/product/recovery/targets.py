@@ -133,7 +133,14 @@ def register(connection: sqlite3.Connection, event: AcceptedErasure, now: dateti
     if scope.whole_child:
         targets.register(connection, scope, job)
         adaptations.register(connection, scope, job)
-        whole_child.register(connection, scope, job, now, device_bindings=event.targets.device_bindings)
+        whole_child.register(
+            connection,
+            scope,
+            job,
+            now,
+            device_bindings=event.targets.device_bindings,
+            device_pairings=event.targets.device_pairings,
+        )
     else:
         restore_expressions(connection, event)
         if scope.includes_models:

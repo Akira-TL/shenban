@@ -15,7 +15,13 @@ from shenban.product.deletion_requests.child_records import (
     reports_remain,
 )
 from shenban.product.deletion_requests.inventory import TARGETS, target_parameters
-from shenban.product.deletion_requests.models import ChildDisposition, DeviceBindingErasureTarget, PreviewRequest
+from shenban.product.deletion_requests.models import (
+    ChildDisposition,
+    DeviceBindingErasureTarget,
+    DevicePairingErasureTarget,
+    PreviewRequest,
+)
+from shenban.product.devices.erasure_pairings import register_device_pairings
 from shenban.product.devices.media.erasure import discard_child_captures, erase_child_media
 from shenban.product.devices.media.erasure_bindings import purge_device_data, register_device_bindings
 from shenban.product.errors import ProductError
@@ -70,6 +76,7 @@ def register(
     now: datetime,
     *,
     device_bindings: tuple[DeviceBindingErasureTarget, ...] | None = None,
+    device_pairings: tuple[DevicePairingErasureTarget, ...] | None = None,
 ) -> None:
     child = str(scope.child_id)
     connection.execute(
@@ -79,6 +86,7 @@ def register(
     )
     discard_child_captures(connection, child)
     register_device_bindings(connection, job_id, child, device_bindings)
+    register_device_pairings(connection, job_id, child, device_pairings)
     connection.execute("INSERT INTO product_data_deletion_children(child_id,job_id) VALUES (?,?)", (child, job_id))
     connection.execute(
         "UPDATE product_children SET status='archived',revision=revision+1,updated_at=? WHERE child_id=?",

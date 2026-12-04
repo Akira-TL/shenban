@@ -6,7 +6,12 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field, RootModel
 
 from shenban.product.children.models import ConsentPurpose
-from shenban.product.deletion_requests.models import DeviceBindingErasureTarget, ImpactSummary, PreviewRequest
+from shenban.product.deletion_requests.models import (
+    DeviceBindingErasureTarget,
+    DevicePairingErasureTarget,
+    ImpactSummary,
+    PreviewRequest,
+)
 from shenban.product.expression_sessions.models import FrozenModel
 from shenban.product.grants.models import DataOrigin, GrantConfiguration, SubjectType
 
@@ -37,6 +42,7 @@ class ErasureTargets(FrozenModel):
     avatars: tuple[AvatarTarget, ...]
     exports: tuple[UUID, ...] = ()
     device_bindings: tuple[DeviceBindingErasureTarget, ...] | None = None
+    device_pairings: tuple[DevicePairingErasureTarget, ...] | None = None
 
 
 class AcceptedErasure(FrozenModel):
@@ -170,6 +176,7 @@ def ids(connection: sqlite3.Connection, table: str, key: str, job_id: str) -> tu
 
 
 def capture(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID, ...]) -> AcceptedErasure:
+    from shenban.product.devices.erasure_pairings import registered_pairings
     from shenban.product.devices.media.erasure_bindings import registered_targets
 
     cursor = connection.cursor()
@@ -216,6 +223,7 @@ def capture(connection: sqlite3.Connection, job_id: str, export_ids: tuple[UUID,
             avatars=tuple(AvatarTarget(asset_id=asset, byte_size=size) for asset, size in avatars),
             exports=export_ids,
             device_bindings=registered_targets(connection, job_id) if scope.whole_child else None,
+            device_pairings=registered_pairings(connection, job_id) if scope.whole_child else None,
         ),
         operation_id=job["operation_id"],
         request_digest=job["request_digest"],

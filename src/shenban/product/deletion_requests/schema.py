@@ -21,6 +21,30 @@ CREATE INDEX IF NOT EXISTS product_data_deletion_device_bindings_job
     ON product_data_deletion_device_bindings(job_id,released_at);
 """
 
+PAIRING_ERASURE_SCOPES = """
+CREATE TABLE IF NOT EXISTS product_data_deletion_device_pairing_scopes (
+    job_id TEXT PRIMARY KEY REFERENCES product_data_deletion_jobs(job_id)
+);
+"""
+
+PAIRING_DISPOSITIONS = """
+CREATE TABLE IF NOT EXISTS product_data_deletion_device_pairings (
+    pairing_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
+    binding_id TEXT NOT NULL,
+    target_json TEXT NOT NULL,
+    adapter_ref TEXT,
+    checked_at REAL,
+    requested_at REAL,
+    resolved_at REAL
+);
+"""
+
+PAIRING_DISPOSITIONS_INDEX = """
+CREATE INDEX IF NOT EXISTS product_data_deletion_device_pairings_job
+    ON product_data_deletion_device_pairings(job_id,resolved_at,checked_at);
+"""
+
 VOICE_DISPOSITIONS = """
 CREATE TABLE IF NOT EXISTS product_data_deletion_voices (
     job_id TEXT NOT NULL REFERENCES product_data_deletion_jobs(job_id),
@@ -144,6 +168,9 @@ CREATE INDEX IF NOT EXISTS product_data_deletion_avatars_job ON product_data_del
     + BINDING_ERASURE_SCOPES
     + BINDING_DISPOSITIONS
     + BINDING_DISPOSITIONS_INDEX
+    + PAIRING_ERASURE_SCOPES
+    + PAIRING_DISPOSITIONS
+    + PAIRING_DISPOSITIONS_INDEX
 )
 
 ERASURE_GUARD = """

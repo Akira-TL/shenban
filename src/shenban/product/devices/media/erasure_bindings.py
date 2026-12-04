@@ -1,6 +1,7 @@
 import json
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING
@@ -99,8 +100,14 @@ def unconfirmed_targets(
 
 
 def pending_bindings(conn: sqlite3.Connection, job_id: str, child_id: str) -> int:
+    bindings, pairings = pending_device_counts(conn, job_id, child_id)
+    return bindings + pairings
+
+
+def pending_device_counts(conn: sqlite3.Connection, job_id: str, child_id: str) -> tuple[int, int]:
+    from shenban.product.devices.erasure_pairings import pending_pairing_counts
+
     pending = set(active_binding_ids(conn, child_id))
-    pending.update(pending_pairing_ids(conn, child_id))
     if has_table(conn, "product_data_deletion_device_bindings"):
         pending.update(
             row[0]
@@ -109,7 +116,8 @@ def pending_bindings(conn: sqlite3.Connection, job_id: str, child_id: str) -> in
                 (job_id,),
             )
         )
-    return len(pending)
+    unknown, observed = pending_pairing_counts(conn, job_id, child_id)
+    return len((pending | observed) - unknown), len(unknown)
 
 
 def _freeze(conn: sqlite3.Connection, job_id: str, identifier: UUID) -> DeviceBindingErasureTarget:
@@ -227,21 +235,28 @@ def save_release(conn: sqlite3.Connection, job_id: str, release: VerifiedDeviceR
     )
 
 
-def authoritative_releases(
-    conn: sqlite3.Connection, settings: "ProductSettings", job_id: str
-) -> tuple[VerifiedDeviceRelease, ...]:
+@contextmanager
+def read_device_ledger(conn: sqlite3.Connection, settings: "ProductSettings") -> Iterator[sqlite3.Connection | None]:
     from shenban.product.recovery.ledger import binding, require_separate_file
 
     local, path = binding(conn), settings.erasure_ledger_path
     if local is None or path is None:
-        return ()
+        yield None
+        return
     require_separate_file(path, settings.database_path, create=False)
     with closing(sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True)) as ledger:
         ledger.execute("BEGIN")
         lineage = ledger.execute("SELECT lineage FROM erasure_identity WHERE id=1").fetchone()
         if lineage is None or lineage[0] != local[0]:
             raise unavailable()
-        if not has_table(ledger, RELEASES):
+        yield ledger
+
+
+def authoritative_releases(
+    conn: sqlite3.Connection, settings: "ProductSettings", job_id: str
+) -> tuple[VerifiedDeviceRelease, ...]:
+    with read_device_ledger(conn, settings) as ledger:
+        if ledger is None or not has_table(ledger, RELEASES):
             return ()
         result = []
         for identifier, payload in ledger.execute(
@@ -343,6 +358,8 @@ def restore_device_releases(
 
 
 def purge_device_data(conn: sqlite3.Connection, job_id: str, child_id: str) -> None:
+    from shenban.product.devices.erasure_pairings import purge_pairing_progress
+
     if pending_bindings(conn, job_id, child_id):
         raise unavailable()
     if has_table(conn, "product_device_binding_keys"):
@@ -361,6 +378,7 @@ def purge_device_data(conn: sqlite3.Connection, job_id: str, child_id: str) -> N
         )
     if has_table(conn, BINDINGS):
         conn.execute("DELETE FROM product_device_bindings WHERE child_id=?", (child_id,))
+    purge_pairing_progress(conn, job_id)
     if has_table(conn, "product_data_deletion_device_scopes"):
         conn.execute("DELETE FROM product_data_deletion_device_bindings WHERE job_id=?", (job_id,))
         conn.execute("DELETE FROM product_data_deletion_device_scopes WHERE job_id=?", (job_id,))

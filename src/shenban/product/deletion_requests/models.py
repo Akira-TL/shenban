@@ -212,6 +212,7 @@ class DeviceMediaDisposition(FrozenModel):
     pending_recordings: Count
     pending_playbacks: Count
     pending_bindings: Count = Field(default=0, exclude_if=lambda value: value == 0)
+    pending_pairings: Count = Field(default=0, exclude_if=lambda value: value == 0)
 
 
 class DeviceBindingErasureTarget(FrozenModel):
@@ -222,6 +223,45 @@ class DeviceBindingErasureTarget(FrozenModel):
     guardian_id: UUID
     protocol_version: str
     binding_revision: Annotated[StrictInt, Field(ge=1)]
+
+
+class DevicePairingErasureTarget(FrozenModel):
+    pairing_id: UUID
+    scan_id: UUID
+    binding_id: UUID
+    operation_id: UUID
+    child_id: UUID
+    guardian_id: UUID
+    device_id: UUID
+    protocol_version: str
+    model_id: str
+    identifier_suffix: str
+    physically_confirmed_at: AwareDatetime
+    expires_at: AwareDatetime
+    original_binding: DeviceBindingErasureTarget | None = None
+
+    @model_validator(mode="after")
+    def matches_original_binding(self) -> Self:
+        original = self.original_binding
+        if self.physically_confirmed_at >= self.expires_at:
+            raise ValueError("配对确认须发生在原配对有效期内")
+        if original is not None and (
+            original.binding_id,
+            original.operation_id,
+            original.device_id,
+            original.child_id,
+            original.guardian_id,
+            original.protocol_version,
+        ) != (
+            self.binding_id,
+            self.operation_id,
+            self.device_id,
+            self.child_id,
+            self.guardian_id,
+            self.protocol_version,
+        ):
+            raise ValueError("配对处置与原绑定范围不一致")
+        return self
 
 
 class ModelDisposition(FrozenModel):

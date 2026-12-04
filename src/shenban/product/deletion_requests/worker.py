@@ -10,6 +10,7 @@ from shenban.product.deletion_requests import adaptations, repository, voice, wh
 from shenban.product.deletion_requests.disposal import erase_expressions
 from shenban.product.deletion_requests.media import child_origin, dispose_next, disposition, erase_samples
 from shenban.product.deletion_requests.models import DeletionResult, PreviewRequest
+from shenban.product.devices.erasure_pairings import register_device_pairings
 from shenban.product.devices.media.erasure import pending_captures, pending_playbacks
 from shenban.product.devices.media.erasure_binding_worker import ErasureBindingWorker
 from shenban.product.devices.media.erasure_bindings import pending_bindings, register_device_bindings
@@ -62,6 +63,7 @@ def erase_step(
         raise ProductError(409, "DELETION_TARGET_CHANGED", "旧快照重放仅适用于合成资料")
     if scope.whole_child:
         register_device_bindings(connection, identifier, child_id)
+        register_device_pairings(connection, identifier, child_id)
     voice.prepare(connection, access.settings, row, scope, now, restoring=restoring)
     step = (
         adaptations.dispose_next(connection, access.settings, identifier, child_id, now, restoring=restoring)
