@@ -307,7 +307,7 @@ function show(root: HTMLElement, workspace: Workspace): void {
     let next: string | null = null;
     const cursors = new Set<string>();
     do {
-      const result = await request(
+      const result: { readonly data: Dataset[]; readonly cursor: string | null } = await request(
         "/ops/datasets" + queryProject({ split, limit: "100", ...(next ? { cursor: next } : {}) }),
         (value): value is Dataset[] => listOf(value, isDataset),
       );
@@ -345,7 +345,8 @@ function show(root: HTMLElement, workspace: Workspace): void {
     try {
       const { data: options } = await request("/ops/training-options" + queryProject(), isOptions);
       if (signal.aborted) return;
-      if (!options.schedulerConfigured || !options.profiles.length) {
+      const firstProfile = options.profiles[0];
+      if (!options.schedulerConfigured || !firstProfile) {
         note.textContent = !options.schedulerConfigured
           ? "调度服务或训练数据读取凭据尚未配置。"
           : "项目暂无获准运行的训练配置。";
@@ -394,7 +395,7 @@ function show(root: HTMLElement, workspace: Workspace): void {
         batchSize.max = String(profile.maxBatchSize);
         rate.max = String(profile.maxLearningRate);
       };
-      applyProfile(options.profiles[0]);
+      applyProfile(firstProfile);
       family.addEventListener("change", () => {
         const selected = options.profiles.find((item) => item.modelFamily === family.value);
         if (selected) applyProfile(selected);

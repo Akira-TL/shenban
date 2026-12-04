@@ -346,11 +346,12 @@ export function mountCollaborationNotifications(root: HTMLElement): void {
               canOpenInbox(member),
           );
       const choices = new URLSearchParams(location.search).getAll("orgId");
+      const requested = choices[0];
       const member =
         choices.length === 0 && available.length === 1
           ? available[0]
-          : choices.length === 1 && isUuid(choices[0])
-            ? available.find((entry) => sameId(entry.orgId, choices[0]))
+          : choices.length === 1 && isUuid(requested)
+            ? available.find((entry) => sameId(entry.orgId, requested))
             : undefined;
       const placeholder = node("option", "选择机构");
       placeholder.value = "";

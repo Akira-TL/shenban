@@ -165,8 +165,11 @@ export class SentenceEditor {
   private move(index: number, direction: -1 | 1, id: string): void {
     const order = this.draft?.order.slice();
     const position = index + direction;
-    if (!order || position < 0 || position >= order.length) return;
-    [order[index], order[position]] = [order[position], order[index]];
+    const current = order?.[index];
+    const adjacent = order?.[position];
+    if (!order || !current || !adjacent) return;
+    order[index] = adjacent;
+    order[position] = current;
     this.change(order, `${id}-${direction === -1 ? "left" : "right"}`);
   }
 

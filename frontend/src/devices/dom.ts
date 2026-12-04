@@ -1,5 +1,5 @@
 import "@fontsource-variable/noto-sans-sc";
-import "@phosphor-icons/web/regular";
+import "@phosphor-icons/web/regular/style.css";
 import "./styles.css";
 
 export function element<K extends keyof HTMLElementTagNameMap>(

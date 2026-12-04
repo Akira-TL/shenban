@@ -8,14 +8,7 @@ import {
   wardrobeDraft,
   writeDraft,
 } from "./draft.ts";
-import {
-  code,
-  type Item,
-  type RewardData,
-  sameSlots,
-  type Slots,
-  outfitCategories,
-} from "./models.ts";
+import { code, type Item, sameSlots, type Slots, outfitCategories } from "./models.ts";
 import { previewZoom } from "./preview-zoom.ts";
 import {
   button,
@@ -304,8 +297,9 @@ export function wardrobe(view: PageView, preview: boolean): void {
     if (keepEdits) {
       const changed = new Set([...Object.keys(draft.base.slots), ...Object.keys(draft.slots)]);
       for (const slot of changed) {
-        if (draft.slots[slot] === draft.base.slots[slot]) continue;
-        if (Object.hasOwn(draft.slots, slot)) next[slot] = draft.slots[slot];
+        const item = draft.slots[slot];
+        if (item === draft.base.slots[slot]) continue;
+        if (item !== undefined) next[slot] = item;
         else delete next[slot];
       }
     }

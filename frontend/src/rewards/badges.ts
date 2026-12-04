@@ -36,7 +36,8 @@ function badgeArt(view: PageView, badge: Badge): HTMLElement {
 
 function currentCategory(): string {
   const selections = new URLSearchParams(location.search).getAll("category");
-  return selections.length === 1 && Object.hasOwn(groups, selections[0]) ? selections[0] : "";
+  const first = selections[0];
+  return selections.length === 1 && first && Object.hasOwn(groups, first) ? first : "";
 }
 
 export function wall(view: PageView): void {

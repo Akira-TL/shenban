@@ -54,7 +54,7 @@ const revocationText: Record<Revocation, string> = {
   voice_synthesis: "个人声线合成用途已撤回。",
 };
 
-export function terminal(stage: Stage | "requested"): boolean {
+export function terminal(stage: Stage | "requested"): stage is "ended" | "stopped" | "failed" {
   return stage === "ended" || stage === "stopped" || stage === "failed";
 }
 

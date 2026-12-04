@@ -28,8 +28,10 @@ export function rewardPath(
 function matches(childId: string): boolean {
   const search = new URLSearchParams(location.search);
   const ids = search.getAll("childId");
+  const first = ids[0];
   return (
-    !search.has("context") && (ids.length === 0 || (ids.length === 1 && sameId(ids[0], childId)))
+    !search.has("context") &&
+    (ids.length === 0 || (ids.length === 1 && first !== undefined && sameId(first, childId)))
   );
 }
 

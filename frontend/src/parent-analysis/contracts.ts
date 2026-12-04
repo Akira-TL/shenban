@@ -3,7 +3,6 @@ import {
   isText,
   isTimestamp,
   isUuid,
-  nullable,
   sameId,
   uniqueIds,
 } from "../grants/api/primitives.ts";

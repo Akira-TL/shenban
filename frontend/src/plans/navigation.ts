@@ -17,6 +17,8 @@ export function workspacePath(
     | "/therapist"
     | "/therapist/children"
     | "/therapist/assessments"
+    | "/therapist/samples"
+    | "/therapist/annotations"
     | "/parent/me",
   childId: string | null = null,
   organizationId: string | null = null,

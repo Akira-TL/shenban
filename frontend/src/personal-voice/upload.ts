@@ -229,7 +229,7 @@ export class SampleUpload {
     const uploadId = this.reserved.uploadId;
     const until = performance.now() + 25_000;
     do {
-      const value = await request(`/jobs/${this.jobId}`, isProcessing, signal);
+      const value: ProcessingJob = await request(`/jobs/${this.jobId}`, isProcessing, signal);
       if (
         value.childId !== workspace.childId ||
         value.jobId !== this.jobId ||

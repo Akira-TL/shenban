@@ -60,11 +60,14 @@ export async function sendClientReceipts(
     !Array.isArray(reply.data) ||
     reply.data.length !== entries.length ||
     !reply.data.every(isReceipt) ||
-    reply.data.some(
-      (received, index) =>
-        !sameId(received.eventId, entries[index].eventId) ||
-        !sameId(received.notificationId, entries[index].notificationId),
-    )
+    reply.data.some((received, index) => {
+      const expected = entries[index];
+      return (
+        !expected ||
+        !sameId(received.eventId, expected.eventId) ||
+        !sameId(received.notificationId, expected.notificationId)
+      );
+    })
   )
     throw new DeliveryError(0);
   return reply.data;
