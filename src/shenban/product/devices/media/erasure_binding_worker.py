@@ -101,8 +101,7 @@ class ErasureBindingWorker:
                 except ProductError:
                     continue
                 conn.execute(
-                    "UPDATE product_data_deletion_device_bindings SET requested_at=COALESCE(requested_at,?) "
-                    "WHERE job_id=? AND binding_id=?",
+                    "UPDATE product_data_deletion_device_bindings SET requested_at=? WHERE job_id=? AND binding_id=?",
                     (now.timestamp(), job_id, str(target.binding_id)),
                 )
                 return DeviceReleaseWork(target, record, bool(same_release or requested_at is not None))

@@ -93,7 +93,7 @@ def unconfirmed_targets(
         (DeviceBindingErasureTarget.model_validate_json(payload), requested)
         for payload, requested in conn.execute(
             "SELECT target_json,requested_at FROM product_data_deletion_device_bindings "
-            "WHERE job_id=? AND released_at IS NULL ORDER BY binding_id",
+            "WHERE job_id=? AND released_at IS NULL ORDER BY requested_at NULLS FIRST,binding_id",
             (job_id,),
         )
     )
