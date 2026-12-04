@@ -11,15 +11,16 @@ from pathlib import Path
 from stat import S_ISDIR, S_ISREG
 from urllib.parse import urlsplit
 
+from capture import SCANNER_VARIABLE, checked_scanner_socket
 from fastapi import FastAPI, Request, Response
 from pydantic import AwareDatetime, SecretStr
 from starlette.middleware.base import RequestResponseEndpoint
 
-from capture import SCANNER_VARIABLE, checked_scanner_socket
 from shenban.api.audio import MAX_UPLOAD_BYTES
 from shenban.api.service import SpeechService
 from shenban.product.app import mount_product
 from shenban.product.database import utc_now
+from shenban.product.devices.atom_lab import mount_atom_lab
 from shenban.product.devices.models import DevicePolicy
 from shenban.product.errors import ApiModel
 from shenban.web.application import ShenbanFastAPI
@@ -199,6 +200,20 @@ def app_for(
         personal_engine=speech.transcribe_personal if speech.supports_personal else None,
     )
     mount_web(app, unavailable_audio, frontend_dist=frontend)
+    atom_token = instance.directory / "private" / "atom-lab-token"
+    try:
+        token_info = atom_token.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        require_private_path(atom_token, token_info)
+        mount_atom_lab(
+            app,
+            settings,
+            instance.manifest.owner.inviter_id,
+            atom_token.read_text(encoding="ascii").strip(),
+            frontend / "pages/atom-lab/index.html",
+        )
 
     @app.middleware("http")
     async def access_boundary(request: Request, call_next: RequestResponseEndpoint) -> Response:

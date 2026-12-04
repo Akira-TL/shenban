@@ -45,6 +45,7 @@ export default defineConfig({
         deviceManagement: fileURLToPath(
           new URL("./pages/device-management/index.html", import.meta.url),
         ),
+        atomLab: fileURLToPath(new URL("./pages/atom-lab/index.html", import.meta.url)),
         parentMessages: fileURLToPath(
           new URL("./pages/parent-messages/index.html", import.meta.url),
         ),

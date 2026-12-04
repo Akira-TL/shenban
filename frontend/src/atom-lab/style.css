@@ -1,0 +1,38 @@
+.atom-lab {
+  padding-inline: max(1.125rem, env(safe-area-inset-left)) max(1.125rem, env(safe-area-inset-right));
+}
+
+.atom-lab header {
+  padding-block: 0.65rem 0.25rem;
+}
+
+.atom-lab h1 {
+  font-size: 1.5rem;
+}
+
+.atom-lab #atom-connection {
+  font-weight: 690;
+}
+
+.atom-lab [data-online="true"] {
+  color: #176e54;
+}
+
+.atom-lab-detail {
+  color: #4c5d7d;
+  font-size: 0.9rem;
+}
+
+.atom-lab-detail:empty {
+  display: none;
+}
+
+.atom-lab-actions > button {
+  flex: 1 1 auto;
+}
+
+.atom-lab audio {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+}

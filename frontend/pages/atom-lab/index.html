@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f9ff" />
+    <title>Atom Echo 合成联测 · 声伴</title>
+  </head>
+  <body>
+    <main class="device-page atom-lab">
+      <header>
+        <h1>Atom Echo 合成联测</h1>
+      </header>
+      <section class="device-card device-operation" aria-labelledby="atom-connection-heading">
+        <h2 id="atom-connection-heading">设备状态</h2>
+        <p id="atom-connection" role="status">正在核对登录状态…</p>
+        <p id="atom-last-seen" class="atom-lab-detail" hidden>
+          最近上报 <time id="atom-seen-at"></time>
+        </p>
+        <a class="device-button primary" id="atom-login" href="/account?next=%2Fatom-lab" hidden>
+          前往登录
+        </a>
+        <button class="device-button" id="atom-retry" type="button" hidden>重新读取</button>
+      </section>
+      <section
+        class="device-card device-operation"
+        id="atom-task"
+        aria-labelledby="atom-task-heading"
+        hidden
+      >
+        <h2 id="atom-task-heading">联测任务</h2>
+        <p id="atom-job" role="status"></p>
+        <div class="device-actions atom-lab-actions">
+          <button class="device-button primary" id="atom-play" type="button" disabled>
+            播放测试音
+          </button>
+          <button class="device-button primary" id="atom-record" type="button" disabled>
+            开始录音（最多 4 秒）
+          </button>
+          <button class="device-button device-danger" id="atom-stop" type="button" disabled>
+            停止
+          </button>
+        </div>
+        <audio id="atom-audio" controls preload="none" aria-label="回听设备录音" hidden></audio>
+        <p id="atom-audio-error" class="atom-lab-detail" role="status"></p>
+      </section>
+      <p id="atom-action-message" class="atom-lab-detail" role="status"></p>
+    </main>
+    <script type="module" src="/src/atom-lab/main.ts"></script>
+  </body>
+</html>

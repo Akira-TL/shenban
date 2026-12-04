@@ -307,6 +307,7 @@ export function onboardingReturnPath(search: string): string | null {
     destination === "/children" ||
     destination === "/team" ||
     destination === "/training" ||
+    destination === "/atom-lab" ||
     destination === "/parent/messages" ||
     destination === "/invitations/accept"
   ) {
