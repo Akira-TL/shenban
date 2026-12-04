@@ -6,16 +6,16 @@
 
 #include "protocol.h"
 
-enum {
-    ATOM_RECORD_RATE = 16000,
-    ATOM_RECORD_MAX_MS = 4000,
-    ATOM_PLAY_MAX_MS = 900,
-};
+typedef enum {
+    ATOM_STOP_NONE,
+    ATOM_STOP_KEEP,
+    ATOM_STOP_DISCARD,
+} atom_stop_t;
 
 bool atom_audio_init(void);
-void atom_audio_start(const atom_command_t *command);
-void atom_audio_stop(void);
+void atom_audio_prepare(void);
+bool atom_audio_start(const atom_command_t *command, atom_pcm_t *pcm);
+void atom_audio_stop(bool keep_pcm);
+atom_stop_t atom_audio_stop_reason(void);
+atom_action_t atom_audio_activity(void);
 bool atom_audio_result(atom_result_t *result);
-size_t atom_capture_size(void);
-size_t atom_capture_span(size_t offset, const uint8_t **data);
-void atom_capture_clear(void);

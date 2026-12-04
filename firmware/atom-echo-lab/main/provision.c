@@ -115,14 +115,19 @@ static bool save_credentials(const atom_credentials_t *credentials)
     return err == ESP_OK;
 }
 
+bool atom_button_pressed(void)
+{
+    return gpio_get_level(button_pin) == 0;
+}
+
 bool atom_setup_button(void)
 {
     const gpio_config_t button = {.pin_bit_mask = 1ULL << button_pin, .mode = GPIO_MODE_INPUT};
-    if (gpio_config(&button) != ESP_OK || gpio_get_level(button_pin)) {
+    if (gpio_config(&button) != ESP_OK || !atom_button_pressed()) {
         return false;
     }
     vTaskDelay(pdMS_TO_TICKS(60));
-    return gpio_get_level(button_pin) == 0;
+    return atom_button_pressed();
 }
 
 static bool form_field(const char *form, const char *name, char *output, size_t capacity)

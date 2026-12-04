@@ -16,5 +16,6 @@ typedef struct {
 } atom_credentials_t;
 
 bool atom_credentials_load(atom_credentials_t *credentials);
+bool atom_button_pressed(void);
 bool atom_setup_button(void);
 bool atom_provision(void);
