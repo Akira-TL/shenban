@@ -1,36 +1,52 @@
 .welcome-content h1 {
   font-size: 27px;
-  line-height: 1.5;
+  line-height: 1.42;
   letter-spacing: -0.6px;
-  margin: 22px 0 14px;
+  margin: 0 0 12px;
   font-weight: 800;
 }
 .companion-scene {
   position: relative;
+  display: grid;
+  aspect-ratio: 1.8;
+  min-height: min-content;
   overflow: hidden;
   border: 1px solid #fff;
   border-radius: 24px;
-  background: linear-gradient(135deg, #ddf5ff, #e9e8ff 56%, #fff7df);
+  background:
+    radial-gradient(ellipse at 14% 95%, #cfeafa, transparent 62%),
+    radial-gradient(ellipse at 86% 6%, #fbefed, transparent 54%),
+    linear-gradient(125deg, #e8e6fc, #cfe8fa 50%, #eadcf9);
 }
 .welcome-scene {
-  aspect-ratio: 1.8;
   margin-bottom: 12px;
 }
-.welcome-scene img {
+.companion-scene img {
   position: absolute;
-  width: 83%;
-  left: -15px;
-  bottom: -19%;
+  height: auto;
+}
+.scene-child {
+  width: 72%;
+  left: -8%;
+  bottom: -24%;
+}
+.scene-companion {
+  width: 75%;
+  right: -12%;
+  bottom: -13%;
+}
+.welcome-scene .scene-companion {
   animation: companion-float 4.5s ease-in-out infinite;
 }
 .speech-bubble {
-  position: absolute;
-  width: 45%;
-  right: 11px;
-  top: 16px;
-  padding: 12px;
-  border-radius: 20px 20px 20px 5px;
-  background: #ffffffed;
+  position: relative;
+  align-self: start;
+  justify-self: end;
+  width: 49%;
+  margin: 12px 10px;
+  padding: 11px 13px;
+  border-radius: 20px 20px 20px 6px;
+  background: #fafdfff2;
   font-size: 14px;
   font-weight: 650;
   line-height: 1.6;
@@ -38,7 +54,7 @@
 }
 .feature-list {
   list-style: none;
-  padding: 11px 18px;
+  padding: 10px 18px;
   border: 1px solid #fff;
   border-radius: 25px;
   background: #ffffffc7;
@@ -47,7 +63,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 65px;
+  min-height: 62px;
   cursor: default;
 }
 .feature-list li + li {
@@ -102,11 +118,6 @@
   width: 50px;
   height: 50px;
   font-size: 26px;
-}
-.profile-heading {
-  text-align: center;
-  font-size: 22px;
-  line-height: 1.45;
 }
 .profile-note .secondary-button {
   margin-top: 10px;
@@ -167,16 +178,16 @@
   overflow: hidden;
 }
 .role-avatar img {
-  width: 112%;
+  flex: none;
+  width: 113%;
+  height: auto;
   max-width: none;
 }
 .role-avatar.guardian {
-  background: #fff0ed;
-  color: #b26975;
+  background: #e6edff;
 }
 .role-avatar.therapist {
-  background: #e2f6ef;
-  color: #458277;
+  background: #e2f5ef;
 }
 .role-copy {
   display: grid;
@@ -211,52 +222,67 @@
 }
 
 .default-avatar {
-  margin: -3px auto 21px;
+  margin: 0 auto 14px;
   text-align: center;
 }
 .avatar-edit {
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: 6px;
   max-width: 100%;
   min-height: 48px;
   margin: 0 auto;
-  padding: 8px 16px;
+  padding: 0 12px 4px;
   border: 0;
   border-radius: 18px;
   color: #37528b;
   background: transparent;
 }
-.avatar-edit > span {
+.avatar-edit-label {
   font-size: 13px;
   line-height: 1.7;
 }
-.avatar-edit:hover {
+.avatar-edit:hover:not(:disabled) {
   background: #ffffff85;
 }
-.default-avatar img {
+.avatar-picture {
+  position: relative;
+}
+.avatar-picture img {
   width: 120px;
   height: 120px;
   object-fit: cover;
   border: 4px solid #fff;
   border-radius: 50%;
-  margin: auto;
   background: #dff7fc;
   box-shadow: 0 3px 14px #657eb91a;
 }
-.default-avatar figcaption {
-  margin-top: 9px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
+.avatar-edit-badge {
+  position: absolute;
+  right: -4px;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--action-gradient);
+  color: #fff;
+  font-size: 19px;
 }
 .profile-fields {
-  padding: 12px 18px;
+  padding: 8px 18px;
 }
 .form-field {
   display: grid;
-  gap: 7px;
-  padding: 13px 0;
+  grid-template-columns: minmax(0, 4em) minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 10px;
+  padding: 10px 0;
+}
+.form-field > :not(:first-child) {
+  grid-column: 2;
 }
 .form-field + .form-field {
   border-top: 1px solid #e4e8f2;
@@ -275,6 +301,10 @@
   font-weight: 400;
   margin-left: 6px;
 }
+.form-field :is(.required-label, .optional-label) {
+  display: block;
+  margin-left: 0;
+}
 .form-field input:not([type="radio"]),
 .form-field select,
 .verification-field input {
@@ -289,12 +319,19 @@
   border-radius: 12px;
   background: #ffffffb3;
 }
+.form-field input:not([type="radio"]),
+.form-field select {
+  min-height: 44px;
+  padding-block: 8px;
+  border-color: transparent;
+  background: #ffffff80;
+}
 .form-field input::placeholder,
 .verification-field input::placeholder {
   color: #6b7890;
   font-size: 14px;
 }
-.form-field input[aria-invalid="true"],
+.form-field :is(input, select)[aria-invalid="true"],
 .verification-field input[aria-invalid="true"] {
   border-color: #b6543e;
 }
@@ -330,7 +367,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 48px;
+  min-height: 44px;
   padding: 7px;
   border-radius: 11px;
   color: #5a6985;
@@ -351,7 +388,7 @@
 .age-input > span {
   position: absolute;
   right: 14px;
-  top: 14px;
+  top: 11px;
   font-size: 14px;
   color: var(--muted);
   pointer-events: none;

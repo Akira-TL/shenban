@@ -14,22 +14,27 @@ import {
   syntheticExplanation,
 } from "./components.ts";
 
+const childPortrait = "/assets/avatars/v1/explorer-lang.webp";
+const companionArtwork = `<img class="scene-child" src="${childPortrait}" alt="" width="512" height="512" />
+  <img class="scene-companion" src="/assets/brand/companion.png" alt="" width="1536" height="1024" />`;
+
 function welcome(): string {
   const features = [
     ["music-note", "更清晰地表达", "把想说的话说出来"],
-    ["sparkle", "有趣的训练", "在喜欢的练习中慢慢进步"],
-    ["book-open-text", "看见自己的进步", "记录成长，越来越棒"],
-  ];
+    ["sparkle", "有趣的训练", "在游戏中练习发音"],
+    ["article", "看见自己的进步", "记录成长，越来越棒"],
+  ] as const;
   return `<div class="welcome-content">
+    <img class="header-logo" src="/assets/brand/logo.png" alt="声伴" width="220" height="82" />
     <h1 id="step-title" tabindex="-1">你好！<br />我是你的发声小伙伴</h1>
     <div class="companion-scene welcome-scene">
-      <img src="/assets/brand/companion.png" alt="微笑着向你挥手的星星伙伴" />
-      <p class="speech-bubble">我们一起<br />把想说的话说出来，好吗？</p>
+      ${companionArtwork}
+      <p class="speech-bubble">我们一起<br />用声音探索更大的世界，好吗？</p>
     </div>
     <ul class="feature-list">${features
       .map(
         ([name, title, text]) => `<li>
-      <span class="feature-icon">${icon(name ?? "sparkle")}</span>
+      <span class="feature-icon">${icon(name)}</span>
       <div><h2>${title}</h2><p>${text}</p></div></li>`,
       )
       .join("")}</ul>
@@ -42,33 +47,42 @@ function roles(state: OnboardingState): string {
     readonly value: SelectedRole;
     readonly title: string;
     readonly text: string;
-    readonly icon: string;
+    readonly portrait: string;
   }[] = [
-    { value: "child", title: "我是小朋友", text: "练习发音，更自信地表达", icon: "smiley" },
-    { value: "guardian", title: "我是家长", text: "陪伴孩子，查看成长与报告", icon: "users-three" },
+    {
+      value: "child",
+      title: "我是小朋友",
+      text: "练习发音，更自信地表达",
+      portrait: childPortrait,
+    },
+    {
+      value: "guardian",
+      title: "我是家长",
+      text: "陪伴孩子，查看成长与报告",
+      portrait: "/assets/avatars/v1/explorer-you.webp",
+    },
     {
       value: "therapist",
       title: "我是老师 / 康复师",
       text: "管理计划，专业评估与指导",
-      icon: "identification-card",
+      portrait: "/assets/avatars/v1/explorer-sen.webp",
     },
   ];
   return `<section class="role-content"><h1 id="step-title" tabindex="-1">你是谁？</h1>
     <p class="lead">请选择合适的身份</p>
     <fieldset class="role-list"><legend class="sr-only">选择使用界面，不授予账号权限</legend>
       ${options
-        .map(
-          (option) => `<label class="role-card ${state.role === option.value ? "selected" : ""}">
-        <input type="radio" name="role" value="${option.value}" ${state.role === option.value ? "checked" : ""} />
-        <span class="role-avatar ${option.value}">${
-          option.value === "child"
-            ? '<img src="/assets/brand/companion.png" alt="" />'
-            : icon(option.icon)
-        }</span>
+        .map((option) => {
+          const selected = state.role === option.value;
+          return `<label class="role-card ${selected ? "selected" : ""}">
+        <input type="radio" name="role" value="${option.value}" ${selected ? "checked" : ""} />
+        <span class="role-avatar ${option.value}">
+          <img src="${option.portrait}" alt="" width="512" height="512" />
+        </span>
         <span class="role-copy"><strong>${option.title}</strong><span>${option.text}</span></span>
-        <span class="radio-mark" aria-hidden="true">${state.role === option.value ? icon("check") : ""}</span>
-      </label>`,
-        )
+        <span class="radio-mark" aria-hidden="true">${selected ? icon("check") : ""}</span>
+      </label>`;
+        })
         .join("")}</fieldset>
     <p class="quiet role-hint">${
       state.role === "child"
@@ -102,16 +116,19 @@ function adultChoices(state: OnboardingState, selected: AdultPort): string {
 
 function profile(state: OnboardingState): string {
   if (!contextReady(state) || !state.context?.rules || !state.serverTime) {
-    return `<h1 id="step-title" class="sr-only" tabindex="-1">创建儿童档案</h1>${loadingOrUnavailable(state)}`;
+    return loadingOrUnavailable(state);
   }
   const rules = state.context.rules;
   const locked = state.busy !== null || operationLocked(state);
   const dateMode = state.draft.ageMode === "birthDate";
-  return `<section class="profile-content"><h1 id="step-title" class="profile-heading" tabindex="-1">完善基本资料</h1>
+  return `<div>
     <figure class="default-avatar">
       <button type="button" class="avatar-edit" data-action="avatar-edit" ${locked ? "disabled" : ""}>
-        <img src="${escape(state.avatar?.previewUrl ?? "/assets/brand/companion.png")}" alt="当前选择的头像" />
-        <span>${state.avatar ? escape(state.avatar.label) : "默认星星伙伴"} · 设置头像</span>
+        <span class="avatar-picture">
+          <img src="${escape(state.avatar?.previewUrl ?? "/assets/brand/companion.png")}" alt="" />
+          <span class="avatar-edit-badge">${icon("pencil-simple")}</span>
+        </span>
+        <span class="avatar-edit-label">${state.avatar ? `${escape(state.avatar.label)} · 更换头像` : "设置头像"}</span>
       </button></figure>
     ${syntheticExplanation(state)}
     <form id="profile-form" novalidate><fieldset class="profile-fields glass-card" ${locked ? "disabled" : ""}>
@@ -122,7 +139,7 @@ function profile(state: OnboardingState): string {
           aria-describedby="nickname-hint nickname-error" />
         <span id="nickname-hint" class="field-hint">去除首尾空白后，最多${rules.nicknameLimit}个字符。</span>
         ${fieldError(state, "nickname")}</div>
-      <div class="form-field"><span id="age-label" class="field-label">年龄信息
+      <div class="form-field"><span id="age-label" class="field-label">年龄
         <span class="required-label">必填一项</span></span>
         <div class="age-mode" role="group" aria-labelledby="age-label">
           <label><input type="radio" name="ageMode" value="ageYears" ${dateMode ? "" : "checked"} />
@@ -152,8 +169,9 @@ function profile(state: OnboardingState): string {
           <option value="girl" ${state.draft.gender === "girl" ? "selected" : ""}>女孩</option>
         </select>${fieldError(state, "gender")}</div>
     </fieldset></form>
-    <aside class="profile-note glass-card"><p>请监护人协助填写。儿童档案会在完成监护验证和必要服务确认后建立。</p>
-      ${button("undo-profile", "撤销本次基本资料修改", locked, true)}</aside></section>`;
+    <aside class="profile-note glass-card"><h2>这是你的专属档案</h2>
+      <p>请监护人协助填写。儿童档案会在完成监护验证和必要服务确认后建立。</p>
+      ${button("undo-profile", "撤销本次基本资料修改", locked, true)}</aside></div>`;
 }
 
 function pending(state: OnboardingState): string {
@@ -183,7 +201,7 @@ function consent(state: OnboardingState): string {
   const context = state.context;
   const locked = state.busy !== null || operationLocked(state);
   const synthetic = context?.dataOrigin === "synthetic";
-  return `<section class="consent-content"><h1 id="step-title" class="sr-only" tabindex="-1">监护人授权</h1>
+  return `<div class="consent-content">
     ${pending(state)}
     ${contextReady(state) ? "" : loadingOrUnavailable(state)}
     <div class="consent-symbol" aria-hidden="true">${icon("sparkle")}</div>
@@ -234,24 +252,16 @@ function consent(state: OnboardingState): string {
         }</p>
         ${fieldError(state, "verificationRef")}</div>
     </fieldset></form>
-    <p class="quiet consent-footnote">服务端完成监护验证，并在同一事务中建立档案、监护关系及同意记录。</p></section>`;
+    <p class="quiet consent-footnote">服务端完成监护验证，并在同一事务中建立档案、监护关系及同意记录。</p></div>`;
 }
 
 function complete(state: OnboardingState, celebrate: boolean): string {
   const child = state.child;
   if (!child) return loadingOrUnavailable(state);
   return `<section class="complete-content">
-    <div class="complete-mark ${celebrate ? "celebrate" : ""}">${icon("check")}</div>
+    <div class="complete-mark ${celebrate ? "celebrate" : ""}" aria-hidden="true">${icon("check")}</div>
     <h1 id="step-title" tabindex="-1">${child.dataOrigin === "synthetic" ? "测试档案已创建！" : "档案已创建！"}<br />欢迎加入声伴</h1>
-    <p class="lead">${escape(child.nickname)}，我们一起慢慢来。</p>
-    ${
-      child.avatarAssetId
-        ? `<figure class="default-avatar"><img
-          src="/api/v1/assets/avatar/${encodeURIComponent(child.avatarAssetId)}" alt="已保存的头像" />
-          <figcaption>已保存到本次儿童档案</figcaption></figure>`
-        : ""
-    }
-    <div class="companion-scene complete-scene"><img src="/assets/brand/companion.png" alt="星星伙伴欢迎你加入声伴" /></div>
+    <div class="companion-scene complete-scene">${companionArtwork}</div>
     <div class="feature-shortcuts" aria-label="选择第一个体验">
       ${Object.entries(experiences)
         .map(
@@ -261,6 +271,15 @@ function complete(state: OnboardingState, celebrate: boolean): string {
         </button>`,
         )
         .join("")}
+    </div>
+    <div class="completion-profile">
+      ${
+        child.avatarAssetId
+          ? `<img src="/api/v1/assets/avatar/${encodeURIComponent(child.avatarAssetId)}"
+            alt="已保存的头像" width="44" height="44" />`
+          : ""
+      }
+      <p class="lead">${escape(child.nickname)}，我们一起慢慢来。</p>
     </div>
     <p class="quiet">开始体验时会切换为这位孩子的工作区。返回家长管理时需要监护人重新登录。</p>
     <button class="completion-help" type="button" data-action="microphone-info" ${state.busy ? "disabled" : ""}>
@@ -298,7 +317,7 @@ export function footer(state: OnboardingState): string {
   if (state.step === 3)
     return `${button(
       "profile-next",
-      `确认资料，继续授权 ${icon("arrow-right")}`,
+      `下一步 ${icon("arrow-right")}`,
       busy || !contextReady(state) || operationLocked(state),
     )}
     ${button("cancel", "暂不建档", busy, true)}`;

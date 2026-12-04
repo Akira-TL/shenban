@@ -1,13 +1,14 @@
 :root {
   font-family: "Noto Sans SC Variable", "Noto Sans SC", sans-serif;
   color: #15224d;
-  background: #f3faff;
+  background: #f6f9fc;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   --muted: #5d6b80;
   --blue: #435edb;
   --line: #e0e5f2;
+  --action-gradient: linear-gradient(105deg, #168ebc, #315fdb 50%, #7852d9);
 }
 
 * {
@@ -96,8 +97,8 @@ label {
 .onboarding-layout {
   min-height: 100svh;
   background:
-    radial-gradient(ellipse at 5% 55%, #def8ff 0, transparent 60%),
-    radial-gradient(ellipse at 100% 90%, #eee2ff 0, transparent 60%), #f7fbff;
+    radial-gradient(ellipse at 0 59%, #def5fc, transparent 58%),
+    radial-gradient(ellipse at 100% 86%, #ede2fc, transparent 62%), #f6f9fc;
 }
 .desktop-intro {
   display: none;
@@ -112,9 +113,12 @@ label {
 }
 .page-header {
   display: grid;
-  grid-template-columns: 48px 1fr 48px;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
   align-items: center;
   min-height: 60px;
+}
+.page-header > .header-spacer:last-child {
+  grid-column: 3;
 }
 .icon-button,
 .header-spacer {
@@ -141,7 +145,9 @@ label {
 }
 .header-logo {
   width: 98px;
-  margin: auto;
+  height: auto;
+  margin: 2px auto 17px;
+  mix-blend-mode: multiply;
   animation: brand-enter 350ms ease-out both;
 }
 .step-indicator {
@@ -189,7 +195,7 @@ label {
 }
 .primary-button {
   color: #fff;
-  background: linear-gradient(105deg, #0dbbdf, #487df2 52%, #9960ef);
+  background: var(--action-gradient);
   box-shadow:
     0 4px 14px #728ee72e,
     inset 0 1px 3px #ffffff75;

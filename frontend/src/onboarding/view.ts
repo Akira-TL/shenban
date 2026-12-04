@@ -11,6 +11,12 @@ export function render(state: OnboardingState, celebrate = false): void {
   if (!root) throw new Error("引导入口缺失");
   const title =
     state.step === 2 && state.adultPort ? "选择使用端" : (titles[state.step - 1] ?? "声伴");
+  const headerTitle =
+    state.step === 3 || state.step === 4
+      ? `<h1 id="step-title" class="page-title" tabindex="-1">${escape(title)}</h1>`
+      : state.step === 1
+        ? ""
+        : `<p class="page-title">${escape(title)}</p>`;
   document.title = `${title} · 声伴`;
   const origin = state.child?.dataOrigin ?? state.context?.dataOrigin;
   const locked = state.busy !== null || operationLocked(state);
@@ -31,11 +37,7 @@ export function render(state: OnboardingState, celebrate = false): void {
                 aria-label="${state.step === 2 && state.adultPort ? "返回身份选择" : "返回上一步"}"
                 ${locked ? "disabled" : ""}>${icon("caret-left")}</button>`
       }
-        ${
-          state.step === 1
-            ? '<img class="header-logo" src="/assets/brand/logo.png" alt="声伴" />'
-            : `<p class="page-title">${escape(title)}</p>`
-        }<span class="header-spacer"></span></header>
+        ${headerTitle}<span class="header-spacer"></span></header>
       ${
         state.step > 1 && state.step < 5
           ? `<ol class="step-indicator" aria-label="建档步骤">${titles
