@@ -134,7 +134,7 @@ body.children-page {
   font-size: 0.8rem;
   font-weight: 600;
 }
-.children-page .ch-page-heading h1 {
+.children-page .ch-header h1 {
   margin-block: 7px 8px;
   font-size: clamp(1.5rem, 3vw, 2rem);
   line-height: 1.5;
@@ -159,7 +159,12 @@ body.children-page {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: end;
   gap: 10px;
+  margin-block: 10px;
+}
+.children-page .ch-mobile-nav {
+  display: none;
 }
 .children-page .ch-primary,
 .children-page .ch-secondary,

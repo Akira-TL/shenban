@@ -60,6 +60,24 @@ function readyContent(state: ChildrenState): string {
       aria-busy="${state.detailPhase === "loading"}">${childDetail(state)}</section></div>`;
 }
 
+function familyNavigation(state: ChildrenState): string {
+  const selected = state.detailPhase === "ready" ? state.child?.childId : null;
+  const search = selected ? `?childId=${encodeURIComponent(selected)}` : "";
+  const tabs = [
+    ["/parent", "house", "首页"],
+    ["/parent/training", "clipboard-text", "训练"],
+    ["/parent/reports", "chart-bar", "报告"],
+    ["/parent/messages", "chat-circle-dots", "消息"],
+    ["/parent/me", "user", "我的"],
+  ] as const;
+  return `<nav class="ch-mobile-nav" aria-label="家长导航">${tabs
+    .map(([path, name, label]) => {
+      const active = label === "我的" ? 'aria-current="page"' : "";
+      return `<a href="${path}${search}" data-leave ${active}>${icon(name)}${label}</a>`;
+    })
+    .join("")}</nav>`;
+}
+
 interface FocusSnapshot {
   readonly id: string;
   readonly start: number | null;
@@ -89,12 +107,12 @@ export function render(state: ChildrenState, focus?: string): void {
   root.innerHTML = `<div class="ch-shell"><header class="ch-header">
     <a href="/account?next=/children" data-leave class="ch-brand"
     aria-label="声伴账号"><img src="/assets/brand/logo.png" width="120" height="47" alt="声伴" /></a>
+    <h1 id="ch-page-title" tabindex="-1">孩子管理</h1>
     <div class="ch-header-links">${button("back", `${icon("caret-left")}返回`, busy(state), "ch-back")}
       <a href="/account?next=/children" class="ch-account-link" data-leave>
         ${icon("user-circle")}<span>账号</span></a></div></header>
-    <main id="ch-main"><div class="ch-page-heading"><div><span class="ch-kicker">家长 · 孩子管理</span>
-      <h1 id="ch-page-title" tabindex="-1">每个孩子，独一份陪伴</h1><p>选对孩子，认真记录每一次成长。</p></div>
-      <div class="ch-page-actions"><span class="ch-family-label">${icon("shield-check")}家庭档案</span>
+    <main id="ch-main">
+      <div class="ch-page-actions">
         ${
           state.access === "ready"
             ? button(
@@ -104,7 +122,7 @@ export function render(state: ChildrenState, focus?: string): void {
                 "ch-quiet",
               )
             : ""
-        }</div></div>
+        }</div>
       ${
         !state.online
           ? `<div class="ch-offline" role="status">${icon("wifi-slash")}网络已断开。
@@ -113,6 +131,7 @@ export function render(state: ChildrenState, focus?: string): void {
       }
       ${!state.storageAvailable ? '<div class="ch-offline" role="status">浏览器无法保存待确认操作标识，请保留本页和操作标识，避免刷新。</div>' : ""}
       ${state.access === "ready" ? readyContent(state) : accessContent(state)}</main>
+    ${state.access === "ready" ? familyNavigation(state) : ""}
     <footer class="ch-footer">${icon("heart")}声伴，让每一种表达都被听见。</footer></div>
     ${
       state.access === "ready" && state.modal
