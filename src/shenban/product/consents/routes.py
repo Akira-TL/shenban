@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Request, Response
+from fastapi import APIRouter, Header, Query, Request, Response
 
 from shenban.product.access import ProductAccess
 from shenban.product.adaptation.models import AdaptationCommand, AdaptationJob
@@ -74,6 +74,19 @@ def mount_consents(
             or read_job(access, service, session, str(job_id))
         )
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
+
+    @router.get("/children/{child_id}/service-withdrawals/latest")
+    def service_withdrawal(
+        child_id: UUID,
+        request: Request,
+        response: Response,
+        consent_id: Annotated[UUID | None, Query(alias="consentId")] = None,
+    ) -> ApiReply[ConsentImpactJob | None]:
+        value = service.service_withdrawal(
+            access.session(request), str(child_id), str(consent_id) if consent_id is not None else None
+        )
+        meta = response_meta(response, access.clock, revision=value.revision if value is not None else None)
+        return ApiReply(data=value, meta=meta)
 
     @router.post("/jobs/{job_id}/retry", status_code=202)
     def retry(

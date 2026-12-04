@@ -18,6 +18,7 @@ from shenban.product.consents.recovery import capture_withdrawal, seal_service_w
 from shenban.product.consents.schema import SCHEMA
 from shenban.product.database import Clock, ProductSettings, connect, utc_now
 from shenban.product.errors import ProductError
+from shenban.product.grants.ownership import require_owner
 from shenban.product.identity.models import ActiveSession, Role
 from shenban.product.identity.store import IdentityStore
 from shenban.product.personal_voice.consent_recovery import seal_withdrawn_consent
@@ -56,6 +57,17 @@ def device_playback_stop_counts(
     return DevicePlaybackStopCounts(confirmed_count=confirmed, pending_count=pending) if confirmed or pending else None
 
 
+def impact_view(connection: sqlite3.Connection, consent: ConsentView, job_id: str, state_json: str) -> ConsentImpactJob:
+    job = ConsentImpactJob.model_validate_json(state_json)
+    if (job.job_id, job.child_id, job.created_by) != (job_id, consent.child_id, consent.guardian_id) or (
+        job.input_snapshot.consent_id,
+        job.input_snapshot.purpose,
+        job.input_snapshot.revoked_at,
+    ) != (consent.consent_id, consent.purpose, consent.revoked_at):
+        raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法核对撤回任务范围")
+    return job.model_copy(update={"device_playback_stops": device_playback_stop_counts(connection, job)})
+
+
 class ConsentService:
     def __init__(self, settings: ProductSettings, clock: Clock = utc_now) -> None:
         self.settings = settings
@@ -92,14 +104,28 @@ class ConsentService:
             if row is None:
                 raise ProductError(404, "RESOURCE_NOT_FOUND", "没有可访问的处置任务")
             consent = self.consent(connection, session.identity.user_id, row[0], now)
-            job = ConsentImpactJob.model_validate_json(row[1])
-            if (job.job_id, job.child_id, job.created_by) != (job_id, consent.child_id, consent.guardian_id) or (
-                job.input_snapshot.consent_id,
-                job.input_snapshot.purpose,
-                job.input_snapshot.revoked_at,
-            ) != (consent.consent_id, consent.purpose, consent.revoked_at):
-                raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法核对撤回任务范围")
-            return job.model_copy(update={"device_playback_stops": device_playback_stop_counts(connection, job)})
+            return impact_view(connection, consent, job_id, row[1])
+
+    def service_withdrawal(
+        self, session: ActiveSession, child_id: str, consent_id: str | None
+    ) -> ConsentImpactJob | None:
+        with connect(self.settings) as connection:
+            connection.execute("BEGIN")
+            now = self.clock()
+            owner = require_owner(connection, self.settings, self.identities, session, child_id, now)
+            row = connection.execute(
+                "SELECT j.job_id,p.consent_id,j.state_json FROM product_consent_jobs j JOIN product_consents p "
+                "ON p.consent_id=j.consent_id AND p.child_id=j.child_id AND p.guardian_id=j.actor_id "
+                "WHERE j.actor_id=? AND j.child_id=? AND p.data_origin=? AND p.purpose='service' "
+                "AND p.revoked_at IS NOT NULL AND (? IS NULL OR p.consent_id=?) "
+                "ORDER BY p.revoked_at DESC,j.rowid DESC LIMIT 1",
+                (owner.identity.user_id, child_id, owner.data_origin, consent_id, consent_id),
+            ).fetchone()
+            if row is None:
+                return None
+            job_id, identifier, state_json = row
+            consent = self.consent(connection, owner.identity.user_id, identifier, now)
+            return impact_view(connection, consent, job_id, state_json)
 
     def policy(self, session: ActiveSession, consent_id: str) -> ConsentPolicySnapshot:
         with connect(self.settings) as connection:
