@@ -1,7 +1,10 @@
-import { isTimestamp, isUuid, sameId } from "../grants/api/primitives.ts";
 import { isErrorResponse } from "../account/contracts.ts";
+import { isTimestamp, isUuid, sameId } from "../grants/api/primitives.ts";
 import { confirmGuardian, type GuardianSession } from "../parent-overview/access.ts";
-import { periodFor, samePeriod } from "../parent-overview/contracts.ts";
+import { periodFor, samePeriod, type Period } from "../parent-overview/contracts.ts";
+import { confirmTrendAccess, readTrends, TrendsError } from "../parent-trends/api.ts";
+import type { Trends } from "../parent-trends/contracts.ts";
+import { customQuery } from "../parent-trends/dates.ts";
 import { object } from "../plans/contracts.ts";
 import {
   authorizedExamples,
@@ -133,6 +136,29 @@ export async function readAnalysis(
     throw new AnalysisError();
   }
   return { ...data, examples: authorizedExamples(data) };
+}
+
+export async function readAnalysisTrends(
+  session: GuardianSession,
+  childId: string,
+  period: Period,
+  signal: AbortSignal,
+): Promise<Trends | null> {
+  if (!session.childIds.includes(childId.toLowerCase())) throw new TrendsError(403);
+  const current = await confirmGuardian(session, signal);
+  const query = customQuery({ kind: "custom", start: period.start, end: period.end });
+  const data = await readTrends(childId, signal, query, [
+    "pronunciationClarity",
+    "expressionAbility",
+  ]);
+  if (
+    !samePeriod(data.period, period) ||
+    data.series.some((point) => point.value !== null && !point.assessmentSource)
+  )
+    throw new TrendsError();
+
+  await confirmTrendAccess(current, childId, signal);
+  return data.series.some((point) => point.value !== null) ? data : null;
 }
 
 export async function readSyntheticReference(

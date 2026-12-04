@@ -151,12 +151,16 @@ export class TrendChart {
   private resize: ResizeObserver | null = null;
   private selectedGroup: string | null = null;
 
-  constructor(private readonly host: HTMLElement) {}
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly pointDetails: "inline" | "dialog" = "inline",
+  ) {}
 
   clear(resetMetric = false): void {
     this.resize?.disconnect();
     this.resize = null;
     if (resetMetric) this.selectedGroup = null;
+    this.host.querySelector<HTMLDialogElement>("dialog.trends-point-dialog[open]")?.close();
     this.host.replaceChildren();
   }
 
@@ -244,8 +248,21 @@ export class TrendChart {
       `${granularityLabels[granularity]} · 单位 ${axis.unit}`,
     );
     const selection = element("div", "trends-point-detail");
-    selection.id = "trends-point-detail";
-    selection.setAttribute("role", "status");
+    const detailsId = "trends-point-detail";
+    const dialog = this.pointDetails === "dialog" ? element("dialog", "trends-point-dialog") : null;
+    if (dialog) {
+      const title = element("h3", "", "指标详情");
+      title.id = "trends-point-title";
+      const close = element("button", "trends-point-close", "关闭");
+      close.type = "button";
+      close.addEventListener("click", () => dialog.close());
+      dialog.id = detailsId;
+      dialog.setAttribute("aria-labelledby", title.id);
+      dialog.append(title, selection, close);
+    } else {
+      selection.id = detailsId;
+      selection.setAttribute("role", "status");
+    }
     const pins: HTMLButtonElement[] = [];
     const select = (pin: HTMLButtonElement, metric: MeasuredMetric): void => {
       for (const button of pins) button.setAttribute("aria-pressed", String(button === pin));
@@ -269,18 +286,22 @@ export class TrendChart {
         "aria-label",
         `${label}，${periodText(metric.period)}，${valueText(metric)}`,
       );
-      pin.setAttribute("aria-controls", selection.id);
+      pin.setAttribute("aria-controls", detailsId);
       pin.setAttribute("aria-pressed", "false");
-      pin.addEventListener("click", () => select(pin, metric));
+      if (dialog) pin.setAttribute("aria-haspopup", "dialog");
+      pin.addEventListener("click", () => {
+        select(pin, metric);
+        dialog?.showModal();
+      });
       plot.append(pin);
       pins.push(pin);
     }
     const latest = marks.at(-1);
     const latestPin = pins.at(-1);
-    if (latest && latestPin) select(latestPin, latest.metric);
+    if (!dialog && latest && latestPin) select(latestPin, latest.metric);
     frame.append(scale, plot, dateLabels(metrics, granularity));
     viewport.append(frame);
-    host.replaceChildren(description, viewport, selection);
+    host.replaceChildren(description, viewport, dialog ?? selection);
 
     const colour = getComputedStyle(host).getPropertyValue("--trend-color").trim();
     const redraw = (): void => drawLines(canvas, marks, colour);

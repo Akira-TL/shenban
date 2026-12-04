@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Consent } from "../src/consents/contracts.ts";
 import "../src/grants/controller/test-loader.ts";
 import type { AudioClip } from "../src/parent-analysis/api.ts";
 import {
@@ -8,10 +9,14 @@ import {
   type AnalysisExample,
   type AnalysisVersion,
 } from "../src/parent-analysis/contracts.ts";
+import type { Period } from "../src/parent-overview/contracts.ts";
+import type { AssessmentSource, TrendMetric, Trends } from "../src/parent-trends/contracts.ts";
 
 const { readGuardian } = await import("../src/parent-overview/access.ts");
-const { AnalysisError, readAnalysis, readAudio } = await import("../src/parent-analysis/api.ts");
+const { AnalysisError, readAnalysis, readAnalysisTrends, readAudio } =
+  await import("../src/parent-analysis/api.ts");
 const { AnalysisAudio } = await import("../src/parent-analysis/audio.ts");
+const { TrendsError } = await import("../src/parent-trends/api.ts");
 
 const childId = "38000000-0000-4000-8000-000000000001";
 const otherChild = "38000000-0000-4000-8000-000000000002";
@@ -33,6 +38,25 @@ const reference: AudioClip = {
 const defaultPeriod = { start: "2026-11-27", end: "2026-12-03", timezone: "Asia/Shanghai" };
 const singleDay = { start: "2026-12-03", end: "2026-12-03" };
 const updatedAt = "2026-12-02T18:30:00Z";
+const guardianSessionId = "38000000-0000-4000-8000-000000000020";
+const guardianId = "38000000-0000-4000-8000-000000000021";
+const trendKeys = ["pronunciationClarity", "expressionAbility"] as const;
+const serviceConsent: Consent = {
+  consentId: "38000000-0000-4000-8000-000000000022",
+  childId,
+  guardianId,
+  purpose: "service",
+  policyVersion: "synthetic-test",
+  evidenceRef: "synthetic-fixture",
+  grantedAt: updatedAt,
+  expiresAt: null,
+  revokedAt: null,
+  revision: 1,
+  createdAt: updatedAt,
+  updatedAt,
+  createdBy: guardianId,
+  dataOrigin: "synthetic",
+};
 const example: AnalysisExample = {
   attemptId,
   itemId,
@@ -96,6 +120,99 @@ function reply(overrides: Partial<Analysis> = {}): Response {
   );
 }
 
+function guardianReply(sessionId = guardianSessionId, serverTime = updatedAt): Response {
+  return Response.json({
+    data: {
+      userId: guardianId,
+      displayName: "测试监护人",
+      status: "active",
+      identityProvider: "local_research",
+      identitySubject: "synthetic-guardian",
+      roles: ["guardian"],
+      verifiedAt: updatedAt,
+      memberships: [],
+      guardianChildIds: [childId],
+      capabilities: [],
+    },
+    meta: {
+      requestId,
+      serverTime,
+      sessionId,
+      sessionExpiresAt: "2026-12-06T00:00:00Z",
+      csrfToken: "csrf",
+    },
+  });
+}
+
+function consentReply(data: readonly Consent[] = [serviceConsent]): Response {
+  return Response.json({
+    data,
+    meta: { requestId, serverTime: updatedAt, nextCursor: null, hasMore: false },
+  });
+}
+
+function trendReply(
+  period: Period,
+  series: readonly TrendMetric[] = [],
+  returnedChildId = childId,
+): Response {
+  const current = [...series];
+  for (const key of trendKeys) {
+    if (current.some((point) => point.key === key)) continue;
+    current.push({
+      key,
+      period,
+      value: null,
+      unit: "score",
+      sampleCount: 0,
+      reason: "ASSESSMENT_UNAVAILABLE",
+      updatedAt,
+      calculationVersion: null,
+      numerator: null,
+      denominator: null,
+    });
+  }
+  const data: Trends = {
+    childId: returnedChildId,
+    period,
+    today: defaultPeriod.end,
+    granularity: "day",
+    updatedAt,
+    series,
+    comparison: current.map((point) => ({
+      key: point.key,
+      current: point,
+      baseline: null,
+      delta: null,
+      deltaUnit: null,
+      growthPercent: null,
+      reason: point.value === null ? "CURRENT_UNAVAILABLE" : "BASELINE_UNAVAILABLE",
+    })),
+  };
+  return Response.json(
+    { data, meta: { requestId, serverTime: updatedAt } },
+    { headers: { "X-Request-ID": requestId } },
+  );
+}
+
+function assessmentPoint(period: Period, source: AssessmentSource, value: number): TrendMetric {
+  const { metric, scaleVersionId, method } = source;
+  return {
+    key: metric === "pronunciationClarity" ? "pronunciationClarity" : "expressionAbility",
+    assessmentSource: source,
+    period,
+    value,
+    unit: "score",
+    sampleCount: 2,
+    reportCount: 1,
+    reason: null,
+    updatedAt,
+    calculationVersion: `assessment-capability-v1/${scaleVersionId}/${method}/${metric}`,
+    numerator: null,
+    denominator: null,
+  };
+}
+
 test("预填周期接受真实日历日期，缺项、重复或倒序时不退回默认周期", () => {
   assert.equal(prefilledDates(new URLSearchParams({ childId })), null);
   assert.deepEqual(prefilledDates(new URLSearchParams({ childId, ...singleDay })), singleDay);
@@ -132,6 +249,145 @@ test("默认读取家庭近七天，预填查询只接受同儿童和同日期�
   assert.equal(fetch.mock.calls[1]?.arguments[0], `${path}?start=2026-12-03&end=2026-12-03`);
   await assert.rejects(readAnalysis(childId, singleDay, signal), AnalysisError);
   await assert.rejects(readAnalysis(childId, singleDay, signal), AnalysisError);
+});
+
+test("能力趋势仅查询音节分析已确认的周期和指标，空回执与错配回执分别处理", async (t) => {
+  const period = { ...defaultPeriod, ...singleDay };
+  let returnedPeriod = period;
+  let returnedChildId = childId;
+  let consentReads = 0;
+  const childPath = `/api/v1/children/${childId}`;
+  t.mock.method(globalThis, "fetch", async (path: string, init?: RequestInit) => {
+    if (path === "/api/v1/me") return guardianReply();
+    if (path === `${childPath}/analysis?start=${period.start}&end=${period.end}`)
+      return reply({ period, examples: [] });
+    if (path === `${childPath}/consents?includeHistory=false&limit=20`) {
+      consentReads += 1;
+      return consentReply();
+    }
+    const [endpoint, search] = path.split("?");
+    assert.equal(endpoint, `${childPath}/trends`);
+    assert.deepEqual(
+      [...new URLSearchParams(search)],
+      [
+        ["start", period.start],
+        ["end", period.end],
+        ["granularity", "day"],
+        ["metricKeys", "pronunciationClarity"],
+        ["metricKeys", "expressionAbility"],
+      ],
+    );
+    assert.equal(init?.credentials, "same-origin");
+    assert.equal(new Headers(init?.headers).has("X-Organization-ID"), false);
+    return trendReply(returnedPeriod, [], returnedChildId);
+  });
+  const { signal } = new AbortController();
+  const session = await readGuardian(signal);
+  const report = await readAnalysis(childId, singleDay, signal);
+  const load = () => readAnalysisTrends(session, report.childId, report.period, signal);
+
+  assert.equal(await load(), null);
+  returnedPeriod = defaultPeriod;
+  await assert.rejects(load(), TrendsError);
+  returnedPeriod = { ...period, timezone: "Asia/Tokyo" };
+  await assert.rejects(load(), TrendsError);
+  returnedPeriod = period;
+  returnedChildId = otherChild;
+  await assert.rejects(load(), TrendsError);
+  assert.equal(consentReads, 1);
+});
+
+test("即使没有练习，能力趋势也保留真实分项与零分，并在回执后重验服务同意", async (t) => {
+  const period = { ...defaultPeriod, ...singleDay };
+  const scale = {
+    scaleVersionId: "38000000-0000-4000-8000-000000000023",
+    scaleVersion: 1,
+    scaleTitle: "测试能力量表",
+    method: "mean",
+  } as const;
+  const points = [
+    assessmentPoint(period, { ...scale, metric: "pronunciationClarity" }, 0),
+    assessmentPoint(period, { ...scale, metric: "wordExpression" }, 3),
+    assessmentPoint(period, { ...scale, metric: "sentenceExpression", method: "sum" }, 5),
+    assessmentPoint(
+      period,
+      {
+        ...scale,
+        metric: "wordExpression",
+        scaleVersion: 2,
+        scaleVersionId: "38000000-0000-4000-8000-000000000024",
+      },
+      2,
+    ),
+  ];
+  let consents: readonly Consent[] = [serviceConsent];
+  let confirmedSession = guardianSessionId;
+  let confirmedTime = updatedAt;
+  let consentRead = false;
+  const childPath = `/api/v1/children/${childId}`;
+  const trendPath = `${childPath}/trends`;
+  const consentPath = `${childPath}/consents`;
+  const fetch = t.mock.method(globalThis, "fetch", async (path: string) => {
+    const [endpoint] = path.split("?");
+    if (endpoint === "/api/v1/me")
+      return consentRead ? guardianReply(confirmedSession, confirmedTime) : guardianReply();
+    if (endpoint === `${childPath}/analysis`) return reply({ period, examples: [] });
+    if (endpoint === trendPath) return trendReply(period, points);
+    assert.equal(endpoint, consentPath);
+    consentRead = true;
+    return consentReply(consents);
+  });
+  const { signal } = new AbortController();
+  const session = await readGuardian(signal);
+  const report = await readAnalysis(childId, singleDay, signal);
+  assert.deepEqual(report.examples, []);
+  const load = () => {
+    consentRead = false;
+    return readAnalysisTrends(session, report.childId, report.period, signal);
+  };
+
+  assert.deepEqual((await load())?.series, points);
+  assert.deepEqual(
+    fetch.mock.calls.slice(-4).map((call) => String(call.arguments[0]).split("?")[0]),
+    ["/api/v1/me", trendPath, consentPath, "/api/v1/me"],
+  );
+  confirmedTime = "2026-12-02T18:32:00Z";
+  for (const change of [
+    { revokedAt: confirmedTime },
+    { expiresAt: "2026-12-02T18:31:00Z" },
+    { guardianId: otherChild },
+    { grantedAt: "2026-12-02T18:33:00Z" },
+  ] satisfies readonly Partial<Consent>[]) {
+    consents = [{ ...serviceConsent, ...change }];
+    await assert.rejects(load(), { status: 403 });
+  }
+  consents = [];
+  await assert.rejects(load(), { status: 403 });
+  consents = [serviceConsent];
+  confirmedSession = otherChild;
+  await assert.rejects(load(), { status: 401 });
+});
+
+test("趋势查询取消后，迟到的成功回执无法进入授权核对", async (t) => {
+  let respond!: (response: Response) => void;
+  let start!: (signal: AbortSignal | null | undefined) => void;
+  const delayed = new Promise<Response>((resolve) => (respond = resolve));
+  const requested = new Promise<AbortSignal | null | undefined>((resolve) => (start = resolve));
+  const fetch = t.mock.method(globalThis, "fetch", (path: string, init?: RequestInit) => {
+    if (path === "/api/v1/me") return Promise.resolve(guardianReply());
+    assert.equal(path.split("?")[0], `/api/v1/children/${childId}/trends`);
+    start(init?.signal);
+    return delayed;
+  });
+  const controller = new AbortController();
+  const session = await readGuardian(controller.signal);
+  const pending = readAnalysisTrends(session, childId, defaultPeriod, controller.signal);
+  const signal = await requested;
+  controller.abort();
+  assert.equal(signal?.aborted, true);
+  respond(trendReply(defaultPeriod));
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(fetch.mock.callCount(), 3);
 });
 
 test("错误类型仅报告所选版本中达到样本条件的实际次数", async (t) => {
@@ -369,32 +625,10 @@ test("示例过滤旧媒体地址，合成参考音重验授权并响应撤权�
         originalAudioUrl: `https://external.invalid${original.path}`,
       },
     ]);
-  let sessionId = "38000000-0000-4000-8000-000000000020";
+  let sessionId = guardianSessionId;
   let analysisReads = 0;
   t.mock.method(globalThis, "fetch", async (path: string, init?: RequestInit) => {
-    if (path === "/api/v1/me") {
-      return Response.json({
-        data: {
-          userId: "38000000-0000-4000-8000-000000000021",
-          displayName: "测试监护人",
-          status: "active",
-          identityProvider: "local_research",
-          identitySubject: "synthetic-guardian",
-          roles: ["guardian"],
-          verifiedAt: updatedAt,
-          memberships: [],
-          guardianChildIds: [childId],
-          capabilities: [],
-        },
-        meta: {
-          requestId,
-          serverTime: updatedAt,
-          sessionId,
-          sessionExpiresAt: "2026-12-06T00:00:00Z",
-          csrfToken: "csrf",
-        },
-      });
-    }
+    if (path === "/api/v1/me") return guardianReply(sessionId);
     const query = `start=2026-12-03&end=2026-12-03&analysisVersion=${selected.analysisVersion}`;
     assert.equal(path, `/api/v1/children/${childId}/analysis?${query}`);
     assert.equal(init?.cache, "no-store");

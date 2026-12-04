@@ -1,6 +1,8 @@
 import { onboardingReturnPath } from "../account/return.ts";
 import type { GuardianSession } from "../parent-overview/access.ts";
 import { childPath } from "../parent-overview/selection.ts";
+import { TrendChart } from "../parent-trends/chart.ts";
+import type { Trends } from "../parent-trends/contracts.ts";
 import { isDay } from "../plans/contracts.ts";
 import type { ChildChoice } from "../recognition-profile/access.ts";
 import { audioLabels, type AnalysisAudioScope, type AudioClip, type ExampleClip } from "./api.ts";
@@ -19,6 +21,7 @@ interface Actions {
   readonly select: (childId: string) => void;
   readonly dates: (dates: AnalysisDates | null) => void;
   readonly version: (version: string | null) => void;
+  readonly tabChanged: () => void;
   readonly retry: () => void;
   readonly stop: () => void;
   readonly toggle: (clip: ExampleClip, control: (stoppable: boolean) => void) => void;
@@ -52,6 +55,8 @@ export class AnalysisView {
   private readonly sampleCount = control("sample-count", HTMLElement);
   private readonly versionControl = control("version-control", HTMLLabelElement);
   private readonly versionPicker = control("version-picker", HTMLSelectElement);
+  private readonly trendNotice = control("trend-status", HTMLParagraphElement);
+  private readonly trendChart = new TrendChart(control("trend-chart", HTMLDivElement), "dialog");
   private readonly summary = control("summary", HTMLParagraphElement);
   private readonly overall = control("overall", HTMLParagraphElement);
   private readonly algorithm = control("algorithm", HTMLElement);
@@ -114,6 +119,7 @@ export class AnalysisView {
       button.setAttribute("aria-selected", String(position === index));
     });
     this.panels.forEach((panel, position) => (panel.hidden = position !== index));
+    this.actions.tabChanged();
   }
 
   private tabKey(event: KeyboardEvent, index: number): void {
@@ -186,6 +192,29 @@ export class AnalysisView {
 
   audioStatus(message: string): void {
     this.playback.textContent = message;
+  }
+
+  get trendsVisible(): boolean {
+    return this.tab === 0;
+  }
+
+  trendStatus(message: string): void {
+    this.trendNotice.textContent = message;
+  }
+
+  clearTrends(): void {
+    this.trendChart.clear(true);
+    this.trendStatus("");
+  }
+
+  showTrends(data: Trends | null): void {
+    if (data) {
+      this.trendStatus("");
+      this.trendChart.show(data);
+    } else {
+      this.trendChart.clear(true);
+      this.trendStatus("此周期暂无可查看的签发评估数据。");
+    }
   }
 
   clear(): void {

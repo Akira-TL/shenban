@@ -1,6 +1,7 @@
 import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/duotone/style.css";
 import "@phosphor-icons/web/bold/style.css";
+import "../parent-trends/chart.css";
 import "./style.css";
 import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
@@ -10,14 +11,23 @@ import {
   readGuardian,
   type GuardianSession,
 } from "../parent-overview/access.ts";
+import type { Period } from "../parent-overview/contracts.ts";
 import {
   forgetChild,
   rememberChild,
   requestedChild,
   selectVisibleChild,
 } from "../parent-overview/selection.ts";
+import { TrendsError } from "../parent-trends/api.ts";
 import { childChoices, type ChildChoice } from "../recognition-profile/access.ts";
-import { accessDenied, AnalysisError, audioLabels, readAnalysis, type ExampleClip } from "./api.ts";
+import {
+  accessDenied,
+  AnalysisError,
+  audioLabels,
+  readAnalysis,
+  readAnalysisTrends,
+  type ExampleClip,
+} from "./api.ts";
 import { AnalysisAudio } from "./audio.ts";
 import { prefilledDates, prefilledVersion, type AnalysisDates } from "./contracts.ts";
 import { AnalysisView, type NoticeAction } from "./view.ts";
@@ -25,6 +35,13 @@ import { AnalysisView, type NoticeAction } from "./view.ts";
 const checking = "正在核对账号和孩子资料…";
 const expired = "会话已失效，请重新登录。";
 const offline = "当前离线，联网后可重新读取。";
+
+interface TrendScope {
+  readonly childId: string;
+  readonly period: Period;
+  readonly session: GuardianSession;
+  readonly path: string;
+}
 
 function currentPath(): string {
   return location.pathname + location.search;
@@ -35,6 +52,7 @@ class AnalysisPage {
     select: (childId) => this.select(childId),
     dates: (dates) => this.changeDates(dates),
     version: (version) => this.changeVersion(version),
+    tabChanged: () => void this.loadTrends(),
     retry: () => void this.load(),
     stop: () => this.audio.stop(),
     toggle: (clip, control) => {
@@ -52,6 +70,8 @@ class AnalysisPage {
   private readonly channel =
     typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("shenban.child-context");
   private request: AbortController | null = null;
+  private trendRequest: AbortController | null = null;
+  private trendScope: TrendScope | null = null;
   private expiry: ReturnType<typeof setTimeout> | undefined;
   private children: readonly ChildChoice[] = [];
   private childId: string | null = null;
@@ -125,9 +145,21 @@ class AnalysisPage {
     void this.load();
   }
 
-  private suspend(message: string, action?: NoticeAction): void {
+  private clearTrends(): void {
+    this.trendRequest?.abort();
+    this.trendRequest = null;
+    this.view.clearTrends();
+  }
+
+  private cancelReads(): void {
     this.request?.abort();
     this.request = null;
+    this.trendScope = null;
+    this.clearTrends();
+  }
+
+  private suspend(message: string, action?: NoticeAction): void {
+    this.cancelReads();
     clearTimeout(this.expiry);
     this.audio.stop();
     this.childId = null;
@@ -180,13 +212,42 @@ class AnalysisPage {
     }
   }
 
+  private async loadTrends(): Promise<void> {
+    this.clearTrends();
+    const scope = this.trendScope;
+    if (!scope || !this.view.trendsVisible || document.hidden || scope.path !== currentPath())
+      return;
+
+    const request = new AbortController();
+    this.trendRequest = request;
+    const { signal } = request;
+    const current = () => !signal.aborted && !document.hidden && scope.path === currentPath();
+    this.view.trendStatus("正在读取能力趋势…");
+    try {
+      const data = await readAnalysisTrends(scope.session, scope.childId, scope.period, signal);
+      if (current()) this.view.showTrends(data);
+    } catch (error) {
+      if (!current()) return;
+      const status = error instanceof TrendsError ? error.status : errorStatus(error);
+      if (status === 401) this.suspend(expired, "account");
+      else if (status === 409 || accessDenied(status)) {
+        this.suspend("监护权限已变化，请重新读取。", "retry");
+      } else {
+        this.view.clearTrends();
+        this.view.trendStatus("暂时无法读取能力趋势。");
+      }
+    } finally {
+      if (this.trendRequest === request) this.trendRequest = null;
+    }
+  }
+
   private async load(excluded?: ExampleClip, publish = false): Promise<void> {
     if (document.hidden) return;
     if (!navigator.onLine) {
       this.suspend(offline, "retry");
       return;
     }
-    this.request?.abort();
+    this.cancelReads();
     const request = new AbortController();
     this.request = request;
     const { signal } = request;
@@ -256,6 +317,8 @@ class AnalysisPage {
       const media = excluded?.kind === "synthetic" ? undefined : excluded;
       this.view.show(report, renewed, media, version);
       this.view.notice(excluded ? `所选${audioLabels[excluded.kind]}已无法访问。` : "");
+      this.trendScope = { childId: child.childId, period: report.period, session: renewed, path };
+      void this.loadTrends();
     } catch (error) {
       if (current()) this.failure(error, session);
     } finally {

@@ -232,6 +232,21 @@ select:disabled {
   font-size: 0.875rem;
 }
 
+.analysis-trends {
+  --trends-muted: var(--analysis-muted);
+  --trends-line: var(--analysis-line);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+#analysis-trend-status:empty {
+  position: absolute;
+}
+
+#analysis-trend-chart:empty {
+  display: none;
+}
+
 .analysis-evidence {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

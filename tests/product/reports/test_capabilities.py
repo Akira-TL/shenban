@@ -8,6 +8,7 @@ from shenban.product.reports.models import ReportVersion
 from shenban.product.reports.repository import content_hash
 from shenban.product.reports.source import ReportSource
 from shenban.product.responses import ApiReply
+from shenban.product.trends.models import ChildTrends
 from tests.product.report_exports.support import ReportExportCase
 from tests.product.reports.test_review import install_qualifications
 
@@ -142,6 +143,29 @@ class ReportCapabilityTests(ReportCapabilityCase):
         self.allow_exports(600)
         self.assert_exported_scores(old_projection)
         self.assert_exported_scores(new_projection)
+
+        child_path = f"/api/v1/children/{draft.child_id}"
+        dates = {"start": draft.period.start.isoformat(), "end": draft.period.end.isoformat()}
+        analysis = self.family.client.get(f"{child_path}/analysis", params=dates)
+        self.assertEqual(analysis.status_code, 200, analysis.text)
+        analyzed = analysis.json()["data"]
+        self.assertEqual(analyzed["sampleCount"], 0)
+        trend = self.family.client.get(
+            f"{child_path}/trends",
+            params={**dates, "granularity": "week", "metricKeys": ["pronunciationClarity", "expressionAbility"]},
+        )
+        self.assertEqual(trend.status_code, 200, trend.text)
+        displayed = ApiReply[ChildTrends].model_validate_json(trend.content).data
+        self.assertEqual(displayed.period.model_dump(mode="json", by_alias=True), analyzed["period"])
+        self.assertEqual(displayed.child_id, draft.child_id)
+        self.assertEqual(
+            [
+                (point.assessment_source.metric, point.value, point.sample_count, point.report_count)
+                for point in displayed.series
+                if point.assessment_source is not None
+            ],
+            [("pronunciationClarity", 1, 1, 1), ("wordExpression", 2, 1, 1)],
+        )
 
     def test_trend_uses_only_authorized_reports_through_the_selected_assessment_day(self) -> None:
         self.enterContext(

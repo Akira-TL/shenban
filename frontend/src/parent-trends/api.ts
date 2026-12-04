@@ -94,14 +94,11 @@ async function readRange(childId: string, range: Range, signal: AbortSignal): Pr
   return current;
 }
 
-export async function readScopedTrends(
+export async function confirmTrendAccess(
   session: GuardianSession,
   childId: string,
-  range: Range,
   signal: AbortSignal,
-): Promise<{ data: Trends; session: GuardianSession }> {
-  if (!session.childIds.includes(childId)) throw new TrendsError(403);
-  const data = await readRange(childId, range, signal);
+): Promise<GuardianSession> {
   const consentRead = await listConsents(childId, false, signal);
   const current = await confirmGuardian(session, signal);
   const active = consentRead.data.filter((consent) => consent.purpose === "service");
@@ -116,5 +113,16 @@ export async function readScopedTrends(
   )
     throw new TrendsError(403);
 
-  return { data, session: current };
+  return current;
+}
+
+export async function readScopedTrends(
+  session: GuardianSession,
+  childId: string,
+  range: Range,
+  signal: AbortSignal,
+): Promise<{ data: Trends; session: GuardianSession }> {
+  if (!session.childIds.includes(childId)) throw new TrendsError(403);
+  const data = await readRange(childId, range, signal);
+  return { data, session: await confirmTrendAccess(session, childId, signal) };
 }
