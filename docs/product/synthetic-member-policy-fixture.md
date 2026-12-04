@@ -8,12 +8,14 @@
 
 | 角色 | 本准备入口允许显式配置的动作 |
 | --- | --- |
-| `therapist` | `report.read`、`plan.read`、`plan.write`、`progress.read`、`audio.read`的明确子集 |
-| `teacher`、`collaborator` | `report.read`、`plan.read`、`progress.read`的明确子集 |
+| `therapist` | `report.read`、`plan.read`、`plan.write`、`progress.read`、`audio.read`、`assessment.write`、`collaboration.read`、`collaboration.write` 的明确子集 |
+| `teacher`、`collaborator` | `report.read`、`plan.read`、`progress.read`、`collaboration.read`、`collaboration.write` 的明确子集 |
 | `admin` | 始终只有原四个成员和审计动作，不能添加数据动作 |
 | `algorithm`、`annotator`、`support`、`reviewer`、`release_executor` | 本次始终为空 |
 
 安装之后，动作为空的既有成员仍为空。资料准备者须通过实际邀请及接受，或API-93明确分配成员动作；读取儿童资料还须通过父智能体继续实现的对象授权、用途、期限和资源交集。机构根ID不是所有儿童的通配资源。
+
+协同事项的两个动作由安装者逐项配置。申请读取事项须有 `collaboration.read`，建单和变更还须有 `collaboration.write`。对每名儿童和可分配负责人，事项服务继续核对现有的儿童资料访问授权。
 
 ## 受控安装者
 
@@ -88,6 +90,8 @@ uv run --no-cache --offline --frozen --no-sync -m shenban.product.organizations.
 ```
 
 成功时标准输出只有`SyntheticPolicyInstallation`的安全JSON元数据。失败返回非零状态，标准错误为安全错误信息；不输出凭证或身份匹配证据。未添加Web安装接口。
+
+2026-12-04，实际命令为合成康复师和协同成员分别配置事项读取与写入，为教师仅配置读取。两次执行返回同一安装修订，随后从成员邀请上下文读到了各自的确切动作。[命令回归](../../logs/collaboration-task-policy-api.log)
 
 ## 文件与实现者自测
 

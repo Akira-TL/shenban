@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from shenban.product.database import ProductSettings
 from shenban.product.errors import ApiModel, ProductError
-from shenban.product.organizations.fixtures.models import DataAction, ReadAction, SyntheticMemberPolicyRequest
+from shenban.product.organizations.fixtures.models import SyntheticMemberPolicyRequest, TeamAction, TherapistAction
 from shenban.product.organizations.fixtures.service import install_synthetic_member_policy
 
 
@@ -19,9 +19,9 @@ class Arguments(argparse.Namespace):
     org_id: UUID
     operation_id: UUID
     expected_revision: int
-    therapist_action: list[DataAction]
-    teacher_action: list[ReadAction]
-    collaborator_action: list[ReadAction]
+    therapist_action: list[TherapistAction]
+    teacher_action: list[TeamAction]
+    collaborator_action: list[TeamAction]
 
 
 class CliFailure(ApiModel):
@@ -41,14 +41,14 @@ def main() -> int:
         "--therapist-action",
         action="append",
         default=[],
-        choices=get_args(DataAction),
+        choices=get_args(TherapistAction),
     )
     for role in ("teacher", "collaborator"):
         parser.add_argument(
             f"--{role}-action",
             action="append",
             default=[],
-            choices=("report.read", "plan.read", "progress.read"),
+            choices=get_args(TeamAction),
         )
     arguments = parser.parse_args(namespace=Arguments())
     try:

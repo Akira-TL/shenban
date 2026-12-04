@@ -389,6 +389,16 @@ class SyntheticMemberPolicyTests(ProductTestCase):
             "0",
             "--therapist-action",
             "audio.read",
+            "--therapist-action",
+            "collaboration.read",
+            "--therapist-action",
+            "collaboration.write",
+            "--teacher-action",
+            "collaboration.read",
+            "--collaborator-action",
+            "collaboration.read",
+            "--collaborator-action",
+            "collaboration.write",
         ]
         environment = os.environ.copy()
         environment["PYTHONPATH"] = "src"
@@ -400,6 +410,10 @@ class SyntheticMemberPolicyTests(ProductTestCase):
             self.assertEqual(result.stderr, "")
             for secret in ("credential", "token", "approvalRef", self.installer.credential):
                 self.assertTrue(secret not in result.stdout, "命令输出包含秘密或正式批准引用")
+        rules = {rule.role: rule.actions for rule in self.context().policy.rules}
+        self.assertEqual(rules["therapist"], ("audio.read", "collaboration.read", "collaboration.write"))
+        self.assertEqual(rules["teacher"], ("collaboration.read",))
+        self.assertEqual(rules["collaborator"], ("collaboration.read", "collaboration.write"))
         command.remove("--allow-synthetic-data")
         denied = subprocess.run(command, capture_output=True, text=True, env=environment, timeout=20, check=False)
         self.assertNotEqual(denied.returncode, 0)

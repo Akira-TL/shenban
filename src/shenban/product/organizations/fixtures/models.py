@@ -11,6 +11,9 @@ from shenban.product.organizations.members.models import MemberRole
 
 DataAction = GrantScope
 ReadAction = Literal["report.read", "plan.read", "progress.read"]
+TaskAction = Literal["collaboration.read", "collaboration.write"]
+TherapistAction = Literal[DataAction, TaskAction]
+TeamAction = Literal[ReadAction, TaskAction]
 OPS_DEMO_ORGANIZATION = "声伴合成运营演示机构"
 OPS_DEMO_ACTIONS = ("ops.models.read", "ops.monitoring.read")
 OPS_DEMO_MEMBERSHIP_SECONDS = 172_800
@@ -24,9 +27,9 @@ class SyntheticMemberPolicyRequest(ApiModel):
     operation_id: UUID
     expected_revision: Annotated[StrictInt, Field(ge=0)]
     enabled: StrictBool
-    therapist_actions: tuple[DataAction, ...] = ()
-    teacher_actions: tuple[ReadAction, ...] = ()
-    collaborator_actions: tuple[ReadAction, ...] = ()
+    therapist_actions: tuple[TherapistAction, ...] = ()
+    teacher_actions: tuple[TeamAction, ...] = ()
+    collaborator_actions: tuple[TeamAction, ...] = ()
     readonly_operations: StrictBool = Field(default=False, exclude_if=lambda enabled: not enabled)
 
     @field_validator("enabled")
@@ -38,12 +41,12 @@ class SyntheticMemberPolicyRequest(ApiModel):
 
     @field_validator("therapist_actions")
     @classmethod
-    def normalize_therapist(cls, value: tuple[DataAction, ...]) -> tuple[DataAction, ...]:
+    def normalize_therapist(cls, value: tuple[TherapistAction, ...]) -> tuple[TherapistAction, ...]:
         return tuple(sorted(set(value)))
 
     @field_validator("teacher_actions", "collaborator_actions")
     @classmethod
-    def normalize_readers(cls, value: tuple[ReadAction, ...]) -> tuple[ReadAction, ...]:
+    def normalize_team(cls, value: tuple[TeamAction, ...]) -> tuple[TeamAction, ...]:
         return tuple(sorted(set(value)))
 
     @model_validator(mode="after")
