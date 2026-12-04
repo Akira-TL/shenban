@@ -208,6 +208,10 @@ class ManagementPage {
       if (this.context !== context || !this.childId) return;
       if (!sameBinding(data.binding, binding.bindingId, this.childId))
         throw new DeviceError("设备归属已有变化。", 403);
+      if (data.binding.revision < binding.revision) {
+        this.renderOperation();
+        return;
+      }
       this.apply(data);
     } catch (error: unknown) {
       if (this.context === context) this.showError(error, "设备或操作状态未知，请重新读取。");
@@ -220,11 +224,14 @@ class ManagementPage {
     }
   }
 
-  private apply(state: BindingState): void {
+  private apply(state: BindingState, readOperation = true): void {
     this.snapshot = state;
-    const reported = state.activeOperation ?? state.latestOperation;
+    const reported = readOperation ? (state.activeOperation ?? state.latestOperation) : null;
+    const activeUnbind = this.activeUnbind;
     if (
       reported &&
+      (!activeUnbind ||
+        (reported.kind === "unbind" && reported.operationId === activeUnbind.operationId)) &&
       (!this.pending ||
         (reported.kind === this.pending.kind &&
           reported.operationId !== this.pending.previousId &&
@@ -267,7 +274,10 @@ class ManagementPage {
     reload.hidden = false;
     signIn.hidden = true;
     reconnect.hidden =
-      isConnected || device.status === "unbinding" || state.activeOperation !== null;
+      isConnected ||
+      device.status === "unbinding" ||
+      state.activeOperation !== null ||
+      this.activeUnbind !== null;
     messageLine.textContent = this.pending
       ? "提交结果未知，请核对原操作。"
       : device.status === "unbound"
@@ -279,6 +289,11 @@ class ManagementPage {
     this.renderOperation();
   }
 
+  private get activeUnbind(): Operation | null {
+    const operation = this.observed;
+    return operation?.kind === "unbind" && !finished(operation.status) ? operation : null;
+  }
+
   private get canAdjust(): boolean {
     const state = this.snapshot;
     return (
@@ -287,6 +302,7 @@ class ManagementPage {
       state.connection === "connected" &&
       state.telemetry !== null &&
       !state.activeOperation &&
+      !this.activeUnbind &&
       !this.busy &&
       !this.reading &&
       !this.pending &&
@@ -341,7 +357,11 @@ class ManagementPage {
     this.renderFirmwareChoice();
     unbind.hidden = !this.guardianControls || state.binding.status !== "bound";
     unbind.disabled =
-      this.busy || this.reading || this.pending !== null || state.activeOperation !== null;
+      this.busy ||
+      this.reading ||
+      this.pending !== null ||
+      state.activeOperation !== null ||
+      this.activeUnbind !== null;
   }
 
   renderFirmwareChoice(): void {
@@ -385,7 +405,13 @@ class ManagementPage {
       telemetry.deviceRevision === current.deviceRevision &&
       telemetry[parameter] === current.actualValue;
     const detail = value ? ` ${matchesCurrent ? "当前设备值" : "本次回执记录值"} ${value}。` : "";
-    operationText.textContent = `${labels[current.kind]} · ${statuses[current.status]}${detail}`;
+    let status = statuses[current.status];
+    if (current.kind === "unbind" && current.status === "queued") {
+      const bindingStatus = this.snapshot?.binding.status;
+      if (bindingStatus === "bound") status = "已受理，等待核对外设停录或停播回执。";
+      if (bindingStatus === "unbinding") status = "等待核对设备凭据清除回执。";
+    }
+    operationText.textContent = `${labels[current.kind]} · ${status}${detail}`;
     progress.hidden = current.progress === null;
     if (current.progress !== null) progress.value = current.progress;
     const needsRecovery = current.kind === "upgrade" && current.status === "recovery_required";
@@ -420,7 +446,15 @@ class ManagementPage {
 
   openGuardian(action: PhysicalAction): void {
     const state = this.snapshot;
-    if (!state || !this.guardianControls || this.busy || this.pending || guardian.open) return;
+    if (
+      !state ||
+      !this.guardianControls ||
+      this.busy ||
+      this.reading ||
+      this.pending ||
+      guardian.open
+    )
+      return;
     const release =
       action === "upgrade"
         ? (state.firmwareChoices.find((item) => item.firmwareVersionId === firmwareTarget.value) ??
@@ -565,8 +599,7 @@ class ManagementPage {
     const lost = error instanceof DeviceError && [401, 403, 404].includes(error.status);
     if (lost) this.reset();
     if (this.snapshot) {
-      this.snapshot = { ...this.snapshot, connection: "unknown", firmwareChoices: [] };
-      this.apply(this.snapshot);
+      this.apply({ ...this.snapshot, connection: "unknown", firmwareChoices: [] }, false);
     }
     messageLine.textContent = navigator.onLine
       ? message(error, fallback)

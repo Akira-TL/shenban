@@ -530,7 +530,7 @@
 模块,CH-G06-05,G06,G06-M05 解绑设备；点击解绑；监护人确认后断开并清除绑定；目标 G06-S3；解绑不默认删除语音档案,59,未实现或未验收,
 补充状态,G06-S1,G06,设备已断开；已停止向该设备发送语音。；上次连接：声伴设备；保留音量和偏好设置；不自动切到手机外放；重新连接 → G05；保持断开,59,实际设备提示、重新读取及重新连接已接入；外接播放切换和断连待验,docs/product/device-integration-checklist.md
 补充状态,G06-S2,G06,固件更新准备；本次仅为交互方案，不执行真实升级。；当前版本：v1.2.0（原图）；检查电量与升级包签名；升级中保持连接，不允许解绑；失败时提供恢复指导；查看升级进度（演示） → G06；暂不更新,59,固件预检、实际回执及失败恢复已接入。获准固件与实机待验。,docs/product/device-integration-checklist.md；.scratch/all-end-integration/issues/60-firmware.md
-补充状态,G06-S3,G06,确认解绑设备？；此操作不会自动删除儿童语音档案。；停止向当前设备传输；清除本账号与此硬件的绑定；需要重新配对才能再次使用；监护人确认解绑（演示） → G05；取消,59,重新核验和真实解绑任务已接入。目标设备动作和衍生影响待验。,docs/product/device-integration-checklist.md；.scratch/all-end-integration/issues/59-device-controls.md
+补充状态,G06-S3,G06,确认解绑设备？；此操作不会自动删除儿童语音档案。；停止向当前设备传输；清除本账号与此硬件的绑定；需要重新配对才能再次使用；监护人确认解绑（演示） → G05；取消,59,重新核验和原解绑任务已接入。界面分别显示等待媒体停止及等待凭据清除，新增仅语法检查，目标设备和页面联动待验。,docs/product/device-integration-checklist.md；.scratch/all-end-integration/issues/59-device-controls.md
 页面,REQ-H01,H01,家长首页,37,已验证当前儿童、实际训练指标、陈旧状态、家长导航及专业反馈至同一儿童当前周期原签发版本。能力评分和完整真机矩阵继续验收,docs/product/family-observations.md；docs/product/parent-overview.md
 来源追溯,REQ-H01/rules,H01,当前儿童 ID 是训练、授权、表达记录的筛选上下文。选择孩子后不新建档案；再次进入保留本机选择。完成率与发音评分必须分别展示，不能当作临床诊断。,37,真实可见档案范围及当前监护会话标签页选择通过浏览器验收，训练完成与能力数据分开,docs/product/parent-overview.md
 来源追溯,REQ-H01/states,H01,默认、选择孩子弹层、已切换提示。完成率环形图进入时播放 650ms 揭示动画；页面进入 280ms。,37,浏览器验证了默认页、选择孩子弹层、今日和近期周期、无安排与陈旧数据,docs/product/parent-overview.md
