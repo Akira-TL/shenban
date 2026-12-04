@@ -149,7 +149,7 @@
 接口,API-61,,"GET/PATCH /reports/{reportId}/draft；PATCH conclusion,scoresRef?,expectedRevision；ReportVersion；签发后修改新建version+1草稿；分数不允许手改伪造来源；T07",46,隔离应用实测草稿读取原完成凭据的综合评分和获准分项。修改已签发报告生成带原分项的新版本，原签发件可继续读取。,docs/product/assessment-reports.md
 接口,API-62,,"POST /reports/{reportId}/review；version,expectedRevision,action=submit\|approve\|return,reason?；ReportVersion；提交与审核权限分离；退回理由必填；T07",46,已实测作者提交、自审拒绝、退回必填原因、独立批准、旧修订冲突和修改后批准失效。正式资格待76号,docs/product/assessment-reports.md
 接口,API-63,,"POST /reports/{reportId}/sign；version,expectedRevision,snapshotHash；ReportVersion+notificationEventId；approved才可签；签发资格和独立复核校验；不可变快照；T07 H06",46,隔离应用复验独立复核、资格审批变更拒签、原版签发和更正版独立签发。分项随新版固定，旧签发版仍可按原标识读取。真实资格和用途待验。,docs/product/assessment-reports.md
-接口,API-64,,"GET/POST /children/{childId}/observations；POST date,text；GET start?,end?,cursor?；FamilyObservation[]或201 FamilyObservation；日期和内容校验，监护人不能修改专业结论；H06",39,已实测家庭日期、独立记录、本人修订、操作回执、分页、越权及必要授权撤销；正式共同监护按65号,docs/product/family-observations.md
+接口,API-64,,"GET/POST /children/{childId}/observations；POST date,text；GET start?,end?,cursor?；FamilyObservation[]或201 FamilyObservation；日期和内容校验，监护人不能修改专业结论；H06",39,已实测家庭日期、本人修订、操作回执、分页、越权及撤权。观察新增和修订后，同一儿童的周报告列表与原版本仍返回原签发快照。正式共同监护按65号。,docs/product/family-observations.md
 接口,API-65,,"POST /plan-batches；templatePlanVersionId,targetChildIds,expectedRevisions,effectiveAt,previewHash；202 batchId；逐对象授权与版本检查；目标去重；建议每批≤100人；K03",48,批次受理及会话已绑定逐人待办。实际执行重验原机构、儿童权限、排程与预览冻结的发布政策。本次只做语法检查，正式审批、重启和逐人联动待验。,docs/product/collaboration.md
 接口,API-66,,GET /plan-batches/{batchId}；无；BatchDistribution；保留历史，逐对象状态与错误；不只留最新批次；K03,48,批次历史及逐人回执按当前权限读取。新增自动调度、等待原操作者续跑和待办已有回执的状态，仅语法检查。跨机构与实际队列待验。,docs/product/collaboration.md
 接口,API-67,,"POST /plan-batches/{batchId}/retry 或 /withdraw；childIds,reason?,expectedRevision；202 batchOperationId；retry仅失败对象；withdraw精确已发布版本和未来实例；K03",48,失败项重试与指定版本撤回共用持久待办。手动续跑核对原操作者及班组，已排队时沿用原调度。此次语法检查，部分失败及重启待验。,docs/product/collaboration.md
@@ -556,7 +556,7 @@
 来源追溯,REQ-H05/states,H05,草稿、本机已发布、已撤回；编辑弹层、发布确认、提交禁用、错误保留输入。保存默认等待 560ms 是交互反馈，不是训练执行时间。,25,原型来源，按统一规则取舍,
 来源追溯,REQ-H05/accept,H05,更改第一项任务后周总量更新，刷新仍在；取消不写入；空任务列表发布被阻止；确认发布才加版本；撤回不删除完成记录。,25,原型来源，按统一规则取舍,
 来源追溯,REQ-H05/gap,H05,AI推荐标签不调用推荐服务，也不重新生成任务；发布不发送真实消息至儿童账户。服务器版本冲突、任务删除确认、实际撤回边界和过量训练提醒须在联调实现。,25,原型来源，按统一规则取舍,
-页面,REQ-H06,H06,成长报告,46,按家庭周读取签发结论，空周保持空状态，家庭观察独立保存。浏览器下载确切签发版 JSON，正式资料和版式仍待验,docs/product/family-observations.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
+页面,REQ-H06,H06,成长报告,46,按家庭周读取签发结论，空周保持空状态。同周视图可另存家庭观察，接口回归核对新增和修订后仍读到原签发版。浏览器下载确切签发版 JSON。正式资料和版式仍待验。,docs/product/family-observations.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
 来源追溯,REQ-H06/rules,H06,家庭记录内容去首尾空白后必须非空；记录日期必填并绑定 childId。保留专业建议与家庭记录的身份区别；家长不能把自己的观察写成康复师签发结论。,46,实际表单及接口核对儿童、家庭日期和非空记录。签发结论只读，家庭观察与专业结论分别持久化,docs/product/family-observations.md；docs/product/assessment-reports.md
 来源追溯,REQ-H06/states,H06,默认、周期选中、家庭记录空/非空、编辑弹层、校验错误、导出。标题右侧不再显示体验设置齿轮；不提供动效调试入口。,46,前后周、历史直链、签发空态、观察编辑和校验已实测。导出用途、格式、确切版本、异步完成和实际下载在隔离浏览器通过,docs/product/family-observations.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
 来源追溯,REQ-H06/accept,H06,家庭记录保存后在相同孩子可见、切换孩子不串记录；空内容不能保存；导出文件为可读取 JSON；返回与底部导航可用。,46,家庭观察保存后恢复，签发结论按儿童只读，历史消息直达确切版。浏览器下载可解析且对应同一签发版的 JSON,docs/product/family-observations.md；docs/product/assessment-reports.md；docs/product/assessment-report-exports.md

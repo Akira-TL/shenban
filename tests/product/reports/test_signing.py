@@ -1,16 +1,18 @@
 from shenban.product.access import ProductAccess
-from shenban.product.notifications.worker import deliver_next_report
 from tests.product.reports.support import ReportCase
 from tests.product.reports.test_review import install_qualifications
 
 
 class ReportSigningTests(ReportCase):
     def test_sign_requires_current_independent_approval_and_keeps_exact_history(self) -> None:
+        from shenban.product.notifications.worker import deliver_next_report
+
         root = f"/api/v1/reports/{self.report_id}"
         family_path = f"/api/v1/children/{self.family.child.child_id}"
+        conclusion = "首次观察见到两次回答"
         save = self.staff.client.patch(
             f"{root}/draft",
-            json={"conclusion": "首次观察见到两次回答", "expectedRevision": 1},
+            json={"conclusion": conclusion, "expectedRevision": 1},
             headers=self.staff.headers(self.org_id),
         )
         self.assertEqual(save.status_code, 200, save.text)
@@ -54,19 +56,57 @@ class ReportSigningTests(ReportCase):
         version_path = f"/api/v1/report-versions/{signed['reportVersionId']}"
         original = self.family.client.get(version_path)
         self.assertEqual(original.status_code, 200, original.text)
-        self.assertEqual(original.json()["data"]["actions"], [])
+        snapshot = original.json()["data"]
+        self.assertEqual(snapshot, {**signed, "actions": []})
+        self.assertEqual(snapshot["conclusion"], conclusion)
         blocked = self.family.client.patch(
             f"{root}/draft",
             json={"conclusion": "家长改写签发结论", "expectedRevision": 7},
             headers=self.family.headers(),
         )
         self.assertEqual(blocked.status_code, 403, blocked.text)
+
+        observation_path = f"{family_path}/observations"
+        period = signed["period"]
+        dates = {"start": period["start"], "end": period["end"]}
+
+        def assert_report_unchanged() -> None:
+            exact = self.family.client.get(version_path)
+            self.assertEqual(exact.status_code, 200, exact.text)
+            self.assertEqual(exact.json()["data"], snapshot)
+            reports = self.family.client.get(f"{family_path}/reports", params=dates)
+            self.assertEqual(reports.status_code, 200, reports.text)
+            self.assertEqual(reports.json()["data"], [snapshot])
+
+        observation_date = dates["start"]
+        observation_text = "独立家庭观察"
         note = self.family.client.post(
-            f"{family_path}/observations",
-            json={"date": "2026-12-01", "text": "独立家庭观察"},
+            observation_path,
+            json={"date": observation_date, "text": observation_text},
             headers=self.family.headers(),
         )
         self.assertEqual(note.status_code, 201, note.text)
+        created = note.json()["data"]
+        self.assertEqual(created["childId"], self.family.child.child_id)
+        self.assertEqual(created["authorId"], self.family.actor_id)
+        self.assertEqual(
+            (created["date"], created["text"], created["revision"]), (observation_date, observation_text, 1)
+        )
+        assert_report_unchanged()
+
+        revised_text = "修订后的独立家庭观察"
+        edit = self.family.client.patch(
+            f"{observation_path}/{created['observationId']}",
+            json={"date": observation_date, "text": revised_text, "expectedRevision": 1},
+            headers=self.family.headers(),
+        )
+        self.assertEqual(edit.status_code, 200, edit.text)
+        revised = {**created, "text": revised_text, "revision": 2}
+        self.assertEqual(edit.json()["data"], revised)
+        observations = self.family.client.get(observation_path, params=dates)
+        self.assertEqual(observations.status_code, 200, observations.text)
+        self.assertEqual(observations.json()["data"], [revised])
+        assert_report_unchanged()
 
         deliver_next_report(ProductAccess(self.settings, lambda: self.now))
         inbox = self.family.client.get("/api/v1/notifications")
@@ -84,7 +124,7 @@ class ReportSigningTests(ReportCase):
         newer = correction.json()["data"]
         self.assertEqual((newer["version"], newer["status"]), (2, "draft"))
         self.assertNotEqual(newer["reportVersionId"], signed["reportVersionId"])
-        self.assertEqual(self.family.client.get(version_path).json()["data"], original.json()["data"])
+        self.assertEqual(self.family.client.get(version_path).json()["data"], snapshot)
 
     def approve(self, root: str, revision: int) -> str:
         posted = self.staff.client.post(
