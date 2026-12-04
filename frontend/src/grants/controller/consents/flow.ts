@@ -11,7 +11,7 @@ import type {
   ConsentPending,
 } from "./contracts.ts";
 import { busy, clearPrivate, createBody, revokeReason } from "./forms.ts";
-import { ConsentPendingStore } from "./pending.ts";
+import { ConsentPendingStore, isPendingServiceWithdrawal } from "./pending.ts";
 import { recover } from "./recovery.ts";
 import { sendConsent } from "./operations.ts";
 import { context, contract, currentConsent, readablePolicy, revokeInputs } from "./requests.ts";
@@ -22,7 +22,7 @@ interface Ticket {
   readonly generation: number;
 }
 
-type ServiceRevoked = (
+type TrackServiceWithdrawal = (
   scope: FamilyScope,
   consentId: string,
   jobId?: string,
@@ -34,7 +34,7 @@ export class ConsentFlow {
   private readonly store: ConsentPendingStore;
   private readonly visible: () => boolean;
   private readonly refreshed: (scope: FamilyScope) => void;
-  private readonly serviceRevoked: ServiceRevoked;
+  private readonly trackServiceWithdrawal: TrackServiceWithdrawal;
   private value: ConsentForm | null = null;
   private request: AbortController | null = null;
   private generation = 0;
@@ -46,14 +46,14 @@ export class ConsentFlow {
     store = new ConsentPendingStore(),
     visible: () => boolean = () => true,
     refreshed: (scope: FamilyScope) => void = () => {},
-    serviceRevoked: ServiceRevoked = () => undefined,
+    trackServiceWithdrawal: TrackServiceWithdrawal = () => undefined,
   ) {
     this.host = host;
     this.changed = changed;
     this.store = store;
     this.visible = visible;
     this.refreshed = refreshed;
-    this.serviceRevoked = serviceRevoked;
+    this.trackServiceWithdrawal = trackServiceWithdrawal;
   }
 
   get state(): ConsentForm | null {
@@ -311,6 +311,8 @@ export class ConsentFlow {
         pending = null;
         throw new Error("无法保存本次核对标识，本次尚未发送，请检查浏览器会话存储。");
       }
+      if (isPendingServiceWithdrawal(pending))
+        this.trackServiceWithdrawal(scope, pending.consentId);
       form.phase = "submitting";
       this.changed();
       if (!this.current(ticket)) return;
@@ -366,10 +368,13 @@ export class ConsentFlow {
     if (!form) return;
     const ticket = this.begin(form, "querying");
     try {
-      if (!(await this.authorized(ticket))) return;
+      const serviceWithdrawal = isPendingServiceWithdrawal(pending);
+      if (!this.current(ticket) || (!serviceWithdrawal && !(await this.authorized(ticket)))) return;
       const result = await recover(pending, this.binding(form), ticket.controller.signal);
       if (!this.current(ticket)) return;
-      const current = await currentConsent(this.binding(form), ticket.controller.signal);
+      const current = serviceWithdrawal
+        ? null
+        : await currentConsent(this.binding(form), ticket.controller.signal);
       if (!this.current(ticket)) return;
       if (result.resolved) {
         const newer =
@@ -382,6 +387,7 @@ export class ConsentFlow {
           result.message +
             (newer ? " 这个用途另有当前有效同意，旧记录撤回不代表新同意已撤回。" : ""),
           result.consentId,
+          result.impactJobId,
         );
       } else {
         clearPrivate(form);
@@ -407,23 +413,14 @@ export class ConsentFlow {
     } catch {
       message += " 本机核对标识尚未清理，可再次查询原结果。";
     }
-    const readStops =
-      pending.action === "revoke" && pending.purpose === "service" && pending.consentId
-        ? this.serviceRevoked(scope, pending.consentId, impactJobId)
-        : undefined;
+    const readStops = isPendingServiceWithdrawal(pending)
+      ? this.trackServiceWithdrawal(scope, pending.consentId, impactJobId)
+      : undefined;
     this.close();
+    const generation = this.generation;
     await this.host.refreshConsents();
     readStops?.();
-    const current = this.host.scope();
-    if (
-      !current ||
-      current.userId !== scope.userId ||
-      current.sessionId !== scope.sessionId ||
-      current.childId !== scope.childId ||
-      current.relationshipId !== scope.relationshipId ||
-      current.relationshipRevision !== scope.relationshipRevision
-    )
-      return;
+    if (this.generation !== generation || !this.host.matches(scope)) return;
     if (
       consentId &&
       !this.host.currentConsents.some(
@@ -432,7 +429,7 @@ export class ConsentFlow {
     )
       message = "已核对原提交；这份历史同意当前未生效，请以重新读取的当前状态为准。";
     this.host.patch({ notice: { tone: "success", message } });
-    this.refreshed(current);
+    this.refreshed(scope);
   }
 
   private async report(error: unknown, ticket: Ticket, unresolved = false): Promise<void> {

@@ -1,5 +1,7 @@
 import { readConsentOperation, ConsentError } from "../../../consents/api.ts";
 import type { ConsentBinding, ConsentPending, RecoveryResult } from "./contracts.ts";
+import { readLatestServiceWithdrawal } from "./impact-job.ts";
+import { isPendingServiceWithdrawal } from "./pending.ts";
 import { contract, metadata, sameConsent, verifyConsent } from "./requests.ts";
 
 export async function recover(
@@ -35,6 +37,12 @@ export async function recover(
     }
   }
   if (!pending.consentId) throw contract();
+  if (isPendingServiceWithdrawal(pending)) {
+    const job = await readLatestServiceWithdrawal(binding.scope, pending.consentId, signal);
+    return job
+      ? { resolved: true, message: "已核对这份必要服务同意的原处置任务。", impactJobId: job.jobId }
+      : { resolved: false, message: "尚未查到这份同意的原处置任务，撤回结果待核对。" };
+  }
   const current = await sameConsent(binding, pending.consentId, signal);
   if (current && current.revokedAt !== null && current.revision > pending.expectedRevision)
     return {

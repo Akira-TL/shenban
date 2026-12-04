@@ -4,6 +4,7 @@ import type { FamilyDialog } from "../dialog.ts";
 import type { ConsentForm, ConsentPending } from "./contracts.ts";
 import { ConsentFlow } from "./flow.ts";
 import { busy } from "./forms.ts";
+import { ConsentPendingStore } from "./pending.ts";
 import { ConsentPlaybackStops } from "./playback-stops.ts";
 import { consentEditorView } from "./view.ts";
 import "./style.css";
@@ -23,14 +24,15 @@ export class FamilyConsentEditor {
     this.workspace = workspace;
     this.dialog = dialog;
     this.changed = changed;
-    this.playbackStops = new ConsentPlaybackStops(workspace, changed);
+    const store = new ConsentPendingStore();
+    this.playbackStops = new ConsentPlaybackStops(workspace, store, changed);
     this.flow = new ConsentFlow(
       workspace,
       () => {
         this.render();
         this.changed();
       },
-      undefined,
+      store,
       () => this.dialog.element?.id === "family-consent-editor-dialog" && this.dialog.element.open,
       (scope) =>
         queueMicrotask(() => {

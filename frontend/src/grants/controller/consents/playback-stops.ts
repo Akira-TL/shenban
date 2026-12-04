@@ -1,82 +1,22 @@
 import { restoreSession } from "../../../account/api.ts";
-import { consentRequest, invalidConsentResponse } from "../../../consents/http.ts";
-import { isObject, isUuid } from "../../../member-invitations/primitives.ts";
+import { isUuid } from "../../../member-invitations/primitives.ts";
 import { FamilyClock } from "../../flow/clock.ts";
 import { failureMessage, failureStatus, type FamilyScope } from "../../flow/state.ts";
 import type { FamilyWorkspace } from "../../flow/workspace.ts";
-
-interface StopCounts {
-  readonly confirmedCount: number;
-  readonly pendingCount: number;
-}
-
-interface ConsentImpactJob {
-  readonly jobId: string;
-  readonly childId: string;
-  readonly inputSnapshot: { readonly consentId: string; readonly purpose: "service" };
-  readonly devicePlaybackStops?: StopCounts | null;
-}
-
-function nonnegative(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isStopCounts(value: unknown): value is StopCounts {
-  return (
-    isObject(value) &&
-    "confirmedCount" in value &&
-    nonnegative(value.confirmedCount) &&
-    "pendingCount" in value &&
-    nonnegative(value.pendingCount)
-  );
-}
-
-function isConsentImpactJob(value: unknown): value is ConsentImpactJob {
-  return (
-    isObject(value) &&
-    "jobId" in value &&
-    isUuid(value.jobId) &&
-    "childId" in value &&
-    isUuid(value.childId) &&
-    "inputSnapshot" in value &&
-    isObject(value.inputSnapshot) &&
-    "consentId" in value.inputSnapshot &&
-    isUuid(value.inputSnapshot.consentId) &&
-    "purpose" in value.inputSnapshot &&
-    value.inputSnapshot.purpose === "service" &&
-    (!("devicePlaybackStops" in value) ||
-      value.devicePlaybackStops === null ||
-      isStopCounts(value.devicePlaybackStops))
-  );
-}
+import { readImpactJob, readLatestServiceWithdrawal, type StopCounts } from "./impact-job.ts";
+import { isPendingServiceWithdrawal, type ConsentPendingStore } from "./pending.ts";
 
 interface Withdrawal {
   readonly userId: string;
   readonly childId: string;
   readonly consentId: string;
-  readonly jobId: string;
+  readonly jobId?: string;
 }
 
-async function readStops(withdrawal: Withdrawal, signal: AbortSignal): Promise<StopCounts | null> {
-  const { childId, consentId, jobId } = withdrawal;
-  const reply = await consentRequest(
-    `/jobs/${encodeURIComponent(jobId)}`,
-    isConsentImpactJob,
-    signal,
-  );
-  if (
-    reply.data.jobId !== jobId ||
-    reply.data.childId !== childId ||
-    reply.data.inputSnapshot.consentId !== consentId
-  )
-    throw invalidConsentResponse(reply);
-  return reply.data.devicePlaybackStops ?? null;
-}
-
-function describe(counts: StopCounts | null): string {
-  if (!counts) return "原处置任务尚无可核对的设备停播结果。";
+function describe(counts: StopCounts | null | undefined): string | null {
+  if (!counts) return null;
   const { confirmedCount, pendingCount } = counts;
-  if (!confirmedCount && !pendingCount) return "本次没有已确认的设备停播回执。";
+  if (!confirmedCount && !pendingCount) return null;
   const confirmed = confirmedCount > 0 ? `${confirmedCount} 次设备播报已确认停止` : "";
   const pending = pendingCount > 0 ? `${pendingCount} 次停播待确认` : "";
   return [confirmed, pending].filter(Boolean).join("，") + "。";
@@ -93,17 +33,17 @@ export class ConsentPlaybackStops {
 
   constructor(
     private readonly workspace: FamilyWorkspace,
+    private readonly store: ConsentPendingStore,
     private readonly changed: () => void,
   ) {}
 
-  private current(withdrawal: Withdrawal): boolean {
+  private inContext(childId: string, userId?: string): boolean {
     const { session, selectedId, state } = this.workspace;
     return (
-      this.withdrawal === withdrawal &&
       !document.hidden &&
-      selectedId === withdrawal.childId &&
+      selectedId === childId &&
       (session
-        ? session.data.userId === withdrawal.userId &&
+        ? (userId === undefined || session.data.userId === userId) &&
           Date.parse(session.meta.sessionExpiresAt) > this.workspace.now()
         : state.phase === "forbidden" || state.phase === "error")
     );
@@ -111,15 +51,24 @@ export class ConsentPlaybackStops {
 
   get status() {
     const withdrawal = this.withdrawal;
-    if (!withdrawal || !this.current(withdrawal)) return null;
-    return { message: this.message, reading: this.request !== null };
+    if (
+      !withdrawal ||
+      !this.inContext(withdrawal.childId, withdrawal.userId) ||
+      (withdrawal.jobId !== undefined && this.message === null)
+    )
+      return null;
+    return {
+      message: this.message,
+      reading: this.request !== null,
+      pending: withdrawal.jobId === undefined,
+    };
   }
 
   record(scope: FamilyScope, consentId: string, jobId?: string): (() => void) | undefined {
     const previous = this.withdrawal;
     if (
       !jobId &&
-      previous &&
+      previous?.jobId &&
       previous.consentId === consentId &&
       previous.userId === scope.userId &&
       previous.childId === scope.childId
@@ -132,7 +81,12 @@ export class ConsentPlaybackStops {
     this.withdrawal = withdrawal;
     if (withdrawal)
       return () => {
-        if (this.withdrawal === withdrawal && this.message === null) void this.read();
+        if (
+          this.withdrawal === withdrawal &&
+          this.message === null &&
+          this.inContext(withdrawal.childId, withdrawal.userId)
+        )
+          void this.read();
       };
   }
 
@@ -144,21 +98,25 @@ export class ConsentPlaybackStops {
   }
 
   async read(): Promise<void> {
-    const withdrawal = this.withdrawal;
-    if (!withdrawal || !this.current(withdrawal) || this.request) return;
+    const { selectedId: childId, session: initial } = this.workspace;
+    let expectedUser = initial?.data.userId;
+    if (!isUuid(childId) || !this.inContext(childId, expectedUser) || this.request) return;
     const controller = new AbortController();
     this.expiry.cancel();
     this.request = controller;
-    const current = () => this.request === controller && this.current(withdrawal);
-    this.message = "正在核对原处置任务的设备停播回执…";
-    this.changed();
+    const current = () => this.request === controller && this.inContext(childId, expectedUser);
+    if (this.status) {
+      this.message = "正在核对原处置任务的设备停播回执…";
+      this.changed();
+    }
     try {
       const session = await restoreSession(
         AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
       );
       if (!current()) return;
+      const userId = session.data.userId;
       if (
-        session.data.userId !== withdrawal.userId ||
+        (expectedUser !== undefined && userId !== expectedUser) ||
         session.data.status !== "active" ||
         !session.data.roles.includes("guardian") ||
         Date.parse(session.meta.sessionExpiresAt) <= Date.parse(session.meta.serverTime)
@@ -166,10 +124,59 @@ export class ConsentPlaybackStops {
         this.withdrawal = null;
         return;
       }
+      expectedUser = userId;
       this.expiry.observe(session.meta.serverTime);
       this.expiry.arm([session.meta.sessionExpiresAt]);
-      const counts = await readStops(withdrawal, controller.signal);
-      if (current()) this.message = describe(counts);
+      const owner = { childId, userId };
+      const previous = this.withdrawal;
+      const withdrawal =
+        previous?.childId === childId && previous.userId === userId ? previous : null;
+      if (withdrawal?.jobId) {
+        const receipt = await readImpactJob(
+          owner,
+          withdrawal.consentId,
+          withdrawal.jobId,
+          controller.signal,
+        );
+        if (current()) this.message = describe(receipt.devicePlaybackStops);
+        return;
+      }
+      const pending = this.store.list(owner).find(isPendingServiceWithdrawal);
+      if (pending && this.workspace.scope()) {
+        this.withdrawal = null;
+        return;
+      }
+      const consentId = pending?.consentId ?? withdrawal?.consentId ?? null;
+      this.withdrawal = consentId === null ? null : { ...owner, consentId };
+      if (this.withdrawal) {
+        this.message = "正在核对这份同意的原处置任务…";
+        this.changed();
+      }
+      const receipt = await readLatestServiceWithdrawal(owner, consentId, controller.signal);
+      if (
+        !current() ||
+        this.store.list(owner).find(isPendingServiceWithdrawal)?.operationId !==
+          pending?.operationId
+      )
+        return;
+      if (!receipt) {
+        this.message = consentId === null ? null : "尚未查到这份同意的原处置任务，撤回结果待核对。";
+        return;
+      }
+      this.withdrawal = {
+        ...owner,
+        consentId: receipt.inputSnapshot.consentId,
+        jobId: receipt.jobId,
+      };
+      this.message = describe(receipt.devicePlaybackStops);
+      if (pending) {
+        this.message ??= "已核对这份必要服务同意的原处置任务。";
+        try {
+          this.store.remove(pending);
+        } catch {
+          this.message += "本机待核对标识尚未清理。";
+        }
+      }
     } catch (error: unknown) {
       if (!current()) return;
       if (failureStatus(error) === 401) {

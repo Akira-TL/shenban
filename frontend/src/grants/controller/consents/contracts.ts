@@ -66,4 +66,5 @@ export interface RecoveryResult {
   readonly resolved: boolean;
   readonly message: string;
   readonly consentId?: string;
+  readonly impactJobId?: string;
 }

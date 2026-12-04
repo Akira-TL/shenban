@@ -1,6 +1,7 @@
 import { buildFamilyPage } from "../view/index.ts";
 import { isUuid } from "../../children/contracts.ts";
 import { parseChildSelection } from "../../child-context/selection.ts";
+import { watchOfflineInvalidation } from "../../child-context/offline-access.ts";
 import { FamilyWorkspace } from "../flow/workspace.ts";
 import { failureMessage, failureStatus } from "../flow/state.ts";
 import { FamilyDialog } from "./dialog.ts";
@@ -102,6 +103,9 @@ export class FamilyPage {
         Boolean(this.revocations.pending),
       locationChanged: () => void this.changeLocation(),
     });
+    watchOfflineInvalidation((childId) => {
+      if (childId === null) this.consents.suspend();
+    });
     try {
       this.channel = new BroadcastChannel("shenban.child-context");
       this.channel.addEventListener("message", (event: MessageEvent<unknown>) => {
@@ -184,6 +188,7 @@ export class FamilyPage {
     await this.workspace.boot();
     if (generation !== this.bootGeneration) return;
     this.requests.restore();
+    void this.consents.playbackStops.read();
     this.stableLocation = location.pathname + location.search;
     await this.perform(async () => {
       if (!this.workspace.scope()) return;

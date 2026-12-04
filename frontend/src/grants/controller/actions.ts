@@ -138,9 +138,11 @@ export class FamilyActions {
       return;
     }
     if (action === "children-select" && button.dataset.childId) {
+      const childId = button.dataset.childId;
       if (!(await this.host.prepare("切换当前儿童"))) return;
-      await workspace.selectChild(button.dataset.childId, true);
+      await workspace.selectChild(childId, true);
       requests.restore();
+      if (workspace.selectedId === childId) void consents.playbackStops.read();
       return;
     }
     if (action === "grants-refresh" || action === "grants-more") {

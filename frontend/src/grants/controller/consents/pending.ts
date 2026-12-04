@@ -11,6 +11,16 @@ import type { ConsentPending } from "./contracts.ts";
 
 const key = "shenban.family-consent.pending.v1";
 
+type PendingServiceWithdrawal = ConsentPending & {
+  readonly action: "revoke";
+  readonly purpose: "service";
+  readonly consentId: string;
+};
+
+export function isPendingServiceWithdrawal(item: ConsentPending): item is PendingServiceWithdrawal {
+  return item.action === "revoke" && item.purpose === "service" && item.consentId !== null;
+}
+
 function isPending(value: unknown): value is ConsentPending {
   return (
     isObject(value) &&
@@ -66,7 +76,7 @@ export class ConsentPendingStore {
     return value.items;
   }
 
-  list(scope: FamilyScope): readonly ConsentPending[] {
+  list(scope: Pick<FamilyScope, "userId" | "childId">): readonly ConsentPending[] {
     return this.all().filter(
       (item) => item.actorId === scope.userId && item.childId === scope.childId,
     );
