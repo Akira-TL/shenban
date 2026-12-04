@@ -37,6 +37,10 @@ const fromMessages =
   mode === "guardian" &&
   referrer.origin === location.origin &&
   referrer.pathname === "/parent/messages";
+const fromAnalysis =
+  mode === "guardian" &&
+  referrer.origin === location.origin &&
+  referrer.pathname === "/parent/analysis";
 const fromStaffMessages =
   mode === "therapist" &&
   referrer.origin === location.origin &&
@@ -172,11 +176,14 @@ class Workspace {
     const returnToMessages =
       fromMessages ||
       (fromStaffMessages && orgId !== null && parameter("orgId", referrer.search) === orgId);
+    const returnToAnalysis =
+      fromAnalysis && childId !== null && parameter("childId", referrer.search) === childId;
+    const sourceLabel = returnToAnalysis ? "返回音节分析" : returnToMessages ? "返回消息" : null;
     const back = control("plan-back", HTMLAnchorElement);
-    back.href = returnToMessages ? referrer.pathname + referrer.search : target;
-    back.referrerPolicy = returnToMessages ? "no-referrer" : "";
+    back.href = sourceLabel ? referrer.pathname + referrer.search : target;
+    back.referrerPolicy = sourceLabel ? "no-referrer" : "";
     const returnLabel = mode === "guardian" ? "返回我的" : "返回儿童档案";
-    back.setAttribute("aria-label", returnToMessages ? "返回消息" : returnLabel);
+    back.setAttribute("aria-label", sourceLabel ?? returnLabel);
     control("plan-workbench", HTMLAnchorElement).href = workspacePath("/therapist", childId, orgId);
     control("plan-directory", HTMLAnchorElement).href = workspacePath(
       "/therapist/children",

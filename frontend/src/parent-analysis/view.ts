@@ -65,6 +65,11 @@ export class AnalysisView {
   private readonly proofList = control("proof-list", HTMLUListElement);
   private readonly phonemeList = control("phoneme-list", HTMLUListElement);
   private readonly phonemeNote = control("phoneme-note", HTMLParagraphElement);
+  private readonly explain = control("explain", HTMLButtonElement);
+  private readonly explanation = control("explanation", HTMLDialogElement);
+  private readonly explanationPeriod = control("explanation-period", HTMLParagraphElement);
+  private readonly explanationEvidence = control("explanation-evidence", HTMLParagraphElement);
+  private readonly explanationPlan = control("explanation-plan", HTMLAnchorElement);
   private readonly errorNote = control("error-note", HTMLParagraphElement);
   private readonly errorList = control("error-list", HTMLUListElement);
   private readonly examples = control("example-list", HTMLUListElement);
@@ -104,6 +109,7 @@ export class AnalysisView {
     this.versionPicker.addEventListener("change", () =>
       actions.version(this.versionPicker.value || null),
     );
+    this.explain.addEventListener("click", () => this.explanation.showModal());
     for (const [index, button] of this.tabButtons.entries()) {
       button.addEventListener("click", () => this.selectTab(index));
       button.addEventListener("keydown", (event) => this.tabKey(event, index));
@@ -218,6 +224,9 @@ export class AnalysisView {
   }
 
   clear(): void {
+    if (this.explanation.open) this.explanation.close();
+    this.explanationPeriod.textContent = this.explanationEvidence.textContent = "";
+    this.explanationPlan.removeAttribute("href");
     this.report.hidden = this.plan.hidden = true;
     this.period.textContent = this.updated.textContent = this.sampleCount.textContent = "";
     this.updated.removeAttribute("datetime");
@@ -243,7 +252,8 @@ export class AnalysisView {
     requestedVersion: string | null = null,
   ): void {
     const { start, end, timezone } = data.period;
-    this.period.textContent = `练习提交日 ${start} 至 ${end} · ${timezone}`;
+    const range = `练习提交日 ${start} 至 ${end} · ${timezone}`;
+    this.period.textContent = this.explanationPeriod.textContent = range;
     const dates = new Intl.DateTimeFormat("zh-CN", {
       dateStyle: "medium",
       timeStyle: "short",
@@ -252,6 +262,10 @@ export class AnalysisView {
     this.updated.dateTime = data.updatedAt;
     this.updated.textContent = dates.format(new Date(data.updatedAt));
     const version = data.versions.find((item) => item.analysisVersion === data.analysisVersion);
+    this.explanationEvidence.textContent = version
+      ? `有效录音 ${data.sampleCount} 条 · ${version.modelLabel} · 分析版本 ${version.analysisVersion}`
+      : summary(data);
+    this.explanationPlan.href = childPath("/parent/training", data.childId);
     this.showMetrics(data, version, requestedVersion);
     this.errorNote.textContent = errorSummary(data);
     if (data.errorClassificationVersion) {

@@ -149,6 +149,15 @@
           <article class="analysis-card">
             <h2>发音片段</h2>
             <p id="analysis-phoneme-note">当前范围暂无可比的片段评估。</p>
+            <button
+              id="analysis-explain"
+              class="analysis-button analysis-explain"
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="analysis-explanation"
+            >
+              音节识别率说明
+            </button>
             <ul id="analysis-phoneme-list" class="analysis-phoneme-list"></ul>
             <ul class="analysis-categories" aria-label="关注的音组">
               <li>zh / ch / sh</li>
@@ -190,6 +199,30 @@
           </article>
         </section>
       </div>
+
+      <dialog
+        id="analysis-explanation"
+        class="analysis-explanation"
+        aria-labelledby="analysis-explanation-title"
+      >
+        <div class="analysis-explanation-content">
+          <h2 id="analysis-explanation-title">音节识别率说明</h2>
+          <p id="analysis-explanation-period" class="analysis-explanation-period"></p>
+          <p id="analysis-explanation-evidence"></p>
+          <p>音节识别率需要可核验的目标音节与识别记录。当前没有可报告的识别率或置信度。</p>
+          <p>
+            需再练比例按录音统计。分子是该音素被标记为需再练的有效录音数，分母是含该音素评估片段的有效录音数。
+          </p>
+          <div class="analysis-explanation-actions">
+            <form method="dialog">
+              <button class="analysis-button" type="submit" autofocus>关闭</button>
+            </form>
+            <a id="analysis-explanation-plan" class="analysis-button analysis-primary"
+              >前往训练计划</a
+            >
+          </div>
+        </div>
+      </dialog>
 
       <a id="analysis-plan" class="analysis-primary" hidden>
         前往训练计划
