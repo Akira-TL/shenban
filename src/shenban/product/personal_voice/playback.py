@@ -1,12 +1,17 @@
 import sqlite3
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from threading import Event, Thread
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Header, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, FastAPI, Header, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from shenban.product.devices.bindings import DeviceBindings
 from shenban.product.devices.media.recording_store import require_idle as require_capture_idle
 from shenban.product.devices.media.store import Command, Transfer
+from shenban.product.devices.media.withdrawn_playback import WithdrawnPlaybackStops
 from shenban.product.devices.store import BindingRecord
 from shenban.product.errors import ProductError
 from shenban.product.expression_sessions.models import ExpressionSession
@@ -178,12 +183,29 @@ def mount_voice_playback(
     access = expressions.access
     devices = InterlockedDevicePlayback(service, bindings) if bindings is not None else None
 
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if bindings is None or not bindings.adapter.configured:
+            yield
+            return
+        stop = Event()
+        stops = WithdrawnPlaybackStops(service, bindings)
+        worker = Thread(target=stops.maintain, args=(stop,), name="device-withdrawal-stops", daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            await run_in_threadpool(worker.join)
+
+    routes = APIRouter(lifespan=lifespan)
+
     def device_service() -> DevicePlayback:
         if devices is None:
             raise not_configured()
         return devices
 
-    @router.get("/children/{child_id}/voices")
+    @routes.get("/children/{child_id}/voices")
     def voices(
         child_id: UUID,
         request: Request,
@@ -194,7 +216,7 @@ def mount_voice_playback(
         value = profiles.directory(session, child_id) if include_personal else service.voices(session, child_id)
         return ApiReply(data=value, meta=response_meta(response, access.clock))
 
-    @router.post("/expression-sessions/{session_id}/playbacks", status_code=202)
+    @routes.post("/expression-sessions/{session_id}/playbacks", status_code=202)
     def create(
         session_id: UUID,
         body: PlaybackInput,
@@ -216,7 +238,7 @@ def mount_voice_playback(
         meta.operation_id = str(idempotency_key)
         return ApiReply(data=value, meta=meta)
 
-    @router.get("/playbacks/{playback_id}/audio", response_class=Response)
+    @routes.get("/playbacks/{playback_id}/audio", response_class=Response)
     def audio(playback_id: UUID, request: Request) -> Response:
         rendered = service.audio(access.session(request), playback_id)
         return Response(
@@ -225,7 +247,7 @@ def mount_voice_playback(
             headers={"Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "same-origin"},
         )
 
-    @router.post("/playbacks/{playback_id}/events")
+    @routes.post("/playbacks/{playback_id}/events")
     def event(
         playback_id: UUID,
         body: PlaybackEvent,
@@ -244,7 +266,7 @@ def mount_voice_playback(
         meta.server_time = access.clock()
         return ApiReply(data=value, meta=meta)
 
-    @router.post("/playbacks/{playback_id}/device-commands", status_code=202)
+    @routes.post("/playbacks/{playback_id}/device-commands", status_code=202)
     def device_command(
         playback_id: UUID,
         body: DeviceCommand,
@@ -261,7 +283,9 @@ def mount_voice_playback(
         meta.revision, meta.operation_id = value.revision, str(body.command_id)
         return ApiReply(data=value, meta=meta)
 
-    @router.get("/playbacks/{playback_id}/device-status")
+    @routes.get("/playbacks/{playback_id}/device-status")
     def device_status(playback_id: UUID, request: Request, response: Response) -> ApiReply[DevicePlaybackView]:
         value = device_service().status(access.session(request), playback_id)
         return ApiReply(data=value, meta=response_meta(response, access.clock, revision=value.revision))
+
+    router.include_router(routes)

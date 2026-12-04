@@ -4,8 +4,9 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, Field, StrictBool, StrictInt
 
+from shenban.product.database import Clock
 from shenban.product.devices.action_store import ensure_idle, in_progress, latest_action
-from shenban.product.devices.adapter import DeviceTarget, Observation, unavailable
+from shenban.product.devices.adapter import DeviceAdapter, DeviceTarget, Observation, unavailable
 from shenban.product.devices.authority import DeviceAuthority
 from shenban.product.devices.models import BindingStatus, Connection, DeviceWorkspace, FirmwareChoice, Opaque, Telemetry
 from shenban.product.devices.store import BindingRecord, active_binding, binding_claimed, child_bindings, missing
@@ -185,6 +186,17 @@ class DeviceMediaConfirmation(MediaReceiptQuery):
     observed_at: AwareDatetime
 
 
+def read_media_receipt(
+    adapter: DeviceAdapter, target: DeviceTarget, event: MediaReceiptInput, clock: Clock
+) -> DeviceMediaConfirmation:
+    lookup = MediaReceiptQuery(**target.model_dump(), event=event)
+    reply = adapter.call("media/verify", lookup, DeviceMediaConfirmation, clock())
+    matches = MediaReceiptQuery.model_validate(reply.model_dump(exclude={"confirmed", "observed_at"}))
+    if matches != lookup or not reply.confirmed or reply.observed_at > clock():
+        raise ProductError(409, "DEVICE_RECEIPT_UNCONFIRMED", "设备动作尚未取得可核验的实际回执")
+    return reply
+
+
 def verify_media_receipt(
     bindings: DeviceBindings, session: ActiveSession, child_id: UUID, binding_id: UUID, event: MediaReceiptInput
 ) -> DeviceMediaConfirmation:
@@ -192,14 +204,14 @@ def verify_media_receipt(
         record, _ = bindings.authority.for_binding(conn, session, binding_id)
         if record.view.child_id != child_id or record.view.status != "bound":
             raise missing()
-        lookup = MediaReceiptQuery(**record.target().model_dump(), event=event)
-    now = bindings.access.clock()
-    reply = bindings.adapter.call("media/verify", lookup, DeviceMediaConfirmation, now)
-    matches = MediaReceiptQuery.model_validate(reply.model_dump(exclude={"confirmed", "observed_at"}))
-    if matches != lookup or not reply.confirmed or reply.observed_at > bindings.access.clock():
-        raise ProductError(409, "DEVICE_RECEIPT_UNCONFIRMED", "设备动作尚未取得可核验的实际回执")
+        target = record.target()
+    reply = read_media_receipt(bindings.adapter, target, event, bindings.access.clock)
     with transaction(bindings.access.settings) as conn:
         current, _ = bindings.authority.for_binding(conn, session, binding_id)
-        if current.view != record.view or binding_claimed(conn, record.view.device_id):
+        if (
+            current.view != record.view
+            or current.adapter_ref != record.adapter_ref
+            or binding_claimed(conn, record.view.device_id)
+        ):
             raise missing()
     return reply

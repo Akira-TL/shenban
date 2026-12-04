@@ -2,6 +2,7 @@ import sqlite3
 from dataclasses import dataclass
 from uuid import UUID
 
+from shenban.product.devices.bindings import DeviceMediaConfirmation
 from shenban.product.devices.media.playback import Action
 from shenban.product.devices.models import Connection
 from shenban.product.errors import ProductError
@@ -152,6 +153,21 @@ def set_command(connection: sqlite3.Connection, run: Transfer, item: Command, st
     connection.execute(
         "UPDATE product_device_playback_commands SET state=? WHERE playback_id=? AND command_id=?",
         (state, str(run.playback_id), str(item.command_id)),
+    )
+
+
+def save_receipt(connection: sqlite3.Connection, proof: DeviceMediaConfirmation, revision: int) -> None:
+    connection.execute(
+        "INSERT INTO product_device_playback_receipts VALUES (?,?,?,?,?,?,?)",
+        (
+            str(proof.event.resource_id),
+            str(proof.event.event_id),
+            str(proof.binding_id),
+            proof.protocol_version,
+            proof.event.receipt_ref,
+            proof.observed_at.timestamp(),
+            revision,
+        ),
     )
 
 

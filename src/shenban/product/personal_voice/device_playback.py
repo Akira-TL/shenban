@@ -572,18 +572,7 @@ class DevicePlayback:
             updated = self.playback.record_event(
                 connection, latest, session.identity.user_id, body, request_id, confirmed.observed_at
             )
-            connection.execute(
-                "INSERT INTO product_device_playback_receipts VALUES (?,?,?,?,?,?,?)",
-                (
-                    str(identifier),
-                    str(body.event_id),
-                    str(link.binding_id),
-                    confirmed.protocol_version,
-                    confirmed.event.receipt_ref,
-                    confirmed.observed_at.timestamp(),
-                    updated.revision,
-                ),
-            )
+            store.save_receipt(connection, confirmed, updated.revision)
             item = store.command(connection, identifier, link.command_id)
             terminal = updated.status not in ACTIVE
             if (
