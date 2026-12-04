@@ -32,7 +32,7 @@ export function reader(s: ReaderView): DocumentFragment {
   const speak = action(
     s.playing ? "停止朗读" : "朗读本页",
     s.speak,
-    "primary",
+    "secondary listen",
     s.playing ? "stop" : "speaker-high",
   );
   speak.disabled = (s.busy || s.recording === true) && !s.playing;

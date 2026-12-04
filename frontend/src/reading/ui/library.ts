@@ -28,9 +28,7 @@ function card(
     ? link("", path("read", child, version, category, mine), "cover-card")
     : el("article", undefined, "cover-card locked");
   if (cover && available)
-    box.append(
-      picture(`/api/v1/contents/${version}/assets/${cover}`, "《" + title + "》封面", "cover"),
-    );
+    box.append(picture(`/api/v1/contents/${version}/assets/${cover}`, `${title}封面`, "cover"));
   box.append(el("strong", title));
   if (extra) box.append(el("small", extra));
   return box;
@@ -54,19 +52,30 @@ export function library(data: Data): DocumentFragment {
     const hero = first
       ? link("", path("read", child, first.versionId, category), "hero")
       : el("section", undefined, "hero");
-    const words = el("div");
-    words.append(el("h2", "绘本时光"));
+    const words = el("div", undefined, "hero-copy");
+    words.append(el("h2", "和星星一起读绘本"));
     if (first) words.append(el("p", first.title));
-    const mascot = el("img");
-    mascot.src = "/assets/brand/companion.png";
-    mascot.alt = "";
-    hero.append(words, mascot);
+    const artwork = first?.coverAssetId
+      ? picture(
+          `/api/v1/contents/${first.versionId}/assets/${first.coverAssetId}`,
+          "",
+          "hero-cover",
+        )
+      : picture("/assets/brand/companion.png", "", "hero-mascot");
+    artwork.setAttribute("aria-hidden", "true");
+    hero.append(artwork, words);
     frag.append(hero);
     const nav = el("nav", undefined, "categories");
     nav.setAttribute("aria-label", "绘本分类");
+    const labels = {
+      生活: "生活故事",
+      动物: "动物冒险",
+      情绪: "情绪管理",
+      童话: "童话世界",
+    };
     const glyphs = ["house-line", "paw-print", "leaf", "castle-turret"];
     categories.forEach((c, i) => {
-      const a = link(c, path("catalog", child, null, c), "category");
+      const a = link(labels[c], path("catalog", child, null, c), "category");
       a.dataset.focus = "category-" + i;
       a.prepend(icon(glyphs[i] ?? "book"));
       if (category === c) a.setAttribute("aria-current", "true");
