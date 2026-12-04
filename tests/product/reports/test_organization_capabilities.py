@@ -1,15 +1,23 @@
+import json
+from dataclasses import replace
 from datetime import date, timedelta
+from functools import cached_property
+from pathlib import Path
 from sqlite3 import Connection
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
+from fastapi import FastAPI
+
+from shenban.product.access import ProductAccess
 from shenban.product.assessment_scales.models import ScaleWithdrawal
 from shenban.product.assessment_scales.publisher import LocalAssessmentScalePublisher
-from shenban.product.database import connect
+from shenban.product.database import ProductSettings, connect
 from shenban.product.organization_metrics.aggregation import capability_series
-from shenban.product.organization_metrics.exports import scope_digest
-from shenban.product.organization_metrics.service import MetricsScope
+from shenban.product.organization_metrics.exports import SCHEMA, OrganizationExports, scope_digest
+from shenban.product.organization_metrics.service import MetricsScope, OrganizationMetricsService
 from shenban.product.overview.models import MetricPeriod
 from shenban.product.reports.capabilities import CapabilityGroup, CapabilityObservation, confirmed_approval
 from shenban.product.trends.windows import period_buckets
@@ -45,7 +53,48 @@ class OrganizationCapabilityAggregationTests(TestCase):
         self.assertEqual(changed.points[0].value, -2)
 
 
+class OrganizationExportMigrationTests(TestCase):
+    def test_db_adds_retention_binding_without_rewriting_legacy_rows(self) -> None:
+        with TemporaryDirectory() as directory:
+            settings = ProductSettings(database_path=Path(directory) / "product.sqlite3")
+            access = ProductAccess(settings)
+            with connect(settings) as conn:
+                conn.executescript(SCHEMA)
+                conn.execute("ALTER TABLE product_organization_metric_exports DROP COLUMN retention_digest")
+                conn.execute(
+                    "INSERT INTO product_organization_metric_exports "
+                    "VALUES ('legacy','requester','operation','request','scope','payload','receipt','generated')"
+                )
+            OrganizationExports(OrganizationMetricsService(access))
+            OrganizationExports(OrganizationMetricsService(access))
+            with connect(settings) as conn:
+                row = conn.execute(
+                    "SELECT receipt,payload_digest,retention_digest "
+                    "FROM product_organization_metric_exports WHERE export_id='legacy'"
+                ).fetchone()
+                self.assertEqual(row, ("receipt", "payload", None))
+
+
 class OrganizationCapabilityTests(ReportCapabilityCase):
+    @cached_property
+    def application(self) -> FastAPI:
+        self.group_export_policy_path = self.root / "group-export-approvals.json"
+        self.settings = replace(self.settings, organization_export_policies_path=self.group_export_policy_path)
+        return super().application
+
+    def approve_retention(self, *, policy_ref: UUID, revision: int = 1) -> None:
+        approval = {
+            "orgId": self.org_id,
+            "policyRef": str(policy_ref),
+            "policyRevision": revision,
+            "purpose": "organization_metrics_summary",
+            "ttlSeconds": 120,
+            "validFrom": (self.now - timedelta(minutes=1)).isoformat(),
+            "expiresAt": (self.now + timedelta(hours=1)).isoformat(),
+        }
+        self.group_export_policy_path.write_text(json.dumps({"approvals": [approval]}), encoding="utf-8")
+        self.group_export_policy_path.chmod(0o600)
+
     def create_group(self, name: str, children: list[str]) -> str:
         group_id = str(uuid4())
         result = self.admin.client.put(
@@ -72,17 +121,12 @@ class OrganizationCapabilityTests(ReportCapabilityCase):
         unapproved = self.staff.client.post("/api/v1/exports", json=export, headers=self.staff.headers(self.org_id))
         self.assertEqual(unapproved.status_code, 503, unapproved.text)
         self.assertEqual(unapproved.json()["error"]["code"], "EXPORT_POLICY_UNAVAILABLE")
+        self.approve_retention(policy_ref=uuid4())
 
         def stored_legacy_digest(conn: Connection, scope: MetricsScope, *, include_capabilities: bool = False) -> str:
             return scope_digest(conn, scope)
 
-        with (
-            patch(
-                "shenban.product.organization_metrics.exports.retention_deadline",
-                return_value=self.now + timedelta(minutes=10),
-            ),
-            patch("shenban.product.organization_metrics.exports.scope_digest", side_effect=stored_legacy_digest),
-        ):
+        with patch("shenban.product.organization_metrics.exports.scope_digest", side_effect=stored_legacy_digest):
             legacy = self.staff.client.post("/api/v1/exports", json=export, headers=self.staff.headers(self.org_id))
         self.assertEqual(legacy.status_code, 202, legacy.text)
         old_export = legacy.json()["data"]["exportId"]
@@ -121,11 +165,7 @@ class OrganizationCapabilityTests(ReportCapabilityCase):
         old = self.staff.client.get(f"/api/v1/exports/{old_export}/download", headers=self.org_headers)
         self.assertEqual(old.status_code, 200, old.text)
         self.assertNotIn("capabilitySeries", old.json()["current"])
-        with patch(
-            "shenban.product.organization_metrics.exports.retention_deadline",
-            return_value=self.now + timedelta(minutes=10),
-        ):
-            created = self.staff.client.post("/api/v1/exports", json=export, headers=self.staff.headers(self.org_id))
+        created = self.staff.client.post("/api/v1/exports", json=export, headers=self.staff.headers(self.org_id))
         self.assertEqual(created.status_code, 202, created.text)
         export_id = created.json()["data"]["exportId"]
         download = f"/api/v1/exports/{export_id}/download"
@@ -166,3 +206,46 @@ class OrganizationCapabilityTests(ReportCapabilityCase):
         denied = self.staff.client.get(download, headers=self.org_headers)
         self.assertEqual(denied.status_code, 403, denied.text)
         self.assertNotIn("data", denied.json())
+
+    def test_formal_export_retains_its_original_approval_and_still_expires(self) -> None:
+        day = self.now.date().isoformat()
+        route = "/api/v1/exports"
+        body = {
+            "resourceType": "organization_metrics",
+            "filters": {"orgId": self.org_id, "start": day, "end": day, "granularity": "day"},
+            "format": "json",
+            "purpose": "隔离测试群组汇总留存",
+        }
+        policy_id = uuid4()
+        self.approve_retention(policy_ref=policy_id)
+        key = self.staff.headers(self.org_id)
+        first = self.staff.client.post(route, json=body, headers=key)
+        self.assertEqual(first.status_code, 202, first.text)
+        receipt = first.json()["data"]
+        self.assertEqual(receipt["expiresAt"], (self.now + timedelta(seconds=120)).isoformat().replace("+00:00", "Z"))
+        retry = self.staff.client.post(route, json=body, headers=key)
+        self.assertEqual(retry.status_code, 202, retry.text)
+        self.assertEqual(retry.json()["data"], receipt)
+        original = f"{route}/{receipt['exportId']}"
+        self.assertEqual(self.staff.client.get(f"{original}/download", headers=self.org_headers).status_code, 200)
+
+        self.approve_retention(policy_ref=policy_id, revision=2)
+        wrong_approval = self.staff.client.get(f"{original}/download", headers=self.org_headers)
+        self.assertEqual(wrong_approval.status_code, 403, wrong_approval.text)
+        refused_retry = self.staff.client.post(route, json=body, headers=key)
+        self.assertEqual(refused_retry.status_code, 403, refused_retry.text)
+
+        newer = self.staff.client.post(route, json=body, headers=self.staff.headers(self.org_id))
+        self.assertEqual(newer.status_code, 202, newer.text)
+        replacement = f"{route}/{newer.json()['data']['exportId']}"
+        self.group_export_policy_path.unlink()
+        revoked = self.staff.client.get(f"{replacement}/download", headers=self.org_headers)
+        self.assertEqual(revoked.status_code, 503, revoked.text)
+        self.assertEqual(revoked.json()["error"]["code"], "EXPORT_POLICY_UNAVAILABLE")
+
+        self.now += timedelta(seconds=121)
+        status = self.staff.client.get(replacement, headers=self.org_headers)
+        self.assertEqual(status.status_code, 200, status.text)
+        self.assertEqual(status.json()["data"]["status"], "expired")
+        expired = self.staff.client.get(f"{replacement}/download", headers=self.org_headers)
+        self.assertEqual(expired.status_code, 410, expired.text)

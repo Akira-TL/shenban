@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from shenban.product.audit_schema import AuditDiff
@@ -12,6 +12,7 @@ from shenban.product.expression_exports.policy import retention_deadline
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.organization_groups.store import group
+from shenban.product.organization_metrics.export_policy import OrganizationMetricsExportPolicy
 from shenban.product.organization_metrics.exports_models import (
     CreateOrganizationExport,
     OrganizationExportFile,
@@ -31,6 +32,7 @@ CREATE TABLE IF NOT EXISTS product_organization_metric_exports (
     payload_digest TEXT NOT NULL,
     receipt TEXT NOT NULL,
     generated_at TEXT NOT NULL,
+    retention_digest TEXT,
     UNIQUE(requester_id, operation_id)
 );
 """
@@ -42,6 +44,7 @@ class ExportBinding:
     payload_digest: str
     generated_at: datetime
     binds_report_scope: bool
+    retention_digest: str | None
 
 
 def scope_digest(conn: sqlite3.Connection, scope: MetricsScope, *, include_capabilities: bool = False) -> str:
@@ -84,8 +87,25 @@ def audit(
 class OrganizationExports:
     def __init__(self, metrics: OrganizationMetricsService) -> None:
         self.metrics = metrics
+        self.policy = OrganizationMetricsExportPolicy(metrics.access.settings)
         with connect(metrics.access.settings) as conn:
             conn.executescript(SCHEMA)
+            conn.execute("BEGIN IMMEDIATE")
+            columns = conn.execute("PRAGMA table_info(product_organization_metric_exports)")
+            if not any(column[1] == "retention_digest" for column in columns):
+                conn.execute("ALTER TABLE product_organization_metric_exports ADD COLUMN retention_digest TEXT")
+
+    def retention(self, scope: MetricsScope, now: datetime) -> tuple[datetime, str | None]:
+        if scope.origin == "synthetic":
+            return retention_deadline(scope.origin, now), None
+        approval = self.policy.require(scope.org_id, now)
+        remaining = (approval.expires_at - now).total_seconds()
+        end = now + timedelta(seconds=approval.ttl_seconds) if approval.ttl_seconds < remaining else approval.expires_at
+        return end, secret_digest(approval.model_dump_json(by_alias=True))
+
+    def require_retention(self, scope: MetricsScope, receipt_digest: str | None, now: datetime) -> None:
+        if scope.origin == "real" and self.retention(scope, now)[1] != receipt_digest:
+            raise ProductError(403, "GRANT_DENIED", "原汇总导出的留存审批已发生变化，请重新生成文件")
 
     def snapshot(
         self,
@@ -133,8 +153,8 @@ class OrganizationExports:
             request_digest = secret_digest(body.model_dump_json())
             scope_key = scope_digest(conn, scope, include_capabilities=True)
             prior = conn.execute(
-                "SELECT request_digest, scope_digest, receipt FROM product_organization_metric_exports "
-                "WHERE requester_id=? AND operation_id=?",
+                "SELECT request_digest, scope_digest, receipt, retention_digest "
+                "FROM product_organization_metric_exports WHERE requester_id=? AND operation_id=?",
                 (requester, str(key)),
             ).fetchone()
             if prior is not None:
@@ -142,16 +162,24 @@ class OrganizationExports:
                     raise ProductError(409, "IDEMPOTENCY_MISMATCH", "原操作编号已用于不同的导出请求")
                 if prior[1] not in (scope_key, scope_digest(conn, scope)):
                     raise self.metrics.directory.grants.denied()
-                return self.visible(OrganizationExportReceipt.model_validate_json(prior[2]), now)
-            expires_at = min(retention_deadline(scope.origin, now), scope.member.expires_at)
+                receipt = self.visible(OrganizationExportReceipt.model_validate_json(prior[2]), now)
+                if receipt.status != "expired":
+                    self.require_retention(scope, prior[3], now)
+                return receipt
+            retention_end, retention_digest = self.retention(scope, now)
+            expires_at = min(retention_end, scope.member.expires_at)
             if now >= expires_at:
                 raise expired()
             receipt = OrganizationExportReceipt(export_id=uuid4(), filter_snapshot=filters, expires_at=expires_at)
             payload = self.snapshot(conn, scope, filters, now)
+            completed_at = self.metrics.access.clock()
+            if completed_at >= expires_at:
+                raise expired()
+            self.require_retention(scope, retention_digest, completed_at)
             conn.execute(
                 "INSERT INTO product_organization_metric_exports "
                 "(export_id, requester_id, operation_id, request_digest, scope_digest, payload_digest, "
-                "receipt, generated_at) VALUES (?,?,?,?,?,?,?,?)",
+                "receipt, generated_at, retention_digest) VALUES (?,?,?,?,?,?,?,?,?)",
                 (
                     str(receipt.export_id),
                     requester,
@@ -161,6 +189,7 @@ class OrganizationExports:
                     secret_digest(payload),
                     receipt.model_dump_json(),
                     now.isoformat(),
+                    retention_digest,
                 ),
             )
             audit(conn, scope, receipt.export_id, "created", request_id, now)
@@ -170,7 +199,8 @@ class OrganizationExports:
         self, conn: sqlite3.Connection, session: ActiveSession, export_id: UUID, org_id: UUID | None
     ) -> tuple[ExportBinding, MetricsScope] | None:
         row = conn.execute(
-            "SELECT receipt, scope_digest, payload_digest, generated_at FROM product_organization_metric_exports "
+            "SELECT receipt, scope_digest, payload_digest, generated_at, retention_digest "
+            "FROM product_organization_metric_exports "
             "WHERE export_id=? AND requester_id=?",
             (str(export_id), session.identity.user_id),
         ).fetchone()
@@ -184,12 +214,19 @@ class OrganizationExports:
         binds_report_scope = scope_digest(conn, scope, include_capabilities=True) == row[1]
         if not binds_report_scope and scope_digest(conn, scope) != row[1]:
             raise self.metrics.directory.grants.denied()
-        return ExportBinding(receipt, row[2], datetime.fromisoformat(row[3]), binds_report_scope), scope
+        return ExportBinding(receipt, row[2], datetime.fromisoformat(row[3]), binds_report_scope, row[4]), scope
 
     def status(self, session: ActiveSession, export_id: UUID, org_id: UUID | None) -> OrganizationExportReceipt | None:
         with self.metrics.transaction() as conn:
             current = self.current(conn, session, export_id, org_id)
-            return self.visible(current[0].receipt, self.metrics.access.clock()) if current is not None else None
+            if current is None:
+                return None
+            binding, scope = current
+            now = self.metrics.access.clock()
+            receipt = self.visible(binding.receipt, now)
+            if receipt.status != "expired":
+                self.require_retention(scope, binding.retention_digest, now)
+            return receipt
 
     def download(self, session: ActiveSession, export_id: UUID, org_id: UUID | None, request_id: str) -> bytes | None:
         with self.metrics.transaction(write=True) as conn:
@@ -200,6 +237,7 @@ class OrganizationExports:
             now = self.metrics.access.clock()
             if self.visible(binding.receipt, now).status == "expired":
                 raise expired()
+            self.require_retention(scope, binding.retention_digest, now)
             payload = self.snapshot(
                 conn,
                 scope,
@@ -209,5 +247,9 @@ class OrganizationExports:
             )
             if secret_digest(payload) != binding.payload_digest:
                 raise ProductError(409, "REVISION_CONFLICT", "统计资料已经变化，请重新确认范围并生成文件")
+            now = self.metrics.access.clock()
+            if now >= binding.receipt.expires_at:
+                raise expired()
+            self.require_retention(scope, binding.retention_digest, now)
             audit(conn, scope, export_id, "downloaded", request_id, now)
             return payload.encode()
