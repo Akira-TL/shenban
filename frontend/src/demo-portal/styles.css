@@ -80,13 +80,6 @@ body {
   display: none;
 }
 
-.portal-heading p {
-  margin: 0.375rem 0 0;
-  color: #526582;
-  font-size: 0.9375rem;
-  line-height: 1.5;
-}
-
 .portal-roles {
   display: grid;
   gap: 0.875rem;

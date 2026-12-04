@@ -40,8 +40,6 @@ DEVICE_VARIABLES = (
     "SHENBAN_DEVICE_POLICY_PATH",
     "SHENBAN_DEVICE_ALLOW_SYNTHETIC",
 )
-DEMO_MARK_ASSET = "shenban-demo-mark.css"
-DEMO_MARK = '<aside class="shenban-demo-mark">合成演示</aside>'
 
 
 class DeviceAccess(ApiModel):
@@ -146,17 +144,12 @@ def device_environment(path: Path | None) -> dict[str, str]:
 
 
 def mark_demo_pages(frontend: Path) -> None:
-    asset = frontend / "assets" / DEMO_MARK_ASSET
-    asset.write_text(Path(__file__).with_name("demo_mark.css").read_text(encoding="utf-8"), encoding="utf-8")
-    link = f'<link rel="stylesheet" href="/assets/{DEMO_MARK_ASSET}">'
     for document in frontend.rglob("*.html"):
         markup = document.read_text(encoding="utf-8")
-        head = re.search(r"</head\s*>", markup, re.IGNORECASE)
-        body = re.search(r"<body(?:\s+[^>]*?)?>", markup, re.IGNORECASE)
-        if head is None or body is None or head.end() > body.start():
-            raise ValueError("演示页面缺少可标记的 HTML 结构")
-        prepared = markup[: head.start()] + link + markup[head.start() : body.end()] + DEMO_MARK
-        document.write_text(prepared + markup[body.end() :], encoding="utf-8")
+        prepared, count = re.subn(r"<body(?=\s|>)", "<body data-shenban-demo", markup, count=1, flags=re.IGNORECASE)
+        if count != 1:
+            raise ValueError("演示页面缺少 body 结构")
+        document.write_text(prepared, encoding="utf-8")
 
 
 def app_for(
