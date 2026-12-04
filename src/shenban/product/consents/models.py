@@ -31,9 +31,13 @@ class ConsentImpactInput(ApiModel):
     revoked_at: AwareDatetime
 
 
-class DevicePlaybackStopCounts(ApiModel):
+class DeviceStopCounts(ApiModel):
     confirmed_count: Annotated[int, Field(ge=0)]
     pending_count: Annotated[int, Field(ge=0)]
+
+
+class DevicePlaybackStopCounts(DeviceStopCounts):
+    pass
 
 
 class ConsentImpactJob(ApiModel):
@@ -47,6 +51,7 @@ class ConsentImpactJob(ApiModel):
     result_ref: str | None = None
     error_code: str | None = None
     device_playback_stops: DevicePlaybackStopCounts | None = None
+    device_recording_stops: DeviceStopCounts | None = None
     revision: int = 1
     created_at: AwareDatetime
     updated_at: AwareDatetime

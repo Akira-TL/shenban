@@ -78,13 +78,7 @@ export function renderFamilyRecovery(
   if (stops) {
     const row = element("div");
     if (stops.message) row.append(element("p", "", stops.message));
-    row.append(
-      action(
-        stops.pending ? "核对原撤回任务" : "核对设备停播回执",
-        "consent-playback-stops",
-        busy || stops.reading,
-      ),
-    );
+    row.append(action(stops.queryLabel, "consent-playback-stops", busy || stops.reading));
     panel.append(row);
   }
   root.querySelector(".family-main")?.prepend(panel);

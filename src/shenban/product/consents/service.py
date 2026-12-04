@@ -11,6 +11,7 @@ from shenban.product.consents.models import (
     ConsentImpactJob,
     ConsentRevokedEvent,
     DevicePlaybackStopCounts,
+    DeviceStopCounts,
     RevokeConsent,
     RevokedConsent,
 )
@@ -57,6 +58,33 @@ def device_playback_stop_counts(
     return DevicePlaybackStopCounts(confirmed_count=confirmed, pending_count=pending) if confirmed or pending else None
 
 
+def device_recording_stop_counts(connection: sqlite3.Connection, job: ConsentImpactJob) -> DeviceStopCounts | None:
+    if (
+        job.input_snapshot.purpose != "service"
+        or connection.execute(
+            "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_device_capture_consents'"
+        ).fetchone()
+        is None
+    ):
+        return None
+    confirmed, pending = connection.execute(
+        "SELECT COUNT(*) FILTER (WHERE r.state='stopped' AND EXISTS ("
+        "SELECT 1 FROM product_audit_events event WHERE event.resource_type='device' "
+        "AND event.resource_id=r.capture_id AND event.child_id=r.child_id AND event.actor_id=a.guardian_id "
+        "AND event.request_id=? AND event.action='device.capture_stopped_after_withdrawal' "
+        "AND event.result='success') AND EXISTS ("
+        "SELECT 1 FROM product_device_capture_receipts receipt WHERE receipt.capture_id=r.capture_id "
+        "AND receipt.binding_id=r.binding_id AND receipt.receipt_id=json_extract(r.receipt_json,'$.receiptId') "
+        "AND json_extract(receipt.receipt_json,'$.physicalReceipt')=1 "
+        "AND json_extract(receipt.receipt_json,'$.state')='stopped')), "
+        "COUNT(*) FILTER (WHERE r.state IN ('starting','recording','stopping','unknown')) "
+        "FROM product_device_captures r JOIN product_device_capture_consents a USING(capture_id) "
+        "WHERE r.start_at IS NOT NULL AND r.discarded=1 AND r.child_id=? AND a.guardian_id=? AND a.consent_id=?",
+        (job.job_id, job.child_id, job.created_by, job.input_snapshot.consent_id),
+    ).fetchone()
+    return DeviceStopCounts(confirmed_count=confirmed, pending_count=pending) if confirmed or pending else None
+
+
 def impact_view(connection: sqlite3.Connection, consent: ConsentView, job_id: str, state_json: str) -> ConsentImpactJob:
     job = ConsentImpactJob.model_validate_json(state_json)
     if (job.job_id, job.child_id, job.created_by) != (job_id, consent.child_id, consent.guardian_id) or (
@@ -65,7 +93,12 @@ def impact_view(connection: sqlite3.Connection, consent: ConsentView, job_id: st
         job.input_snapshot.revoked_at,
     ) != (consent.consent_id, consent.purpose, consent.revoked_at):
         raise ProductError(503, "SERVICE_UNAVAILABLE", "暂时无法核对撤回任务范围")
-    return job.model_copy(update={"device_playback_stops": device_playback_stop_counts(connection, job)})
+    return job.model_copy(
+        update={
+            "device_playback_stops": device_playback_stop_counts(connection, job),
+            "device_recording_stops": device_recording_stop_counts(connection, job),
+        }
+    )
 
 
 class ConsentService:

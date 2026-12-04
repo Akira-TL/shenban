@@ -9,12 +9,13 @@ export interface StopCounts {
   readonly pendingCount: number;
 }
 
-interface ImpactJob {
+export interface ImpactJob {
   readonly jobId: string;
   readonly childId: string;
   readonly createdBy: string;
   readonly inputSnapshot: { readonly consentId: string; readonly purpose: "service" };
   readonly devicePlaybackStops?: StopCounts | null;
+  readonly deviceRecordingStops?: StopCounts | null;
 }
 
 function nonnegative(value: unknown): value is number {
@@ -48,7 +49,10 @@ function isImpactJob(value: unknown): value is ImpactJob {
     value.inputSnapshot.purpose === "service" &&
     (!("devicePlaybackStops" in value) ||
       value.devicePlaybackStops === null ||
-      isStopCounts(value.devicePlaybackStops))
+      isStopCounts(value.devicePlaybackStops)) &&
+    (!("deviceRecordingStops" in value) ||
+      value.deviceRecordingStops === null ||
+      isStopCounts(value.deviceRecordingStops))
   );
 }
 
