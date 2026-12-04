@@ -26,6 +26,14 @@ function taskRow(task: TaskInstance): HTMLLIElement {
   return row;
 }
 
+function serviceNote(link: HTMLAnchorElement, text: string): HTMLParagraphElement {
+  const note = document.createElement("p");
+  note.className = "overview-service-note";
+  note.textContent = text;
+  link.before(note);
+  return note;
+}
+
 export class OverviewView {
   private readonly picker = control("picker", HTMLDialogElement);
   private readonly openers = [
@@ -49,6 +57,7 @@ export class OverviewView {
   };
   private readonly summary = control("data", HTMLDivElement);
   private readonly period = control("period", HTMLParagraphElement);
+  private readonly completionChild = document.createElement("p");
   private readonly count = control("count", HTMLParagraphElement);
   private readonly ring = control("ring", HTMLDivElement);
   private readonly old = control("old", HTMLElement);
@@ -65,6 +74,7 @@ export class OverviewView {
   private readonly records = control("records", HTMLAnchorElement);
   private readonly report = control("report", HTMLAnchorElement);
   private readonly reportLabel = control("report-label", HTMLSpanElement);
+  private readonly reportNote = serviceNote(this.report, "记录孩子的日常表现");
   private readonly reports = control("reports", HTMLAnchorElement);
   private readonly trends = control("trends", HTMLAnchorElement);
   private readonly expressionTrends = control("expression-trends", HTMLAnchorElement);
@@ -79,6 +89,24 @@ export class OverviewView {
     change: (range: Range) => void,
     reload: () => void,
   ) {
+    const greetingNote = document.createElement("p");
+    greetingNote.className = "overview-greeting-note";
+    greetingNote.textContent = "一起陪伴孩子更好表达！";
+    control("greeting", HTMLHeadingElement).after(greetingNote);
+
+    const ringCaption = document.createElement("span");
+    ringCaption.className = "overview-ring-caption";
+    ringCaption.textContent = "完成率";
+    ringCaption.setAttribute("aria-hidden", "true");
+    this.ring.removeAttribute("aria-hidden");
+    this.ring.replaceChildren(this.metrics.trainingCompletionRate, ringCaption);
+    this.completionChild.className = "overview-muted";
+    this.count.before(this.completionChild);
+
+    serviceNote(this.manage, "切换或修改儿童档案");
+    const taskCard = this.tasks.closest(".overview-task-card");
+    if (taskCard) this.services.after(taskCard);
+
     for (const opener of this.openers)
       opener.addEventListener("click", () => this.picker.showModal());
     this.options.addEventListener("click", (event) => {
@@ -117,7 +145,9 @@ export class OverviewView {
 
   setChild(child: ChildChoice | null): void {
     const childId = child?.childId ?? null;
-    this.childName.textContent = child ? `当前儿童 · ${child.nickname}` : "选择孩子";
+    const childText = child ? `当前儿童 · ${child.nickname}` : "";
+    this.childName.textContent = childText || "选择孩子";
+    this.completionChild.textContent = childText;
     for (const option of this.options.querySelectorAll<HTMLButtonElement>("button")) {
       if (option.dataset.childId === childId) option.setAttribute("aria-current", "true");
       else option.removeAttribute("aria-current");
@@ -203,6 +233,7 @@ export class OverviewView {
       ? reportVersionPath(data.childId, data.recentReportId)
       : (this.reports.getAttribute("href") ?? "/parent/reports");
     this.reportLabel.textContent = available ? "查看已签发报告" : "查看家庭观察";
+    this.reportNote.textContent = available ? "本周期成长报告已签发" : "记录孩子的日常表现";
   }
 
   private renderMetric(metric: Metric): void {

@@ -2,6 +2,7 @@ import "@fontsource-variable/noto-sans-sc";
 import "@phosphor-icons/web/duotone/style.css";
 import "@phosphor-icons/web/bold/style.css";
 import "./style.css";
+import "./overview-style.css";
 import { AccountError } from "../account/api.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { childChoices, type ChildChoice } from "../recognition-profile/access.ts";

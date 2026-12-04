@@ -1,0 +1,298 @@
+body:has(> .overview-page) {
+  --overview-muted: #506282;
+  --overview-accent: #225bb9;
+  --overview-line: #dbe4f2;
+  --overview-paper: #f8faff;
+  background: linear-gradient(157deg, #e9f5fe 0%, #f4effd 62%, #e7efff 100%);
+  color: #121f4f;
+}
+
+.overview-page {
+  gap: 0.7rem;
+  padding: max(0.55rem, env(safe-area-inset-top)) clamp(0.75rem, 4.8vw, 1.35rem)
+    calc(4.85rem + env(safe-area-inset-bottom));
+}
+
+.overview-header {
+  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+}
+
+.overview-header h1 {
+  font-size: clamp(1.18rem, 5.2vw, 1.48rem);
+}
+
+.overview-hero {
+  min-height: clamp(8rem, 38vw, 10.75rem);
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  background: linear-gradient(117deg, #d9f1fb 0%, #e4edfc 53%, #eee8fc 100%);
+  box-shadow: none;
+}
+
+.overview-hero-copy {
+  padding: 0.65rem 0 0.8rem clamp(0.85rem, 4.3vw, 1.25rem);
+}
+
+.overview-hero h2 {
+  margin-top: 0.28rem;
+  font-size: clamp(1.18rem, 5.5vw, 1.72rem);
+}
+
+.overview-greeting-note {
+  margin-top: 0.2rem;
+  color: var(--overview-muted);
+  font-size: 0.8rem;
+}
+
+.overview-child {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 0.2rem 0.35rem 0.2rem 0;
+  border: 0;
+  background: transparent;
+  line-height: 1.35;
+}
+
+.overview-child .ph-duotone {
+  width: 2.4rem;
+  aspect-ratio: 1;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 48%) url("/assets/avatars/v1/fantasy-star.webp") center / 92%
+    no-repeat;
+  font-size: 0;
+}
+
+.overview-illustration {
+  width: min(100%, 10.5rem);
+  align-self: end;
+  margin-inline-end: 0.25rem;
+  transform: scale(1.13);
+  transform-origin: 70% 80%;
+}
+
+.overview-ranges {
+  gap: 0.15rem;
+  padding: 0.12rem;
+  border-color: #dbe6f6;
+  background: rgb(244 248 255 / 69%);
+}
+
+.overview-ranges button {
+  font-size: 0.82rem;
+}
+
+.overview-data {
+  gap: 0.7rem;
+}
+
+.overview-completion {
+  display: grid;
+  grid-template-areas:
+    "title"
+    "progress"
+    "period"
+    "freshness";
+  gap: 0.08rem;
+  padding: 0.7rem clamp(0.85rem, 4.5vw, 1.25rem);
+  background: linear-gradient(151deg, #fcfdff 0%, #f3f6ff 100%);
+}
+
+#overview-completion-title {
+  grid-area: title;
+}
+
+.overview-completion-body {
+  --overview-ring-size: clamp(4.8rem, 23.5vw, 6.5rem);
+  display: grid;
+  grid-area: progress;
+  grid-template-columns: minmax(0, min(42%, var(--overview-ring-size))) minmax(0, 1fr);
+  gap: clamp(0.6rem, 3.15vw, 1rem);
+  margin-block: 0.4rem;
+}
+
+.overview-completion-body > div + div {
+  display: grid;
+  justify-items: start;
+  gap: 0.15rem;
+}
+
+.overview-ring {
+  --overview-ring-center: radial-gradient(closest-side, #f7faff 76%, transparent 77%);
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  background: var(--overview-ring-center), conic-gradient(#25afec var(--rate, 0deg), #e6def9 0deg);
+  color: inherit;
+}
+
+.overview-ring[data-empty="true"] {
+  background: var(--overview-ring-center), #e3eaf6;
+}
+
+.overview-ring-caption {
+  color: var(--overview-muted);
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+
+#overview-rate {
+  max-width: 74%;
+  font-size: clamp(1rem, 5vw, 1.5rem);
+  text-align: center;
+}
+
+#overview-rate[data-empty="true"] {
+  font-size: clamp(0.75rem, 3.5vw, 0.98rem);
+}
+
+.overview-completion-body .overview-muted {
+  margin-top: 0;
+}
+
+#overview-trends {
+  padding-inline: 0.7rem;
+  border: 1px solid var(--overview-line);
+  border-radius: 0.72rem;
+  background: #f9fbff;
+  color: inherit;
+  text-decoration: none;
+}
+
+.overview-period,
+.overview-freshness {
+  font-size: 0.73rem;
+  line-height: 1.4;
+}
+
+.overview-period {
+  grid-area: period;
+  margin-top: 0;
+  padding-top: 0.32rem;
+  border-top: 1px solid var(--overview-line);
+}
+
+.overview-freshness {
+  grid-area: freshness;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.overview-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  padding: 0.64rem 0.28rem 0.18rem;
+  border-color: var(--overview-line);
+  border-radius: 1rem;
+  background: #f8fbff;
+  box-shadow: none;
+}
+
+.overview-metric h2 {
+  color: var(--overview-muted);
+  font-size: clamp(0.7rem, 3.1vw, 0.83rem);
+  font-weight: 600;
+}
+
+.overview-metric .overview-value {
+  font-size: clamp(1.05rem, 5.45vw, 1.62rem);
+}
+
+.overview-metric .overview-value[data-empty="true"] {
+  font-size: clamp(0.86rem, 3.85vw, 1.08rem);
+}
+
+.overview-metric .overview-muted {
+  font-size: 0.71rem;
+}
+
+.overview-metric .overview-text-link {
+  margin-top: auto;
+  color: #186e62;
+  font-size: clamp(0.69rem, 3vw, 0.82rem);
+  text-decoration: none;
+}
+
+.overview-metric .overview-text-link:hover {
+  text-decoration: underline;
+}
+
+.overview-primary {
+  background: linear-gradient(108deg, #1da9e6 0%, #3868cb 35%, #7b52d7 100%);
+}
+
+.overview-primary .ph-caret-right,
+.overview-data[hidden] ~ .overview-task-card {
+  display: none;
+}
+
+.overview-task-card:not(:has(.overview-task-list > li, .overview-plan:not([hidden]))) {
+  padding-block: 0.05rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.overview-task-heading time {
+  font-size: 0.73rem;
+}
+
+.overview-services {
+  padding: 0.24rem clamp(0.85rem, 4.5vw, 1.25rem);
+  background: linear-gradient(156deg, #fcfdff, #f0f5ff);
+}
+
+.overview-service {
+  display: grid;
+  grid-template:
+    "heading action" auto
+    "note action" auto / minmax(0, 1fr) fit-content(52%);
+  row-gap: 0.08rem;
+  padding-block: 0.45rem;
+}
+
+.overview-service h2 {
+  grid-area: heading;
+  align-self: end;
+  font-size: 0.94rem;
+}
+
+.overview-service-note {
+  grid-area: note;
+  align-self: start;
+  color: var(--overview-muted);
+  font-size: 0.74rem;
+}
+
+.overview-service .overview-action {
+  grid-area: action;
+  justify-self: end;
+  background: #f9fbff;
+  color: inherit;
+}
+
+#overview-trends:hover,
+.overview-service .overview-action:hover {
+  background: #edf4ff;
+}
+
+.overview-nav {
+  padding: 0.28rem 0.24rem max(0.28rem, env(safe-area-inset-bottom));
+  border-radius: 0.82rem 0.82rem 0 0;
+  background: #f8faff;
+}
+
+.overview-nav > :is(a, span) {
+  min-height: 2.9rem;
+  color: #627391;
+  font-size: 0.74rem;
+}
+
+.overview-nav i {
+  font-size: 1.28rem;
+}
+
+.overview-nav a[aria-current="page"] {
+  background: transparent;
+  color: var(--overview-accent);
+}
