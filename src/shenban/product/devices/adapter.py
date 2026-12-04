@@ -37,7 +37,7 @@ class DeviceSettings:
     allow_synthetic: bool = False
 
     @classmethod
-    def from_environment(cls) -> DeviceSettings:
+    def from_environment(cls) -> "DeviceSettings":
         url = os.environ.get("SHENBAN_DEVICE_ADAPTER_URL")
         token = os.environ.get("SHENBAN_DEVICE_ADAPTER_TOKEN")
         path = os.environ.get("SHENBAN_DEVICE_POLICY_PATH")
@@ -190,6 +190,8 @@ class RecoveryRequest(ActionRequest):
 
 
 class DeviceAdapter:
+    network_discovery = False
+
     def __init__(self, config: DeviceSettings) -> None:
         self.config = config
         self.transport = GatewayTransport(config.url, config.token, failure=unavailable, denied=denied)

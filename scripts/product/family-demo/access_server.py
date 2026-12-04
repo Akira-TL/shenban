@@ -20,7 +20,8 @@ from shenban.api.audio import MAX_UPLOAD_BYTES
 from shenban.api.service import SpeechService
 from shenban.product.app import mount_product
 from shenban.product.database import utc_now
-from shenban.product.devices.atom_lab import mount_atom_lab
+from shenban.product.devices.atom_lab import AtomLab, mount_atom_lab
+from shenban.product.devices.atom_lab.gateway import AtomDeviceAdapter
 from shenban.product.devices.models import DevicePolicy
 from shenban.product.errors import ApiModel
 from shenban.web.application import ShenbanFastAPI
@@ -193,27 +194,35 @@ def app_for(
     os.environ.update(device_environment(device_config))
     if scanner_socket is not None:
         os.environ[SCANNER_VARIABLE] = str(scanner_socket)
-    mount_product(
-        app,
-        settings,
-        engine=speech.transcribe,
-        personal_engine=speech.transcribe_personal if speech.supports_personal else None,
-    )
-    mount_web(app, unavailable_audio, frontend_dist=frontend)
     atom_token = instance.directory / "private" / "atom-lab-token"
+    atom_adapter = None
     try:
         token_info = atom_token.lstat()
     except FileNotFoundError:
         pass
     else:
         require_private_path(atom_token, token_info)
+        token = atom_token.read_text(encoding="ascii").strip()
+        lab = AtomLab()
         mount_atom_lab(
             app,
             settings,
             instance.manifest.owner.inviter_id,
-            atom_token.read_text(encoding="ascii").strip(),
+            token,
             frontend / "pages/atom-lab/index.html",
+            shared_lab=lab,
         )
+        valid_until = instance.manifest.policy.valid_until
+        if device_config is None and valid_until is not None:
+            atom_adapter = AtomDeviceAdapter(lab, instance.directory.name, valid_until, token.encode())
+    mount_product(
+        app,
+        settings,
+        engine=speech.transcribe,
+        personal_engine=speech.transcribe_personal if speech.supports_personal else None,
+        device_adapter=atom_adapter,
+    )
+    mount_web(app, unavailable_audio, frontend_dist=frontend)
 
     @app.middleware("http")
     async def access_boundary(request: Request, call_next: RequestResponseEndpoint) -> Response:

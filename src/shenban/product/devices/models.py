@@ -130,6 +130,7 @@ class DeviceWorkspace(ApiModel):
     guardian_controls: bool
     platforms: tuple[Platform, ...]
     bindings: tuple[Binding, ...]
+    network_discovery: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class ScanInput(ApiModel):

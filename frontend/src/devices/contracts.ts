@@ -41,6 +41,7 @@ export interface Workspace {
   nickname: string;
   configured: boolean;
   guardianControls: boolean;
+  networkDiscovery?: boolean;
   platforms: Platform[];
   bindings: Binding[];
 }
@@ -226,6 +227,7 @@ export function workspace(value: unknown): value is Workspace {
     text(value.nickname) &&
     boolean(value.configured) &&
     boolean(value.guardianControls) &&
+    (value.networkDiscovery === undefined || boolean(value.networkDiscovery)) &&
     list(value.platforms, platform) &&
     list(value.bindings, binding) &&
     value.bindings.every((item) => item.childId === value.childId)

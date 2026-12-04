@@ -8,9 +8,16 @@ from shenban.product.database import Clock
 from shenban.product.devices.action_store import ensure_idle, in_progress, latest_action
 from shenban.product.devices.adapter import DeviceAdapter, DeviceTarget, Observation, unavailable
 from shenban.product.devices.authority import DeviceAuthority
-from shenban.product.devices.models import BindingStatus, Connection, DeviceWorkspace, FirmwareChoice, Opaque, Telemetry
-from shenban.product.devices.store import BindingRecord, active_binding, binding_claimed, child_bindings, missing
-from shenban.product.devices.store import save_binding, transaction
+from shenban.product.devices.models import BindingStatus, Connection, DeviceWorkspace, FirmwareChoice, Opaque
+from shenban.product.devices.store import (
+    BindingRecord,
+    active_binding,
+    binding_claimed,
+    child_bindings,
+    missing,
+    save_binding,
+    transaction,
+)
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.identity.models import ActiveSession
 
@@ -44,6 +51,7 @@ class DeviceBindings:
                 guardian_controls=scope.actor_id == scope.guardian_id,
                 platforms=platforms,
                 bindings=devices,
+                network_discovery=policy is not None and self.adapter.network_discovery,
             )
 
     def by_device(self, session: ActiveSession, device_id: UUID) -> BindingRecord:

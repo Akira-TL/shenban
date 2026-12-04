@@ -17,9 +17,9 @@ from shenban.product.devices.bindings import DeviceBindings
 from shenban.product.devices.discovery import DiscoveryService
 from shenban.product.devices.firmware import DeviceFirmware
 from shenban.product.devices.models import (
-    BindInput,
     Binding,
     BindingStatus,
+    BindInput,
     CommandInput,
     ConfirmGuardian,
     DeviceGuardianProof,
@@ -62,12 +62,17 @@ def request_key(request: Request, value: str | None, default: str | None = None)
     return require_key(value if value is not None else default)
 
 
-def mount_devices(router: APIRouter, access: ProductAccess, config: DeviceSettings | None = None) -> DeviceBindings:
+def mount_devices(
+    router: APIRouter,
+    access: ProductAccess,
+    config: DeviceSettings | None = None,
+    *,
+    adapter: DeviceAdapter | None = None,
+) -> DeviceBindings:
     with connect(access.settings) as conn:
         conn.executescript(SCHEMA)
-    authority = DeviceAuthority(
-        access, DeviceAdapter(config if config is not None else DeviceSettings.from_environment())
-    )
+    driver = adapter if adapter is not None else DeviceAdapter(config if config else DeviceSettings.from_environment())
+    authority = DeviceAuthority(access, driver)
     bindings = DeviceBindings(authority)
     discovery = DiscoveryService(authority)
     actions = DeviceActions(bindings)

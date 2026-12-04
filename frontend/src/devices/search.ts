@@ -17,6 +17,9 @@ import {
 
 const childPicker = element("child-picker", "label");
 const childSelect = element("device-child", "select");
+const scanIcon = element("scan-icon", "i");
+const scanHeading = element("scan-heading", "h2");
+const candidateHeading = element("candidate-heading", "h2");
 const searchMessage = element("search-message", "p");
 const startButton = element("scan-start", "button");
 const stopButton = element("scan-stop", "button");
@@ -41,6 +44,13 @@ const scanMessages: Record<Scan["status"], string> = {
   unsupported: "当前平台暂无获准的设备接入。",
 };
 
+const networkScanMessages: Partial<Record<Scan["status"], string>> = {
+  scanning: "正在通过联测网关搜索声伴设备。",
+  denied: "设备接入服务拒绝了本次联网搜索。",
+  blocked: "联网搜索暂不可用，请重新读取设备接入条件。",
+  unsupported: "当前设备接入服务不支持联网搜索。",
+};
+
 const pairMessages: Record<Pairing["status"], string> = {
   waiting: "请在对应硬件上确认配对。",
   confirmed: "已收到这台设备的物理确认，可以开始认证和能力读取。",
@@ -60,6 +70,7 @@ interface ScanAttempt {
 class SearchPage {
   private scope: VerifiedContext | null = null;
   private workspace: Workspace | null = null;
+  private networkDiscovery = false;
   private controller: AbortController | null = null;
   private scan: Scan | null = null;
   private scanTimer: number | undefined;
@@ -79,6 +90,7 @@ class SearchPage {
     this.controller = null;
     this.scope = this.workspace = null;
     this.scan = this.pairing = this.selected = this.scanAttempt = null;
+    this.setNetworkDiscovery(false);
     this.scanTimer = resetTimer(this.scanTimer);
     this.pairTimer = resetTimer(this.pairTimer);
     this.expiryTimer = resetTimer(this.expiryTimer);
@@ -155,12 +167,31 @@ class SearchPage {
         reloadButton.hidden = false;
         return;
       }
+      if (
+        workspace.networkDiscovery === true &&
+        workspace.platforms.includes("web") &&
+        window.isSecureContext &&
+        !window.shenbanDevicePlatform
+      ) {
+        this.setNetworkDiscovery(true);
+        searchMessage.textContent = "请确认设备已通电并联网。搜索通过联测网关进行。";
+        startButton.textContent = "开始搜索";
+        startButton.disabled = startButton.hidden = false;
+        return;
+      }
       const permission = await platformPermission(controller.signal);
       if (controller.signal.aborted) return;
       this.showPermission(permission);
     } catch (error: unknown) {
       if (!controller.signal.aborted) this.showError(error, "暂时无法读取设备服务。");
     }
+  }
+
+  private setNetworkDiscovery(enabled: boolean): void {
+    this.networkDiscovery = enabled;
+    scanIcon.className = enabled ? "ph ph-wifi-high" : "ph ph-bluetooth";
+    scanHeading.textContent = enabled ? "搜索联网的声伴设备" : "搜索附近的声伴设备";
+    candidateHeading.textContent = enabled ? "联网搜索结果" : "附近设备";
   }
 
   private deviceRow(device: Candidate | Binding): HTMLLIElement {
@@ -189,7 +220,8 @@ class SearchPage {
     }
     const icon = create("span", undefined, "row-icon");
     icon.setAttribute("aria-hidden", "true");
-    icon.append(create("i", undefined, "ph ph-bluetooth"));
+    const iconClass = !bound && this.networkDiscovery ? "ph ph-wifi-high" : "ph ph-bluetooth";
+    icon.append(create("i", undefined, iconClass));
     const arrow = create("i", undefined, "ph ph-caret-right");
     arrow.setAttribute("aria-hidden", "true");
     if (bound) {
@@ -234,8 +266,17 @@ class SearchPage {
     const epoch = ++this.scanEpoch;
     this.scanTimer = resetTimer(this.scanTimer);
     startButton.disabled = true;
-    searchMessage.textContent = "正在核对附近设备权限…";
+    searchMessage.textContent = this.networkDiscovery
+      ? "正在请求联网搜索…"
+      : "正在核对附近设备权限…";
     try {
+      if (!this.scanAttempt && this.networkDiscovery) {
+        this.scanAttempt = {
+          key: crypto.randomUUID(),
+          platform: "web",
+          reference: "atom-echo-network",
+        };
+      }
       if (!this.scanAttempt) {
         const permission = await authorizePlatform(
           workspace.childId,
@@ -288,10 +329,15 @@ class SearchPage {
     }
     this.scan = scan;
     const live = scan.status === "scanning" || scan.status === "unknown";
+    const unavailable = scan.status === "unsupported" || scan.status === "blocked";
+    const networkMessage = this.networkDiscovery ? networkScanMessages[scan.status] : undefined;
+    const emptyMessage = this.networkDiscovery
+      ? "未搜索到设备。请检查设备是否已通电、已联网并接入联测网关。"
+      : "未发现附近设备。请检查设备电量、距离、系统蓝牙和系统权限。";
     searchMessage.textContent =
       scan.status === "complete" && scan.candidates.length === 0
-        ? "未发现附近设备。请检查设备电量、距离、系统蓝牙和系统权限。"
-        : scanMessages[scan.status];
+        ? emptyMessage
+        : (networkMessage ?? scanMessages[scan.status]);
     document
       .querySelector(".device-emblem")
       ?.classList.toggle("scanning", scan.status === "scanning");
@@ -301,10 +347,11 @@ class SearchPage {
     );
     element("candidate-section", "section").hidden = !show || scan.candidates.length === 0;
     startButton.disabled = false;
-    startButton.hidden = live || scan.status === "unsupported" || scan.status === "blocked";
+    startButton.hidden = live || unavailable;
     startButton.textContent = "重新搜索";
     stopButton.disabled = false;
     stopButton.hidden = !live;
+    if (this.networkDiscovery) reloadButton.hidden = !unavailable;
     this.scanTimer = resetTimer(this.scanTimer);
     if (live) this.scanTimer = window.setTimeout(() => void this.scanRead(), 1100);
   }
@@ -343,7 +390,9 @@ class SearchPage {
     this.submittingBinding = false;
     this.pairEpoch++;
     pairTarget.textContent = `${device.name} · 尾号 ${device.identifierSuffix}`;
-    pairMessage.textContent = "核对设备尾号后，在对应硬件上确认配对。";
+    pairMessage.textContent = this.networkDiscovery
+      ? "请核对设备尾号。开始配对后，按所选设备上的按键确认。"
+      : "核对设备尾号后，在对应硬件上确认配对。";
     pairAction.textContent = "开始配对";
     pairAction.disabled = false;
     pairCancel.disabled = false;
@@ -407,7 +456,10 @@ class SearchPage {
     )
       return;
     this.pairing = value;
-    pairMessage.textContent = pairMessages[value.status];
+    pairMessage.textContent =
+      this.networkDiscovery && value.status === "waiting"
+        ? "请按所选设备上的按键确认配对。"
+        : pairMessages[value.status];
     if (value.status === "bound" && value.bindingId && this.workspace) {
       location.assign(managementLink(this.workspace.childId, value.bindingId));
       return;

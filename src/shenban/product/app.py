@@ -20,6 +20,7 @@ from shenban.product.consents.routes import mount_consents
 from shenban.product.contents.routes import mount_contents
 from shenban.product.database import Clock, ProductSettings, utc_now
 from shenban.product.deletion_requests.routes import mount_deletion_requests
+from shenban.product.devices.adapter import DeviceAdapter
 from shenban.product.devices.media.recording_routes import mount_device_recordings
 from shenban.product.devices.routes import mount_devices
 from shenban.product.errors import ErrorResponse, ProductError, handle_product_error, handle_product_validation
@@ -80,6 +81,7 @@ def mount_product(
     *,
     engine: InferenceEngine | None = None,
     personal_engine: PersonalEngine | None = None,
+    device_adapter: DeviceAdapter | None = None,
 ) -> None:
     @asynccontextmanager
     async def storage_lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -190,7 +192,7 @@ def mount_product(
     mount_recording_uploads(router, access)
     mount_expression_exports(router, access, records, reports)
     mount_pronunciation(router, access)
-    device_bindings = mount_devices(router, access)
+    device_bindings = mount_devices(router, access, adapter=device_adapter)
     mount_deletion_requests(router, access, device_bindings.adapter)
     mount_notifications(router, access)
     mount_device_recordings(router, device_bindings, uploads)
