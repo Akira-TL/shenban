@@ -78,7 +78,7 @@ function createTabs(): HTMLElement {
     text.textContent = label;
     link.append(icon, text);
     link.addEventListener("click", (event) => {
-      if (normalClick(event) && link.href === location.href) event.preventDefault();
+      if (normalClick(event) && link.pathname === location.pathname) event.preventDefault();
     });
     nav.append(link);
   }

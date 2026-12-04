@@ -116,9 +116,11 @@ function browser(
   };
   const document = Object.assign(new EventTarget(), {
     hidden: false,
+    referrer: "",
     createDocumentFragment: () => new Control(),
     getElementById: control,
-    querySelector: (selector: string) => (selector === "#children-app" ? control(selector) : null),
+    querySelector: (selector: string) =>
+      selector === "#children-app" || selector === ".parent-tabs" ? control(selector) : null,
     querySelectorAll: () => [],
   });
   t.mock.timers.enable({ apis: ["setTimeout"] });

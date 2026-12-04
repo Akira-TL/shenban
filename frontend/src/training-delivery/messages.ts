@@ -3,7 +3,8 @@ import type { IdentityResponse } from "../account/contracts.ts";
 import { isUuid, noLaterThan, sameId, sameSet } from "../grants/api/primitives.ts";
 import { sendClientReceipts } from "../parent-messages/client-receipt.ts";
 import { notificationTarget } from "../parent-messages/notification-target.ts";
-import { sameSession } from "../plans/navigation.ts";
+import { bindParentBack, mountParentTabs } from "../parent-navigation/index.ts";
+import { parameter, sameSession } from "../plans/navigation.ts";
 import {
   DeliveryError,
   markNotificationsRead,
@@ -12,14 +13,7 @@ import {
   readNotifications,
 } from "./api.ts";
 import type { MarkReadSelection, Notification } from "./contracts.ts";
-import {
-  bindReturn,
-  control,
-  icon,
-  isAccessError,
-  reloadablePage,
-  sessionLifetime,
-} from "./page.ts";
+import { control, icon, isAccessError, reloadablePage, sessionLifetime } from "./page.ts";
 
 interface Inbox {
   readonly session: IdentityResponse;
@@ -51,6 +45,11 @@ const dateFormat = new Intl.DateTimeFormat("zh-CN", {
 });
 let inbox: Inbox | null = null;
 const SYNC_INTERVAL_MS = 5000;
+
+function updateNavigation(childId?: string | null): void {
+  mountParentTabs("messages", childId);
+  bindParentBack(back, childId);
+}
 
 async function readGuardian(signal: AbortSignal): Promise<IdentityResponse> {
   const session = await restoreSession(AbortSignal.any([signal, AbortSignal.timeout(15000)]));
@@ -132,13 +131,12 @@ function clear(): void {
   message.textContent = "正在核对家长账号…";
   feedback.textContent = "";
   refresh.disabled = false;
+  updateNavigation();
 }
 
 function showUnavailable(accessDenied: boolean): void {
   clear();
-  message.textContent = accessDenied
-    ? "当前没有可查看的消息。请核对家长账号和访问权限。"
-    : "暂时无法读取消息，请刷新重试。";
+  message.textContent = accessDenied ? "当前账号无法查看消息。" : "暂时无法读取消息，请刷新重试。";
   account.hidden = !accessDenied;
 }
 
@@ -262,7 +260,7 @@ async function openNotice(state: Inbox, notice: Notification, item: HTMLLIElemen
         state.notices.delete(key);
         state.unconfirmed.delete(key);
         item.remove();
-        feedback.textContent = "这条消息的目标已不可查看。可返回或刷新消息。";
+        feedback.textContent = "这条消息的目标已不可查看。";
         feedback.tabIndex = -1;
         feedback.focus({ preventScroll: true });
         return;
@@ -314,6 +312,10 @@ async function load(pageSignal: AbortSignal): Promise<void> {
   try {
     const session = await readGuardian(pageSignal);
     if (pageSignal.aborted) return;
+    const childId = parameter("childId");
+    updateNavigation(
+      childId && session.data.guardianChildIds.some((id) => sameId(id, childId)) ? childId : null,
+    );
     const signal = sessionLifetime(session.meta, pageSignal, () => showUnavailable(true));
     const page = await readNotifications(session.data.userId, null, signal);
     if (signal.aborted) return;
@@ -338,7 +340,6 @@ async function load(pageSignal: AbortSignal): Promise<void> {
   }
 }
 
-bindReturn(back, ["/parent", "/parent/me", "/parent/training", "/family", "/children"]);
 const reload = reloadablePage(clear, load);
 refresh.addEventListener("click", reload);
 window.addEventListener("online", reload);

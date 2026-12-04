@@ -4,6 +4,7 @@ import "@phosphor-icons/web/bold/style.css";
 import "./style.css";
 import { AccountError, restoreSession } from "../account/api.ts";
 import type { IdentityResponse } from "../account/contracts.ts";
+import { bindParentBack, mountParentTabs } from "../parent-navigation/index.ts";
 import { PlanError, listChildren, listPlans, savePlan } from "./api.ts";
 import type {
   ChildSummary,
@@ -33,19 +34,12 @@ import {
 const mode: PlanMode = location.pathname === "/therapist/plans" ? "therapist" : "guardian";
 const path = mode === "therapist" ? "/therapist/plans" : "/parent/training";
 const referrer = new URL(document.referrer || location.origin);
-const fromMessages =
-  mode === "guardian" &&
-  referrer.origin === location.origin &&
-  referrer.pathname === "/parent/messages";
-const fromAnalysis =
-  mode === "guardian" &&
-  referrer.origin === location.origin &&
-  referrer.pathname === "/parent/analysis";
 const fromStaffMessages =
   mode === "therapist" &&
   referrer.origin === location.origin &&
   referrer.pathname === "/collaboration/notifications";
 const page = control("plan-main", HTMLElement);
+const back = control("plan-back", HTMLAnchorElement);
 const scopeBox = control("plan-scope", HTMLElement);
 const content = control("plan-content", HTMLElement);
 const organization = control("plan-org", HTMLSelectElement);
@@ -63,6 +57,12 @@ const repeat = control("plan-repeat", HTMLButtonElement);
 const readLatest = control("plan-read-latest", HTMLButtonElement);
 const rebase = control("plan-rebase", HTMLButtonElement);
 const adopt = control("plan-adopt", HTMLButtonElement);
+
+function updateParentNavigation(childId?: string | null): void {
+  if (mode !== "guardian") return;
+  mountParentTabs("training", childId);
+  bindParentBack(back, childId);
+}
 
 function accessFailure(error: unknown): boolean {
   return (
@@ -169,21 +169,15 @@ class Workspace {
   ): void {
     const url = workspacePath(path, childId, orgId, versionId);
     if (location.pathname + location.search !== url) history.replaceState(null, "", url);
-    const target =
-      mode === "guardian"
-        ? workspacePath("/parent/me", childId)
+    if (mode === "therapist") {
+      const returnToMessages =
+        fromStaffMessages && orgId !== null && parameter("orgId", referrer.search) === orgId;
+      back.href = returnToMessages
+        ? referrer.pathname + referrer.search
         : workspacePath("/therapist/children", childId, orgId);
-    const returnToMessages =
-      fromMessages ||
-      (fromStaffMessages && orgId !== null && parameter("orgId", referrer.search) === orgId);
-    const returnToAnalysis =
-      fromAnalysis && childId !== null && parameter("childId", referrer.search) === childId;
-    const sourceLabel = returnToAnalysis ? "返回音节分析" : returnToMessages ? "返回消息" : null;
-    const back = control("plan-back", HTMLAnchorElement);
-    back.href = sourceLabel ? referrer.pathname + referrer.search : target;
-    back.referrerPolicy = sourceLabel ? "no-referrer" : "";
-    const returnLabel = mode === "guardian" ? "返回我的" : "返回儿童档案";
-    back.setAttribute("aria-label", sourceLabel ?? returnLabel);
+      back.referrerPolicy = returnToMessages ? "no-referrer" : "";
+      back.setAttribute("aria-label", returnToMessages ? "返回消息" : "返回儿童档案");
+    }
     control("plan-workbench", HTMLAnchorElement).href = workspacePath("/therapist", childId, orgId);
     control("plan-directory", HTMLAnchorElement).href = workspacePath(
       "/therapist/children",
@@ -217,6 +211,7 @@ class Workspace {
     scopeBox.hidden = content.hidden = true;
     subject.textContent = scopeNote.textContent = versionDetail.textContent = "";
     this.message("");
+    updateParentNavigation();
   }
 
   private fail(error: unknown): void {
@@ -300,12 +295,11 @@ class Workspace {
       scopeBox.hidden = false;
       subject.textContent = child ? `${child.nickname}的训练计划` : "选择儿童";
       this.locationFor(child?.childId ?? wantedChild, orgId, wantedVersion);
+      updateParentNavigation(child?.childId ?? null);
       if (!child) {
-        notice.textContent = childSpecified
-          ? "当前儿童无法核对，请重新选择。"
-          : children.length
-            ? "请选择要查看训练计划的儿童。"
-            : "当前没有可查看计划的儿童。";
+        if (childSpecified) notice.textContent = "当前儿童无法核对，请重新选择。";
+        else if (!children.length) notice.textContent = "当前没有可查看计划的儿童。";
+        else notice.textContent = mode === "therapist" ? "请选择要查看训练计划的儿童。" : "";
         return;
       }
       const scope = { childId: child.childId, organizationId: orgId };

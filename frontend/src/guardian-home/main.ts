@@ -6,6 +6,7 @@ import "./deletion-style.css";
 import { AccountError } from "../account/api.ts";
 import { parseChildSelection } from "../child-context/selection.ts";
 import { isUuid } from "../grants/api/primitives.ts";
+import { bindParentBack, mountParentTabs } from "../parent-navigation/index.ts";
 import { readGuardianHome, type GuardianHome } from "./access.ts";
 import { GuardianAudit } from "./audit.ts";
 import { DeletionDialog } from "./deletion-dialog.ts";
@@ -27,6 +28,7 @@ const childLabel = control("child-label", HTMLLabelElement);
 const childSelect = control("child", HTMLSelectElement);
 const navigation = control("navigation", HTMLElement);
 const overview = control("overview", HTMLAnchorElement);
+const messages = control("messages", HTMLAnchorElement);
 const manageChild = control("children", HTMLAnchorElement);
 const childLinks = [
   { element: control("profile", HTMLAnchorElement), target: "/recognition-profile" },
@@ -104,6 +106,7 @@ function retireChild(childId: string): void {
   childSelect.value = "";
   familyTitle.textContent = "家庭管理";
   overview.href = "/parent";
+  messages.href = "/parent/messages";
   manageChild.href = link("/children", null);
   for (const { element } of childLinks) {
     element.hidden = true;
@@ -112,6 +115,7 @@ function retireChild(childId: string): void {
   account.href = accountPath(null);
   audit.bind(null);
   openAt(null);
+  mountParentTabs("me", null);
 }
 
 function link(target: string, childId: string | null): string {
@@ -144,6 +148,7 @@ function clear(): void {
     element.removeAttribute("href");
   }
   account.href = accountPath(null);
+  mountParentTabs("me");
 }
 
 function display(home: GuardianHome, requested: string | null, entry: PrivacyEntry | null): void {
@@ -156,7 +161,10 @@ function display(home: GuardianHome, requested: string | null, entry: PrivacyEnt
   childSelect.value = childId ?? "";
   childLabel.hidden = home.children.length === 0;
   empty.hidden = home.children.length !== 0;
-  overview.href = childId ? `/parent?${new URLSearchParams({ childId })}` : "/parent";
+  bindParentBack(overview, childId);
+  messages.href = childId
+    ? `/parent/messages?${new URLSearchParams({ childId })}`
+    : "/parent/messages";
   manageChild.href = link("/children", childId);
   for (const { element, target } of childLinks) {
     if (home.canManage && childId !== null) {
@@ -173,6 +181,7 @@ function display(home: GuardianHome, requested: string | null, entry: PrivacyEnt
   else if (childId && !home.canManage) notice("当前儿童的档案、记录及授权由主监护人管理。");
   else notice("");
   if (entry?.page !== "G01") openAt(childId);
+  mountParentTabs("me", childId);
   if (entry) void deletion.open(entry);
 }
 
