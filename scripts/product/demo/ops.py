@@ -258,9 +258,9 @@ def invited_member(
     return member
 
 
-def prepare(private: Path, settings: ProductSettings, deadline: datetime) -> Path:
+def prepare_viewer(private: Path, access: ProductAccess, deadline: datetime) -> str:
     operation_scope = f"shenban:{private.parent.name}:ops"
-    access = ProductAccess(settings)
+    settings = access.settings
     accounts = Accounts(access, private / "ops-preparation.json", deadline)
     expires = accounts.state.expires_at
     bootstrap = accounts.actor("admin", Role.ADMIN, "合成运营初始化管理员")
@@ -303,6 +303,12 @@ def prepare(private: Path, settings: ProductSettings, deadline: datetime) -> Pat
             principal = require_ops(conn, access, session, org_id, action)
             if not principal.research_session or str(principal.actor_id) != viewer:
                 raise ValueError("当前账号无法进入本机研究只读范围")
+    return viewer
+
+
+def prepare(private: Path, settings: ProductSettings, deadline: datetime) -> Path:
+    access = ProductAccess(settings)
+    viewer = prepare_viewer(private, access, deadline)
     output = private / "ops.credential"
     issued = access.identities.issue(viewer, access.clock())
     atomic_private(output, issued.credential)

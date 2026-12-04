@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f8fe" />
+    <title>选择角色 · 声伴合成联测</title>
+    <link rel="stylesheet" href="/src/demo-portal/styles.css" />
+  </head>
+  <body>
+    <main class="portal">
+      <div class="portal-brand">
+        <img class="portal-logo" src="/assets/brand/logo.png" width="220" height="82" alt="声伴" />
+        <img
+          class="portal-illustration"
+          src="/assets/brand/companion.png"
+          width="1536"
+          height="1024"
+          loading="lazy"
+          alt=""
+        />
+      </div>
+
+      <section aria-labelledby="portal-title">
+        <div class="portal-topbar">
+          <a href="/onboarding" aria-label="返回欢迎页">
+            <i class="ph-duotone ph-caret-left" aria-hidden="true"></i>
+          </a>
+          <strong>选择角色</strong>
+        </div>
+        <header class="portal-heading">
+          <h1 id="portal-title">
+            <span class="mobile-heading">你是谁？</span
+            ><span class="desktop-heading">选择角色</span>
+          </h1>
+          <p>请选择合适的身份</p>
+        </header>
+
+        <form class="portal-roles" action="/account/enter" method="post">
+          <button
+            class="role-card"
+            type="submit"
+            name="role"
+            value="child"
+            aria-labelledby="child-label"
+            aria-describedby="child-description"
+          >
+            <img
+              class="role-avatar"
+              src="/assets/avatars/v1/explorer-lang.webp"
+              width="64"
+              height="64"
+              alt=""
+            />
+            <span class="role-copy">
+              <span id="child-label" class="role-name">儿童端</span>
+              <span id="child-description" class="role-description">练习发音与日常表达</span>
+            </span>
+            <span class="role-arrow" aria-hidden="true"
+              ><i class="ph-duotone ph-caret-right"></i
+            ></span>
+          </button>
+
+          <button
+            class="role-card"
+            type="submit"
+            name="role"
+            value="guardian"
+            aria-labelledby="guardian-label"
+            aria-describedby="guardian-description"
+          >
+            <img
+              class="role-avatar"
+              src="/assets/avatars/v1/explorer-you.webp"
+              width="64"
+              height="64"
+              alt=""
+            />
+            <span class="role-copy">
+              <span id="guardian-label" class="role-name">家长端</span>
+              <span id="guardian-description" class="role-description"
+                >陪伴训练，查看成长与报告</span
+              >
+            </span>
+            <span class="role-arrow" aria-hidden="true"
+              ><i class="ph-duotone ph-caret-right"></i
+            ></span>
+          </button>
+
+          <button
+            class="role-card"
+            type="submit"
+            name="role"
+            value="therapist"
+            aria-labelledby="therapist-label"
+            aria-describedby="therapist-description"
+          >
+            <img
+              class="role-avatar"
+              src="/assets/avatars/v1/explorer-sen.webp"
+              width="64"
+              height="64"
+              alt=""
+            />
+            <span class="role-copy">
+              <span id="therapist-label" class="role-name">康复师端</span>
+              <span id="therapist-description" class="role-description">专业评估与训练计划</span>
+            </span>
+            <span class="role-arrow" aria-hidden="true"
+              ><i class="ph-duotone ph-caret-right"></i
+            ></span>
+          </button>
+
+          <button
+            class="role-card"
+            type="submit"
+            name="role"
+            value="collaborator"
+            aria-labelledby="collaborator-label"
+            aria-describedby="collaborator-description"
+          >
+            <img
+              class="role-avatar"
+              src="/assets/avatars/v1/animal-nuan.webp"
+              width="64"
+              height="64"
+              alt=""
+            />
+            <span class="role-copy">
+              <span id="collaborator-label" class="role-name">协同端</span>
+              <span id="collaborator-description" class="role-description">查看班组与训练计划</span>
+            </span>
+            <span class="role-arrow" aria-hidden="true"
+              ><i class="ph-duotone ph-caret-right"></i
+            ></span>
+          </button>
+
+          <button
+            class="role-card"
+            type="submit"
+            name="role"
+            value="ops"
+            aria-labelledby="ops-label"
+            aria-describedby="ops-description"
+          >
+            <img
+              class="role-avatar"
+              src="/assets/avatars/v1/fantasy-blue.webp"
+              width="64"
+              height="64"
+              alt=""
+            />
+            <span class="role-copy">
+              <span id="ops-label" class="role-name">运营端</span>
+              <span id="ops-description" class="role-description">查看模型与运行状态</span>
+            </span>
+            <span class="role-arrow" aria-hidden="true"
+              ><i class="ph-duotone ph-caret-right"></i
+            ></span>
+          </button>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

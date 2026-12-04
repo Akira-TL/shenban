@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from capture import SCANNER_VARIABLE, checked_scanner_socket
 from fastapi import FastAPI, Request, Response
+from portal import mount_demo_portal
 from pydantic import AwareDatetime, SecretStr
 from starlette.middleware.base import RequestResponseEndpoint
 
@@ -222,6 +223,7 @@ def app_for(
         personal_engine=speech.transcribe_personal if speech.supports_personal else None,
         device_adapter=atom_adapter,
     )
+    mount_demo_portal(app, settings, instance.directory, frontend)
     mount_web(app, unavailable_audio, frontend_dist=frontend)
 
     @app.middleware("http")
