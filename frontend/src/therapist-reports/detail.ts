@@ -9,6 +9,7 @@ import { sameRevision, type ReportCommand } from "../professional-reports/writes
 import { ReportConfirmation } from "./confirmation.ts";
 import { canExportReport, verifyReportExportScope, verifyReportScope } from "./scope.ts";
 import type { ReportContext } from "./scope.ts";
+import { ReportTrends } from "./trends.ts";
 import { paintReport } from "./view.ts";
 import { mayAct, ReportSubmission, validateText, verifyReportRevision } from "./workflow.ts";
 
@@ -58,11 +59,13 @@ export class ReportDetail {
   private readonly exportDialog = new ReportExportDialog(
     control("report-export-dialog", HTMLDialogElement),
   );
+  private readonly trends: ReportTrends;
 
   constructor(
     private readonly updated: (context: ReportContext, report: ReportVersion) => void,
     private readonly rejectAccess: (error: unknown) => boolean,
   ) {
+    this.trends = new ReportTrends(rejectAccess);
     for (const { action, button } of actionButtons) {
       button.addEventListener("click", () => this.begin(action));
     }
@@ -112,6 +115,7 @@ export class ReportDetail {
     this.pending = null;
     this.confirmation.clear();
     this.exportDialog.clear();
+    this.trends.clear();
     input.value = "";
     feedback.textContent = "";
     paintReport(null);
@@ -127,6 +131,7 @@ export class ReportDetail {
     article.hidden = false;
     paintReport(report);
     this.renderActions();
+    this.trends.show(context, report);
   }
 
   private renderActions(): void {
@@ -284,6 +289,7 @@ export class ReportDetail {
     const report = this.report;
     if (!report) return this.fail(context, error);
     article.hidden = true;
+    this.trends.clear();
     try {
       const current = await readReportDraft(context.scope, report.reportId, context.signal);
       await verifyReportScope(context);

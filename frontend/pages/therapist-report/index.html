@@ -120,6 +120,41 @@
               <dl id="report-record" class="assessment-summary report-record"></dl>
             </section>
           </div>
+          <section
+            id="report-trends"
+            class="plan-card report-trends"
+            aria-labelledby="report-trends-heading"
+            hidden
+          >
+            <header class="report-trends-toolbar">
+              <h3 id="report-trends-heading">能力趋势</h3>
+              <div class="report-actions" role="group" aria-label="趋势时间范围">
+                <button
+                  id="report-trends-30d"
+                  class="plan-button"
+                  type="button"
+                  aria-pressed="true"
+                >
+                  近30天
+                </button>
+                <button
+                  id="report-trends-3m"
+                  class="plan-button"
+                  type="button"
+                  aria-pressed="false"
+                >
+                  近3个月
+                </button>
+              </div>
+            </header>
+            <p class="plan-caption">以本报告的评估日期为基准，仅展示已签发评估的每周能力数据。</p>
+            <p id="report-trends-period" class="plan-caption"></p>
+            <p id="report-trends-notice" class="plan-notice" role="status"></p>
+            <div id="report-trends-chart"></div>
+            <button id="report-trends-retry" class="plan-button" type="button" hidden>
+              重新读取趋势
+            </button>
+          </section>
         </article>
         <section
           id="report-library"

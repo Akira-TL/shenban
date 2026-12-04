@@ -9,7 +9,7 @@ from shenban.product.errors import FieldError, ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.overview.access import OverviewAccess, OverviewScope
 from shenban.product.overview.metrics import TrainingFacts, read_training_facts
-from shenban.product.overview.models import ActivePlan, ChildOverview, Metric, MetricPeriod
+from shenban.product.overview.models import ASSESSMENT_KEYS, ActivePlan, ChildOverview, Metric, MetricPeriod
 from shenban.product.overview.reports import recent_signed_version_id
 from shenban.product.plans.paging import PlanFilter, read_page
 from shenban.product.reports.service import Reports
@@ -37,6 +37,22 @@ def select_period(
     return MetricPeriod(start=start, end=end, timezone=family_timezone)
 
 
+def unavailable_assessments(period: MetricPeriod, now: datetime) -> tuple[Metric, ...]:
+    return tuple(
+        Metric(
+            key=key,
+            value=None,
+            unit="score",
+            sample_count=0,
+            period=period,
+            calculation_version=None,
+            updated_at=now,
+            reason="ASSESSMENT_UNAVAILABLE",
+        )
+        for key in ASSESSMENT_KEYS
+    )
+
+
 def overview_metrics(facts: TrainingFacts, period: MetricPeriod, now: datetime) -> tuple[Metric, ...]:
     return (
         Metric(
@@ -61,26 +77,7 @@ def overview_metrics(facts: TrainingFacts, period: MetricPeriod, now: datetime) 
             updated_at=now,
             reason="NO_DURATION_DATA" if facts.duration_ms is None else None,
         ),
-        Metric(
-            key="pronunciationClarity",
-            value=None,
-            unit="score",
-            sample_count=0,
-            period=period,
-            calculation_version=None,
-            updated_at=now,
-            reason="ASSESSMENT_UNAVAILABLE",
-        ),
-        Metric(
-            key="expressionAbility",
-            value=None,
-            unit="score",
-            sample_count=0,
-            period=period,
-            calculation_version=None,
-            updated_at=now,
-            reason="ASSESSMENT_UNAVAILABLE",
-        ),
+        *unavailable_assessments(period, now),
     )
 
 

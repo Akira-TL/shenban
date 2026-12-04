@@ -3,9 +3,11 @@ import "@phosphor-icons/web/duotone/style.css";
 import "@phosphor-icons/web/bold/style.css";
 import "../plans/style.css";
 import "../therapist-assessments/style.css";
+import "../parent-trends/chart.css";
 import "./style.css";
 import "../professional-reports/export/style.css";
 import type { Membership } from "../account/contracts.ts";
+import { watchOfflineInvalidation } from "../child-context/offline-access.ts";
 import { childrenPath, readAddress } from "../collaboration/children/routes.ts";
 import { isUuid, sameId } from "../grants/api/primitives.ts";
 import { PlanError } from "../plans/api.ts";
@@ -247,4 +249,9 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) void load();
 });
 window.addEventListener("popstate", () => void load());
+watchOfflineInvalidation((childId) => {
+  const selected = context?.scope.childId ?? new URLSearchParams(location.search).get("childId");
+  if (childId !== null && selected && !sameId(childId, selected)) return;
+  void load();
+});
 void load();

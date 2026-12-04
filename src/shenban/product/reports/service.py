@@ -101,20 +101,35 @@ class Reports:
 
     def read_version(self, session: ActiveSession, org_id: UUID | None, version_id: UUID) -> ReportVersion:
         with self.transaction() as conn:
-            record = repository.find(conn, version_id)
-            if record is None:
-                if org_id is None:
-                    raise source.missing()
-                original = source.find(conn, version_id)
-                scope = self.permissions.read(conn, session, original.child_id, org_id, original.org_id, version_id)
-                if not self.permissions.can_edit(conn, scope) or repository.latest(conn, original.report_id):
-                    raise source.missing()
-                return self.current_view(scope, original.initial_version())
-            report = record.view
-            scope = self.permissions.read(conn, session, report.child_id, org_id, report.org_id, version_id)
-            if report.status != "signed" and not self.permissions.can_edit(conn, scope):
+            return self.version_in(conn, session, org_id, version_id)
+
+    def version_in(
+        self,
+        conn: sqlite3.Connection,
+        session: ActiveSession,
+        org_id: UUID | None,
+        version_id: UUID,
+        *,
+        child_id: UUID | None = None,
+    ) -> ReportVersion:
+        record = repository.find(conn, version_id)
+        if record is None:
+            if org_id is None:
                 raise source.missing()
-            return report
+            original = source.find(conn, version_id)
+            if child_id is not None and original.child_id != child_id:
+                raise source.missing()
+            scope = self.permissions.read(conn, session, original.child_id, org_id, original.org_id, version_id)
+            if not self.permissions.can_edit(conn, scope) or repository.latest(conn, original.report_id):
+                raise source.missing()
+            return self.current_view(scope, original.initial_version())
+        report = record.view
+        if child_id is not None and report.child_id != child_id:
+            raise source.missing()
+        scope = self.permissions.read(conn, session, report.child_id, org_id, report.org_id, version_id)
+        if report.status != "signed" and not self.permissions.can_edit(conn, scope):
+            raise source.missing()
+        return report
 
     def writer(
         self, conn: sqlite3.Connection, session: ActiveSession, org_id: UUID | None, report_id: UUID

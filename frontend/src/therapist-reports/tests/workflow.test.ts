@@ -5,9 +5,11 @@ import "../../grants/controller/test-loader.ts";
 import type { ReportVersion } from "../../professional-reports/contracts.ts";
 import "./exports.test.ts";
 
+const { TrendsError } = await import("../../parent-trends/api.ts");
 const { readReports, readReportVersion } = await import("../../professional-reports/api.ts");
 const { readSelection } = await import("../routes.ts");
 const { canExportReport } = await import("../scope.ts");
+const { readReportTrends } = await import("../trends.ts");
 const { ReportSubmission } = await import("../workflow.ts");
 
 const id = (number: number) => `10000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
@@ -276,6 +278,137 @@ const approved = {
   notificationEventId: null,
   actions: ["sign"],
 } as const satisfies ReportVersion;
+
+function trendReply(report: ReportVersion, start: string): Response {
+  const window = { start, end: report.period.end, timezone: report.period.tz };
+  const comparison = ["pronunciationClarity", "expressionAbility"].map((key) => ({
+    key,
+    current: {
+      key,
+      period: window,
+      value: null,
+      unit: "score",
+      reason: "ASSESSMENT_UNAVAILABLE",
+      sampleCount: 0,
+      updatedAt: timestamp,
+      calculationVersion: null,
+      numerator: null,
+      denominator: null,
+    },
+    baseline: null,
+    delta: null,
+    deltaUnit: null,
+    growthPercent: null,
+    reason: "CURRENT_UNAVAILABLE",
+  }));
+  return reply({
+    childId: report.childId,
+    reportVersionId: report.reportVersionId,
+    today: "2026-12-04",
+    period: window,
+    granularity: "week",
+    comparison,
+    series: [],
+    updatedAt: timestamp,
+  });
+}
+
+test("教师和协同人员读取趋势后重验会话及同一签发报告", async (t) => {
+  const signal = new AbortController().signal;
+  const reader = (role: "teacher" | "collaborator") => ({
+    ...identity,
+    data: {
+      ...identity.data,
+      roles: [role],
+      memberships: [{ ...membership, role, actions: ["report.read"] }],
+    },
+  });
+  let current = reader("teacher");
+  let reportStatus = 200;
+  let trendStatus = 200;
+  t.mock.method(globalThis, "fetch", async (path: string, request: RequestInit) => {
+    if (path === "/api/v1/me") return Response.json(current);
+    assert.equal(new Headers(request.headers).get("X-Organization-ID"), signed.orgId);
+    if (path === `/api/v1/report-versions/${signed.reportVersionId}`)
+      return reportStatus === 200 ? reply(signed) : new Response(null, { status: reportStatus });
+    const url = new URL(path, "https://test.invalid");
+    assert.equal(url.pathname, `/api/v1/children/${signed.childId}/trends`);
+    assert.equal(url.searchParams.get("reportVersionId"), signed.reportVersionId);
+    assert.equal(url.searchParams.get("start"), "2026-11-04");
+    assert.equal(url.searchParams.get("end"), "2026-12-03");
+    return trendStatus === 200
+      ? trendReply(signed, "2026-11-04")
+      : new Response(null, {
+          status: trendStatus,
+        });
+  });
+  const viewing = (actor: ReturnType<typeof reader>) => ({
+    identity: actor,
+    scope,
+    child: { ...child, scopes: ["report.read"] },
+    signedOnly: true,
+    signal,
+  });
+  for (const role of ["teacher", "collaborator"] as const) {
+    current = reader(role);
+    assert.deepEqual((await readReportTrends(viewing(current), signed, "30d", signal)).series, []);
+  }
+
+  const context = viewing(current);
+  reportStatus = 403;
+  await assert.rejects(readReportTrends(context, signed, "30d", signal), {
+    name: "PlanError",
+    status: 403,
+  });
+  trendStatus = 403;
+  await assert.rejects(readReportTrends(context, signed, "30d", signal), { name: "PlanError" });
+  reportStatus = 200;
+  for (const status of [403, 503]) {
+    trendStatus = status;
+    await assert.rejects(
+      readReportTrends(context, signed, "30d", signal),
+      (error) => error instanceof TrendsError && error.status === status,
+    );
+  }
+  trendStatus = 200;
+  current = { ...current, meta: { ...current.meta, sessionId: id(99) } };
+  await assert.rejects(readReportTrends(context, signed, "30d", signal), { status: 401 });
+});
+
+test("切换报告时丢弃迟到的签发版趋势，可查询当前工作版的近三个月", async (t) => {
+  const working = { ...approved, reportVersionId: id(16), version: 2 };
+  const previous = new AbortController();
+  const active = new AbortController().signal;
+  let release: (response: Response) => void = () => {};
+  const late = new Promise<Response>((resolve) => {
+    release = resolve;
+  });
+  t.mock.method(globalThis, "fetch", async (path: string, request: RequestInit) => {
+    if (path === "/api/v1/me") return Response.json(identity);
+    if (path === `/api/v1/report-versions/${working.reportVersionId}`) return reply(working);
+    const url = new URL(path, "https://test.invalid");
+    assert.equal(url.pathname, `/api/v1/children/${signed.childId}/trends`);
+    if (url.searchParams.get("reportVersionId") === signed.reportVersionId) {
+      const response = await late;
+      assert.equal(request.signal?.aborted, true);
+      return response;
+    }
+    assert.equal(url.searchParams.get("reportVersionId"), working.reportVersionId);
+    assert.equal(url.searchParams.get("start"), "2026-09-04");
+    assert.equal(url.searchParams.get("end"), "2026-12-03");
+    assert.equal(url.searchParams.get("granularity"), "week");
+    return trendReply(working, "2026-09-04");
+  });
+  const context = { scope, identity, child, signedOnly: false, signal: active };
+  const discarded = assert.rejects(readReportTrends(context, signed, "30d", previous.signal), {
+    name: "AbortError",
+  });
+  previous.abort();
+  const data = await readReportTrends(context, working, "3m", active);
+  release(trendReply(signed, "2026-11-04"));
+  await discarded;
+  assert.equal(data.reportVersionId, working.reportVersionId);
+});
 
 test("打开精确版本时，只有当前草稿的相同修订可以提供复核或签发动作", async (t) => {
   const signal = new AbortController().signal;

@@ -6,6 +6,12 @@ import { object } from "../plans/contracts.ts";
 import { isTrends, metricKeys, type Trends } from "./contracts.ts";
 import { customQuery, relativeQuery, type Range, type TrendQuery } from "./dates.ts";
 
+interface ReportTrendScope {
+  readonly orgId: string;
+  readonly reportVersionId: string;
+  readonly timezone: string;
+}
+
 export class TrendsError extends Error {
   constructor(readonly status = 0) {
     super("暂时无法读取成长趋势。");
@@ -17,10 +23,17 @@ export async function readTrends(
   signal: AbortSignal,
   query?: TrendQuery,
   keys: readonly MetricKey[] = [],
+  scope?: ReportTrendScope,
 ): Promise<Trends> {
   signal.throwIfAborted();
+  if (scope && !query) throw new TrendsError();
   const parameters = new URLSearchParams(query ? { ...query } : undefined);
   for (const key of keys) parameters.append("metricKeys", key);
+  const headers = new Headers({ Accept: "application/json" });
+  if (scope) {
+    parameters.set("reportVersionId", scope.reportVersionId);
+    headers.set("X-Organization-ID", scope.orgId);
+  }
   const search = parameters.size ? `?${parameters}` : "";
   const request = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
   const response = await fetch(`/api/v1/children/${encodeURIComponent(childId)}/trends${search}`, {
@@ -29,7 +42,7 @@ export async function readTrends(
     mode: "same-origin",
     redirect: "error",
     cache: "no-store",
-    headers: { Accept: "application/json" },
+    headers,
   });
   request.throwIfAborted();
   if (response.status !== 200) throw new TrendsError(response.status);
@@ -49,9 +62,16 @@ export async function readTrends(
 
   const { data } = body;
   const expected = query
-    ? { ...query, timezone: data.period.timezone }
+    ? { ...query, timezone: scope?.timezone ?? data.period.timezone }
     : periodFor(7, data.today, data.period.timezone);
-  if (data.granularity !== (query?.granularity ?? "day") || !samePeriod(data.period, expected)) {
+  const sameReport = scope
+    ? !!data.reportVersionId && sameId(scope.reportVersionId, data.reportVersionId)
+    : data.reportVersionId === undefined;
+  if (
+    data.granularity !== (query?.granularity ?? "day") ||
+    !samePeriod(data.period, expected) ||
+    !sameReport
+  ) {
     throw new TrendsError();
   }
   return data;

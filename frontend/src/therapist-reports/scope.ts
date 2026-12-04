@@ -4,7 +4,8 @@ import { isUuid, sameId } from "../grants/api/primitives.ts";
 import { childDetail, listChildren, PlanError } from "../plans/api.ts";
 import type { ChildSummary } from "../plans/contracts.ts";
 import { sameSession } from "../plans/navigation.ts";
-import type { ReportScope } from "../professional-reports/contracts.ts";
+import { invalidReport, readReportVersion } from "../professional-reports/api.ts";
+import type { ReportScope, ReportVersion } from "../professional-reports/contracts.ts";
 import { readIdentity } from "../therapist-assessments/access.ts";
 
 const readPermission = "report.read";
@@ -67,16 +68,37 @@ export function canExportReport(context: ReportContext): boolean {
   );
 }
 
-async function currentAuthority(context: ReportContext, signal: AbortSignal) {
-  const { scope } = context;
+async function currentMembership(context: ReportContext, signal: AbortSignal) {
   const identity = await readIdentity(signal);
   if (!sameSession(context.identity, identity))
     throw new PlanError("账号会话已更换，请重新核对机构和儿童。", 401);
-  const member = reportOrganizations(identity).find((item) => sameId(item.orgId, scope.orgId));
+  const member = reportOrganizations(identity).find((item) =>
+    sameId(item.orgId, context.scope.orgId),
+  );
   if (!member) throw new PlanError("当前机构的报告权限已失效。", 403);
+  return { identity, member };
+}
+
+async function currentAuthority(context: ReportContext, signal: AbortSignal) {
+  const { scope } = context;
+  const { identity, member } = await currentMembership(context, signal);
   const child = await childDetail({ organizationId: scope.orgId, childId: scope.childId }, signal);
   signal.throwIfAborted();
   return { identity, member, child };
+}
+
+export async function verifyReportReadScope(
+  context: ReportContext,
+  report: ReportVersion,
+  signal: AbortSignal,
+): Promise<void> {
+  await currentMembership(context, signal);
+  const current = await readReportVersion(report.reportVersionId, {
+    ...context.scope,
+    signedOnly: context.signedOnly,
+    signal,
+  });
+  if (!sameId(current.reportId, report.reportId)) throw invalidReport();
 }
 
 export async function verifyReportScope(context: ReportContext): Promise<string> {

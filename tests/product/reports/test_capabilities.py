@@ -1,6 +1,9 @@
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
+from uuid import uuid4
 
 from shenban.product.assessment_scales.models import CapabilityRule, ScaleAggregation, ScaleSnapshot
+from shenban.product.database import connect
 from shenban.product.reports.models import ReportVersion
 from shenban.product.reports.repository import content_hash
 from shenban.product.reports.source import ReportSource
@@ -10,6 +13,8 @@ from tests.product.reports.test_review import install_qualifications
 
 
 class ReportCapabilityTests(ReportExportCase):
+    initial_time = datetime(2026, 12, 1, 15, 59, 59, tzinfo=UTC)
+
     def _capability_rules(self, snapshot: ScaleSnapshot) -> tuple[CapabilityRule, ...]:
         first, second = snapshot.questions
         return (
@@ -135,3 +140,80 @@ class ReportCapabilityTests(ReportExportCase):
         self.allow_exports(600)
         self.assert_exported_scores(old_projection)
         self.assert_exported_scores(new_projection)
+
+    def test_trend_uses_only_authorized_reports_through_the_selected_assessment_day(self) -> None:
+        self.enterContext(
+            patch(
+                "shenban.product.trends.service.read_training_facts",
+                side_effect=AssertionError("报告能力趋势不应读取训练任务"),
+            )
+        )
+        child = self.family.child.child_id
+        path = f"/api/v1/children/{child}/trends"
+        draft_query = {"reportVersionId": self.report_id, "granularity": "week"}
+        preflight = self.staff.client.get(path, params=draft_query, headers=self.org_headers)
+        self.assertEqual(preflight.status_code, 200, preflight.text)
+        self.assertEqual(preflight.json()["data"]["series"], [])
+        self.assertEqual(self.staff.client.get(path, headers=self.org_headers).status_code, 403)
+
+        install_qualifications(self)
+        signed = self.sign(self.approve(self.save("起点用于隔离验证", 1)))
+        anchor = str(signed.report_version_id)
+        day = signed.period.end
+        query = {"reportVersionId": anchor, "granularity": "week"}
+        exact = self.staff.client.get(path, params=query, headers=self.org_headers)
+        self.assertEqual(exact.status_code, 200, exact.text)
+        data = exact.json()["data"]
+        self.assertEqual(data["reportVersionId"], anchor)
+        self.assertEqual(data["childId"], child)
+        self.assertEqual(data["period"]["end"], day.isoformat())
+        self.assertEqual(data["period"]["timezone"], signed.period.tz)
+        self.assertEqual(
+            [(item["key"], item["current"]["value"], item["current"]["reportCount"]) for item in data["comparison"]],
+            [("pronunciationClarity", 1.0, 1), ("expressionAbility", 2.0, 1)],
+        )
+        self.assertEqual(self.staff.client.get(path, params=query).status_code, 422)
+        for wrong_path, headers in (
+            (path, {"X-Organization-ID": str(uuid4())}),
+            (f"/api/v1/children/{uuid4()}/trends", self.org_headers),
+        ):
+            denied = self.staff.client.get(wrong_path, params=query, headers=headers)
+            self.assertEqual(denied.status_code, 404, denied.text)
+            self.assertNotIn("data", denied.json())
+        for extra in (
+            {"metricKeys": "trainingDuration"},
+            {"start": day.isoformat(), "end": (day + timedelta(days=1)).isoformat()},
+        ):
+            invalid = self.staff.client.get(path, params={**query, **extra}, headers=self.org_headers)
+            self.assertEqual(invalid.status_code, 422, invalid.text)
+
+        self.now += timedelta(seconds=2)
+        self.assessment_id = self.create_task(self.scale)
+        self.report_id = self._complete_assessment()
+        install_qualifications(self)
+        later = self.sign(self.approve(self.save("次日评估用于隔离验证", 1)))
+        self.assertEqual(later.period.end, day + timedelta(days=1))
+
+        past = self.staff.client.get(path, params=query, headers=self.org_headers)
+        self.assertEqual(past.status_code, 200, past.text)
+        self.assertEqual([item["current"]["reportCount"] for item in past.json()["data"]["comparison"]], [1, 1])
+        present = self.staff.client.get(
+            path, params={**query, "reportVersionId": str(later.report_version_id)}, headers=self.org_headers
+        )
+        self.assertEqual(present.status_code, 200, present.text)
+        self.assertEqual([item["current"]["reportCount"] for item in present.json()["data"]["comparison"]], [2, 2])
+
+        with connect(self.settings) as conn:
+            consent = conn.execute(
+                "SELECT consent_id,revision FROM product_consents WHERE child_id=? AND purpose='service'", (child,)
+            ).fetchone()
+        assert consent is not None
+        revoked = self.family.client.post(
+            f"/api/v1/consents/{consent[0]}/revoke",
+            json={"reason": "验证报告趋势撤回后失效", "expectedRevision": consent[1]},
+            headers=self.family.headers(),
+        )
+        self.assertEqual(revoked.status_code, 200, revoked.text)
+        unavailable = self.staff.client.get(path, params=query, headers=self.org_headers)
+        self.assertIn(unavailable.status_code, (403, 404))
+        self.assertNotIn("data", unavailable.json())

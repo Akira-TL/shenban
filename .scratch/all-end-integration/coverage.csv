@@ -99,7 +99,7 @@
 接口,API-11,,"POST /invitations/{invitationId}/accept；token,identityProofRef；relationshipId或membershipId,status；接受者身份匹配；重复同人幂等；过期410；H09 M08","06,57",家庭及机构接受与幂等有既有证据。机构重试和查询共用原接受证据核验，仅做语法检查，身份重绑与正式渠道待验,docs/reviews/family-invitation-flow.md；docs/product/member-invitations.md
 接口,API-12,,"GET /children/{childId}/overview；query start,end,timezone；metrics:Metric[],activePlan,recentReportId；统一真实口径，未采集返回null；H01 T01",37,已验证当前儿童和家庭日期、实际指标、今日任务和独立机构授权。H01 从 API 实际签发版本直达原报告；范围不足或恢复待核对时不返回报告标识。T01 联动和正式资料条件待验,docs/product/parent-trends-analysis.md；docs/product/parent-overview.md
 接口,API-13,,"GET /children/{childId}/analysis；query start,end,analysisVersion?；phonemes,errors,sampleCount,confidence,algorithmVersion,examples；原音单独验权，分数来源明确；H03",38,接入评分回执的同口径周期汇总及三类错误。定向测试覆盖分类版本错配、缺测、样本不足和明确零次。真实儿童分类数据及置信度来源待验。,docs/product/parent-trends-analysis.md；docs/product/child-practice-and-growth.md
-接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,已有训练数据的日周月和等长比较证据。已接签发报告的能力分项与同量表对照；本次只做语法检查，真实能力数据及T01、T07完整页面待验。,docs/product/parent-trends-analysis.md
+接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,已有训练数据的日周月和等长比较证据。T07按所选报告版本与机构查询能力分项，限定同一儿童及截止日。正式能力数据与完整页面待验。,docs/product/parent-trends-analysis.md；docs/product/assessment-reports.md
 接口,API-15,,"GET/POST /children/{childId}/scenes；POST name,phrases；GET无；Scene[]或201 Scene；系统八场景，自定义名不重复；1至4条短语；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
 接口,API-16,,"PATCH/DELETE /scenes/{sceneId}；PATCH name?,phrases?,expectedRevision；DELETE expectedRevision；Scene或204；只改本人自定义；系统场景只读；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
 接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,C02、H07及T04已有合成实录、时长和题目绑定证据。正式预留匹配处理范围与有效审批。外设预留绑定原同意，撤回和清单重放立即关闭对应片段的提交资格。新增逻辑仅语法检查，真机及正式采集待验。,docs/product/recording-uploads.md；docs/product/recognition-profiles.md；docs/product/assessment-tasks.md；docs/product/device-capture.md
@@ -618,8 +618,8 @@
 模块,TH-T06-02,T06,T06-F02 标注编辑；人工正确文本必填；类型替换、遗漏、添加、其他可多选；选择其他必须填写说明。；已实现,45,未实现或未验收,
 模块,TH-T06-03,T06,T06-F03 草稿与提交；保存草稿状态草稿；提交状态待复核；每次保存revision递增；渲染后显示最新稿。；已实现本机数据,45,未实现或未验收,
 模块,TH-T06-04,T06,T06-F04 复核处理；只有待复核可打开处理；通过→已入标注库；退回→已退回且必须填写理由。；已实现本机状态,45,未实现或未验收,
-页面,REQ-T07,T07,评估报告,46,接入原评估已成立的能力分项以及各自方法和版本，同一分项随签发快照呈现及导出。隔离复验旧版与更正版签发。真实资格、量表及正式版式待验。,docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
-模块,TH-T07-01,T07,T07-F01 指标与趋势；综合78、发音72、词语68、语言清晰度82和趋势均为设计示例，不随五题分数自动计算。；已实现示例展示,46,按评估完成凭据展示综合评分及获准分项，保留实际样本与计算版本。真实量表分群和完整趋势待验。,docs/product/assessment-reports.md
+页面,REQ-T07,T07,评估报告,46,能力分项随签发快照呈现及导出。趋势锚定所选报告的儿童和机构，并按评估日限制窗口。真实资格、量表和正式版式待验。,docs/product/assessment-reports.md；docs/product/assessment-report-exports.md
+模块,TH-T07-01,T07,T07-F01 指标与趋势；综合78、发音72、词语68、语言清晰度82和趋势均为设计示例，不随五题分数自动计算。；已实现示例展示,46,报告展示获准综合评分及分项，回看同机构授权签发件的能力趋势。图中保留量表版本和样本依据，真实量表分群待验。,docs/product/assessment-reports.md
 模块,TH-T07-02,T07,T07-F02 专业结论；编辑结论不可为空；保存为草稿。已签发版本再编辑，version递增。；已实现本机版本,46,专业结论经实际接口保存并读取，冲突时保留输入。签发后的更正实际创建第2版草稿,docs/product/assessment-reports.md
 模块,TH-T07-03,T07,T07-F03 复核签发；确认弹层展示儿童、版本、结论；确认后写已签发和signedAt，不自动发给家长。；已实现本机确认,46,已验证独立复核、原因退回、资格变化拒绝、签发确认或取消、服务端签发时间和实际家长通知。正式凭据待验,docs/product/assessment-reports.md
 模块,TH-T07-04,T07,T07-F04 导出当前版本；下载JSON，包含儿童名、版本、报告对象、该儿童家庭记录与本机示例标识。不是PDF。；已实现下载,46,从原签发的第1版实际下载 PDF，文件可提取相同版本及原专业结论。受控 JSON 接口已验。正式版式与留存待验,docs/product/assessment-reports.md；docs/product/assessment-report-exports.md

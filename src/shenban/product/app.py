@@ -12,8 +12,8 @@ from shenban.product.assessments.routes import mount_assessments
 from shenban.product.audits.routes import mount_audits
 from shenban.product.avatars.routes import mount_avatars
 from shenban.product.child_workspace.routes import mount_child_workspace
-from shenban.product.collaboration_tasks.routes import mount_collaboration_tasks
 from shenban.product.children.routes import mount_children
+from shenban.product.collaboration_tasks.routes import mount_collaboration_tasks
 from shenban.product.collections.routes import mount_collections
 from shenban.product.collections.samples.routes import mount_collection_samples
 from shenban.product.consents.routes import mount_consents
@@ -49,10 +49,10 @@ from shenban.product.organization_metrics.routes import mount_organization_metri
 from shenban.product.organizations.invitations.routes import mount_member_invitations
 from shenban.product.organizations.members.routes import mount_members
 from shenban.product.organizations.mutations.routes import mount_member_mutations
+from shenban.product.overview.routes import mount_overview
 from shenban.product.personal_voice.playback import mount_voice_playback
 from shenban.product.personal_voice.routes import mount_personal_voice
 from shenban.product.plan_batches.routes import mount_plan_batches
-from shenban.product.overview.routes import mount_overview
 from shenban.product.plans.routes import mount_plans
 from shenban.product.pronunciation.routes import mount_pronunciation
 from shenban.product.reading.routes import mount_reading
@@ -171,11 +171,11 @@ def mount_product(
     mount_consents(router, access, recognition, removals, samples, adaptation, voice_profiles.builds)
     mount_training_tasks(router, access)
     mount_training_practice(router, access)
-    mount_trends(router, access)
     mount_analysis(router, access)
     mount_observations(router, access)
     mount_assessments(router, access)
     reports = mount_reports(router, access)
+    mount_trends(router, access, reports)
     mount_overview(router, access, reports)
     mount_reading(router, access)
     mount_grants(router, access)

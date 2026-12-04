@@ -1,5 +1,5 @@
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from json import dumps
 from sqlite3 import Connection
 from typing import Literal
@@ -63,6 +63,7 @@ class ReportCase(AssessmentCase):
     identity_provider = "shenban-report-http-fixture"
     staff_actions: tuple[GrantScope, ...] = ("report.read", "assessment.write")
     org_name = "报告接口虚构机构"
+    initial_time: datetime | None = None
 
     @staticmethod
     def identity_subject(user_id: str) -> str:
@@ -70,6 +71,8 @@ class ReportCase(AssessmentCase):
 
     def setUp(self) -> None:
         ProductTestCase.setUp(self)
+        if self.initial_time is not None:
+            self.now = self.initial_time
         self.approvals_path = self.root / "report-approvals.json"
         self.settings = replace(
             self.settings,

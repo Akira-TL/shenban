@@ -9,6 +9,7 @@ from shenban.product.training_tasks.models import TaskInstance
 
 MetricKey = Literal["trainingCompletionRate", "trainingDuration", "pronunciationClarity", "expressionAbility"]
 MissingReason = Literal["NO_SCHEDULE", "NO_DURATION_DATA", "ASSESSMENT_UNAVAILABLE"]
+ASSESSMENT_KEYS: tuple[MetricKey, ...] = ("pronunciationClarity", "expressionAbility")
 
 
 class MetricPeriod(ApiModel):

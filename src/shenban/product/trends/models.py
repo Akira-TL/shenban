@@ -45,3 +45,4 @@ class ChildTrends(ApiModel):
     series: tuple[TrendMetric, ...]
     comparison: tuple[MetricComparison, ...]
     updated_at: AwareDatetime
+    report_version_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)

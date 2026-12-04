@@ -11,8 +11,6 @@ from shenban.product.reports.capabilities import CapabilityGroup, CapabilityObse
 from shenban.product.trends.comparison import compare_metric
 from shenban.product.trends.models import AssessmentSource, MetricComparison, TrendMetric
 
-ASSESSMENT_KEYS = frozenset({"pronunciationClarity", "expressionAbility"})
-
 
 @dataclass(frozen=True)
 class AssessmentSeries:

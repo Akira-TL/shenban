@@ -1,5 +1,6 @@
 .report-toolbar,
 .report-version-heading,
+.report-trends-toolbar,
 .report-actions {
   display: flex;
   align-items: center;
@@ -30,6 +31,7 @@
 }
 
 .report-columns h3,
+.report-trends h3,
 .report-returned h4 {
   margin: 0;
   font-size: 1.02rem;
@@ -91,6 +93,30 @@
 .report-record {
   padding-block-start: 0.75rem;
   border-block-start: 1px solid var(--plan-line);
+}
+
+.report-trends {
+  --trends-muted: var(--plan-muted);
+  --trends-line: var(--plan-line);
+  margin-block-start: 1rem;
+}
+
+.report-trends-toolbar {
+  justify-content: space-between;
+}
+
+.report-trends .plan-button[aria-pressed="true"] {
+  border-color: var(--plan-primary);
+  background: #eef3ff;
+}
+
+.report-trends .trends-muted {
+  margin: 0;
+}
+
+.report-trends .plan-notice:empty,
+.report-trends .plan-caption:empty {
+  display: none;
 }
 
 .report-library {

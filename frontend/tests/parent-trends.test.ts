@@ -224,6 +224,7 @@ test("默认真实请求不带查询字段，自定义用重复键并允许整�
     assert.equal(init.mode, "same-origin");
     assert.equal(init.credentials, "same-origin");
     assert.equal(init.cache, "no-store");
+    assert.equal(new Headers(init.headers).has("X-Organization-ID"), false);
     if (input === path) return reply(noData());
     assert.equal(
       input,
@@ -237,6 +238,51 @@ test("默认真实请求不带查询字段，自定义用重复键并允许整�
   assert.equal((await readTrends(childId, signal, query, keys)).granularity, "week");
   await readTrends(childId, signal, query, keys);
   assert.equal(fetcher.mock.callCount(), 3);
+  fetcher.mock.mockImplementationOnce(async () =>
+    reply({ ...noData(query, keys), reportVersionId: id(9) }),
+  );
+  await assert.rejects(readTrends(childId, signal, query, keys), { status: 0 });
+});
+
+test("机构报告趋势核对确切儿童、报告版本、请求日期和报告时区", async (t) => {
+  const keys: MetricKey[] = ["pronunciationClarity", "expressionAbility"];
+  const query = { start: "2026-11-04", end: today, granularity: "week" } as const;
+  const scope = { orgId: id(8), reportVersionId: id(9), timezone };
+  const expected = { ...noData(query, keys), reportVersionId: scope.reportVersionId };
+  let data: Trends = expected;
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
+    const url = new URL(input, "https://test.invalid");
+    assert.equal(url.pathname, path);
+    assert.equal(new Headers(init.headers).get("X-Organization-ID"), scope.orgId);
+    assert.deepEqual(url.searchParams.getAll("reportVersionId"), [scope.reportVersionId]);
+    assert.equal(url.searchParams.get("start"), "2026-11-04");
+    assert.equal(url.searchParams.get("end"), today);
+    assert.equal(url.searchParams.get("granularity"), "week");
+    assert.deepEqual(url.searchParams.getAll("metricKeys"), keys);
+    return reply(data);
+  });
+
+  const read = () => readTrends(childId, new AbortController().signal, query, keys, scope);
+  assert.deepEqual(await read(), expected);
+  for (const wrong of [
+    noData(query, keys),
+    { ...expected, reportVersionId: id(10) },
+    { ...expected, childId: otherChild },
+    { ...expected, ...noData({ ...query, start: "2026-11-03" }, keys) },
+  ]) {
+    data = wrong;
+    await assert.rejects(read(), { status: 0 });
+  }
+  const wrongZone = { ...expected.period, timezone: "America/New_York" };
+  data = {
+    ...expected,
+    period: wrongZone,
+    comparison: expected.comparison.map((item) => ({
+      ...item,
+      current: { ...item.current, period: wrongZone },
+    })),
+  };
+  await assert.rejects(read(), { status: 0 });
 });
 
 test("同桶的真实训练指标同时保留，其他指标缺失时不补测量值", async (t) => {

@@ -64,6 +64,7 @@ export interface Comparison {
 
 export interface Trends {
   readonly childId: string;
+  readonly reportVersionId?: string;
   readonly today: string;
   readonly period: Period;
   readonly granularity: Granularity;
@@ -283,6 +284,7 @@ export function isTrends(value: unknown, keys: readonly MetricKey[]): value is T
   if (
     !object(value) ||
     !isUuid(value.childId) ||
+    (value.reportVersionId !== undefined && !isUuid(value.reportVersionId)) ||
     !isCalendarDay(value.today) ||
     !isPeriod(value.period) ||
     !isTimezone(value.period.timezone) ||
