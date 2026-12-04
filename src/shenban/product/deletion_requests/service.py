@@ -6,6 +6,7 @@ from shenban.product.deletion_requests import adaptations, repository, targets, 
 from shenban.product.deletion_requests.inventory import impact_summary, voice_plan
 from shenban.product.deletion_requests.models import DeletionReceipt, DeletionSubject, SubmitDeletion
 from shenban.product.deletion_requests.proofs import binding, consume, scope_for, verify_scope
+from shenban.product.devices.media.erasure import cancel_reserved_playbacks
 from shenban.product.errors import ProductError
 from shenban.product.expression_exports.repository import invalidate_deletion_exports
 from shenban.product.expression_sessions.repository import transaction
@@ -113,6 +114,7 @@ def submit(
             )
         models = adaptations.register(connection, scope, job_id) if scope.includes_models else 0
         registered = targets.register(connection, scope, job_id)
+        cancel_reserved_playbacks(connection, job_id)
         voice_erasure.register(connection, job_id, scope.child_id, voices.targets, now)
         if scope.whole_child:
             whole_child.register(connection, scope, job_id, now)

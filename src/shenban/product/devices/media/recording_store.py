@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
+from shenban.product.devices.media.erasure import remove_capture_purge_trigger
 from shenban.product.devices.media.recording_contract import CaptureView, RecordingObservation, WavManifest
 from shenban.product.errors import ProductError
 from shenban.product.identity.store import secret_digest
@@ -62,10 +63,6 @@ CREATE TABLE IF NOT EXISTS product_device_capture_receipts (
     receipt_json TEXT NOT NULL,
     PRIMARY KEY(binding_id,receipt_id)
 );
-CREATE TRIGGER IF NOT EXISTS product_device_capture_purge
-    AFTER INSERT ON product_data_deletion_children BEGIN
-    DELETE FROM product_device_captures WHERE child_id=NEW.child_id;
-END;
 """
 
 TERMINAL = ("stopped", "rejected", "cancelled")
@@ -148,6 +145,7 @@ def bind_legacy_guardian_captures(
 
 def initialize(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    remove_capture_purge_trigger(conn)
     if (
         conn.execute("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_child_sessions'").fetchone()
         is None

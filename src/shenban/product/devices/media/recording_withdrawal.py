@@ -10,15 +10,21 @@ from shenban.product.devices.store import BindingRecord, audit_device, binding, 
 from shenban.product.errors import ProductError
 
 POLL_BATCH = 6
-WITHDRAWN_RECORDINGS = (
-    " FROM product_device_captures r JOIN product_device_capture_consents a USING(capture_id) "
-    "JOIN product_children child ON child.child_id=r.child_id AND child.owner_family_id=a.family_id "
-    "AND child.data_origin=a.data_origin "
-    "JOIN product_consents c ON c.consent_id=a.consent_id AND c.child_id=r.child_id "
+PENDING_RECORDINGS = (
+    " FROM product_device_captures r JOIN product_children child ON child.child_id=r.child_id "
+    "LEFT JOIN product_data_deletion_children d ON d.child_id=r.child_id "
+    "LEFT JOIN product_data_deletion_jobs deletion ON deletion.job_id=d.job_id AND deletion.child_id=r.child_id "
+    "AND deletion.status IN ('queued','failed','running') "
+    "LEFT JOIN product_device_capture_consents a ON a.capture_id=r.capture_id AND d.child_id IS NULL "
+    "AND a.family_id=child.owner_family_id AND a.data_origin=child.data_origin "
+    "LEFT JOIN product_consents c ON c.consent_id=a.consent_id AND c.child_id=r.child_id "
     "AND c.guardian_id=a.guardian_id AND c.data_origin=a.data_origin "
-    "JOIN product_consent_jobs j ON j.consent_id=c.consent_id AND j.child_id=c.child_id AND j.actor_id=c.guardian_id "
-    "WHERE r.state IN ('starting','recording','stopping','unknown') AND r.start_at IS NOT NULL "
-    "AND c.purpose='service' AND c.revoked_at IS NOT NULL AND (? OR a.data_origin='real') "
+    "AND c.purpose='service' AND c.revoked_at IS NOT NULL "
+    "LEFT JOIN product_consent_jobs withdrawal ON withdrawal.consent_id=c.consent_id "
+    "AND withdrawal.child_id=c.child_id AND withdrawal.actor_id=c.guardian_id "
+    "WHERE (? OR child.data_origin='real') AND (deletion.job_id IS NOT NULL OR withdrawal.job_id IS NOT NULL) "
+    "AND ((r.state IN ('starting','recording','stopping','unknown') AND r.start_at IS NOT NULL) "
+    "OR (deletion.job_id IS NOT NULL AND r.state='reserved' AND r.start_at IS NULL)) "
 )
 
 
@@ -28,6 +34,7 @@ class WithdrawnRecording:
     device: BindingRecord
     guardian_id: str
     job_id: str
+    whole_child: bool
 
 
 class WithdrawnRecordingStops:
@@ -39,15 +46,16 @@ class WithdrawnRecordingStops:
     def pending(self, after: str) -> tuple[UUID, ...]:
         with transaction(self.access.settings) as conn:
             rows = conn.execute(
-                "SELECT r.capture_id" + WITHDRAWN_RECORDINGS + "AND r.capture_id>? ORDER BY r.capture_id LIMIT ?",
+                "SELECT r.capture_id" + PENDING_RECORDINGS + "AND r.capture_id>? ORDER BY r.capture_id LIMIT ?",
                 (self.allow_synthetic, after, POLL_BATCH),
             ).fetchall()
         return tuple(UUID(row[0]) for row in rows)
 
     def original(self, conn: sqlite3.Connection, capture: UUID) -> WithdrawnRecording | None:
         row = conn.execute(
-            "SELECT r.*,a.guardian_id AS approved_guardian,j.job_id AS withdrawal_job"
-            + WITHDRAWN_RECORDINGS
+            "SELECT r.*,COALESCE(deletion.actor_id,a.guardian_id) AS approved_guardian,"
+            "COALESCE(deletion.job_id,withdrawal.job_id) AS stop_job,deletion.job_id IS NOT NULL AS whole_child"
+            + PENDING_RECORDINGS
             + "AND r.capture_id=?",
             (self.allow_synthetic, str(capture)),
         ).fetchone()
@@ -55,14 +63,14 @@ class WithdrawnRecordingStops:
             return None
         device = binding(conn, UUID(row["binding_id"]))
         if (
-            (str(device.view.child_id), str(device.view.device_id), device.view.revision)
-            != (row["child_id"], row["device_id"], row["binding_revision"])
+            (str(device.view.binding_id), str(device.view.child_id), str(device.view.device_id), device.view.revision)
+            != (row["binding_id"], row["child_id"], row["device_id"], row["binding_revision"])
             or str(device.view.guardian_id) != row["approved_guardian"]
             or device.view.status != "bound"
             or binding_claimed(conn, device.view.device_id)
         ):
             return None
-        return WithdrawnRecording(row, device, row["approved_guardian"], row["withdrawal_job"])
+        return WithdrawnRecording(row, device, row["approved_guardian"], row["stop_job"], bool(row["whole_child"]))
 
     def exchange(self, previous: WithdrawnRecording, wire: RecordingCommand, operation: str) -> bool:
         try:
@@ -75,7 +83,8 @@ class WithdrawnRecordingStops:
             current = self.original(conn, wire.capture_id)
             if (
                 current is None
-                or current.job_id != previous.job_id
+                or (current.job_id, current.guardian_id, current.whole_child)
+                != (previous.job_id, previous.guardian_id, previous.whole_child)
                 or current.device.view != previous.device.view
                 or current.device.adapter_ref != previous.device.adapter_ref
             ):
@@ -84,11 +93,18 @@ class WithdrawnRecordingStops:
             updated = store.get(conn, wire.capture_id)
             if updated is None or updated["state"] not in ("stopped", "rejected"):
                 return False
-            action = (
-                "device.capture_stopped_after_withdrawal"
-                if updated["state"] == "stopped"
-                else "device.capture_not_started_after_withdrawal"
-            )
+            if current.whole_child:
+                action = (
+                    "device.capture_stopped_after_deletion"
+                    if updated["state"] == "stopped"
+                    else "device.capture_not_started_after_deletion"
+                )
+            else:
+                action = (
+                    "device.capture_stopped_after_withdrawal"
+                    if updated["state"] == "stopped"
+                    else "device.capture_not_started_after_withdrawal"
+                )
             audit_device(
                 conn,
                 current.guardian_id,
@@ -108,7 +124,10 @@ class WithdrawnRecordingStops:
             if work is None:
                 return
             now = self.access.clock()
-            if not self.adapter.approved_capabilities(work.device.view, now).stop_recording:
+            if (
+                work.row["start_at"] is not None
+                and not self.adapter.approved_capabilities(work.device.view, now).stop_recording
+            ):
                 return
             wire = self.recordings.prepare_stop(conn, work.row, work.device, True, work.guardian_id, work.job_id)
         if wire is None:

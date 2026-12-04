@@ -9,9 +9,11 @@ from shenban.product.deletion_requests.models import (
     DeletionJob,
     DeletionReceipt,
     DeletionResult,
+    DeviceMediaDisposition,
     ImpactSummary,
     PreviewRequest,
 )
+from shenban.product.devices.media.erasure import pending_captures, pending_playbacks
 from shenban.product.errors import ProductError
 from shenban.product.grants.ownership import GrantOwner
 from shenban.product.personal_voice import deletion as voice_erasure
@@ -81,6 +83,13 @@ def latest(
 
 def receipt(connection: sqlite3.Connection, row: sqlite3.Row) -> DeletionReceipt:
     scope = PreviewRequest.model_validate_json(row["scope_json"])
+    devices = None
+    if row["status"] != "succeeded":
+        whole_child_id = row["child_id"] if scope.whole_child else None
+        recordings = pending_captures(connection, whole_child_id) if whole_child_id is not None else 0
+        playbacks = pending_playbacks(connection, row["job_id"], whole_child_id)
+        if recordings or playbacks:
+            devices = DeviceMediaDisposition(pending_recordings=recordings, pending_playbacks=playbacks)
     job = DeletionJob(
         job_id=row["job_id"],
         child_id=row["child_id"],
@@ -91,6 +100,7 @@ def receipt(connection: sqlite3.Connection, row: sqlite3.Row) -> DeletionReceipt
         media_disposition=disposition(connection, row["job_id"]) if scope.includes_recordings else None,
         model_disposition=adaptations.disposition(connection, row["job_id"]) if scope.includes_models else None,
         child_disposition=whole_child.disposition(connection, row["job_id"]) if scope.whole_child else None,
+        device_media_disposition=devices,
         voice_disposition=voice_erasure.disposition(connection, row["job_id"]) if scope.includes_voices else None,
         voice_version_id=scope.voice_version_id,
         error_code=row["error_code"],

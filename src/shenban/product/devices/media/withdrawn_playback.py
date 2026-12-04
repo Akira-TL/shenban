@@ -2,7 +2,6 @@ import sqlite3
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from threading import Event
-from typing import Literal
 from uuid import UUID, uuid5
 
 from shenban.product.devices.action_store import in_progress
@@ -18,19 +17,25 @@ from shenban.product.expression_sessions.playback.service import ACTIVE, Playbac
 
 STOP_VALIDITY = timedelta(seconds=20)
 POLL_BATCH = 6
-REVOKED_PLAYBACKS = (
+PLAYBACKS_TO_STOP = (
     " FROM product_device_playbacks d JOIN product_playback_attempts p USING(playback_id) "
     "JOIN product_expression_sessions s ON s.session_id=p.session_id AND s.actor_id=p.actor_id "
     "JOIN product_children child ON child.child_id=s.child_id AND child.owner_family_id=s.family_id "
     "AND child.data_origin=s.data_origin "
-    "LEFT JOIN product_voice_profiles v ON v.child_id=s.child_id "
+    "LEFT JOIN product_data_deletion_expressions target ON target.session_id=s.session_id "
+    "AND target.actor_id=s.actor_id "
+    "LEFT JOIN product_data_deletion_jobs deletion ON deletion.job_id=target.job_id AND deletion.child_id=s.child_id "
+    "AND deletion.actor_id=s.guardian_id AND deletion.status IN ('queued','failed','running') "
+    "LEFT JOIN product_voice_profiles v ON deletion.job_id IS NULL AND v.child_id=s.child_id "
     "AND v.voice_id=json_extract(p.snapshot_json,'$.voiceId') "
     "AND v.version_id=json_extract(p.snapshot_json,'$.voiceVersionId') "
-    "JOIN product_consents c ON c.child_id=s.child_id AND c.guardian_id=s.guardian_id AND c.data_origin=s.data_origin "
+    "LEFT JOIN product_consents c ON deletion.job_id IS NULL AND c.revoked_at IS NOT NULL "
+    "AND c.child_id=s.child_id AND c.guardian_id=s.guardian_id AND c.data_origin=s.data_origin "
     "AND ((c.purpose='service' AND c.consent_id=s.service_consent_id) "
     "OR (c.purpose='voice_synthesis' AND c.consent_id=v.consent_id)) "
-    "JOIN product_consent_jobs j ON j.consent_id=c.consent_id AND j.child_id=c.child_id AND j.actor_id=c.guardian_id "
-    "WHERE d.active=1 AND d.start_dispatched=1 AND c.revoked_at IS NOT NULL "
+    "LEFT JOIN product_consent_jobs j ON j.consent_id=c.consent_id "
+    "AND j.child_id=c.child_id AND j.actor_id=c.guardian_id "
+    "WHERE d.active=1 AND d.start_dispatched=1 AND (deletion.job_id IS NOT NULL OR j.job_id IS NOT NULL) "
     "AND (? OR s.data_origin='real') "
 )
 
@@ -40,13 +45,12 @@ class WithdrawnPlayback:
     attempt: PlaybackAttempt
     run: store.Transfer
     device: BindingRecord
-    consent_id: str
     guardian_id: str
     request_id: str
-    purpose: Literal["service", "voice_synthesis"]
+    stop_scope: str
 
     def stop_id(self, sequence: int) -> UUID:
-        return uuid5(self.attempt.playback_id, f"{self.purpose}-withdrawal:{self.consent_id}:{sequence}")
+        return uuid5(self.attempt.playback_id, f"{self.stop_scope}:{sequence}")
 
     def target(self, telemetry: Telemetry) -> PlaybackTarget:
         return PlaybackTarget(
@@ -70,7 +74,7 @@ class WithdrawnPlaybackStops:
         with transaction(self.access.settings) as connection:
             rows = connection.execute(
                 "SELECT DISTINCT d.playback_id"
-                + REVOKED_PLAYBACKS
+                + PLAYBACKS_TO_STOP
                 + "AND d.playback_id>? ORDER BY d.playback_id LIMIT ?",
                 (self.allow_synthetic, after, POLL_BATCH),
             ).fetchall()
@@ -78,8 +82,10 @@ class WithdrawnPlaybackStops:
 
     def owned(self, connection: sqlite3.Connection, identifier: UUID) -> WithdrawnPlayback | None:
         row = connection.execute(
-            "SELECT p.snapshot_json,s.session_id,s.child_id,c.consent_id,c.guardian_id,j.job_id,c.purpose"
-            + REVOKED_PLAYBACKS
+            "SELECT p.snapshot_json,s.session_id,s.child_id,s.guardian_id,COALESCE(deletion.job_id,j.job_id),"
+            "CASE WHEN deletion.job_id IS NOT NULL THEN 'deletion:' || deletion.job_id "
+            "ELSE c.purpose || '-withdrawal:' || c.consent_id END"
+            + PLAYBACKS_TO_STOP
             + "AND d.playback_id=? ORDER BY (c.purpose='service') DESC LIMIT 1",
             (self.allow_synthetic, str(identifier)),
         ).fetchone()
@@ -93,14 +99,15 @@ class WithdrawnPlaybackStops:
             or attempt.target != "device"
             or attempt.device_id != run.device_id
             or attempt.status not in ACTIVE
+            or device.view.binding_id != run.binding_id
             or device.view.child_id != attempt.child_id
             or device.view.device_id != run.device_id
-            or str(device.view.guardian_id) != row[4]
+            or str(device.view.guardian_id) != row[3]
             or device.view.status != "bound"
             or binding_claimed(connection, run.device_id)
         ):
             return None
-        return WithdrawnPlayback(attempt, run, device, row[3], row[4], row[5], row[6])
+        return WithdrawnPlayback(attempt, run, device, guardian_id=row[3], request_id=row[4], stop_scope=row[5])
 
     @staticmethod
     def current_stop(connection: sqlite3.Connection, work: WithdrawnPlayback) -> store.Command | None:

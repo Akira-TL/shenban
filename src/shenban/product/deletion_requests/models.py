@@ -208,6 +208,11 @@ class MediaDisposition(FrozenModel):
     uploads_disposed: Count
 
 
+class DeviceMediaDisposition(FrozenModel):
+    pending_recordings: Count
+    pending_playbacks: Count
+
+
 class ModelDisposition(FrozenModel):
     jobs: Count
     jobs_disposed: Count
@@ -234,6 +239,9 @@ class DeletionJob(FrozenModel):
     media_disposition: MediaDisposition | None = None
     model_disposition: ModelDisposition | None = None
     child_disposition: ChildDisposition | None = None
+    device_media_disposition: DeviceMediaDisposition | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     voice_disposition: VoiceDisposition | None = Field(default=None, exclude_if=lambda value: value is None)
     voice_version_id: UUID | None = Field(default=None, exclude_if=lambda value: value is None)
     error_code: str | None = None

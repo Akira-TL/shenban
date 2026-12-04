@@ -16,6 +16,7 @@ from shenban.product.deletion_requests.child_records import (
 )
 from shenban.product.deletion_requests.inventory import TARGETS, target_parameters
 from shenban.product.deletion_requests.models import ChildDisposition, PreviewRequest
+from shenban.product.devices.media.erasure import discard_child_captures, erase_child_media
 from shenban.product.errors import ProductError
 from shenban.product.plans.store import erase_child_plans
 from shenban.product.recordings.files import private_directory
@@ -68,6 +69,7 @@ def register(connection: sqlite3.Connection, scope: PreviewRequest, job_id: str,
         "SELECT asset_id,?,byte_size FROM avatars",
         (*target_parameters(scope), job_id),
     )
+    discard_child_captures(connection, child)
     connection.execute("INSERT INTO product_data_deletion_children(child_id,job_id) VALUES (?,?)", (child, job_id))
     connection.execute(
         "UPDATE product_children SET status='archived',revision=revision+1,updated_at=? WHERE child_id=?",
@@ -242,6 +244,7 @@ def erase(connection: sqlite3.Connection, child: str, job_id: str, now: datetime
             connection.execute(f"DELETE FROM {table} WHERE child_id=?", (child,))
         if reports_remain(connection, child):
             raise sqlite3.IntegrityError("整档处置后仍有报告版本、导出任务、提交回执或签发事件")
+        erase_child_media(connection, child)
         erase_recording_rows(connection, child)
         erase_family_rows(connection, child)
         erase_consent_rows(connection, child, job_id)

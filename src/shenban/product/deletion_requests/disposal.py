@@ -1,6 +1,7 @@
 import sqlite3
 
 from shenban.product.deletion_requests.models import DeletionResult
+from shenban.product.devices.media.erasure import erase_session_playbacks
 from shenban.product.errors import ProductError
 
 SESSIONS = "SELECT session_id FROM product_data_deletion_expressions WHERE job_id=?"
@@ -31,6 +32,7 @@ def erase_expressions(connection: sqlite3.Connection, job_id: str, invalidated_e
 
 
 def erase_sessions(connection: sqlite3.Connection, sessions: str, job_id: str) -> int:
+    erase_session_playbacks(connection, sessions, job_id)
     connection.execute(
         "DELETE FROM product_playback_events WHERE playback_id IN "
         f"(SELECT playback_id FROM product_playback_attempts WHERE session_id IN ({sessions}))",

@@ -4,6 +4,7 @@ from datetime import datetime
 from uuid import UUID
 
 from shenban.product.deletion_requests import adaptations, targets, whole_child
+from shenban.product.devices.media.erasure import cancel_reserved_playbacks
 from shenban.product.expression_exports.repository import invalidate_deletion_exports
 from shenban.product.recovery.events import AcceptedErasure
 from shenban.product.recovery.ledger import RecoveryError
@@ -138,6 +139,7 @@ def register(connection: sqlite3.Connection, event: AcceptedErasure, now: dateti
         if scope.includes_models:
             restore_audio(connection, event)
             restore_models(connection, event)
+    cancel_reserved_playbacks(connection, job)
     if scope.includes_models:
         targets.restrict_media(connection, job, child, now)
         adaptations.restrict(connection, job, child, now)

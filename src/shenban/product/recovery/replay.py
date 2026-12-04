@@ -10,6 +10,7 @@ from shenban.product.deletion_requests import repository, voice
 from shenban.product.deletion_requests.adaptations import run_folders
 from shenban.product.deletion_requests.child_records import ASSESSMENTS, FAMILY_OBSERVATIONS, reports_remain
 from shenban.product.deletion_requests.worker import erase_step
+from shenban.product.devices.media.erasure import pending_captures, pending_playbacks
 from shenban.product.errors import ProductError
 from shenban.product.grants.recovery import apply_restriction, apply_revocation
 from shenban.product.personal_voice.consent_recovery import apply_disabled_voice
@@ -71,10 +72,14 @@ def require_removed(settings: ProductSettings, event: AcceptedErasure) -> None:
     for target in event.targets.adaptations:
         if run_folders(adaptation_root(settings), target, None):
             raise RecoveryError("恢复副本仍包含清单中的个人模型")
-    if event.scope.whole_child:
-        with connect(settings) as connection:
-            connection.execute("BEGIN")
-            child = str(event.scope.child_id)
+    with connect(settings) as connection:
+        connection.execute("BEGIN")
+        child = str(event.scope.child_id) if event.scope.whole_child else None
+        if (child is not None and pending_captures(connection, child)) or pending_playbacks(
+            connection, str(event.job_id), child
+        ):
+            raise RecoveryError("恢复副本仍有与删除申请关联的外设停止回执待核对")
+        if child is not None:
             if FAMILY_OBSERVATIONS.remains(connection, child):
                 raise RecoveryError("恢复副本仍包含已删除儿童的家庭观察或提交回执")
             if ASSESSMENTS.remains(connection, child):
@@ -168,7 +173,7 @@ def apply_event(access: ProductAccess, event: ErasureEntry) -> None:
                     continue
                 done = repository.by_id(connection, str(event.job_id))
                 if done is None or done["status"] != "succeeded":
-                    raise RecoveryError("恢复副本还有未结束的文件或模型处置")
+                    raise RecoveryError("恢复副本还有未结束的文件、模型或外设处置")
                 break
     require_removed(access.settings, event)
 
