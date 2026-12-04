@@ -52,8 +52,8 @@
       <div class="app-content">
         <header class="topbar row">
           <a id="scene-brand" class="scene-brand" href="/" aria-label="声伴，返回对话"
-            ><img src="/assets/brand/logo.png" alt="声伴" width="220" height="82"
-          /></a>
+            ><img src="/assets/brand/logo.png" alt="" width="220" height="82" /><span>声伴</span></a
+          >
           <p class="page-name">随时说一说</p>
           <ol class="stepper" aria-label="表达步骤">
             <li class="row" data-step="speak" aria-current="step">
@@ -77,6 +77,13 @@
         <main id="main" tabindex="-1">
           <section id="child-context" class="child-context" aria-label="当前儿童" hidden>
             <i id="child-context-icon" class="ph-duotone ph-user-circle" aria-hidden="true"></i>
+            <img
+              class="scene-child-portrait"
+              src="/assets/avatars/v1/explorer-sen.webp"
+              alt=""
+              width="64"
+              height="64"
+            />
             <div
               id="child-context-status"
               class="child-context-copy"
@@ -92,32 +99,20 @@
                 重新核验
               </button>
               <a id="child-context-account" href="/account" hidden>前往账号</a>
-              <a id="child-context-children" href="/children" hidden>儿童管理</a>
+              <a id="child-context-children" href="/children" hidden>
+                <i class="ph-duotone ph-caret-left" aria-hidden="true"></i><span>儿童管理</span>
+              </a>
             </div>
           </section>
           <div id="notice" class="notice" role="alert" hidden></div>
 
           <section id="screen-speak" class="screen screen--speak" aria-labelledby="speak-title">
-            <div class="hero">
-              <div class="hero-copy">
-                <h1 id="speak-title" tabindex="-1">今天，想说点什么？</h1>
-              </div>
-              <img
-                class="hero-art"
-                src="/assets/brand/companion.png"
-                alt=""
-                width="1536"
-                height="1024"
-              />
-            </div>
+            <h1 id="speak-title" class="scene-sr" tabindex="-1">随时说一说</h1>
 
             <div class="scene-toolbar" aria-label="交流场景">
               <button id="scene-choose" type="button" aria-haspopup="dialog" disabled>
                 <span id="scene-current">交流场景</span
                 ><i class="ph-duotone ph-caret-down" aria-hidden="true"></i>
-              </button>
-              <button id="scene-manage" type="button" aria-haspopup="dialog" disabled>
-                <i class="ph-duotone ph-squares-four" aria-hidden="true"></i>管理场景
               </button>
             </div>
             <p id="scene-status" class="scene-status" role="status" hidden></p>
@@ -159,9 +154,9 @@
                   data-input-action
                 >
                   <span id="record-icon" aria-hidden="true"></span>
-                  <span id="record-label">开始录音</span>
+                  <span id="record-label">按住说话</span>
                 </button>
-                <p id="record-hint" class="record-hint">点一下开始，再点一下结束</p>
+                <p id="record-hint" class="record-hint">把你想说的话告诉我吧</p>
                 <div
                   id="processing"
                   class="processing-box row"
@@ -173,44 +168,42 @@
                   <p id="processing-message">正在听懂这句话，请稍等。</p>
                   <button id="cancel-request" class="secondary-button" type="button">取消</button>
                 </div>
-                <div class="input-actions">
-                  <button
-                    id="upload-button"
-                    class="secondary-button"
-                    type="button"
-                    data-input-action
-                  >
-                    <i class="ph-duotone ph-upload-simple" aria-hidden="true"></i>
-                    <span>上传录音</span>
-                  </button>
-                  <button id="type-button" class="secondary-button" type="button" data-input-action>
-                    <i class="ph-duotone ph-keyboard" aria-hidden="true"></i>
-                    <span>直接打字</span>
-                  </button>
-                  <button
-                    id="example-button"
-                    class="secondary-button"
-                    type="button"
-                    data-input-action
-                  >
-                    <i class="ph-duotone ph-play" aria-hidden="true"></i>
-                    <span>试用示例</span>
-                  </button>
-                </div>
                 <input id="audio-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm" hidden />
               </section>
 
               <section class="panel phrases-panel" aria-labelledby="phrases-title">
-                <div class="panel-heading row">
-                  <h2 id="phrases-title" tabindex="-1">常用表达</h2>
-                  <p>点一句，再确认。</p>
-                </div>
+                <h2 id="phrases-title" class="scene-sr" tabindex="-1">常用表达</h2>
                 <div id="scene-phrases" class="phrase-grid"></div>
                 <details id="scene-basic" hidden>
                   <summary>基础短语</summary>
                   <div id="scene-basic-list" class="phrase-grid"></div>
                 </details>
               </section>
+            </div>
+
+            <p class="scene-guidance">选择场景，获得更贴近日常的表达</p>
+            <div class="input-actions">
+              <button id="type-button" class="secondary-button" type="button" data-input-action>
+                <i class="ph-duotone ph-keyboard" aria-hidden="true"></i>
+                <span>直接打字</span>
+              </button>
+              <button
+                id="scene-manage"
+                class="secondary-button"
+                type="button"
+                aria-haspopup="dialog"
+                disabled
+              >
+                <i class="ph-duotone ph-squares-four" aria-hidden="true"></i><span>管理场景</span>
+              </button>
+              <button id="upload-button" class="secondary-button" type="button" data-input-action>
+                <i class="ph-duotone ph-upload-simple" aria-hidden="true"></i>
+                <span>上传录音</span>
+              </button>
+              <button id="example-button" class="secondary-button" type="button" data-input-action>
+                <i class="ph-duotone ph-play" aria-hidden="true"></i>
+                <span>试用示例</span>
+              </button>
             </div>
 
             <nav id="scene-nav" class="scene-nav" aria-label="儿童导航">

@@ -1,6 +1,11 @@
 .scene-brand {
   display: none;
 }
+.scene-brand span,
+.scene-child-portrait,
+#child-context-children > i {
+  display: none;
+}
 .scene-sr {
   position: absolute;
   width: 1px;
@@ -13,6 +18,11 @@
 body:has(#screen-speak:not([hidden])),
 body.scene-profile-open {
   background: linear-gradient(145deg, #f4faff, #eaf5ff 55%, #f5f0ff);
+}
+body:has(#screen-speak:not([hidden])) {
+  background:
+    radial-gradient(ellipse at 0% 70%, #dcf5ff 0, transparent 65%),
+    radial-gradient(ellipse at 100% 82%, #f0e5fd 0, transparent 64%), #f5f8fc;
 }
 body:has(#screen-speak:not([hidden])) .app-shell,
 body.scene-profile-open .app-shell {
@@ -28,6 +38,11 @@ body.scene-profile-open .app-content {
   margin: auto;
   background: transparent;
   padding: 0 clamp(14px, 3vw, 40px) 110px;
+}
+body:has(#screen-speak:not([hidden])) .app-content {
+  max-width: 480px;
+  padding-inline: clamp(16px, 5.15vw, 20px);
+  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 body:has(#screen-speak:not([hidden])) .topbar,
 body.scene-profile-open .topbar {
@@ -48,6 +63,25 @@ body.scene-profile-open .scene-brand {
 .scene-brand img {
   width: 105px;
 }
+body:has(#screen-speak:not([hidden])) .topbar {
+  position: relative;
+  min-height: 68px;
+  justify-content: end;
+}
+body:has(#screen-speak:not([hidden])) .scene-brand {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #151f4e;
+  font: 780 1.4rem/1.1 var(--font);
+  text-decoration: none;
+}
+body:has(#screen-speak:not([hidden])) .scene-brand img {
+  display: none;
+}
+body:has(#screen-speak:not([hidden])) .scene-brand span {
+  display: inline;
+}
 body:has(#screen-speak:not([hidden])) .header-actions .icon-button {
   min-height: 48px;
   min-width: 48px;
@@ -62,50 +96,103 @@ body:has(#screen-speak:not([hidden])) .child-context-title {
 body:has(#screen-speak:not([hidden])) .child-context-detail {
   font-size: 0.76rem;
 }
+body:has(#screen-speak:not([hidden])) #main {
+  position: relative;
+}
+body:has(#screen-speak:not([hidden])) .child-context[data-state="ready"] {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  width: min(56%, 190px);
+  min-height: 70px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+body:has(#screen-speak:not([hidden])) .child-context[data-state="ready"] > i {
+  display: none;
+}
+body:has(#screen-speak:not([hidden])) .child-context[data-state="ready"] .scene-child-portrait {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border: 3px solid #ffffffeb;
+  border-radius: 50%;
+  background: #ddf1ff;
+  box-shadow: 0 4px 16px #5989af26;
+}
+body:has(#screen-speak:not([hidden])) .child-context[data-state="ready"] .child-context-title {
+  color: #2e4870;
+  font-size: 0.73rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+body:has(#screen-speak:not([hidden])) .child-context[data-state="ready"] .child-context-detail,
+body:has(#screen-speak:not([hidden]))
+  .child-context[data-state="ready"]
+  #child-context-children
+  span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+body:has(#screen-speak:not([hidden])) .child-context[data-state="ready"] .child-context-actions {
+  position: absolute;
+  top: -57px;
+  left: -4px;
+}
+body:has(#screen-speak:not([hidden])) .child-context[data-state="ready"] #child-context-children {
+  justify-content: center;
+  min-width: 44px;
+  text-decoration: none;
+  color: #20375d;
+}
+body:has(#screen-speak:not([hidden]))
+  .child-context[data-state="ready"]
+  #child-context-children
+  > i {
+  display: inline-block;
+  font-size: 1rem;
+}
 #screen-speak {
   display: grid;
-  gap: 14px;
+  gap: 12px;
 }
-#screen-speak .hero {
-  min-height: 104px;
-  height: auto;
-  align-items: center;
-  padding: 14px 20px;
-  border: 0;
-  border-radius: 24px;
-  background: linear-gradient(115deg, #effaff, #dceaff);
-  overflow: hidden;
-}
-#screen-speak .hero-copy {
-  max-width: 77%;
-}
-#screen-speak .hero h1 {
-  font-size: clamp(1.32rem, 3.6vw, 2.2rem);
-  letter-spacing: -0.035em;
-}
-#screen-speak .hero-art {
-  right: 0;
-  bottom: -20%;
-  width: clamp(98px, 17%, 170px);
-}
-.scene-toolbar,
 .scene-profiles {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.scene-toolbar {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+  min-height: 48px;
+}
+#child-context[data-state="ready"] ~ #screen-speak .scene-toolbar {
+  min-height: 70px;
 }
 .scene-toolbar button,
 .scene-reload {
-  min-height: 48px;
-  padding: 6px 14px;
-  gap: 10px;
-  border: 1px solid #cdddf6;
-  background: #ffffffcf;
+  min-height: 44px;
+  padding: 5px 12px;
+  gap: 7px;
+  border: 1px solid #d9e3f1;
+  background: #f8fbffc7;
   border-radius: 24px;
-  font-size: 0.9rem;
+  color: #385477;
+  font-size: 0.83rem;
 }
 #scene-choose {
   justify-content: space-between;
+  max-width: 46%;
 }
 #scene-current,
 .scene-dialog label,
@@ -167,72 +254,91 @@ body:has(#screen-speak:not([hidden])) .child-context-detail {
   font-size: 0.72rem;
 }
 #screen-speak .workspace {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   min-height: 0;
 }
 #screen-speak .record-panel {
   justify-items: center;
   align-content: center;
   grid-template-rows: auto;
-  gap: 10px;
+  gap: 3px;
+  padding: 22px 0 5px;
+  border: 0;
+  background: transparent;
 }
 #screen-speak .record-orb {
-  width: clamp(110px, 14vw, 156px);
-  border: 6px solid #c2ddff;
-  background: linear-gradient(140deg, #1fc7fc, #5364ff 66%, #a96afa);
-  box-shadow: 0 0 0 8px #dfeaff;
+  width: clamp(114px, 34vw, 137px);
+  margin: 0 0 11px;
+  border: 6px solid #c6d9f7;
+  background: linear-gradient(135deg, #1bbde9, #4b64ee 60%, #9b63ef);
+  box-shadow: 0 0 0 12px #d6eaf773;
   color: white;
 }
 #screen-speak .record-orb[aria-pressed="true"] {
   background: linear-gradient(120deg, #e95870, #ad4ea9);
 }
 #screen-speak .record-orb i {
-  font-size: clamp(50px, 6vw, 76px);
+  font-size: clamp(48px, 13vw, 58px);
 }
 #screen-speak .record-button {
-  min-height: 48px;
-  width: min(100%, 320px);
-  font-size: 1.08rem;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: #15234d;
+  box-shadow: none;
+  font-size: 1.48rem;
+  font-weight: 750;
+}
+#screen-speak #record-icon {
+  display: none;
 }
 #screen-speak .record-hint,
-#screen-speak .panel-heading p {
-  font-size: 0.78rem;
+.scene-guidance {
+  margin: 0;
+  color: #506584;
+  text-align: center;
+  font-size: 0.82rem;
 }
 #screen-speak .input-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
   width: 100%;
   margin: 0;
 }
 #screen-speak .input-actions button {
-  min-height: 48px;
+  min-height: 42px;
   gap: 4px;
-  font-size: 0.8rem;
-  padding: 4px 5px;
-  border: 1px solid #d1dff6;
-  background: #ffffffcf;
+  font-size: 0.76rem;
+  padding: 4px 9px;
+  border: 1px solid #dae4f4;
+  background: #ffffff98;
 }
 #screen-speak .phrases-panel {
-  justify-content: center;
-  padding: 17px;
-  gap: 6px;
-}
-#screen-speak .panel-heading h2 {
-  font-size: 1.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 #screen-speak .phrase-grid {
   flex: none;
-  margin-top: 6px;
-  gap: 10px;
+  margin: 0;
+  gap: 8px;
 }
 #screen-speak .scene-phrase {
   display: flex;
   flex-direction: row;
   justify-content: flex-start;
-  min-height: 64px;
-  border-radius: 16px;
+  min-height: 66px;
+  border-radius: 21px;
   min-width: 0;
-  padding: 10px;
+  padding: 10px 12px;
   gap: 9px;
   text-align: left;
   font-size: 0.93rem;
+  background: #ffffffde;
   overflow-wrap: anywhere;
 }
 #screen-speak .scene-phrase i {
@@ -262,11 +368,11 @@ body:has(#screen-speak:not([hidden])) .child-context-detail {
   bottom: 0;
   left: 50%;
   transform: translateX(-50%);
-  width: min(100%, 820px);
+  width: min(100%, 480px);
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
-  padding: 7px 8px max(7px, env(safe-area-inset-bottom));
+  padding: 9px 8px max(12px, env(safe-area-inset-bottom));
   border-radius: 22px 22px 0 0;
   background: #fff;
   box-shadow: 0 -3px 18px #53689512;
@@ -291,8 +397,8 @@ body:has(#screen-speak:not([hidden])) .child-context-detail {
   font-size: 1.15rem;
 }
 .scene-nav [aria-current] {
-  color: #3e53d5;
-  background: #edf2ff;
+  color: #3e56d3;
+  background: transparent;
 }
 .scene-profile {
   max-width: 680px;
@@ -394,37 +500,10 @@ body:has(#screen-speak:not([hidden])) .child-context-detail {
   color: var(--muted);
 }
 @media (max-width: 760px) {
-  #screen-speak {
-    gap: 10px;
-  }
-  #screen-speak .hero {
-    min-height: 80px;
-    padding: 8px;
-  }
-  #screen-speak .speak-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-  #screen-speak .record-panel {
-    padding: 10px 4px 0;
-    background: transparent;
-    border: 0;
-  }
-  #screen-speak .record-orb {
-    margin-block: 6px;
-  }
-  #screen-speak .record-hint {
-    margin: 0;
-  }
-  #screen-speak .input-actions {
-    max-width: 490px;
-  }
-  #screen-speak .scene-phrase {
-    min-height: 54px;
-  }
   .scene-profiles a {
-    gap: 6px;
-    padding: 9px;
+    min-height: 75px;
+    gap: 7px;
+    padding: 10px;
   }
 }
 @media (max-width: 380px) {

@@ -102,11 +102,11 @@ export function setRecordMode(mode: "idle" | "recording" | "busy"): void {
   setIcon(elements.recordIcon, names[mode]);
   setIcon(elements.orb, names[mode]);
   elements.orb.setAttribute("aria-label", mode === "recording" ? "结束录音" : "开始录音");
-  elements.recordLabel.textContent = { idle: "开始录音", recording: "结束录音", busy: "正在处理" }[
+  elements.recordLabel.textContent = { idle: "按住说话", recording: "结束录音", busy: "正在处理" }[
     mode
   ];
   elements.recordHint.textContent =
-    mode === "recording" ? "正在录音，点击按钮结束" : "点一下开始，再点一下结束";
+    mode === "recording" ? "正在录音，点击按钮结束" : "把你想说的话告诉我吧";
   document.querySelectorAll<HTMLButtonElement>("[data-input-action]").forEach((button) => {
     button.disabled = mode !== "idle";
   });
