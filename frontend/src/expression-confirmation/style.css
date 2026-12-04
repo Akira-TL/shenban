@@ -1,29 +1,75 @@
-.screen--review .hero {
-  min-block-size: 106px;
+#review-title {
+  margin: 2px 0 4px;
+  font-size: clamp(22px, 6vw, 28px);
+  line-height: 1.35;
 }
 
-.screen--review .review-workspace {
-  grid-template-columns: minmax(0, 1fr);
+.c04-content {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
 }
 
-.screen--review .review-panel {
-  background: linear-gradient(153deg, #f8fcff, #f1effc);
+.c04-card {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 92px;
+  padding: 12px 14px;
 }
 
-.screen--review #draft-text {
-  min-block-size: 6.5rem;
-  padding: 1rem;
-  font-size: clamp(1.35rem, 4vw, 2.15rem);
-  line-height: 1.55;
+#screen-review #draft-text {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  min-height: 1.5em;
+  max-height: 12em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  field-sizing: content;
+  resize: none;
+  text-align: center;
+  font: 760 clamp(21px, 7vw, 32px)/1.45 var(--font);
 }
 
-.screen--review :is(.review-actions button, .listen-button) {
-  min-block-size: 48px;
+@supports not (field-sizing: content) {
+  #screen-review #draft-text {
+    width: 100%;
+    height: 3em;
+  }
+}
+
+#screen-review .listen-button {
+  flex: none;
+  justify-content: center;
+  width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--expression-ink);
+  background: #edf4ff;
+}
+
+#screen-review .listen-button i {
+  padding: 0;
+  color: inherit;
+  background: none;
+  font-size: 22px;
+}
+
+#screen-review .edit-hint {
+  margin: 0;
+  color: var(--expression-muted);
+  font-size: 14px;
 }
 
 .review-original {
-  margin-block: 0.75rem;
-  padding: 0.6rem 0.8rem;
+  padding: 8px 12px;
   border-radius: 14px;
   background: #f6f9ff;
   color: #324c75;
@@ -31,22 +77,14 @@
 }
 
 .review-original p {
-  margin-block: 0.35rem;
+  margin-block: 6px 0;
   white-space: pre-wrap;
 }
 
-@media (max-width: 560px) {
-  .screen--review .review-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .expression-candidates {
-  gap: 0.55rem;
-  margin: 0.9rem 0;
-  padding: 0.75rem;
-  border: 1px solid #dcd5f4;
-  border-radius: 0.85rem;
+  margin: 0;
+  padding: 10px 12px 12px;
+  gap: 8px;
 }
 
 .expression-candidates:not([hidden]) {
@@ -54,17 +92,17 @@
 }
 
 .expression-candidates legend {
-  padding-inline: 0.35rem;
+  padding-inline: 6px;
   font-weight: 650;
 }
 
 .expression-candidates label {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  min-block-size: 2.75rem;
-  padding: 0.5rem 0.65rem;
-  border-radius: 0.65rem;
-  background-color: #f5f2ff;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #f0f4ff;
   overflow-wrap: anywhere;
 }

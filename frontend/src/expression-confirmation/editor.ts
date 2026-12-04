@@ -1,4 +1,5 @@
 import type { Draft } from "../state.ts";
+import { expressionArt, expressionBack, expressionHeader, expressionIcon } from "./stage.ts";
 import { normalizeExpression } from "./workspace.ts";
 import "./editor.css";
 
@@ -16,20 +17,20 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text =
   return element;
 }
 
-function button(text: string, cls = "c05-secondary"): HTMLButtonElement {
+function button(text: string, cls: string): HTMLButtonElement {
   const element = node("button", cls, text);
   element.type = "button";
   return element;
 }
 
 export class ExpressionEditor {
-  private readonly dialog = node("dialog", "c05-dialog");
+  private readonly dialog = node("dialog", "expression-stage c05-dialog");
   private readonly field = node("textarea", "c05-input");
   private readonly length = node("p", "c05-length");
-  private readonly save = button("确认修改", "c05-primary");
+  private readonly save = button("确认修改", "expression-primary");
   private readonly clearButton = button("清空", "c05-tool");
   private readonly undo = button("撤销清空", "c05-tool");
-  private readonly rerecord = button("重新录音");
+  private readonly rerecord = button("", "expression-panel c05-rerecord");
   private draft: Draft | null = null;
   private opener: HTMLElement | null = null;
   private fromHome = false;
@@ -37,35 +38,37 @@ export class ExpressionEditor {
   private beforeClear: string | null = null;
 
   constructor(private readonly options: EditorOptions) {
-    const header = node("header", "c05-header");
-    const back = button("返回", "c05-tool");
-    const title = node("h2", "c05-title", "修改表达");
+    const back = expressionBack("取消修改");
+    const title = node("h2", "", "修改表达内容");
     title.id = "c05-title";
-    header.append(back, title);
 
-    const body = node("section", "c05-body");
+    const body = node("div", "expression-scroll c05-body");
     const card = node("div", "c05-card");
     const label = node("label", "c05-label", "你想说的话");
+    const hint = node("p", "c05-hint", "修改后先确认，再进行播报");
+    hint.id = "c05-hint";
     this.field.id = "c05-text";
     this.field.rows = 4;
     this.field.autocapitalize = "off";
     this.field.autocomplete = "off";
     this.field.spellcheck = false;
     this.field.placeholder = "写下你想说的话";
-    this.field.setAttribute("aria-describedby", "c05-length");
+    this.field.setAttribute("aria-describedby", `${hint.id} c05-length`);
     this.length.id = "c05-length";
     this.length.setAttribute("aria-live", "polite");
     label.htmlFor = this.field.id;
     const edit = node("div", "c05-edit-actions");
-    edit.append(this.clearButton, this.undo);
-    card.append(label, this.field, this.length, edit);
-    body.append(card, this.rerecord);
+    edit.append(this.length, this.clearButton, this.undo);
+    card.append(label, this.field, hint, edit);
+    const recordLabel = node("span", "c05-rerecord-copy");
+    recordLabel.append(node("strong", "", "重新说一遍"), node("small", "", "原文字会先保留"));
+    this.rerecord.append(expressionIcon("microphone"), recordLabel, expressionIcon("caret-right"));
+    body.append(card, this.rerecord, expressionArt());
 
-    const footer = node("footer", "c05-footer");
-    const cancel = button("取消修改");
-    footer.append(this.save, cancel);
+    const footer = node("footer", "expression-actions");
+    footer.append(this.save);
     this.dialog.setAttribute("aria-labelledby", title.id);
-    this.dialog.append(header, body, footer);
+    this.dialog.append(expressionHeader(title, back), body, footer);
 
     this.field.addEventListener("input", () => {
       this.beforeClear = null;
@@ -86,7 +89,6 @@ export class ExpressionEditor {
       this.refresh();
     });
     this.save.addEventListener("click", () => this.accept());
-    cancel.addEventListener("click", () => this.cancel());
     back.addEventListener("click", () => this.cancel());
     this.dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
@@ -151,20 +153,15 @@ export class ExpressionEditor {
   private resize(): void {
     const viewport = window.visualViewport;
     if (!viewport || !this.active) return;
-    this.dialog.style.setProperty("--c05-viewport", Math.round(viewport.height) + "px");
-    this.dialog.style.setProperty("--c05-offset", Math.round(viewport.offsetTop) + "px");
+    this.dialog.style.setProperty("--expression-viewport", Math.round(viewport.height) + "px");
+    this.dialog.style.setProperty("--expression-offset", Math.round(viewport.offsetTop) + "px");
   }
 
   private refresh(): void {
     const size = [...normalizeExpression(this.field.value)].length;
     this.save.disabled = size < 1 || size > 500;
     this.field.setAttribute("aria-invalid", String(size > 500));
-    this.length.textContent =
-      size === 0
-        ? "写下你想说的话"
-        : size > 500
-          ? "文字超过 500 个字，请缩短后确认"
-          : size + " / 500";
+    this.length.textContent = size > 500 ? "文字超过 500 个字，请缩短后确认" : `${size} / 500`;
     this.clearButton.disabled = !this.field.value;
     this.undo.hidden = this.beforeClear === null;
     this.rerecord.hidden = !this.options.canRecord();

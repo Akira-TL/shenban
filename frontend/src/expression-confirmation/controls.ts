@@ -1,6 +1,7 @@
 import type { Confirmed, Draft, ExpressionCandidate, Session } from "../state.ts";
 import { confirmDraft } from "../state.ts";
 import { elements, notify } from "../view.ts";
+import { mountReviewLayout } from "./review.ts";
 import {
   ConfirmationWorkspace,
   confirmationError,
@@ -23,14 +24,15 @@ export class ConfirmationControls {
   private readonly workspace = new ConfirmationWorkspace();
   private readonly reload = document.querySelector<HTMLButtonElement>("#review-reload")!;
   private readonly options = document.createElement("fieldset");
+  private readonly title: HTMLElement;
   private choices: readonly ExpressionCandidate[] | undefined;
   private request: AbortController | null = null;
   private conflict = false;
 
   constructor(private readonly host: ReviewHost) {
-    this.options.className = "expression-candidates";
+    this.options.className = "expression-panel expression-candidates";
     this.options.hidden = true;
-    elements.draft.insertAdjacentElement("afterend", this.options);
+    this.title = mountReviewLayout(this.options);
     elements.confirm.addEventListener("click", () => void this.run(false));
     this.reload.addEventListener("click", () => void this.run(true));
   }
@@ -45,6 +47,13 @@ export class ConfirmationControls {
 
   render(): void {
     const draft = this.host.session();
+    if (draft.screen === "review") {
+      const title =
+        draft.source === "recognition" || draft.source === "example"
+          ? "我听到你想说"
+          : "核对你想说的话";
+      if (this.title.textContent !== title) this.title.textContent = title;
+    }
     const text = normalizeExpression(elements.draft.value);
     const allowed = draft.screen === "review" && this.host.allows(draft);
     const uncertain =
@@ -80,7 +89,7 @@ export class ConfirmationControls {
       title.textContent = "选一句符合你意思的话";
       const none = document.createElement("button");
       none.type = "button";
-      none.className = "secondary-button";
+      none.className = "expression-secondary";
       none.textContent = "都不合适，修改文字";
       none.addEventListener("click", () => elements.modifyDraft.click());
       this.options.append(
