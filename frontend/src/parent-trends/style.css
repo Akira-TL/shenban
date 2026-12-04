@@ -295,6 +295,8 @@ button:disabled {
 
 .trends-metric {
   display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
   min-height: 2.5rem;
   align-items: center;
   gap: 0.4rem;
@@ -304,6 +306,13 @@ button:disabled {
   padding: 0.25rem 0.45rem;
   color: var(--trends-muted);
   font-size: 0.81rem;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.trends-metric-source {
+  display: block;
+  font-size: 0.75rem;
 }
 
 .trends-metric::before {
@@ -329,7 +338,7 @@ button:disabled {
 
 .trends-frame {
   display: grid;
-  grid-template-columns: 2.2rem minmax(0, 1fr);
+  grid-template-columns: minmax(2.2rem, max-content) minmax(0, 1fr);
   grid-template-rows: 9rem 1.7rem;
   font-size: 0.68rem;
   color: var(--trends-muted);
@@ -346,18 +355,26 @@ button:disabled {
   grid-column: 2;
 }
 
+.trends-scale {
+  display: grid;
+  align-items: start;
+  padding-inline-end: 0.45rem;
+  text-align: end;
+}
+
 .trends-scale span,
 .trends-axis-dates span {
-  position: absolute;
   white-space: nowrap;
 }
 
 .trends-scale span {
-  right: 0.45rem;
+  position: relative;
+  grid-area: 1 / 1;
   transform: translateY(-50%);
 }
 
 .trends-axis-dates span {
+  position: absolute;
   transform: translateX(-50%);
 }
 
@@ -440,6 +457,12 @@ button:disabled {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 0.55rem;
+}
+
+@media (max-width: 23rem) {
+  .trends-comparison {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .trends-comparison-metric {

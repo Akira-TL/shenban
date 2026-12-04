@@ -1,11 +1,10 @@
 from datetime import date
 from typing import Literal
 
-from shenban.product.overview.models import Metric
-from shenban.product.trends.models import MetricComparison
+from shenban.product.trends.models import ComparisonReason, MetricComparison, TrendMetric
 
 
-def compare_metric(current: Metric, baseline: Metric | None, today: date) -> MetricComparison:
+def compare_metric(current: TrendMetric, baseline: TrendMetric | None, today: date) -> MetricComparison:
     if current.period.end > today:
         return MetricComparison(key=current.key, current=current, baseline=baseline, reason="FUTURE_WINDOW")
     if current.value is None:
@@ -16,12 +15,17 @@ def compare_metric(current: Metric, baseline: Metric | None, today: date) -> Met
         "percentage_points" if current.unit == "percent" else current.unit
     )
     delta = current.value - baseline.value
+    reason: ComparisonReason | None = None
+    if baseline.value == 0:
+        reason = "BASELINE_ZERO"
+    elif baseline.value < 0:
+        reason = "BASELINE_NEGATIVE"
     return MetricComparison(
         key=current.key,
         current=current,
         baseline=baseline,
         delta=delta,
         delta_unit=unit,
-        growth_percent=100 * delta / baseline.value if baseline.value != 0 else None,
-        reason="BASELINE_ZERO" if baseline.value == 0 else None,
+        growth_percent=100 * delta / baseline.value if reason is None else None,
+        reason=reason,
     )

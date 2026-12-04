@@ -1,6 +1,6 @@
-import type { Metric, Period } from "../parent-overview/contracts.ts";
+import type { Period } from "../parent-overview/contracts.ts";
 import { metricText, updatedText } from "../parent-overview/format.ts";
-import type { Comparison } from "./contracts.ts";
+import { metricLabels, type Comparison, type TrendMetric } from "./contracts.ts";
 
 export const number = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
@@ -8,19 +8,40 @@ export function periodText({ start, end }: Period): string {
   return start === end ? start : `${start} 至 ${end}`;
 }
 
-export function valueText(metric: Metric): string {
+export function metricLabel({ key, assessmentSource }: TrendMetric): string {
+  if (assessmentSource?.metric === "wordExpression") return "词语表达";
+  if (assessmentSource?.metric === "sentenceExpression") return "句子表达";
+  return metricLabels[key];
+}
+
+export function assessmentText({ assessmentSource }: TrendMetric): string | null {
+  if (!assessmentSource) return null;
+  const { scaleTitle, scaleVersion, method } = assessmentSource;
+  const scoring = method === "mean" ? "单份评估取平均分" : "单份评估计总分";
+  return `${scaleTitle} · 第 ${number.format(scaleVersion)} 版 · ${scoring}`;
+}
+
+export function valueText(metric: TrendMetric): string {
   if (metric.reason === "NO_SCHEDULE") return "暂无安排";
   if (metric.reason === "NO_DURATION_DATA") return "暂无时长数据";
   if (metric.reason === "ASSESSMENT_UNAVAILABLE") return "不足以评估";
-  if (metric.unit === "score" && metric.value !== null && metric.value > 0 && metric.value < 0.01) {
-    return "小于 0.01 分";
+  const { unit, value } = metric;
+  if (unit === "score" && value !== null && value !== 0 && Math.abs(value) < 0.01) {
+    return value > 0 ? "小于 0.01 分" : "介于 −0.01 和 0 分之间";
   }
   return metricText(metric);
 }
 
-export function sampleText(metric: Metric): string {
-  const { numerator, denominator, sampleCount, calculationVersion } = metric;
-  const parts = [`样本量 ${number.format(sampleCount)}`];
+export function sampleText(metric: TrendMetric): string {
+  const { assessmentSource, numerator, denominator, reportCount, sampleCount, calculationVersion } =
+    metric;
+  const samples = number.format(sampleCount);
+  const parts = assessmentSource
+    ? [
+        reportCount == null ? "签发报告数暂无数据" : `签发报告 ${number.format(reportCount)} 份`,
+        `评分题目 ${samples} 道`,
+      ]
+    : [`样本量 ${samples}`];
   if (numerator !== null && denominator !== null && denominator > 0) {
     parts.push(`已完成 ${number.format(numerator)}／${number.format(denominator)} 项`);
   }
@@ -28,7 +49,7 @@ export function sampleText(metric: Metric): string {
   return parts.join(" · ");
 }
 
-export function updateText(metric: Metric): string {
+export function updateText(metric: TrendMetric): string {
   return `更新时间 ${updatedText(metric.updatedAt, metric.period.timezone)}`;
 }
 
@@ -55,6 +76,8 @@ export function growthText(item: Comparison): string {
   switch (item.reason) {
     case "BASELINE_ZERO":
       return "上期为 0，无法计算增长率";
+    case "BASELINE_NEGATIVE":
+      return "上期分数为负，未计算增长率";
     case "BASELINE_UNAVAILABLE":
       return "上期缺少可比较数据";
     case "CURRENT_UNAVAILABLE":

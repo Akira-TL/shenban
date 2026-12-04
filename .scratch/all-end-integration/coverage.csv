@@ -99,7 +99,7 @@
 接口,API-11,,"POST /invitations/{invitationId}/accept；token,identityProofRef；relationshipId或membershipId,status；接受者身份匹配；重复同人幂等；过期410；H09 M08","06,57",家庭及机构接受与幂等有既有证据。机构重试和查询共用原接受证据核验，仅做语法检查，身份重绑与正式渠道待验,docs/reviews/family-invitation-flow.md；docs/product/member-invitations.md
 接口,API-12,,"GET /children/{childId}/overview；query start,end,timezone；metrics:Metric[],activePlan,recentReportId；统一真实口径，未采集返回null；H01 T01",37,已验证当前儿童和家庭日期、实际指标、今日任务和独立机构授权。H01 从 API 实际签发版本直达原报告；范围不足或恢复待核对时不返回报告标识。T01 联动和正式资料条件待验,docs/product/parent-trends-analysis.md；docs/product/parent-overview.md
 接口,API-13,,"GET /children/{childId}/analysis；query start,end,analysisVersion?；phonemes,errors,sampleCount,confidence,algorithmVersion,examples；原音单独验权，分数来源明确；H03",38,已接入真实评分依据、同口径家庭周期汇总；正式审批、样本和声韵归因来源待验,docs/product/parent-trends-analysis.md；docs/product/child-practice-and-growth.md
-接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,已验证日周月、实际活动、等长比较和机构授权撤回；正式能力指标及T01、T07页面待验,docs/product/parent-trends-analysis.md
+接口,API-14,,"GET /children/{childId}/trends；query start,end,granularity=day\|week\|month,metricKeys；series:Metric[],comparison；空周期[]，不自动生成默认曲线；H04 T01 T07",38,已有训练数据的日周月和等长比较证据。已接签发报告的能力分项与同量表对照；本次只做语法检查，真实能力数据及T01、T07完整页面待验。,docs/product/parent-trends-analysis.md
 接口,API-15,,"GET/POST /children/{childId}/scenes；POST name,phrases；GET无；Scene[]或201 Scene；系统八场景，自定义名不重复；1至4条短语；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
 接口,API-16,,"PATCH/DELETE /scenes/{sceneId}；PATCH name?,phrases?,expectedRevision；DELETE expectedRevision；Scene或204；只改本人自定义；系统场景只读；C01",07,已实现；接口与隔离浏览器通过,docs/product/expression-scenes.md；docs/product/expression-scenes-page.md
 接口,API-17,,"POST /recordings/uploads；childId,purpose,consentId,mime,byteSize,expectedDurationMs,sha256；201 uploadId,uploadUrl,expiresAt；URL仅能写指定对象且限大小；客户端上传未完成不算Recording；B03 C02 G02 H07 T04",08,C02、H07及T04已有合成实录、时长和题目绑定证据。正式预留匹配处理范围与有效审批。外设预留绑定原同意，撤回和清单重放立即关闭对应片段的提交资格。新增逻辑仅语法检查，真机及正式采集待验。,docs/product/recording-uploads.md；docs/product/recognition-profiles.md；docs/product/assessment-tasks.md；docs/product/device-capture.md
@@ -214,7 +214,7 @@
 跨端验收,AT-17,,P0；T03 T04；取消后继续；同儿童创建两次评估；刷新续评；取消终态拒绝；答案按assessmentId隔离；未评分观察保存并恢复,77,本机接口及浏览器通过。两项同儿童同题评估的作答相互隔离，未评分观察恢复，首题与第二题均可暂停再续评，已取消和已完成任务拒绝继续及迟到写入,docs/product/assessment-tasks.md
 跨端验收,AT-18,,P0；T06；自己审批、其他说明空白、退回理由空白；全部拒绝；修订历史不可覆盖；通过不自动授予训练用途,77,未实现或未验收,标注审核、训练用途分别校验及实际批准事件已接入。本次只做语法检查。docs/product/sample-annotations.md
 跨端验收,AT-19,,P0；T07 H06；未复核签发；签发后编辑；家长修改专业结论；未复核拒绝；编辑新版本；家长仅增家庭观察,77,接口和浏览器已验证未复核拒签、独立复核和签发、更正生成新版本、家长仅单独记录观察。正式量表与签发资格待真实验收,docs/product/family-observations.md；docs/product/assessment-reports.md
-跨端验收,AT-20,,P1；H01 H04 K01 K04；分母0、样本不足、基期0、两个时区跨日；分别暂无安排/不足以评估/不算增长率；窗口边界不重计,77,H01零分母和缺测、H04基期为零及等长比较已有实证；双时区跨端和K01、K04仍待验,docs/product/parent-trends-analysis.md
+跨端验收,AT-20,,P1；H01 H04 K01 K04；分母0、样本不足、基期0、两个时区跨日；分别暂无安排/不足以评估/不算增长率；窗口边界不重计,77,H01零分母和缺测、H04训练等长比较已有实证；H04能力分项按家庭时区的原评估完成日期分组，本次只做语法检查，正式分项与双时区跨端仍待验。,docs/product/parent-trends-analysis.md
 跨端验收,AT-21,,P0；HMSG；插入新计划通知置顶再点击；撤权后打开历史通知；按类型和资源ID正确定位版本；失权不展示内容,77,计划消息置顶和旧版本仍可打开。签发报告也从原消息打开确切版本，已读及失权隐藏经工程接口实测,docs/product/training-plans.md#从历史消息打开计划；docs/product/assessment-reports.md
 跨端验收,AT-22,,P1；K05；给无权限成员派单；关闭无结果；重开无原因；均阻止；合法转派保存前后值与操作者，儿童关联明确可见,77,未实现或未验收,docs/product/collaboration.md（负责人按当前儿童逐人核对；拒绝后保留表单与原提交；仅语法检查；真实失权、转派、关闭、重开和历史待验）
 跨端验收,AT-23,,P0；M03 M04；选validation/test训练；冻结后改split；跨说话人泄漏；均拒绝；修改新版本重新审；freeze需要自动隔离检测证据,77,未实现或未验收,docs/product/model-operations.md#数据和训练（冻结重查及持久隔离报告已接入；仅做语法检查；真实跨划分竞争和账号联动待验）
@@ -546,7 +546,7 @@
 来源追溯,REQ-H03/states,H03,标签高亮切换 280ms；图表线条绘制 750ms；数据点悬停半径 4→7，150ms；详情弹层 280ms。,38,浏览器验证三标签和键盘切换；正式图表及点详情待获准结果,docs/product/parent-trends-analysis.md
 来源追溯,REQ-H03/accept,H03,各标签内容可区分；点击识别率后可进入训练计划；试听可停止；进入另一页面停止媒体。,38,已验证独立标签、主动试听、停止和同儿童训练链接；识别率说明待真实评分,docs/product/parent-trends-analysis.md
 来源追溯,REQ-H03/gap,H03,当前能力图为通用折线示意，不是原稿雷达图；错误统计和识别率为固定样例。后续需接入样本量、置信度、算法版本和报告周期，缺少音频时不得标“原音试听”。,38,周期和评分样本数已接入接口；文件缺失和授权撤回不返回原音；能力图和正式版本待验,docs/product/parent-trends-analysis.md
-页面,REQ-H04,H04,能力成长趋势,38,已联动真实训练时长和完成率、日期选择、图表点与等长比较；获准能力评分趋势待验,docs/product/parent-trends-analysis.md
+页面,REQ-H04,H04,能力成长趋势,38,已联动真实训练时长和完成率。新增授权内签发报告的同量表能力分项、点位详情和等长比较；本次只做语法检查，获准能力评分联动待验。,docs/product/parent-trends-analysis.md
 来源追溯,REQ-H04/rules,H04,开始与结束日期必填；结束不可早于开始。刷新仅为本机快照，不发线上请求。生产计算采用同一儿童、同一指标、连续等长周期；无基期时不计算增长率。,38,已验证日期边界、同儿童相邻等长周期和真实请求刷新；基期零不返回增长率,docs/product/parent-trends-analysis.md
 来源追溯,REQ-H04/states,H04,默认周期、自定义日期、日期错误、数据点详情、刷新中、刷新完成。刷新按钮 600ms 禁用；加载图标每 700ms 旋转一周。,38,近七天、近三十天、近三个月、自定义、无数据、错误、选点与刷新状态均已核对,docs/product/parent-trends-analysis.md
 来源追溯,REQ-H04/accept,H04,非法日期阻止提交；每个数据点可点开；刷新结束恢复按钮。点击趋势不得进入与指标无关的设置页。,38,已验证非法输入保留、取消、键盘选点和真实刷新；趋势入口保持业务范围,docs/product/parent-trends-analysis.md

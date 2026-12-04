@@ -4,9 +4,18 @@ import { updatedText } from "../parent-overview/format.ts";
 import { childPath } from "../parent-overview/selection.ts";
 import type { ChildChoice } from "../recognition-profile/access.ts";
 import { TrendChart } from "./chart.ts";
-import { metricLabels, type Comparison, type Trends } from "./contracts.ts";
+import type { Comparison, Trends } from "./contracts.ts";
 import { previousPeriod, type DateIssue, type Preset, type Range } from "./dates.ts";
-import { deltaText, growthText, periodText, sampleText, updateText, valueText } from "./format.ts";
+import {
+  assessmentText,
+  deltaText,
+  growthText,
+  metricLabel,
+  periodText,
+  sampleText,
+  updateText,
+  valueText,
+} from "./format.ts";
 
 interface Actions {
   readonly select: (childId: string) => void;
@@ -38,20 +47,26 @@ export function trendsAccountPath(childId: string | null, range: Range | null): 
 
 function comparisonCard(item: Comparison): HTMLElement {
   const card = element("article", "trends-comparison-metric");
-  const label = metricLabels[item.key];
+  const label = metricLabel(item.current);
+  const source = assessmentText(item.current);
+  card.append(element("h3", "", label));
+  if (source) card.append(element("p", "trends-muted", source));
   const current = element("p", "trends-comparison-value");
   current.append(
     element("span", "trends-muted", "本期"),
     element("strong", "", valueText(item.current)),
   );
   const baseline = item.baseline ? valueText(item.baseline) : "暂无数据";
-  card.append(element("h3", "", label), current, element("p", "trends-muted", `上期 ${baseline}`));
+  card.append(current, element("p", "trends-muted", `上期 ${baseline}`));
   const delta = deltaText(item);
   if (delta !== null) card.append(element("p", "trends-delta", `差值 ${delta}`));
   card.append(element("p", "trends-muted trends-growth", growthText(item)));
   const details = element("details", "trends-metadata");
   const summary = element("summary", "", "查看口径");
-  summary.setAttribute("aria-label", `查看${label}的统计口径`);
+  summary.setAttribute(
+    "aria-label",
+    source ? `查看${label}的统计口径，${source}` : `查看${label}的统计口径`,
+  );
   details.append(
     summary,
     element("p", "", `本期 · ${sampleText(item.current)}`),

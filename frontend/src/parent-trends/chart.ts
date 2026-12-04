@@ -1,10 +1,17 @@
 import { element } from "../grants/view/dom.ts";
-import type { Metric, MetricKey } from "../parent-overview/contracts.ts";
-import { metricLabels, type Trends } from "./contracts.ts";
+import { metricGroup, type TrendMetric, type Trends } from "./contracts.ts";
 import { daysInRange } from "./dates.ts";
-import { number, periodText, sampleText, updateText, valueText } from "./format.ts";
+import {
+  assessmentText,
+  metricLabel,
+  number,
+  periodText,
+  sampleText,
+  updateText,
+  valueText,
+} from "./format.ts";
 
-type MeasuredMetric = Metric & { readonly value: number };
+type MeasuredMetric = TrendMetric & { readonly value: number };
 
 interface Mark {
   readonly metric: MeasuredMetric;
@@ -14,12 +21,17 @@ interface Mark {
 }
 
 interface Axis {
+  readonly min: number;
   readonly max: number;
   readonly divisor: number;
   readonly unit: string;
 }
 
 const granularityLabels = { day: "按天", week: "按周", month: "按月" } as const;
+const scientificNumber = new Intl.NumberFormat("zh-CN", {
+  notation: "scientific",
+  maximumFractionDigits: 2,
+});
 
 function horizontal(index: number, count: number): number {
   return count === 1 ? 0.5 : 0.06 + (0.88 * index) / (count - 1);
@@ -29,8 +41,11 @@ function vertical(fraction: number): number {
   return 0.14 + 0.72 * (1 - fraction);
 }
 
-export function chartMarks(metrics: readonly Metric[], max: number): readonly Mark[] {
+export function chartMarks(metrics: readonly TrendMetric[], max: number, min = 0): readonly Mark[] {
   const marks: Mark[] = [];
+  const scale = Number.isFinite(max - min) ? 1 : 0.5;
+  const bottom = min * scale;
+  const span = max * scale - bottom;
   let previous: MeasuredMetric | null = null;
   for (const [index, metric] of metrics.entries()) {
     const { value } = metric;
@@ -42,7 +57,7 @@ export function chartMarks(metrics: readonly Metric[], max: number): readonly Ma
     marks.push({
       metric: point,
       x: horizontal(index, metrics.length),
-      y: vertical(value / max),
+      y: vertical((value * scale - bottom) / span),
       startsSegment: !previous || daysInRange(previous.period.end, metric.period.start) !== 2,
     });
     previous = point;
@@ -50,27 +65,44 @@ export function chartMarks(metrics: readonly Metric[], max: number): readonly Ma
   return marks;
 }
 
-function axisFor(metrics: readonly Metric[], unit: Metric["unit"]): Axis {
-  if (unit === "percent") return { max: 100, divisor: 1, unit: "%" };
-  const maximum = Math.max(1, ...metrics.map((metric) => metric.value ?? 0));
-  const divisor =
-    unit === "ms" && maximum >= 60_000 ? 60_000 : unit === "ms" && maximum >= 1_000 ? 1_000 : 1;
-  const magnitude = 10 ** Math.floor(Math.log10(maximum / divisor));
-  const top = [1, 2, 5, 10].find((factor) => factor * magnitude * divisor >= maximum);
-  const label =
-    unit === "score" ? "分" : divisor === 60_000 ? "分钟" : divisor === 1_000 ? "秒" : "毫秒";
-  return { max: top === undefined ? maximum : top * magnitude * divisor, divisor, unit: label };
+function axisCeiling(value: number, divisor: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(value / divisor));
+  const limits = [1, 2, 5, 10].map((factor) => factor * magnitude * divisor);
+  return limits.find((limit) => Number.isFinite(limit) && limit >= value) ?? value;
 }
 
-function seriesFor(series: readonly Metric[]): ReadonlyMap<MetricKey, Metric[]> {
-  const groups = new Map<MetricKey, Metric[]>();
-  for (const metric of series) {
-    const bucket = groups.get(metric.key);
-    if (bucket) bucket.push(metric);
-    else groups.set(metric.key, [metric]);
+function axisFor(metrics: readonly TrendMetric[], unit: TrendMetric["unit"]): Axis {
+  if (unit === "percent") return { min: 0, max: 100, divisor: 1, unit: "%" };
+  let minimum = 0;
+  let maximum = 0;
+  for (const { value, assessmentSource } of metrics) {
+    if (value === null) continue;
+    if (assessmentSource) minimum = Math.min(minimum, value);
+    maximum = Math.max(maximum, value);
   }
-  for (const [key, metrics] of groups) {
-    if (!metrics.some((metric) => metric.value !== null)) groups.delete(key);
+  if (minimum === 0) maximum = Math.max(1, maximum);
+  const divisor =
+    unit === "ms" && maximum >= 60_000 ? 60_000 : unit === "ms" && maximum >= 1_000 ? 1_000 : 1;
+  const label =
+    unit === "score" ? "分" : divisor === 60_000 ? "分钟" : divisor === 1_000 ? "秒" : "毫秒";
+  return {
+    min: -axisCeiling(-minimum, divisor),
+    max: axisCeiling(maximum, divisor),
+    divisor,
+    unit: label,
+  };
+}
+
+function seriesFor(series: readonly TrendMetric[]): ReadonlyMap<string, TrendMetric[]> {
+  const groups = new Map<string, TrendMetric[]>();
+  for (const metric of series) {
+    const group = metricGroup(metric);
+    const bucket = groups.get(group);
+    if (bucket) bucket.push(metric);
+    else groups.set(group, [metric]);
+  }
+  for (const [group, metrics] of groups) {
+    if (!metrics.some((metric) => metric.value !== null)) groups.delete(group);
   }
   return groups;
 }
@@ -96,7 +128,10 @@ function drawLines(canvas: HTMLCanvasElement, marks: readonly Mark[], colour: st
   context.stroke();
 }
 
-function dateLabels(metrics: readonly Metric[], granularity: Trends["granularity"]): HTMLElement {
+function dateLabels(
+  metrics: readonly TrendMetric[],
+  granularity: Trends["granularity"],
+): HTMLElement {
   const row = element("div", "trends-axis-dates");
   row.setAttribute("aria-hidden", "true");
   const last = metrics.length - 1;
@@ -114,14 +149,14 @@ function dateLabels(metrics: readonly Metric[], granularity: Trends["granularity
 
 export class TrendChart {
   private resize: ResizeObserver | null = null;
-  private key: MetricKey | null = null;
+  private selectedGroup: string | null = null;
 
   constructor(private readonly host: HTMLElement) {}
 
   clear(resetMetric = false): void {
     this.resize?.disconnect();
     this.resize = null;
-    if (resetMetric) this.key = null;
+    if (resetMetric) this.selectedGroup = null;
     this.host.replaceChildren();
   }
 
@@ -138,40 +173,45 @@ export class TrendChart {
     tabs.setAttribute("aria-label", "趋势指标");
     const area = element("div", "trends-chart-area");
     this.host.append(tabs, area);
-    const buttons = new Map<MetricKey, HTMLButtonElement>();
-    const select = (key: MetricKey): void => {
-      const metrics = series.get(key);
+    const buttons = new Map<string, HTMLButtonElement>();
+    const select = (group: string): void => {
+      const metrics = series.get(group);
       const first = metrics?.[0];
       if (!metrics || !first) return;
-      this.key = key;
+      this.selectedGroup = group;
       for (const [candidate, button] of buttons) {
-        button.setAttribute("aria-pressed", String(candidate === key));
+        button.setAttribute("aria-pressed", String(candidate === group));
       }
       this.plot(area, data.granularity, first, metrics);
     };
-    for (const key of series.keys()) {
-      const button = element("button", "trends-metric", metricLabels[key]);
+    for (const [group, [first]] of series) {
+      if (!first) continue;
+      const button = element("button", "trends-metric");
+      const label = element("span", "", metricLabel(first));
+      const source = assessmentText(first);
+      if (source) label.append(element("small", "trends-metric-source", source));
+      button.append(label);
       button.type = "button";
-      button.dataset.metric = key;
-      button.addEventListener("click", () => select(key));
-      buttons.set(key, button);
+      button.dataset.metric = first.key;
+      button.addEventListener("click", () => select(group));
+      buttons.set(group, button);
       tabs.append(button);
     }
     const first = series.keys().next().value;
-    if (this.key && series.has(this.key)) select(this.key);
+    if (this.selectedGroup && series.has(this.selectedGroup)) select(this.selectedGroup);
     else if (first) select(first);
   }
 
   private plot(
     host: HTMLElement,
     granularity: Trends["granularity"],
-    first: Metric,
-    metrics: readonly Metric[],
+    first: TrendMetric,
+    metrics: readonly TrendMetric[],
   ): void {
     this.resize?.disconnect();
     const axis = axisFor(metrics, first.unit);
-    const marks = chartMarks(metrics, axis.max);
-    const label = metricLabels[first.key];
+    const marks = chartMarks(metrics, axis.max, axis.min);
+    const label = metricLabel(first);
     host.dataset.metric = first.key;
 
     const viewport = element("div", "trends-viewport");
@@ -183,7 +223,11 @@ export class TrendChart {
     plot.setAttribute("role", "group");
     plot.setAttribute("aria-label", `${label}数据点`);
     for (const fraction of [1, 0.5, 0]) {
-      const tick = element("span", "", number.format((fraction * axis.max) / axis.divisor));
+      const value = (fraction * axis.max + (1 - fraction) * axis.min) / axis.divisor;
+      const magnitude = Math.abs(value);
+      const formatter =
+        magnitude >= 10_000_000 || (magnitude > 0 && magnitude < 0.01) ? scientificNumber : number;
+      const tick = element("span", "", formatter.format(value));
       tick.style.top = `${vertical(fraction) * 100}%`;
       const line = element("div", "trends-gridline");
       line.style.top = tick.style.top;
@@ -205,8 +249,13 @@ export class TrendChart {
     const pins: HTMLButtonElement[] = [];
     const select = (pin: HTMLButtonElement, metric: MeasuredMetric): void => {
       for (const button of pins) button.setAttribute("aria-pressed", String(button === pin));
+      const dateAndValue = `${periodText(metric.period)} · ${valueText(metric)}`;
+      const source = assessmentText(metric);
       selection.replaceChildren(
-        element("strong", "", `${periodText(metric.period)} · ${valueText(metric)}`),
+        element("strong", "", source ? `${label} · ${dateAndValue}` : dateAndValue),
+      );
+      if (source) selection.append(element("p", "trends-muted", source));
+      selection.append(
         element("p", "trends-muted", sampleText(metric)),
         element("p", "trends-muted", updateText(metric)),
       );
