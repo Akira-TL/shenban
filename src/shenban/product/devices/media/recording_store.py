@@ -1,10 +1,16 @@
 import sqlite3
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
 from shenban.product.devices.media.recording_contract import CaptureView, RecordingObservation, WavManifest
 from shenban.product.errors import ProductError
 from shenban.product.identity.store import secret_digest
+
+if TYPE_CHECKING:
+    from shenban.product.database import ProductSettings
+    from shenban.product.identity.models import IdentityView
+    from shenban.product.recording_uploads.models import UploadBinding
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS product_device_captures (
@@ -40,6 +46,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS product_device_capture_active
     ON product_device_captures(binding_id) WHERE state IN ('reserved','starting','recording','stopping','unknown');
 CREATE INDEX IF NOT EXISTS product_device_capture_device_state ON product_device_captures(device_id,state);
 CREATE INDEX IF NOT EXISTS product_device_capture_child ON product_device_captures(child_id);
+CREATE TABLE IF NOT EXISTS product_device_capture_consents (
+    capture_id TEXT PRIMARY KEY REFERENCES product_device_captures(capture_id) ON DELETE CASCADE,
+    consent_id TEXT NOT NULL,
+    guardian_id TEXT NOT NULL,
+    family_id TEXT NOT NULL,
+    data_origin TEXT NOT NULL CHECK(data_origin IN ('synthetic','real'))
+);
+CREATE INDEX IF NOT EXISTS product_device_capture_original_consent
+    ON product_device_capture_consents(consent_id,guardian_id);
 CREATE TABLE IF NOT EXISTS product_device_capture_receipts (
     binding_id TEXT NOT NULL,
     receipt_id TEXT NOT NULL,
@@ -54,6 +69,107 @@ END;
 """
 
 TERMINAL = ("stopped", "rejected", "cancelled")
+
+
+def bind_consent(conn: sqlite3.Connection, capture: UUID, scope: "UploadBinding") -> None:
+    consent = next(item.consent_id for item in scope.consent_bindings if item.purpose == "service")
+    values = (consent, scope.guardian_id, scope.family_id, scope.data_origin)
+    conn.execute(
+        "INSERT INTO product_device_capture_consents (capture_id,consent_id,guardian_id,family_id,data_origin) "
+        "VALUES (?,?,?,?,?) ON CONFLICT(capture_id) DO NOTHING",
+        (str(capture), *values),
+    )
+    saved = conn.execute(
+        "SELECT consent_id,guardian_id,family_id,data_origin FROM product_device_capture_consents WHERE capture_id=?",
+        (str(capture),),
+    ).fetchone()
+    if saved is None or tuple(saved) != values:
+        raise ProductError(503, "SERVICE_UNAVAILABLE", "外设录音的原授权无法核对")
+
+
+def consent_store_exists(conn: sqlite3.Connection) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_device_capture_consents'"
+        ).fetchone()
+        is not None
+    )
+
+
+def discard_withdrawn(conn: sqlite3.Connection, child_id: str, guardian_id: str, consent_id: str) -> None:
+    if not consent_store_exists(conn):
+        return
+    conn.execute(
+        "UPDATE product_device_captures SET discarded=1,revision=revision+1,"
+        "state=CASE WHEN state='reserved' AND start_at IS NULL THEN 'cancelled' ELSE state END,"
+        "connection=CASE WHEN state='reserved' AND start_at IS NULL THEN 'unknown' ELSE connection END "
+        "WHERE child_id=? AND discarded=0 AND capture_id IN ("
+        "SELECT capture_id FROM product_device_capture_consents WHERE guardian_id=? AND consent_id=?)",
+        (child_id, guardian_id, consent_id),
+    )
+
+
+def bind_legacy_guardian_captures(
+    conn: sqlite3.Connection,
+    settings: "ProductSettings",
+    guardian: "IdentityView",
+    child_id: str,
+    consent_id: str,
+    now: datetime,
+) -> None:
+    from shenban.product.child_workspace.access import guardian_authority
+    from shenban.product.recording_uploads.authority import binding
+
+    if not consent_store_exists(conn):
+        return
+    rows = conn.execute(
+        "SELECT r.capture_id,r.session_id,r.authority_digest FROM product_device_captures r "
+        "LEFT JOIN product_device_capture_consents a USING(capture_id) "
+        "WHERE r.actor_id=? AND r.child_id=? AND a.capture_id IS NULL AND r.state NOT IN ('rejected','cancelled')",
+        (guardian.user_id, child_id),
+    ).fetchall()
+    if not rows:
+        return
+    try:
+        authority = guardian_authority(conn, settings, guardian, child_id, guardian.user_id, now)
+    except ProductError:
+        return
+    if authority.consent_id != consent_id:
+        return
+    for capture, session_id, digest in rows:
+        try:
+            identifier = UUID(capture)
+            scope = binding(conn, guardian, session_id, authority, "service", now)
+        except (ProductError, ValueError):
+            continue
+        if secret_digest(scope.model_dump_json()) == digest:
+            bind_consent(conn, identifier, scope)
+
+
+def initialize(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+    if (
+        conn.execute("SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_child_sessions'").fetchone()
+        is None
+    ):
+        return
+    conn.execute(
+        "INSERT INTO product_device_capture_consents (capture_id,consent_id,guardian_id,family_id,data_origin) "
+        "SELECT r.capture_id,s.consent_id,s.guardian_id,s.family_id,s.data_origin FROM product_device_captures r "
+        "JOIN product_child_sessions s ON s.session_id=r.session_id AND s.actor_id=r.actor_id "
+        "AND s.child_id=r.child_id JOIN product_consents c ON c.consent_id=s.consent_id AND c.child_id=s.child_id "
+        "AND c.guardian_id=s.guardian_id AND c.data_origin=s.data_origin AND c.purpose='service' "
+        "JOIN product_children child ON child.child_id=s.child_id AND child.owner_family_id=s.family_id "
+        "AND child.data_origin=s.data_origin WHERE 1 ON CONFLICT(capture_id) DO NOTHING"
+    )
+    withdrawn = conn.execute(
+        "SELECT DISTINCT r.child_id,a.guardian_id,a.consent_id FROM product_device_capture_consents a "
+        "JOIN product_device_captures r USING(capture_id) JOIN product_consents c ON c.consent_id=a.consent_id "
+        "AND c.child_id=r.child_id AND c.guardian_id=a.guardian_id AND c.data_origin=a.data_origin "
+        "WHERE r.discarded=0 AND c.purpose='service' AND c.revoked_at IS NOT NULL"
+    ).fetchall()
+    for child_id, guardian_id, consent_id in withdrawn:
+        discard_withdrawn(conn, child_id, guardian_id, consent_id)
 
 
 def command_id(capture: UUID, action: str) -> UUID:

@@ -14,7 +14,7 @@ from shenban.product.devices.media.recording_contract import (
     StopCapture,
 )
 from shenban.product.devices.media.recording_service import DeviceRecordings
-from shenban.product.devices.media.recording_store import SCHEMA
+from shenban.product.devices.media.recording_store import initialize
 from shenban.product.devices.models import Revision
 from shenban.product.errors import ApiModel, ProductError
 from shenban.product.recording_uploads.service import UploadService
@@ -36,7 +36,7 @@ def same_key(request: Request, key: UUID, expected: UUID) -> None:
 def mount_device_recordings(router: APIRouter, bindings: DeviceBindings, uploads: UploadService) -> DeviceRecordings:
     access = bindings.access
     with connect(access.settings) as conn:
-        conn.executescript(SCHEMA)
+        initialize(conn)
     service = DeviceRecordings(bindings, uploads)
     audio = RecordedAudio(service)
 

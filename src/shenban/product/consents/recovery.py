@@ -12,7 +12,10 @@ from shenban.product.report_exports.revocation import invalidate_consent
 
 
 def seal_service_withdrawal(connection: sqlite3.Connection, child_id: str, guardian_id: str, consent_id: str) -> None:
+    from shenban.product.devices.media.recording_store import discard_withdrawn
+
     invalidate_consent(connection, child_id, consent_id)
+    discard_withdrawn(connection, child_id, guardian_id, consent_id)
     if (
         connection.execute(
             "SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='product_device_playbacks'"

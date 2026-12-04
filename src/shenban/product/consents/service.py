@@ -177,6 +177,11 @@ class ConsentService:
                 "WHERE guardian_id=? AND child_id=? AND purpose=? AND consent_id=?",
                 (actor_id, previous.child_id, previous.purpose, consent_id),
             ).fetchone()
+            if previous.purpose == "service" and selected is not None:
+                from shenban.product.devices.media.recording_store import bind_legacy_guardian_captures
+
+                identity = self.identities.current_identity(connection, session, now)
+                bind_legacy_guardian_captures(connection, self.settings, identity, previous.child_id, consent_id, now)
             connection.execute(
                 "UPDATE product_consents SET revoked_at = ?, revision = revision + 1, updated_at = ? "
                 "WHERE consent_id = ? AND revision = ? AND revoked_at IS NULL",

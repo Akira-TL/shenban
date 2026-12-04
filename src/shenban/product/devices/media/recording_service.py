@@ -27,6 +27,7 @@ from shenban.product.errors import ProductError
 from shenban.product.identity.models import ActiveSession
 from shenban.product.identity.store import secret_digest
 from shenban.product.recording_uploads.authority import request_binding
+from shenban.product.recording_uploads.models import UploadBinding
 from shenban.product.recording_uploads.policy import permit
 from shenban.product.recording_uploads.service import UploadService
 from shenban.product.recordings.limits import MIN_DURATION_MS
@@ -50,6 +51,7 @@ def unsupported() -> ProductError:
 @dataclass(frozen=True)
 class CaptureAuthority:
     digest: str
+    scope: UploadBinding
     permit_id: str
     max_duration_ms: int
     valid_until: datetime
@@ -118,6 +120,7 @@ class DeviceRecordings:
             raise missing()
         return CaptureAuthority(
             secret_digest(scope.model_dump_json()),
+            scope,
             allowed["permit_id"],
             context.max_duration_ms,
             expiry,
@@ -306,6 +309,7 @@ class DeviceRecordings:
                     min(now + RESERVATION, authority.valid_until).timestamp(),
                 ),
             )
+            store.bind_consent(conn, body.capture_id, authority.scope)
             row, _ = self.owned(conn, session, body.capture_id)
             return self.authorized_view(conn, session, row)
 
@@ -336,6 +340,7 @@ class DeviceRecordings:
         with transaction(self.access.settings, write=True) as conn:
             row, record = self.owned(conn, session, capture)
             allowed = self.original(conn, session, row)
+            store.bind_consent(conn, capture, allowed.scope)
             if row["start_at"] is not None and row["start_revision"] != body.expected_revision:
                 raise mismatch()
             if row["start_at"] is not None or row["state"] != "reserved":
