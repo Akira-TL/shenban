@@ -129,6 +129,7 @@ export class DeletionApplication {
     const media = job.mediaDisposition;
     const models = job.modelDisposition;
     const child = job.childDisposition;
+    const devices = job.deviceMediaDisposition;
     const details: string[] = [];
     if (media?.recordings)
       details.push(`已处置录音 ${media.recordingsDisposed}/${media.recordings}`);
@@ -138,10 +139,15 @@ export class DeletionApplication {
       details.push(`已清理头像文件 ${child.avatarAssetsDisposed}/${child.avatarAssets}`);
     if (!job.result && job.voiceDisposition?.pendingGateway)
       details.push(`待确认处置的声线任务 ${job.voiceDisposition.pendingGateway} 项`);
+    if (devices?.pendingRecordings) details.push(`${devices.pendingRecordings} 次外设停录待核对`);
+    if (devices?.pendingPlaybacks) details.push(`${devices.pendingPlaybacks} 次外设停播待核对`);
     const counts = details.length ? ` ${details.join("，")}。` : "";
     if (job.status === "queued") return "申请已受理，等待服务端处置。" + counts;
     if (!job.result) return "处置失败，受影响资料仍不可访问。" + counts;
-    const completed = "已完成服务端登记的处置。备份和保留例外仍待核对。";
+    const pendingDeviceMedia = Boolean(devices?.pendingRecordings || devices?.pendingPlaybacks);
+    const completed = pendingDeviceMedia
+      ? "已收到服务端资料处置结果。备份和保留例外仍待核对。"
+      : "已完成服务端登记的处置。备份和保留例外仍待核对。";
     const {
       expressionRecords,
       expressionSessions,
@@ -154,6 +160,7 @@ export class DeletionApplication {
     if (
       !media &&
       !models &&
+      !pendingDeviceMedia &&
       !job.resourceTypes.includes("voice_profiles") &&
       voiceJobs === undefined &&
       voiceProfileVersions === undefined

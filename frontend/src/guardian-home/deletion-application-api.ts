@@ -52,6 +52,11 @@ interface MediaDisposition {
   readonly uploadsDisposed: number;
 }
 
+interface DeviceMediaDisposition {
+  readonly pendingRecordings: number;
+  readonly pendingPlaybacks: number;
+}
+
 interface ModelDisposition {
   readonly jobs: number;
   readonly jobsDisposed: number;
@@ -82,6 +87,7 @@ export interface DeletionJob extends DeletionScope {
   readonly mediaDisposition: MediaDisposition | null;
   readonly modelDisposition: ModelDisposition | null;
   readonly childDisposition: ChildDisposition | null;
+  readonly deviceMediaDisposition?: DeviceMediaDisposition;
   readonly voiceDisposition?: VoiceDisposition;
   readonly errorCode: string | null;
   readonly createdAt: string;
@@ -171,6 +177,11 @@ function isMediaDisposition(value: unknown): value is MediaDisposition {
   );
 }
 
+function isDeviceMediaDisposition(value: unknown): value is DeviceMediaDisposition {
+  const keys = ["pendingRecordings", "pendingPlaybacks"] as const;
+  return fields(value, keys) && keys.every((key) => count(value[key]));
+}
+
 function isModelDisposition(value: unknown): value is ModelDisposition {
   return (
     fields(value, ["jobs", "jobsDisposed", "profiles"]) &&
@@ -223,7 +234,7 @@ function isJob(value: unknown): value is DeletionJob {
         "createdAt",
         "updatedAt",
       ],
-      ["voiceDisposition", "voiceVersionId"],
+      ["deviceMediaDisposition", "voiceDisposition", "voiceVersionId"],
     )
   )
     return false;
@@ -246,6 +257,8 @@ function isJob(value: unknown): value is DeletionJob {
     (value.resourceTypes.includes("child_profile")
       ? isChildDisposition(value.childDisposition)
       : value.childDisposition === null) &&
+    (!("deviceMediaDisposition" in value) ||
+      isDeviceMediaDisposition(value.deviceMediaDisposition)) &&
     (!("voiceDisposition" in value) ||
       (value.resourceTypes.some(
         (scope) =>
