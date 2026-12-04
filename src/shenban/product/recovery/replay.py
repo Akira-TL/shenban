@@ -118,7 +118,9 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
         if row is None:
             register(connection, event, now)
             if scope.whole_child:
-                restore_device_releases(connection, access.settings, identifier)
+                restore_device_releases(
+                    connection, access.settings, identifier, legacy=event.targets.device_bindings is None
+                )
             return True
         if (
             row["child_id"] != str(scope.child_id)
@@ -136,7 +138,9 @@ def prepare(access: ProductAccess, event: AcceptedErasure) -> bool:
             )
         if row["status"] != "succeeded" and scope.whole_child:
             register_device_bindings(connection, identifier, str(scope.child_id), event.targets.device_bindings)
-            restore_device_releases(connection, access.settings, identifier)
+            restore_device_releases(
+                connection, access.settings, identifier, legacy=event.targets.device_bindings is None
+            )
         if row["status"] == "succeeded" and frozen is not None:
             voice.erase_reuses(
                 connection,

@@ -296,11 +296,20 @@ def _has_unresolved_media(conn: sqlite3.Connection, binding_id: str) -> bool:
     )
 
 
-def restore_device_releases(conn: sqlite3.Connection, settings: "ProductSettings", job_id: str) -> None:
+def restore_device_releases(
+    conn: sqlite3.Connection, settings: "ProductSettings", job_id: str, *, legacy: bool = False
+) -> None:
     targets = {target.binding_id: target for target in registered_targets(conn, job_id) or ()}
-    for release in authoritative_releases(conn, settings, job_id):
+    releases = authoritative_releases(conn, settings, job_id)
+    if not releases:
+        return
+    owner = conn.execute(
+        "SELECT child_id,actor_id FROM product_data_deletion_jobs WHERE job_id=?", (job_id,)
+    ).fetchone()
+    for release in releases:
         target = release.target
-        if targets.get(target.binding_id) != target:
+        identifier = str(target.binding_id)
+        if owner is None or tuple(owner) != (str(target.child_id), str(target.guardian_id)):
             raise unavailable()
         record = find_binding(conn, target.binding_id) if has_table(conn, BINDINGS) else None
         if record is not None and (
@@ -308,14 +317,28 @@ def restore_device_releases(conn: sqlite3.Connection, settings: "ProductSettings
             or (record.view.status != "unbound" and record.view.revision > target.binding_revision)
         ):
             raise unavailable()
+        registered = targets.get(target.binding_id)
+        if registered != target:
+            if not legacy or (registered is None and record is not None and record.view.status != "unbound"):
+                raise unavailable()
+            if registered is not None:
+                rebased = registered.model_copy(
+                    update={"operation_id": target.operation_id, "binding_revision": target.binding_revision}
+                )
+                if rebased != target or registered.binding_revision > target.binding_revision:
+                    raise unavailable()
+                conn.execute(
+                    "UPDATE product_data_deletion_device_bindings SET target_json=? WHERE job_id=? AND binding_id=?",
+                    (target.model_dump_json(), job_id, identifier),
+                )
         _remove_verified_media(conn, release)
-        if _has_unresolved_media(conn, str(target.binding_id)):
+        if _has_unresolved_media(conn, identifier):
             continue
         if record is not None:
             deactivate(conn, record)
         conn.execute(
             "UPDATE product_data_deletion_device_bindings SET released_at=? WHERE job_id=? AND binding_id=?",
-            (release.confirmed_at.timestamp(), job_id, str(target.binding_id)),
+            (release.confirmed_at.timestamp(), job_id, identifier),
         )
 
 
