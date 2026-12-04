@@ -12,13 +12,14 @@ import type {
 } from "./contracts.ts";
 
 export class PlanError extends Error {
-  constructor(
-    message: string,
-    readonly status = 0,
-    readonly code: string | null = null,
-  ) {
+  readonly status: number;
+  readonly code: string | null;
+
+  constructor(message: string, status = 0, code: string | null = null) {
     super(message);
     this.name = "PlanError";
+    this.status = status;
+    this.code = code;
   }
 }
 
