@@ -1,10 +1,11 @@
 from collections.abc import Callable
 from http.client import HTTPException, HTTPMessage, HTTPResponse
 from re import fullmatch
+from ssl import SSLContext
 from typing import IO, cast
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 
 from shenban.product.errors import ApiModel, ProductError
 
@@ -26,14 +27,26 @@ class GatewayTransport:
         *,
         failure: Callable[[], ProductError],
         denied: Callable[[], ProductError],
+        tls_context: SSLContext | None = None,
     ) -> None:
         self._root = root
         self._token = token
         self._failure = failure
         self._denied = denied
+        self._opener = (
+            build_opener(_RejectRedirects(), ProxyHandler({}), HTTPSHandler(context=tls_context))
+            if tls_context is not None
+            else build_opener(_RejectRedirects())
+        )
 
     def post[Model: ApiModel](
-        self, operation: str, query: ApiModel, model: type[Model], *, verify: bool = False
+        self,
+        operation: str,
+        query: ApiModel,
+        model: type[Model],
+        *,
+        verify: bool = False,
+        timeout: float = 10,
     ) -> Model:
         try:
             url = self._endpoint(operation)
@@ -51,7 +64,7 @@ class GatewayTransport:
                 },
                 method="POST",
             )
-            with cast(HTTPResponse, build_opener(_RejectRedirects()).open(request, timeout=10)) as response:
+            with cast(HTTPResponse, self._opener.open(request, timeout=timeout)) as response:
                 if verify and response.status in (401, 403):
                     raise self._denied()
                 if not 200 <= response.status < 300:

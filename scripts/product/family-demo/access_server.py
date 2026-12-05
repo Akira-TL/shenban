@@ -17,6 +17,7 @@ from portal import mount_demo_portal
 from prd_workspace import PrdWorkspace
 from pydantic import AwareDatetime, SecretStr
 from starlette.middleware.base import RequestResponseEndpoint
+from voice_access import voice_environment
 
 from shenban.api.audio import MAX_UPLOAD_BYTES
 from shenban.api.service import SpeechService
@@ -26,6 +27,7 @@ from shenban.product.devices.atom_lab import AtomLab, mount_atom_lab
 from shenban.product.devices.atom_lab.gateway import AtomDeviceAdapter
 from shenban.product.devices.models import DevicePolicy
 from shenban.product.errors import ApiModel
+from shenban.product.personal_voice.gateway import APPROVAL_VARIABLE, LOCAL_CA_VARIABLE, TOKEN_VARIABLE
 from shenban.web.application import ShenbanFastAPI
 from shenban.web.routes import mount_web
 from tests.product.family_demo.apps import local
@@ -182,11 +184,15 @@ def app_for(
         REWARD_ASSETS,
         *DEVICE_VARIABLES,
         SCANNER_VARIABLE,
+        APPROVAL_VARIABLE,
+        TOKEN_VARIABLE,
+        LOCAL_CA_VARIABLE,
         "SHENBAN_RECORDING_TEST_RETENTION_SECONDS",
     ):
         os.environ.pop(name, None)
     os.environ.update(reward_environment(instance.directory))
     os.environ.update(device_environment(device_config))
+    os.environ.update(voice_environment(instance.directory))
     if scanner_socket is not None:
         os.environ[SCANNER_VARIABLE] = str(scanner_socket)
     atom_token = instance.directory / "private" / "atom-lab-token"

@@ -6,6 +6,7 @@ from base64 import b64decode, b64encode
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from ssl import SSLContext, create_default_context
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -31,6 +32,10 @@ from shenban.product.report_authority.policy import load_approval_document
 
 CHUNK_BYTES = 192 * 1024
 MAX_VOICE_APPROVAL_BYTES = 16 * 1024
+APPROVAL_VARIABLE = "SHENBAN_PERSONAL_VOICE_APPROVAL"
+TOKEN_VARIABLE = "SHENBAN_PERSONAL_VOICE_GATEWAY_TOKEN"
+LOCAL_CA_VARIABLE = "SHENBAN_PERSONAL_VOICE_LOCAL_CA"
+LOCAL_RENDER_TIMEOUT = 55
 
 
 def unavailable() -> ProductError:
@@ -108,14 +113,18 @@ class AudioChunk(TaskRef):
 
 
 class VoiceGateway:
-    def __init__(self, approval: VoiceApproval, token: str) -> None:
+    def __init__(self, approval: VoiceApproval, token: str, *, local_tls: SSLContext | None = None) -> None:
         self.approval = approval
-        self.transport = GatewayTransport(approval.gateway_url, token, failure=unavailable, denied=unavailable)
+        self.local_render = local_tls is not None
+        self.transport = GatewayTransport(
+            approval.gateway_url, token, failure=unavailable, denied=unavailable, tls_context=local_tls
+        )
 
     @classmethod
     def configured(cls) -> "VoiceGateway | None":
-        path = os.environ.get("SHENBAN_PERSONAL_VOICE_APPROVAL")
-        token = os.environ.get("SHENBAN_PERSONAL_VOICE_GATEWAY_TOKEN")
+        path = os.environ.get(APPROVAL_VARIABLE)
+        token = os.environ.get(TOKEN_VARIABLE)
+        local_ca = os.environ.get(LOCAL_CA_VARIABLE)
         if not path or not token or not token.isascii() or not token.isprintable() or any(c.isspace() for c in token):
             return None
         try:
@@ -132,9 +141,15 @@ class VoiceGateway:
             ):
                 return None
             _ = address.port
+            local_tls = None
+            if local_ca is not None:
+                ca_file = Path(local_ca)
+                if approval.data_origin != "synthetic" or address.hostname != "127.0.0.1" or not ca_file.is_absolute():
+                    return None
+                local_tls = create_default_context(cafile=ca_file)
         except (OSError, ValueError):
             return None
-        return cls(approval, token)
+        return cls(approval, token, local_tls=local_tls)
 
     def active(self, now: datetime) -> bool:
         return self.approval.approved_at <= now < self.approval.expires_at
@@ -143,7 +158,11 @@ class VoiceGateway:
         return TaskRef(job_id=job, approval_ref=self.approval.approval_ref)
 
     def call[Reply: TaskRef](self, operation: str, query: TaskRef, model: type[Reply]) -> Reply:
-        value = self.transport.post(operation, query, model)
+        value = (
+            self.transport.post(operation, query, model, timeout=LOCAL_RENDER_TIMEOUT)
+            if self.local_render and operation == "voices/render"
+            else self.transport.post(operation, query, model)
+        )
         if value.job_id != query.job_id or value.approval_ref != query.approval_ref:
             raise unavailable()
         return value
