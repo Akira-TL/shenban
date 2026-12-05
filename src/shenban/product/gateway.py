@@ -33,10 +33,10 @@ class GatewayTransport:
         self._token = token
         self._failure = failure
         self._denied = denied
-        self._opener = (
+        self._private_opener = (
             build_opener(_RejectRedirects(), ProxyHandler({}), HTTPSHandler(context=tls_context))
             if tls_context is not None
-            else build_opener(_RejectRedirects())
+            else None
         )
 
     def post[Model: ApiModel](
@@ -64,7 +64,8 @@ class GatewayTransport:
                 },
                 method="POST",
             )
-            with cast(HTTPResponse, self._opener.open(request, timeout=timeout)) as response:
+            opener = self._private_opener or build_opener(_RejectRedirects())
+            with cast(HTTPResponse, opener.open(request, timeout=timeout)) as response:
                 if verify and response.status in (401, 403):
                     raise self._denied()
                 if not 200 <= response.status < 300:
