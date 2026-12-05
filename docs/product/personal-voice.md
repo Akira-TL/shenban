@@ -2,6 +2,34 @@
 
 对话和伙伴从 `/personal-voice` 直接进入，本次儿童和来源随页面返回。采集、确认生成和试听设置分别使用 `/personal-voice/capture`、`/personal-voice/review` 与 `/personal-voice/selection`。
 
+## 本机样例音色
+
+`public-7676` 通过回环 HTTPS 网关运行 MeloTTS 和 OpenVoice V2。使用三条程序合成的普通话参考音，经产品录音上传、质量检查、样本确认和生成任务取得声线版本。儿童模式的声音选择页显示「样例克隆音色」，可试听，也可在确认文字后选择手机播报。 [引擎与版本](voice-engine.md)
+
+已有合成实例并发布声线采集计划时，从仓库根目录运行以下命令。这里使用 `voice-check`，与公网实例分开。先运行引擎准备和实例配置，再在各自终端启动网关与应用。
+
+```bash
+bash scripts/product/voice-engine/prepare.sh
+bash scripts/product/voice-demo/run.sh prepare --run voice-check --port 18826
+config="$PWD/outputs/family-demo/voice-check/private/voice-gateway"
+bash scripts/product/voice-gateway/start.sh "$config"
+```
+
+```bash
+bash scripts/product/family-demo/demo.sh start-access --run voice-check \
+  --scanner-socket /实际路径/clamd.sock
+```
+
+应用就绪后，在新终端生成并验证。
+
+```bash
+bash scripts/product/voice-demo/run.sh exercise --run voice-check --verify-playback
+```
+
+联测脚本使用产品接口签发合成用途、提交登记的合成录音、生成、启用、试听和播报。样例音频写入实例的私有目录。网关仅处理该实例登记的合成参考音，实际生成预览通过格式、电平和长度检查后签发工程回执。实例许可、录音保留期限或回执到期后，不能继续使用该次声线。真人声线质量、安全、授权及撤回全链路由 70 号议题继续记录。 [验收记录](../../.scratch/all-end-integration/issues/70-personal-voice-evidence.md)
+
+## 声线目录
+
 合成演示的预设目录包含标准、阳光、温柔和活力，分别绑定独立标识及确切版本。四款声音由本机 eSpeak NG 普通话合成器生成，阳光、温柔和活力各用独立的语速和音高参数。标准保留原有标识与渲染参数。试听使用同一句话，保存后儿童表达播报按所选预设版本生成。实际音色和手机或外设出声待实机确认。
 
 G04 使用 API-36 的无参数声线目录，读取当前儿童有权查看的个人声线、预设、已保存的选择及不可用原因。尚未保存时 `selectedVoiceId` 为空。C06 主动改用标准声音时使用 `includePersonal=false` 查询预设。

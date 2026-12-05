@@ -225,6 +225,7 @@ def profile(connection: sqlite3.Connection, identifier: UUID) -> Profile | None:
         consent_id=row["consent_id"],
         source_sample_ids=tuple(item.sample_id for item in inputs.samples),
         safety_report_id=safety.safety_report_id,
+        label="样例克隆音色" if inputs.approval.data_origin == "synthetic" else "我的专属声音",
         enabled=bool(row["enabled"]),
         revision=row["revision"],
     )
