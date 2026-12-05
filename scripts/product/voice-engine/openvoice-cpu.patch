@@ -1,0 +1,67 @@
+diff --git a/openvoice/api.py b/openvoice/api.py
+--- a/openvoice/api.py
++++ b/openvoice/api.py
+@@ -5,8 +5,6 @@
+ from openvoice import utils
+ from openvoice import commons
+ import os
+-import librosa
+-from openvoice.text import text_to_sequence
+ from openvoice.mel_processing import spectrogram_torch
+ from openvoice.models import SynthesizerTrn
+ 
+@@ -47,6 +45,8 @@
+ 
+     @staticmethod
+     def get_text(text, hps, is_symbol):
++        from openvoice.text import text_to_sequence
++
+         text_norm = text_to_sequence(text, hps.symbols, [] if is_symbol else hps.data.text_cleaners)
+         if hps.data.add_blank:
+             text_norm = commons.intersperse(text_norm, 0)
+@@ -101,8 +101,9 @@
+ class ToneColorConverter(OpenVoiceBaseClass):
+     def __init__(self, *args, **kwargs):
++        enable_watermark = kwargs.pop('enable_watermark', True)
+         super().__init__(*args, **kwargs)
+ 
+-        if kwargs.get('enable_watermark', True):
++        if enable_watermark:
+             import wavmark
+             self.watermark_model = wavmark.load_model().to(self.device)
+         else:
+@@ -122,4 +123,4 @@
+         for fname in ref_wav_list:
+-            audio_ref, sr = librosa.load(fname, sr=hps.data.sampling_rate)
++            audio_ref, sr = soundfile.read(fname, dtype='float32')
+             y = torch.FloatTensor(audio_ref)
+             y = y.to(device)
+@@ -143,3 +144,3 @@
+         # load audio
+-        audio, sample_rate = librosa.load(audio_src_path, sr=hps.data.sampling_rate)
++        audio, sample_rate = soundfile.read(audio_src_path, dtype='float32')
+         audio = torch.tensor(audio).float()
+diff --git a/openvoice/mel_processing.py b/openvoice/mel_processing.py
+--- a/openvoice/mel_processing.py
++++ b/openvoice/mel_processing.py
+@@ -1,5 +1,10 @@
+ import torch
+ import torch.utils.data
+-from librosa.filters import mel as librosa_mel_fn
++
++
++def librosa_mel_fn(*args, **kwargs):
++    from librosa.filters import mel
++
++    return mel(*args, **kwargs)
+ 
+ MAX_WAV_VALUE = 32768.0
+@@ -70,6 +75,6 @@
+         onesided=True,
+-        return_complex=False,
++        return_complex=True,
+     )
+ 
+-    spec = torch.sqrt(spec.pow(2).sum(-1) + 1e-6)
++    spec = torch.sqrt(torch.view_as_real(spec).pow(2).sum(-1) + 1e-6)
+     return spec
